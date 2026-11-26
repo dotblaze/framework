@@ -8,7 +8,7 @@
 
 ## Introduction
 
-DotBlaze follows Laravel's structure, so its concepts, facades, and most method names carry over. The table below shows the same task in both frameworks. Features marked **Not Yet** are not built in DotBlaze; the [roadmap](roadmap.md) lists what is planned.
+DotBlaze follows Laravel's structure, so its concepts, facades, and most method names carry over. The table below shows the same task in both frameworks. Features marked **Not Yet** are not built in DotBlaze. The [roadmap](roadmap.md) lists what may come next.
 
 <a name="feature-comparison"></a>
 
@@ -31,7 +31,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Hashing](hashing.md) | `Hash::make('password')` | `Hash.Make("password")` |
 | [Helpers](helpers.md) | `Str::slug('Hello World')` | `Str.Slug("Hello World")` |
 | [HTTP Client](http-client.md) | `Http::get('https://example.com')` | `await Http.Get("https://example.com")` |
-| [Live Components](live.md) (Livewire) | `<livewire:counter />` | `@(await Live.Render<Counter>())` |
+| [Live Components](live.md) (Livewire) | `<livewire:counter />` | `<live:counter />` |
 | [Persistent Middleware](live.md#persistent-middleware) | `Livewire::addPersistentMiddleware([...])` | Automatic for every route middleware and `.Can` check |
 | [Logging](logging.md) | `Log::info('message')` | `Log.Info("message")` |
 | [Mail](mail.md) | `Mail::to($user)->send(new OrderShipped($order))` | `await Mail.To(user).Send(new OrderShipped { Order = order })` |
@@ -53,24 +53,37 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Responses](responses.md) | `return back()->with('status', '...')` | `return Back().With("status", "...")` |
 | [Routing](routing.md) | `Route::get('/', [HomeController::class, 'index'])` | `Route.Get<HomeController>("/", c => c.Index)` |
 | [Seeding](seeding.md) | `$this->call(UserSeeder::class)` | `await Call<UserSeeder>()` |
-| [Testing](http-tests.md) | `$this->get('/posts')` | `await app.Browser().GetAsync("/posts")` |
+| [Testing](http-tests.md) | `$this->get('/posts')->assertOk()` | `(await client.Get("/posts")).AssertOk()` |
 | [URL Generation](urls.md) | `URL::signedRoute('unsubscribe', ...)` | `URL.SignedRoute("unsubscribe", ...)` |
 | [Validation](validation.md) | `FormRequest` | `FormRequest<TSelf>` |
 | [Views](views.md) (Blade) | `view('welcome')` | `View("welcome")` (Razor) |
-| Broadcasting (events) | `broadcast(new OrderShipped($order))` | **Not Yet** (only [broadcast notifications](notifications.md#broadcast-notifications)) |
-| Blade Components | `<x-alert type="error" />` | **Not Yet** (use Razor partials or view components) |
-| Model Factories | `User::factory()->count(10)->create()` | **Not Yet** |
-| Task Scheduling | `Schedule::command('emails:send')->daily()` | **Not Yet** |
-| Localization | `__('messages.welcome')` | **Not Yet** |
-| Session | `session(['key' => 'value'])` | **Not Yet** (flash data uses `TempData`) |
-| Processes | `Process::run('ls -la')` | **Not Yet** |
-| Job Chaining & Batching | `Bus::chain([...])->dispatch()` | **Not Yet** |
-| Testing Helpers | `$this->actingAs($user)->post(...)->assertRedirect()` | **Not Yet** |
-| API Tokens (Sanctum) | `$user->createToken('api')` | **Not Yet** |
-| Social Login (Socialite) | `Socialite::driver('github')->redirect()` | **Not Yet** |
-| Observers | `User::observe(UserObserver::class)` | **Not Yet** (use [model events](events.md#model-events)) |
-| Tinker | `php artisan tinker` | **Not Yet** |
-| Package Development | `$this->loadViewsFrom($path, 'courier')` | **Not Yet** |
+| [API Tokens](api-tokens.md) (Sanctum) | `$user->createToken('api')` | `await user.CreateToken("api")` |
+| [Broadcasting](broadcasting.md) | `broadcast(new OrderShipped($order))->toOthers()` | `await Broadcast.Send(new OrderShipped(order)).ToOthers()` |
+| [Private & Presence Channels](broadcasting.md#authorizing-channels) | `Broadcast::channel('orders.{id}', ...)` | `Broadcast.Channel("orders.{id}", ...)` |
+| [Components](views.md#components) (Blade) | `<x-alert type="error" />` | `<x-alert type="error" />` |
+| [Cursor Pagination](pagination.md#cursor-pagination) | `Post::cursorPaginate(15)` | `await Post.Query().CursorPaginate(p => p.Id)` |
+| [Database Cache Store](cache.md) | `'driver' => 'database'` | `"driver": "database"` |
+| [Job Chaining & Batching](queues.md#job-chaining) | `Bus::chain([...])->dispatch()` | `await Bus.Chain(...).Dispatch()` |
+| [Job Middleware](queues.md#job-middleware) | `new WithoutOverlapping($id)` | `new WithoutOverlapping(id)` |
+| [Unique Jobs](queues.md#unique-jobs) | `ShouldBeUnique` | `IShouldBeUnique` |
+| [Localization](localization.md) | `__('messages.welcome')` | `__("messages.welcome")` |
+| [Maintenance Mode](configuration.md#maintenance-mode) | `php artisan down --secret=...` | `dotblaze down --secret=...` |
+| [Model Factories](models-factories.md) | `User::factory()->count(10)->create()` | `await User.Factory().Count(10).CreateMany()` |
+| [Observers](models.md#observers) | `User::observe(UserObserver::class)` | `User.Observe<UserObserver>()` or `[ObservedBy(...)]` |
+| [Package Development](packages.md) | `$this->loadViewsFrom($path, 'courier')` | `[assembly: DotBlazePackage]`, `View("courier::welcome")` |
+| [Password Confirmation](authentication.md#password-confirmation) | `->middleware('password.confirm')` | `.Middleware("password.confirm")` |
+| [Processes](processes.md) | `Process::run('ls -la')` | `await Process.Run("ls -la")` |
+| [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
+| [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |
+| [Task Scheduling](scheduling.md) | `Schedule::command('emails:send')->daily()` | `Schedule.Command("emails:send").Daily()` |
+| [Testing Helpers](http-tests.md) | `$this->actingAs($user)->post(...)->assertRedirect()` | `(await client.ActingAs(user).Post(...)).AssertRedirect()` |
+| [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
+| [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
+| [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
+| Starter Kits with Inertia (React/Vue) | `laravel new --react` | **Not Yet** (Razor, Tailwind, and Alpine only) |
+| Horizon, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
+| Scout (full-text search) | `Post::search('term')` | **Not Yet** |
+| Cashier (billing) | `$user->newSubscription(...)` | **Not Yet** |
 
 <a name="only-in-dotblaze"></a>
 

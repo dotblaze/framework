@@ -109,7 +109,7 @@ If you change the template, make sure the smoke test still passes.
 
 ## Coding Style
 
-Follow the design principles in `PLAN.md`:
+Follow these design principles:
 
 - **Use what .NET already has and wrap it in a Laravel-style API.** DotBlaze does not rewrite routing, dependency injection, the ORM, or templating.
 - **Support both styles.** Every facade is a thin static front for a service in the container, so constructor injection always works as well.
@@ -132,7 +132,7 @@ When code takes a deliberate shortcut with a known limit, it is marked with a co
 
 ## Documentation
 
-The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Planned features get a short "Not Yet Available" note that names the roadmap phase. Prefer code samples taken from `samples/SampleApp` or the tests.
+The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Missing features get a short "Not Yet Available" note; larger gaps are listed on the [roadmap](roadmap.md#known-gaps). Prefer code samples taken from `samples/SampleApp` or the tests.
 
 <a name="releasing"></a>
 
