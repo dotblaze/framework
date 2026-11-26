@@ -1,0 +1,188 @@
+using System.Runtime.CompilerServices;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+
+namespace Rakit;
+
+/// <summary>
+/// Laravel-style route definitions to MVC controllers: <c>Route.Get&lt;PostController&gt;("/posts/{post}", c => c.Show)</c>.
+/// Called from a provider (RouteServiceProvider) during Boot.
+/// </summary>
+public static class Route
+{
+    static RouteRegistry Registry => Facade.Resolve<RouteRegistry>();
+
+    public static RouteDefinition Get<TController>(string pattern, Func<TController, Delegate> action) where TController : ControllerBase =>
+        Registry.Add(["GET", "HEAD"], pattern, typeof(TController), ActionOf(action));
+    public static RouteDefinition Post<TController>(string pattern, Func<TController, Delegate> action) where TController : ControllerBase =>
+        Registry.Add(["POST"], pattern, typeof(TController), ActionOf(action));
+    public static RouteDefinition Put<TController>(string pattern, Func<TController, Delegate> action) where TController : ControllerBase =>
+        Registry.Add(["PUT"], pattern, typeof(TController), ActionOf(action));
+    public static RouteDefinition Patch<TController>(string pattern, Func<TController, Delegate> action) where TController : ControllerBase =>
+        Registry.Add(["PATCH"], pattern, typeof(TController), ActionOf(action));
+    public static RouteDefinition Delete<TController>(string pattern, Func<TController, Delegate> action) where TController : ControllerBase =>
+        Registry.Add(["DELETE"], pattern, typeof(TController), ActionOf(action));
+
+    /// <summary>
+    /// Resource route: index, create, store, show, edit, update, destroy (only those present on the controller).
+    /// Route parameter = singular form of the last path segment, e.g. "/posts" → {post}; route names "posts.index", etc.
+    /// </summary>
+    public static void Resource<TController>(string path, string? parameter = null) where TController : ControllerBase
+    {
+        var trimmed = path.TrimEnd('/');
+        var segment = trimmed[(trimmed.LastIndexOf('/') + 1)..];
+        var param = "{" + (parameter ?? Naming.Singular(segment)) + "}";
+        string[][] actions =
+        [
+            ["Index", "GET", ""], ["Create", "GET", "/create"], ["Store", "POST", ""],
+            ["Show", "GET", $"/{param}"], ["Edit", "GET", $"/{param}/edit"],
+            ["Update", "PUT", $"/{param}"], ["Update", "PATCH", $"/{param}"], ["Destroy", "DELETE", $"/{param}"],
+        ];
+
+        foreach (var a in actions)
+        {
+            var method = typeof(TController).GetMethods(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(m => m.Name == a[0]);
+            if (method is null) continue;
+            string[] verbs = a[1] == "GET" ? ["GET", "HEAD"] : [a[1]];
+            var route = Registry.Add(verbs, trimmed + a[2], typeof(TController), method);
+            if (a[1] != "PATCH") route.Name($"{segment}.{a[0].ToLowerInvariant()}");
+        }
+    }
+
+    public static RouteGroupBuilder Prefix(string prefix) => new RouteGroupBuilder().Prefix(prefix);
+    public static RouteGroupBuilder Middleware(params string[] middleware) => new RouteGroupBuilder().Middleware(middleware);
+    public static RouteGroupBuilder Name(string namePrefix) => new RouteGroupBuilder().Name(namePrefix);
+
+    public static void Group(string prefix, string[] middleware, Action routes) =>
+        new RouteGroupBuilder().Prefix(prefix).Middleware(middleware).Group(routes);
+
+    /// <summary>Register a route middleware alias, e.g. <c>Route.AliasMiddleware&lt;EnsureAdmin&gt;("admin")</c>.</summary>
+    public static void AliasMiddleware<TMiddleware>(string name) where TMiddleware : IRouteMiddleware =>
+        Registry.Aliases[name] = typeof(TMiddleware);
+
+    static MethodInfo ActionOf<TController>(Func<TController, Delegate> action)
+    {
+        // Instance created without a constructor: the lambda only takes a method group and does not run anything.
+        var probe = (TController)RuntimeHelpers.GetUninitializedObject(typeof(TController));
+        return action(probe).Method;
+    }
+}
+
+/// <summary>Per-route middleware (aliases "auth", "guest", or application-defined).</summary>
+public interface IRouteMiddleware
+{
+    Task Handle(HttpContext context, Func<Task> next);
+}
+
+public sealed class RouteDefinition
+{
+    public required string[] Methods { get; init; }
+    public required string Pattern { get; init; }
+    public required Type Controller { get; init; }
+    public required MethodInfo Action { get; init; }
+    public required string NamePrefix { get; init; }
+    internal string? RouteName { get; private set; }
+    internal List<string> MiddlewareNames { get; init; } = [];
+
+    public RouteDefinition Name(string name) { RouteName = NamePrefix + name; return this; }
+    public RouteDefinition Middleware(params string[] names) { MiddlewareNames.AddRange(names); return this; }
+
+    public override string ToString() =>
+        $"{string.Join("|", Methods),-10} {Pattern,-30} {RouteName ?? "",-20} {Controller.Name}.{Action.Name}" +
+        (MiddlewareNames.Count > 0 ? $"  [{string.Join(", ", MiddlewareNames)}]" : "");
+}
+
+public sealed class RouteGroupBuilder
+{
+    string prefix = "", namePrefix = "";
+    readonly List<string> middleware = [];
+
+    public RouteGroupBuilder Prefix(string value)
+    {
+        if (value.Trim('/').Length > 0) prefix += "/" + value.Trim('/');
+        return this;
+    }
+    public RouteGroupBuilder Middleware(params string[] names) { middleware.AddRange(names); return this; }
+    public RouteGroupBuilder Name(string value) { namePrefix += value; return this; }
+
+    public void Group(Action routes)
+    {
+        var registry = Facade.Resolve<RouteRegistry>();
+        registry.Groups.Push((prefix, middleware.ToArray(), namePrefix));
+        try { routes(); }
+        finally { registry.Groups.Pop(); }
+    }
+}
+
+/// <summary>The application's routes. Singleton; mapped to MVC endpoints after all providers Boot.</summary>
+public sealed class RouteRegistry
+{
+    internal List<RouteDefinition> Routes { get; } = [];
+    internal Stack<(string Prefix, string[] Middleware, string NamePrefix)> Groups { get; } = new();
+    internal Dictionary<string, Type> Aliases { get; } = new()
+    {
+        ["auth"] = typeof(Authenticate),
+        ["guest"] = typeof(RedirectIfAuthenticated),
+    };
+
+    public IReadOnlyList<RouteDefinition> All => Routes;
+
+    internal RouteDefinition Add(string[] methods, string pattern, Type controller, MethodInfo action)
+    {
+        var groups = Groups.Reverse().ToList();
+        var full = string.Concat(groups.Select(g => g.Prefix)) + "/" + pattern.Trim('/');
+        var route = new RouteDefinition
+        {
+            Methods = methods,
+            Pattern = "/" + full.Trim('/'),
+            Controller = controller,
+            Action = action,
+            NamePrefix = string.Concat(groups.Select(g => g.NamePrefix)),
+            MiddlewareNames = groups.SelectMany(g => g.Middleware).ToList(),
+        };
+        Routes.Add(route);
+        return route;
+    }
+
+    internal void Map(IEndpointRouteBuilder endpoints)
+    {
+        for (var i = 0; i < Routes.Count; i++)
+        {
+            var route = Routes[i];
+            var unknown = route.MiddlewareNames.Where(m => !Aliases.ContainsKey(m)).ToList();
+            if (unknown.Count > 0) throw new InvalidOperationException($"Unknown route middleware: {string.Join(", ", unknown)} ({route.Pattern}).");
+
+            var controller = route.Controller.Name.EndsWith("Controller") ? route.Controller.Name[..^"Controller".Length] : route.Controller.Name;
+            var action = route.Action.GetCustomAttribute<ActionNameAttribute>()?.Name
+                         ?? (route.Action.Name.EndsWith("Async") ? route.Action.Name[..^"Async".Length] : route.Action.Name);
+            var middleware = route.MiddlewareNames.Select(m => Aliases[m]).ToArray();
+
+            endpoints.MapControllerRoute(route.RouteName ?? $"__rakit_{i}", route.Pattern.TrimStart('/'), new { controller, action })
+                .Add(b =>
+                {
+                    b.Metadata.Add(new HttpMethodMetadata(route.Methods));
+                    if (middleware.Length > 0) b.Metadata.Add(new RouteMiddlewareMetadata(middleware));
+                });
+        }
+    }
+}
+
+internal sealed record RouteMiddlewareMetadata(Type[] Middleware);
+
+internal static class RouteMiddlewarePipeline
+{
+    public static Task Run(HttpContext context, Func<Task> next)
+    {
+        var metadata = context.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>();
+        if (metadata is null) return next();
+
+        Func<Task> pipeline = next;
+        foreach (var type in metadata.Middleware.Reverse())
+        {
+            var inner = pipeline;
+            var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, type);
+            pipeline = () => middleware.Handle(context, inner);
+        }
+        return pipeline();
+    }
+}

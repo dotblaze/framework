@@ -1,0 +1,24 @@
+@model Paginator<Post>
+@{
+    ViewData["Title"] = "Posts";
+}
+<div class="mb-6 flex items-center justify-between">
+    <h1 class="text-2xl font-bold">Posts</h1>
+    <a href="@Route("posts.create")" class="rounded bg-indigo-600 px-4 py-2 text-white">New post</a>
+</div>
+@foreach (var post in Model.Items)
+{
+    <article class="mb-4 rounded bg-white p-4 shadow-sm">
+        <a href="@Route("posts.show", new { post = post.Id })" class="text-lg font-semibold">@post.Title</a>
+        <p class="text-sm text-gray-500">by @post.User?.Name</p>
+        <p class="mt-2">@post.Excerpt</p>
+    </article>
+}
+@if (Model.Items.IsEmpty())
+{
+    <p class="text-gray-500">No posts yet.</p>
+}
+<div class="mt-6 flex justify-between text-sm">
+    @if (!Model.OnFirstPage) { <a href="@Model.Url(Model.CurrentPage - 1)">&larr; Newer</a> } else { <span></span> }
+    @if (Model.HasMorePages) { <a href="@Model.Url(Model.CurrentPage + 1)">Older &rarr;</a> }
+</div>

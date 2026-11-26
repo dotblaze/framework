@@ -8,5 +8,5 @@
   "sourceName": "RakitApp",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "project" },
-  "sources": [{ "modifiers": [{ "exclude": ["bin/**", "obj/**", ".template.config/**"] }] }]
+  "sources": [{ "modifiers": [{ "exclude": ["bin/**", "obj/**", ".template.config/**", "node_modules/**", "wwwroot/build/**", "database/*.db", "storage/**", ".env"] }] }]
 }

@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Register";
+}
+<h1 class="mb-6 text-2xl font-bold">Register</h1>
+<form method="post" action="@Route("register")" class="space-y-4">
+    @Csrf()
+    <partial name="_Field" model="@(("Name", "Name", "text", (string?)null))" />
+    <partial name="_Field" model="@(("Email", "Email", "email", (string?)null))" />
+    <partial name="_Field" model="@(("Password", "Password", "password", (string?)null))" />
+    <partial name="_Field" model="@(("PasswordConfirmation", "Confirm password", "password", (string?)null))" />
+    <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Register</button>
+</form>

@@ -1,10 +1,12 @@
+using RakitApp.Controllers;
+
 namespace RakitApp.Routes;
 
+/// <summary>Web routes, registered by app/Providers/RouteServiceProvider.</summary>
 public static class Web
 {
-    // shortcut: memakai MapControllerRoute langsung, diganti facade Route di Fase 2.
-    public static void Map(WebApplication app)
+    public static void Map()
     {
-        app.MapControllerRoute("home", "/", new { controller = "Home", action = "Index" });
+        Route.Get<HomeController>("/", c => c.Index).Name("home");
     }
 }

@@ -1,12 +1,14 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
+    <script defer src="~/build/alpine.js" asp-append-version="true"></script>
 </head>
-<body>
-    <main>
+<body class="min-h-screen bg-gray-50 text-gray-900">
+    <main class="mx-auto max-w-3xl p-6">
         @RenderBody()
     </main>
 </body>

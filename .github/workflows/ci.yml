@@ -5,17 +5,97 @@ on:
   pull_request:
 
 jobs:
-  build:
+  sqlite:
     runs-on: ubuntu-latest
+    env:
+      RAKIT_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_DEFAULT_REGION: us-east-1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      - run: dotnet test Rakit.slnx
+      # MinIO for the S3 disk test (services cannot pass the `server` command, so start it here).
+      - run: |
+          docker run -d --name minio -p 9000:9000 minio/minio server /data
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
+          aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://rakit
 
-      # Smoke test template: app baru dari `dotnet new rakit-app` harus build
+      - run: dotnet test tests/Rakit.Tests
+      - run: dotnet test tests/SampleApp.Tests
+
+      # Template smoke test: a new app from `dotnet new rakit-app` must build, migrate, and build its CSS.
+      - run: dotnet pack src/Rakit -o "$RUNNER_TEMP/feed"
       - run: dotnet new install ./templates/rakit-app
       - run: dotnet new rakit-app -n SmokeApp -o "$RUNNER_TEMP/SmokeApp"
-      - run: dotnet build "$RUNNER_TEMP/SmokeApp"
+      - run: dotnet restore "$RUNNER_TEMP/SmokeApp" -s "$RUNNER_TEMP/feed" -s https://api.nuget.org/v3/index.json
+      - run: dotnet build "$RUNNER_TEMP/SmokeApp" --no-restore
+      - working-directory: ${{ runner.temp }}/SmokeApp
+        run: |
+          dotnet run --no-build -- migrate
+          dotnet run --no-build -- db:check
+          npm install --no-audit --no-fund
+          npm run build
+          test -s wwwroot/build/app.css && test -s wwwroot/build/alpine.js
+
+  databases:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [pgsql, mysql, sqlsrv]
+    services:
+      postgres:
+        image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rakit
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      mysql:
+        image: ${{ matrix.db == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: rakit
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -proot" --health-interval 5s --health-retries 30
+      mssql:
+        image: ${{ matrix.db == 'sqlsrv' && 'mcr.microsoft.com/mssql/server:2022-latest' || '' }}
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Rakit_Passw0rd
+        ports: ["1433:1433"]
+    env:
+      RAKIT_TEST_DB: ${{ matrix.db }}
+      database__connections__pgsql__driver: pgsql
+      database__connections__pgsql__host: 127.0.0.1
+      database__connections__pgsql__database: rakit
+      database__connections__pgsql__username: postgres
+      database__connections__pgsql__password: postgres
+      database__connections__mysql__driver: mysql
+      database__connections__mysql__host: 127.0.0.1
+      database__connections__mysql__database: rakit
+      database__connections__mysql__username: root
+      database__connections__mysql__password: root
+      database__connections__sqlsrv__driver: sqlsrv
+      database__connections__sqlsrv__host: 127.0.0.1
+      database__connections__sqlsrv__database: master
+      database__connections__sqlsrv__username: sa
+      database__connections__sqlsrv__password: Rakit_Passw0rd
+      database__connections__sqlsrv__trust_server_certificate: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - if: matrix.db == 'sqlsrv'
+        run: for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/1433) 2>/dev/null && break; sleep 2; done; sleep 10
+      # One project at a time: both test projects reset the same database.
+      - run: dotnet test tests/Rakit.Tests
+      - run: dotnet test tests/SampleApp.Tests

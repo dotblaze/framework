@@ -1,0 +1,94 @@
+using Amazon;
+using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.S3.Model;
+using Microsoft.Extensions.Configuration;
+
+namespace Rakit.Drivers;
+
+/// <summary>
+/// S3 disk ("s3"), also works with MinIO. Config keys: key, secret, region, bucket,
+/// endpoint (MinIO / custom), url (public base URL), use_path_style_endpoint.
+/// </summary>
+public sealed class S3Driver : IFilesystemDriver
+{
+    public IFilesystem Create(IConfigurationSection disk, string contentRoot)
+    {
+        var s3Config = new AmazonS3Config { ForcePathStyle = bool.Parse(disk["use_path_style_endpoint"] ?? "false") };
+        if (disk["endpoint"] is { Length: > 0 } endpoint)
+        {
+            s3Config.ServiceURL = endpoint;
+            s3Config.AuthenticationRegion = disk["region"] ?? "us-east-1";
+        }
+        else s3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(disk["region"] ?? "us-east-1");
+
+        var client = new AmazonS3Client(new BasicAWSCredentials(disk["key"], disk["secret"]), s3Config);
+        var bucket = disk["bucket"] ?? throw new InvalidOperationException("S3 disk needs a \"bucket\".");
+        return new S3Filesystem(client, bucket, disk["root"]?.Trim('/'), disk["url"], disk["endpoint"], s3Config.ForcePathStyle == true, disk["region"] ?? "us-east-1");
+    }
+}
+
+public sealed class S3Filesystem(IAmazonS3 client, string bucket, string? root, string? url, string? endpoint, bool pathStyle, string region) : IFilesystem
+{
+    string Key(string path) => string.IsNullOrEmpty(root) ? path.TrimStart('/') : $"{root}/{path.TrimStart('/')}";
+
+    public Task Put(string path, Stream content) =>
+        client.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = Key(path), InputStream = content, AutoCloseStream = false });
+
+    public async Task<Stream> ReadStream(string path)
+    {
+        var response = await client.GetObjectAsync(bucket, Key(path));
+        // Copy so the caller does not hold the HTTP response open.
+        var buffer = new MemoryStream();
+        await using (response.ResponseStream) await response.ResponseStream.CopyToAsync(buffer);
+        response.Dispose();
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    public async Task<bool> Exists(string path)
+    {
+        try
+        {
+            await client.GetObjectMetadataAsync(bucket, Key(path));
+            return true;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { return false; }
+    }
+
+    public Task Delete(string path) => client.DeleteObjectAsync(bucket, Key(path));
+
+    public async Task<long> Size(string path) => (await client.GetObjectMetadataAsync(bucket, Key(path))).ContentLength;
+
+    public async Task<IReadOnlyList<string>> Files(string directory = "")
+    {
+        var prefix = Key(directory).TrimEnd('/');
+        var request = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix.Length > 0 ? prefix + "/" : null, Delimiter = "/" };
+        var files = new List<string>();
+        ListObjectsV2Response response;
+        do
+        {
+            response = await client.ListObjectsV2Async(request);
+            files.AddRange((response.S3Objects ?? []).Select(o => string.IsNullOrEmpty(root) ? o.Key : o.Key[(root.Length + 1)..]));
+            request.ContinuationToken = response.NextContinuationToken;
+        } while (response.IsTruncated == true);
+        return files;
+    }
+
+    public string Url(string path)
+    {
+        var key = string.Join("/", Key(path).Split('/').Select(Uri.EscapeDataString));
+        if (url is { Length: > 0 }) return $"{url.TrimEnd('/')}/{key}";
+        if (endpoint is { Length: > 0 }) return pathStyle ? $"{endpoint.TrimEnd('/')}/{bucket}/{key}" : $"{endpoint.TrimEnd('/')}/{key}";
+        return $"https://{bucket}.s3.{region}.amazonaws.com/{key}";
+    }
+
+    public string TemporaryUrl(string path, TimeSpan expires) => client.GetPreSignedURL(new GetPreSignedUrlRequest
+    {
+        BucketName = bucket,
+        Key = Key(path),
+        Verb = HttpVerb.GET,
+        Expires = DateTime.UtcNow.Add(expires),
+        Protocol = endpoint?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true ? Protocol.HTTP : Protocol.HTTPS,
+    });
+}

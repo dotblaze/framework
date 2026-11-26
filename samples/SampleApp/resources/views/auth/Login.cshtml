@@ -1,0 +1,11 @@
+@{
+    ViewData["Title"] = "Log in";
+}
+<h1 class="mb-6 text-2xl font-bold">Log in</h1>
+<form method="post" action="@Route("login")" class="space-y-4">
+    @Csrf()
+    <partial name="_Field" model="@(("Email", "Email", "email", (string?)null))" />
+    <partial name="_Field" model="@(("Password", "Password", "password", (string?)null))" />
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="Remember" value="true" /> Remember me</label>
+    <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
+</form>

@@ -24,7 +24,7 @@ dan komponen reaktif ala Livewire. Frontend default: Razor + Tailwind CSS + Alpi
 |---|---|
 | Runtime | .NET 10 (LTS) |
 | HTTP, routing, middleware | ASP.NET Core MVC (controller) + endpoint routing |
-| ORM | EF Core (Npgsql, Pomelo MySQL, SqlServer, Sqlite) |
+| ORM | EF Core 10 (Sqlite di paket inti; Npgsql, MySql.EntityFrameworkCore resmi Oracle, SqlServer di paket driver). Pomelo belum mendukung EF Core 10 |
 | Migration | Gaya Laravel: file ditulis manual dengan `Schema` builder Rakit; DDL dihasilkan lewat `MigrationBuilder` EF per provider |
 | View | Razor Views (`.cshtml`), View Components, Tag Helpers |
 | Validasi | FluentValidation |
@@ -39,25 +39,19 @@ dan komponen reaktif ala Livewire. Frontend default: Razor + Tailwind CSS + Alpi
 
 ```
 src/
-  Rakit.Support/         # Str, Arr, Collection<T> (helper murni, tanpa dependensi)
-  Rakit.Core/            # bootstrap, facade infra, Config, Log, Crypt, Event, service scope
-  Rakit.Routing/         # Route facade di atas endpoint routing MVC
-  Rakit.Database/        # Model<T>, query builder Eloquent-style, koneksi multi-DB
-  Rakit.Queue/           # Job, IShouldQueue, driver (database, redis), worker
-  Rakit.Notifications/   # Notification, channel (mail, database, broadcast)
-  Rakit.Mail/            # Mailable di atas MailKit
-  Rakit.Validation/      # integrasi FluentValidation + request validation
-  Rakit.Auth/            # Auth, Hash, Gate, guard, policy, middleware auth/guest, make:auth
-  Rakit.Http/            # Http client facade di atas IHttpClientFactory
-  Rakit.Storage/         # Storage facade, disk local/S3
-  Rakit.View/            # helper Razor, layout, komponen gaya Blade
-  Rakit.Live/            # komponen reaktif ala Livewire (server + client JS)
-  Rakit.Testing/         # Fake untuk tiap facade, helper HTTP test
+  Rakit/                 # paket inti "Rakit": satu project, modul dipisah per folder
+    Support/             # Str, Arr, Collection<T> (helper murni, tanpa DI)
+    Core/                # Application, ServiceScope, Facade, Provider, config loader
+    Facades/             # Config, Log, Crypt, Hash, ... (modul berikutnya menambah folder sendiri:
+                         #   Routing, Database, Queue, Notifications, Mail, Validation, Auth, Http,
+                         #   Storage, View, Live, Testing)
+  Rakit.Database.Postgres/ Rakit.Database.MySql/ Rakit.Database.SqlServer/   # paket dependensi berat
+  Rakit.Storage.S3/  Rakit.Redis/
   Rakit.Cli/             # dotnet tool "rakit" (make:*, migrate, queue:work, serve)
 templates/
   rakit-app/             # dotnet new template (starter kit)
 tests/
-  Rakit.*.Tests/
+  Rakit.Tests/  SampleApp.Tests/
 samples/
   SampleApp/
 ```
@@ -91,29 +85,33 @@ var app = Rakit.Application.Create(args);
 app.Run();
 ```
 
-`Application.Create` membangun `WebApplication`, memuat `config/*.json`, mendaftarkan semua modul,
-menjalankan service provider aplikasi, dan me-load `routes/*.cs`.
+`Application.Create` membangun `WebApplication`, memuat `.env` dan `config/*.json`, mendaftarkan semua modul,
+menjalankan provider aplikasi (`Register` lalu `Boot`). Route dipasang oleh `app/Providers/RouteServiceProvider`
+(seperti Laravel). Provider ditemukan otomatis dari assembly aplikasi.
 
 ### 5.2 Facade
 
 - `ServiceScope` menyimpan `IServiceProvider` aktif di `AsyncLocal<IServiceProvider>`.
 - Middleware mengisi scope per request dari `HttpContext.RequestServices`.
 - Di luar request (worker queue, CLI, scheduler) framework membuat scope sendiri.
-- Base class `Facade<TService>` me-resolve service dari scope aktif.
-- `Facade<T>.Fake(instance)` menukar implementasi untuk test. Fake disimpan di `AsyncLocal`,
-  bukan static global, agar test xUnit yang berjalan paralel tidak saling menimpa.
+- `Facade.Resolve<T>()` me-resolve service dari scope aktif; facade (`Config`, `Log`, ...) adalah static class di atasnya.
+- `Facade.Swap<T>(instance)` menukar implementasi untuk test (dipakai oleh `Log.Fake()` dll.). Fake disimpan di
+  `AsyncLocal`, bukan static global, agar test xUnit yang berjalan paralel tidak saling menimpa.
+  Panggil `Fake()` langsung di method test, bukan di helper async (nilai `AsyncLocal` tidak mengalir balik ke pemanggil).
 
 **Acceptance:** facade bekerja di controller, job, dan CLI; error jelas jika tidak ada scope aktif;
-dua test paralel dengan `Queue.Fake()` tidak saling melihat job.
+dua test paralel dengan `Log.Fake()` tidak saling melihat log (✅ Fase 1).
 
 ### 5.3 Service Provider
 
 ```csharp
-public class AppServiceProvider : ServiceProvider {
-    public override void Register(IServiceCollection services) { }
-    public override void Boot(IApplicationBuilder app) { }
+public class AppServiceProvider : Provider {
+    public override void Register(IServiceCollection services, IConfiguration config) { }
+    public override void Boot(WebApplication app) { }
 }
 ```
+Base class bernama `Provider`, bukan `ServiceProvider`, karena `ServiceProvider` bentrok dengan
+`Microsoft.Extensions.DependencyInjection.ServiceProvider` yang otomatis di-import di aplikasi web.
 
 ### 5.4 Daftar Facade & Helper
 
@@ -125,11 +123,11 @@ Ada dua jenis:
 | Facade / Helper | Di atas (.NET) | Fake |
 |---|---|---|
 | `Route` | endpoint routing MVC (`MapControllerRoute`) | – |
-| `Http` | `IHttpClientFactory` + Polly (retry) | ✅ |
+| `Http` | `IHttpClientFactory` + retry bawaan Rakit (tanpa Polly) | ✅ |
 | `DB` | EF Core `DbContext`, `Database.SqlQuery` | – (pakai SQLite in-memory) |
 | `Storage` | abstraksi `IFilesystem`; driver local, S3 (AWSSDK, kompatibel MinIO) | ✅ |
 | `Auth` | cookie authentication ASP.NET Core | `ActingAs()` |
-| `Hash` | bcrypt / PBKDF2 | – |
+| `Hash` | PBKDF2-SHA256 (`Rfc2898DeriveBytes`, 600k iterasi default) | – |
 | `Gate` | `IAuthorizationService` + policy | ✅ |
 | `Queue` | `Rakit.Queue` (driver sync, database, redis) | ✅ |
 | `Event` | dispatcher in-process Rakit; listener bisa `IShouldQueue` | ✅ |
@@ -287,7 +285,14 @@ Route.Resource<PostController>("/posts");
   bukan file yang di-load saat runtime).
 - Named route + helper `Url.Route("users.store")`.
 - Route model binding: parameter `User user` otomatis di-resolve dari `{user}` lewat model binder MVC
-  untuk semua turunan `Model<T>`.
+  untuk semua turunan `Model<T>`; tidak ditemukan → 404.
+- `Route.Resource<PostController>("/posts")` → nama `posts.index` ... `posts.destroy`, parameter `{post}`.
+- Middleware route lewat alias: `auth`, `guest` bawaan; alias aplikasi `Route.AliasMiddleware<T>("admin")`.
+- Form HTML memakai `_method` (PUT/PATCH/DELETE) lewat `UseHttpMethodOverride`.
+- Template menambahkan `<Using Include="Rakit.Route" Alias="Route" />` karena `Microsoft.AspNetCore.Routing.Route`
+  juga ada di implicit usings.
+- Namespace controller di template `RakitApp.Controllers` (bukan `RakitApp.Http.Controllers`): namespace `Http`
+  akan menutupi facade `Http` di dalam controller.
 
 ### 6.2 Database & Model (active record gaya Eloquent)
 
@@ -296,7 +301,7 @@ Keputusan: **active record penuh** di atas EF Core, semirip mungkin dengan Eloqu
 ```csharp
 [Table("users"), Connection("pgsql")]
 public class User : Model<User> {
-    public int Id { get; set; }
+    public long Id { get; set; }                                                  // t.Id() = bigint
     [Fillable] public string FirstName { get; set; } = "";
     [Fillable] public string LastName  { get; set; } = "";
     [Hidden, Cast(typeof(Hashed))] public string Password { get; set; } = "";  // di-hash saat save, dilewati jika sudah ter-hash
@@ -305,7 +310,7 @@ public class User : Model<User> {
     public string Nickname { get; set => field = value.Trim(); }                 // mutator sederhana (tanpa DI)
 
     public List<Post> Posts { get; set; } = [];                                  // relasi = navigation property EF
-    public static IQuery<User> Active(IQuery<User> q) => q.Where(u => u.IsActive); // scope
+    public static Query<User> Active(Query<User> q) => q.Where(u => u.IsActive);   // scope
 }
 
 var user = await User.Find(1);
@@ -332,14 +337,18 @@ await user.Delete();
 | `$casts` | `[Cast(typeof(...))]` → `ValueConverter` EF Core |
 | `$table`, `$connection` | `[Table]` (bawaan DataAnnotations), `[Connection]` |
 | `isDirty()`, `getChanges()` | dari `ChangeTracker` EF |
-| local scope | static method `IQuery<T> → IQuery<T>` |
+| local scope | static method `Query<T> → Query<T>` |
 | `with()` | `With()` → `Include()` |
 
 **Implementasi**
 - `Model<T>` me-resolve `DbContext` dari scope aktif (`ServiceScope`).
 - `DbContext` dibangun otomatis dari semua turunan `Model<T>`; atribut diterjemahkan ke model builder EF.
 - `Save()` otomatis attach ke context aktif jika model detached (misalnya model dari request yang disimpan di dalam job).
-- Static query (`User.Where`, `User.Find`) mengembalikan `IQuery<T>` pembungkus `IQueryable<T>`.
+- Static query (`User.Where`, `User.Find`) mengembalikan `Query<T>` pembungkus `IQueryable<T>`.
+- Tidak ada lazy loading: relasi dimuat dengan `With()` (eager) atau `await model.Load(m => m.Posts)`.
+- Konvensi nama: tabel jamak snake_case (`[Table]` untuk pengecualian), kolom snake_case,
+  tabel pivot many-to-many `post_tag` dengan kolom `post_id`/`tag_id`.
+- Model events dikirim lewat facade `Event` (`Created<User>`, `Updating<User>`, ...), jadi `Event.Fake()` ikut menangkapnya.
 - Multi-koneksi via `config/database.json`:
   ```json
   { "default": "pgsql",
@@ -357,6 +366,7 @@ await user.Delete();
 
 ```csharp
 // database/migrations/2026_01_01_000000_create_users_table.cs
+[Migration("2026_01_01_000000_create_users_table")]   // nama = urutan, seperti nama file Laravel
 public class CreateUsersTable : Migration {
     public override void Up() => Schema.Create("users", t => {
         t.Id();
@@ -393,14 +403,14 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
 - Mesin queue dibangun sendiri (bukan Hangfire), identik dengan Laravel.
 - Payload job diserialisasi ke JSON (tipe + property publik). Primary constructor tidak didukung
   karena parameternya menjadi field privat.
-- `Handle()` tanpa parameter; service diambil lewat facade atau constructor injection
-  (job di-resolve dari DI lalu property payload diisi).
+- `Handle()` tanpa parameter; service diambil lewat facade atau `Service<T>()` (constructor injection
+  tidak didukung karena job dibuat ulang dari JSON).
 - Driver: `sync`, `database` (fase awal), `redis` (fase 10).
-- Tabel `jobs` dan `failed_jobs`. Pengambilan job: `SELECT ... FOR UPDATE SKIP LOCKED` di pgsql/mysql/sqlserver;
-  di SQLite hanya satu worker (cukup untuk dev/test).
+- Tabel `jobs` dan `failed_jobs` (migration ada di template). Job diklaim dengan `UPDATE` bersyarat
+  (bukan `SELECT ... FOR UPDATE SKIP LOCKED`), jadi aman untuk banyak worker di semua provider termasuk SQLite.
 - Worker: `BackgroundService`, dijalankan via `rakit queue:work` atau bersama web app; graceful shutdown
   menunggu job yang sedang berjalan.
-- Retry, backoff, timeout job, `rakit queue:retry`, `queue:failed`, `queue:flush`.
+- Retry, backoff, `queue:retry`, `queue:failed`, `queue:flush`. Timeout job belum ada (job yang macet tidak bisa dihentikan paksa di .NET).
 - Model di dalam job diserialisasi sebagai ID lalu di-fetch ulang (seperti `SerializesModels`).
 
 ### 6.4 Notification
@@ -424,7 +434,10 @@ await Notification.Send(users, new InvoicePaid(invoice));
 - Razor Views (`.cshtml`) lewat MVC sebagai pengganti Blade; layout, section, partial sudah tersedia.
   Controller mengembalikan `View(...)` seperti biasa.
 - Komponen gaya Blade via View Components / Tag Helpers: `<x-button variant="primary">`.
-- Helper: `@Route("users.index")`, `@Csrf()`, `@Old("name")`, `@Errors("name")`, `@Vite(...)` atau setara.
+- Base view `RakitPage<TModel>` (`@inherits` di `_ViewImports`) dengan helper `@Route("users.index")`, `@Csrf()`,
+  `@Method("PUT")`, `@Old("name")`, `@Errors("name")`, `@Error("name")`. `@Csrf()` wajib di setiap form POST
+  yang punya atribut `action` (seperti `@csrf` di Blade).
+- Aset: `npm run build` (Tailwind CLI + salin Alpine) ke `wwwroot/build`; layout memakai `asp-append-version`.
 - Integrasi Tailwind CSS (build via Tailwind CLI) dan Alpine.js bawaan template.
 
 ### 6.6 Live Components (ala Livewire)
@@ -473,7 +486,8 @@ public class StoreUserRequest : FormRequest {
 }
 ```
 Di atas FluentValidation; gagal validasi = redirect back dengan errors + old input (web)
-atau 422 JSON (API).
+atau 422 JSON (API). Kelas ditulis `StoreUserRequest : FormRequest<StoreUserRequest>` (C# butuh tipe diri sendiri
+sebagai parameter generik). Flash data (errors, old input, `With()`) hidup tepat satu request, seperti Laravel.
 
 ### 6.8 Auth (gaya Laravel Breeze)
 
@@ -483,7 +497,7 @@ dan controller-nya di-generate ke aplikasi sehingga sepenuhnya milik developer.
 **Inti (di `Rakit.Auth`)**
 - Facade `Auth` di atas cookie authentication bawaan ASP.NET Core:
   `Auth.Attempt()`, `Auth.Login(user)`, `Auth.User()`, `Auth.Id()`, `Auth.Check()`, `Auth.Logout()`.
-- Facade `Hash`: `Hash.Make()`, `Hash.Check()`, `Hash.NeedsRehash()` (bcrypt atau PBKDF2).
+- Facade `Hash`: `Hash.Make()`, `Hash.Check()`, `Hash.NeedsRehash()` (PBKDF2-SHA256; `Hash.IsHashed()` dipakai cast `Hashed`).
 - User adalah `Model<User>` biasa yang mengimplementasikan `IAuthenticatable`.
 - Middleware `auth` dan `guest`; `Redirect.Intended()` setelah login.
 - Remember me (token di tabel users), rate limiting login (ASP.NET Core rate limiter).
@@ -524,6 +538,11 @@ rakit route:list
 ```
 Command kustom aplikasi di-discover otomatis dari `app/Console/Commands`.
 
+Sudah ada (Fase 2–5): command bawaan dijalankan lewat aplikasi itu sendiri, seperti artisan:
+`dotnet run -- migrate | migrate:rollback | migrate:reset | migrate:fresh | migrate:status | db:check |
+queue:work | queue:failed | queue:retry | queue:flush | route:list | list`.
+Fase 6: tool `rakit` meneruskan ke `dotnet run --`, ditambah generator `make:*` dan command aplikasi.
+
 ### 6.10 Testing
 
 ```csharp
@@ -540,17 +559,20 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 
 | Fase | Isi | Selesai jika |
 |---|---|---|
-| 0 | Solution, CI, template `rakit-app`, `samples/SampleApp` (blog) | `dotnet new rakit-app` jalan dan render halaman |
-| 1 | Core: bootstrap, ServiceScope, Facade + Fake (`AsyncLocal`), ServiceProvider, `Config`, `Log`, `Crypt`, `Hash`; Support: `Str`, `Arr`, `Collection` | Facade jalan di request, background service, CLI; test paralel dengan Fake hijau |
-| 2 | **Vertical slice:** `Route` + controller MVC + view helper + Tailwind/Alpine; `Model<T>` minimal (Find, Where, Create, Update, Delete, Fillable, Hidden, `Hashed`); `Schema` builder + `rakit migrate` (sqlite, pgsql); FormRequest; Auth dasar (`Auth`, middleware auth/guest, login/register/logout ditulis di sample app) | Di sample blog: register, login, CRUD post dengan error validasi + old input, kode sama di sqlite dan pgsql |
-| 3 | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
-| 4 | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
-| 5 | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
+| 0 ✅ | Solution, CI, template `rakit-app`, `samples/SampleApp` (blog) | `dotnet new rakit-app` jalan dan render halaman |
+| 1 ✅ | Core: bootstrap, ServiceScope, Facade + Fake (`AsyncLocal`), ServiceProvider, `Config`, `Log`, `Crypt`, `Hash`; Support: `Str`, `Arr`, `Collection` | Facade jalan di request, background service, CLI; test paralel dengan Fake hijau |
+| 2 ✅ | **Vertical slice:** `Route` + controller MVC + view helper + Tailwind/Alpine; `Model<T>` minimal (Find, Where, Create, Update, Delete, Fillable, Hidden, `Hashed`); `Schema` builder + `rakit migrate` (sqlite, pgsql); FormRequest; Auth dasar (`Auth`, middleware auth/guest, login/register/logout ditulis di sample app) | Di sample blog: register, login, CRUD post dengan error validasi + old input, kode sama di sqlite dan pgsql |
+| 3 ✅* | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
+| 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
+| 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
 | 6 | CLI `rakit`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
 | 7 | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
 | 10 | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
+
+\* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
+(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push.
 
 ## 8. Keputusan
 
@@ -569,7 +591,8 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 - Fake facade disimpan di `AsyncLocal` agar aman untuk test paralel.
 - Distribusi NuGet: satu paket inti `Rakit` + paket terpisah hanya untuk dependensi berat
   (`Rakit.Database.Postgres`, `Rakit.Database.MySql`, `Rakit.Database.SqlServer`, `Rakit.Storage.S3`, `Rakit.Redis`),
-  plus `Rakit.Cli` (dotnet tool) dan template `rakit-app`. Project di `src/` tetap dipisah per modul untuk kerapian kode.
+  dimuat otomatis berdasarkan nama driver di config; namespace-nya `Rakit.Drivers` (bukan `Rakit.Storage.*`, yang akan menutupi facade `Storage`),
+  plus `Rakit.Cli` (dotnet tool) dan template `rakit-app`. Paket inti = satu project `src/Rakit`, modul dipisah per folder.
 - Target: **internal dulu**; dibuka ke publik setelah API stabil (setelah Fase 10). Breaking change bebas sebelum itu.
 - Roadmap: vertical slice dulu (Fase 2), lalu modul dilengkapi.
 

@@ -1,0 +1,9 @@
+@model Post
+@{
+    ViewData["Title"] = "New post";
+}
+<h1 class="mb-6 text-2xl font-bold">New post</h1>
+<form method="post" action="@Route("posts.store")" class="space-y-4">
+    @Csrf()
+    <partial name="_Form" model="Model" />
+</form>

@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 
-namespace RakitApp.Http.Controllers;
+// Not RakitApp.Http.Controllers: an "Http" namespace would hide the Http client facade inside controllers.
+namespace RakitApp.Controllers;
 
-public class HomeController(IConfiguration config) : Controller
+public class HomeController : BaseController
 {
-    public IActionResult Index() => View(model: config["app:name"]);
+    public IActionResult Index() => View(model: Config.Get<string>("app.name"));
 }
