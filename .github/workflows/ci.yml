@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet test Rakit.slnx
+
+      # Smoke test template: app baru dari `dotnet new rakit-app` harus build
+      - run: dotnet new install ./templates/rakit-app
+      - run: dotnet new rakit-app -n SmokeApp -o "$RUNNER_TEMP/SmokeApp"
+      - run: dotnet build "$RUNNER_TEMP/SmokeApp"

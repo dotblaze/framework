@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleApp/SampleApp.csproj" />
+  </Folder>
+  <Folder Name="/templates/" />
+  <Folder Name="/templates/rakit-app/">
+    <Project Path="templates/rakit-app/RakitApp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SampleApp.Tests/SampleApp.Tests.csproj" />
+  </Folder>
+</Solution>
