@@ -196,4 +196,4 @@ In plain C# code, such as an `@{ ... }` block or an `@if (...)` condition, gener
 
 > [!NOTE]
 > - Blade-style components such as `<x-button variant="primary">` are not provided. Use partials, tag helpers, or view components from ASP.NET Core.
-> - Live Components (Livewire-style) are planned for Phases 8 and 9.
+> - For Livewire-style interactivity, see [Live Components](live.md).

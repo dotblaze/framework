@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · @(Config.Get<string>("app.name"))</title>
     <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
+    @Live.Scripts()
     <script defer src="~/build/alpine.js" asp-append-version="true"></script>
 </head>
 <body class="min-h-screen bg-gray-50 text-gray-900">
@@ -15,8 +16,7 @@
                 @if (Auth.Check())
                 {
                     <a href="@Route("posts.index")">Posts</a>
-                    <a href="@Route("notifications.index")" x-data="{ unread: @(await Auth.User<User>()!.UnreadNotifications().Count()) }"
-                       x-on:notification.window="unread++">Notifications <span x-show="unread > 0" x-text="unread" class="rounded-full bg-indigo-600 px-2 text-xs text-white"></span></a>
+                    @(await Live.Render<NotificationBell>())
                     <span class="text-gray-500">@(Auth.User<User>()!.Name)</span>
                     <form method="post" action="@Route("logout")">
                         @Csrf()
@@ -43,11 +43,11 @@
     </main>
     @if (Auth.Check())
     {
-        @* Broadcast notifications: SignalR connects to /broadcasting with the login cookie; each one becomes a "notification" window event. *@
+        @* Broadcast notifications: SignalR connects to /broadcasting with the login cookie; each one refreshes the live bell and list. *@
         <script src="~/build/signalr.js" asp-append-version="true"></script>
         <script>
             const connection = new signalR.HubConnectionBuilder().withUrl("/broadcasting").withAutomaticReconnect().build();
-            connection.on("notification", n => window.dispatchEvent(new CustomEvent("notification", { detail: n })));
+            connection.on("notification", n => Live.dispatch("notification-received", n));
             connection.start();
         </script>
     }

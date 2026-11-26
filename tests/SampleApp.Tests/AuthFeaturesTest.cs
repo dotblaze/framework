@@ -161,10 +161,10 @@ public class NotificationPageTest(BlogApp app) : IClassFixture<BlogApp>
         var page = await owner.GetStringAsync("/notifications");
         Assert.Contains("Notified post", page);
         Assert.Contains("border-indigo-600", page);
-        Assert.Contains("x-data=\"{ unread: 1 }\"", page);
+        Assert.Contains("data-unread=\"1\"", page);
 
         await owner.Submit("/notifications", "/notifications/read", []);
-        Assert.Contains("x-data=\"{ unread: 0 }\"", await owner.GetStringAsync("/notifications"));
+        Assert.Contains("data-unread=\"0\"", await owner.GetStringAsync("/notifications"));
     }
 }
 

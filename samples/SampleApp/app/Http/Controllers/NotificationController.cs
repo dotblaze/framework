@@ -5,7 +5,8 @@ namespace SampleApp.Controllers;
 
 public class NotificationController : BaseController
 {
-    public async Task<IActionResult> Index() => View(await Auth.User<User>()!.Notifications().Get());
+    // The list is a live component (app/Live/NotificationList.cs); MarkAllRead below is the no-JavaScript fallback.
+    public IActionResult Index() => View();
 
     public async Task<IActionResult> MarkAllRead()
     {

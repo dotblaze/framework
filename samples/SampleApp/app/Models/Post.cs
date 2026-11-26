@@ -6,6 +6,7 @@ public class Post : Model<Post>
     public long UserId { get; set; }
     [Fillable] public string Title { get; set; } = "";
     [Fillable] public string Body { get; set; } = "";
+    public string? CoverPath { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 

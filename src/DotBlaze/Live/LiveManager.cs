@@ -1,0 +1,433 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Html;
+using Microsoft.AspNetCore.Routing;
+
+namespace DotBlaze;
+
+/// <summary>Render live components in a view: <c>@await Live.Render&lt;Counter&gt;()</c>, and add <c>@Live.Scripts()</c> to the layout.</summary>
+public static class Live
+{
+    static LiveManager Manager => Facade.Resolve<LiveManager>();
+
+    /// <summary>
+    /// Render a component. <paramref name="parameters"/> set its public properties before Mount().
+    /// <paramref name="key"/> identifies a child inside another live component across re-renders (default: its position).
+    /// <paramref name="lazy"/>: render <see cref="LiveComponent.Placeholder"/> first and load the component right after the page.
+    /// </summary>
+    public static Task<IHtmlContent> Render<T>(object? parameters = null, string? key = null, bool lazy = false) where T : LiveComponent =>
+        Manager.RenderTag(typeof(T), parameters, key, lazy);
+
+    /// <summary>Render a component by name, e.g. "contact-form".</summary>
+    public static Task<IHtmlContent> Render(string name, object? parameters = null, string? key = null, bool lazy = false) =>
+        Manager.RenderTag(Manager.Registry.TypeOf(name) ?? throw new InvalidOperationException($"Unknown live component '{name}'."), parameters, key, lazy);
+
+    /// <summary>The CSRF token, styles, and script (morphdom + live.js). Put it in the layout's &lt;head&gt;, before Alpine.</summary>
+    public static IHtmlContent Scripts() => Manager.Scripts();
+}
+
+/// <summary>Live component types in the application assembly, by name.</summary>
+internal sealed class LiveRegistry
+{
+    readonly Dictionary<string, Type> byName;
+
+    public LiveRegistry(AppAssembly app)
+    {
+        byName = new(StringComparer.Ordinal);
+        foreach (var type in app.Types(typeof(LiveComponent)))
+            if (!byName.TryAdd(NameOf(type), type))
+                throw new InvalidOperationException($"Two live components are named '{NameOf(type)}': {byName[NameOf(type)].FullName} and {type.FullName}.");
+    }
+
+    public Type? TypeOf(string name) => byName.GetValueOrDefault(name);
+
+    public static string NameOf(Type type) => Naming.Snake(type.Name).Replace('_', '-');
+}
+
+/// <summary>Reflection data per component type: state properties, callable actions, hooks, and listeners.</summary>
+internal sealed class LiveType
+{
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, LiveType> cache = new();
+    public static LiveType Of(Type type) => cache.GetOrAdd(type, t => new LiveType(t));
+
+    static readonly HashSet<string> Reserved = ["Mount", "Boot", "Hydrate", "Dehydrate", "Updating", "Updated", "Rendering", "Placeholder", "Rules", "Validate", "ValidateOnly",
+        "Error", "HasError", "HasErrors", "AddError", "ResetErrors", "Dispatch", "DispatchTo", "DispatchSelf", "Redirect", "RedirectRoute", "Flash", "SkipRender"];
+
+    public PropertyInfo[] Properties { get; }
+    public Dictionary<string, MethodInfo> Actions { get; }
+    public Dictionary<string, MethodInfo[]> Listeners { get; }
+
+    LiveType(Type type)
+    {
+        Properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.GetMethod is { IsPublic: true } && p.SetMethod is { IsPublic: true } && p.GetIndexParameters().Length == 0 && !IsBase(p.DeclaringType!))
+            .ToArray();
+        var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(m => !m.IsSpecialName && !m.IsGenericMethod && !IsBase(m.GetBaseDefinition().DeclaringType!) && !Reserved.Contains(m.Name)
+                        && !m.Name.StartsWith("Updating") && !m.Name.StartsWith("Updated")
+                        && m.GetParameters().All(p => !p.ParameterType.IsByRef))
+            .ToList();
+        Actions = methods.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Listeners = methods.SelectMany(m => m.GetCustomAttributes<OnAttribute>().Select(a => (a.Event, m)))
+            .GroupBy(x => x.Event).ToDictionary(g => g.Key, g => g.Select(x => x.m).ToArray());
+    }
+
+    static bool IsBase(Type t) => t == typeof(object) || t == typeof(LiveComponent) || t.IsGenericType && t.GetGenericTypeDefinition() == typeof(LiveComponent<>);
+
+    public PropertyInfo? Property(string name) => Properties.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsLocked(PropertyInfo p) => p.IsDefined(typeof(LockedAttribute))
+        || ModelJson.IsModel(p.PropertyType)
+        || p.PropertyType.IsGenericType && p.PropertyType.GetGenericArguments().Any(ModelJson.IsModel);
+}
+
+/// <summary>The request the browser sends to /_live/update.</summary>
+internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls);
+internal sealed record LiveCall(string Method, List<JsonElement>? Params);
+
+internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
+{
+    public LiveRegistry Registry => registry;
+    readonly IDataProtector signer = protection.CreateProtector("DotBlaze.Live.Snapshot");
+
+    // Children rendered by the component that is currently rendering (an update re-render keeps existing children).
+    static readonly AsyncLocal<RenderScope?> scope = new();
+    sealed class RenderScope(Dictionary<string, LiveChild> previous)
+    {
+        public Dictionary<string, LiveChild> Previous { get; } = previous;
+        public Dictionary<string, LiveChild> Children { get; } = [];
+        public int Position;
+    }
+
+    // ---- first render ----
+
+    public async Task<IHtmlContent> RenderTag(Type type, object? parameters, string? key, bool lazy)
+    {
+        var parent = scope.Value;
+        key ??= parent is null ? null : "p" + parent.Position++;
+        if (parent is not null && key is not null && parent.Previous.TryGetValue(key, out var existing))
+        {
+            // Already on the page: the browser keeps it (and its state) when the parent is patched.
+            parent.Children[key] = existing;
+            return new HtmlString($"<{existing.Tag} live:id=\"{existing.Id}\"></{existing.Tag}>");
+        }
+
+        var component = Create(type);
+        component.State.Id = Str.Random(20);
+        foreach (var (name, value) in Naming.ToDictionary(parameters))
+        {
+            var prop = LiveType.Of(type).Property(name) ?? throw new ArgumentException($"{type.Name} has no public property '{name}'.");
+            prop.SetValue(component, Values.To(value, prop.PropertyType));
+        }
+
+        await component.Boot();
+        string html;
+        if (lazy)
+        {
+            component.State.Lazy = true;
+            html = component.Placeholder();
+        }
+        else
+        {
+            await component.Mount();
+            await component.Rendering();
+            html = await RenderView(component);
+        }
+        await component.Dehydrate();
+        var result = WithRootAttributes(component, html, out var tag);
+        if (parent is not null && key is not null) parent.Children[key] = new LiveChild(component.Id, tag);
+        return new HtmlString(result);
+    }
+
+    // ---- updates ----
+
+    public async Task<object> Update(LiveRequest request)
+    {
+        var (component, type) = Restore(request.Snapshot, request.Checksum);
+        await component.Boot();
+        await component.Hydrate();
+
+        try
+        {
+            foreach (var (name, value) in request.Updates ?? [])
+                await ApplyUpdate(component, type, name, value);
+
+            foreach (var call in request.Calls ?? [])
+                await Call(component, type, call);
+        }
+        catch (LiveValidationException) { }   // errors are on the component; render them
+
+        string? html = null;
+        if (!component.State.SkipRender)
+        {
+            await component.Rendering();
+            html = await RenderView(component);
+        }
+        await component.Dehydrate();
+        component.State.TempData?.Save();
+
+        var (snapshot, checksum) = Snapshot(component);
+        return new
+        {
+            html = html is null ? null : WithRootAttributes(component, html, out _, includeSnapshot: false),
+            snapshot,
+            checksum,
+            effects = new
+            {
+                redirect = component.State.Redirect,
+                dispatches = component.State.Dispatches.Select(d => new { name = d.Name, data = d.Data, to = d.To }),
+            },
+        };
+    }
+
+    async Task ApplyUpdate(LiveComponent component, LiveType type, string name, JsonElement value)
+    {
+        var prop = type.Property(name) ?? throw new LiveException($"{component.GetType().Name} has no public property '{name}'.");
+        if (LiveType.IsLocked(prop)) throw new LiveException($"The {prop.Name} property is locked and cannot be updated from the browser.", StatusCodes.Status403Forbidden);
+
+        object? parsed;
+        try
+        {
+            parsed = value.ValueKind == JsonValueKind.String && value.GetString() == "" && (Nullable.GetUnderlyingType(prop.PropertyType) is not null)
+                ? null
+                : value.Deserialize(prop.PropertyType, LiveJson.Options);
+        }
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
+        {
+            component.ResetErrors(prop.Name);
+            component.AddError(prop.Name, $"The {Naming.Snake(prop.Name).Replace('_', ' ')} field is invalid.");
+            return;
+        }
+
+        await component.Updating(prop.Name, parsed);
+        await InvokeHook(component, "Updating" + prop.Name, parsed);
+        prop.SetValue(component, parsed);
+        await component.Updated(prop.Name);
+        await InvokeHook(component, "Updated" + prop.Name, parsed);
+    }
+
+    static async Task InvokeHook(LiveComponent component, string name, object? value)
+    {
+        var method = component.GetType().GetMethod(name, BindingFlags.Public | BindingFlags.Instance);
+        if (method is null) return;
+        var result = method.Invoke(component, method.GetParameters().Length == 1 ? [value] : []);
+        if (result is Task task) await task;
+    }
+
+    async Task Call(LiveComponent component, LiveType type, LiveCall call)
+    {
+        switch (call.Method)
+        {
+            case "$refresh": return;
+            case "__lazyLoad":
+                if (!component.State.Lazy) return;
+                component.State.Lazy = false;
+                await component.Mount();
+                return;
+            case "__dispatch":
+                var name = call.Params is [{ ValueKind: JsonValueKind.String } n, ..] ? n.GetString()! : throw new LiveException("Missing event name.");
+                foreach (var listener in type.Listeners.GetValueOrDefault(name) ?? [])
+                    await Invoke(component, listener, call.Params.Count > 1 ? [call.Params[1]] : []);
+                return;
+        }
+
+        if (!type.Actions.TryGetValue(call.Method, out var method))
+            throw new LiveException($"{component.GetType().Name} has no public action '{call.Method}'.", StatusCodes.Status404NotFound);
+        await Invoke(component, method, call.Params ?? []);
+    }
+
+    static async Task Invoke(LiveComponent component, MethodInfo method, List<JsonElement> args)
+    {
+        var parameters = method.GetParameters();
+        var values = new object?[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (i < args.Count)
+            {
+                try { values[i] = args[i].Deserialize(parameters[i].ParameterType, LiveJson.Options); }
+                catch (JsonException) { throw new LiveException($"Invalid argument '{parameters[i].Name}' for {method.Name}."); }
+            }
+            else if (parameters[i].HasDefaultValue) values[i] = parameters[i].DefaultValue;
+            else throw new LiveException($"{method.Name} needs the argument '{parameters[i].Name}'.");
+        }
+        var result = method.Invoke(component, values);
+        if (result is Task task) await task;
+    }
+
+    // ---- snapshot ----
+
+    LiveComponent Create(Type type) => (LiveComponent)ActivatorUtilities.CreateInstance(ServiceScope.Current, type);
+
+    (string Snapshot, string Checksum) Snapshot(LiveComponent component)
+    {
+        var type = LiveType.Of(component.GetType());
+        var data = new JsonObject();
+        foreach (var prop in type.Properties)
+            data[prop.Name] = JsonSerializer.SerializeToNode(prop.GetValue(component), prop.PropertyType, LiveJson.Options);
+
+        var memo = new JsonObject
+        {
+            ["id"] = component.Id,
+            ["name"] = component.Name,
+            ["errors"] = JsonSerializer.SerializeToNode(component.State.Errors),
+            ["children"] = JsonSerializer.SerializeToNode(component.State.Children),
+            ["listeners"] = JsonSerializer.SerializeToNode(type.Listeners.Keys.ToArray()),
+            ["lazy"] = component.State.Lazy,
+        };
+        var snapshot = new JsonObject { ["data"] = data, ["memo"] = memo }.ToJsonString();
+        return (snapshot, signer.Protect(Digest(snapshot)));
+    }
+
+    (LiveComponent Component, LiveType Type) Restore(string snapshot, string checksum)
+    {
+        try
+        {
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(signer.Unprotect(checksum)), Encoding.ASCII.GetBytes(Digest(snapshot))))
+                throw new LiveException("The component snapshot has been tampered with.", StatusCodes.Status403Forbidden);
+        }
+        catch (CryptographicException) { throw new LiveException("The component snapshot has been tampered with.", StatusCodes.Status403Forbidden); }
+
+        var root = JsonNode.Parse(snapshot)!;
+        var memo = root["memo"]!;
+        var componentType = registry.TypeOf(memo["name"]!.GetValue<string>()) ?? throw new LiveException("Unknown component.", StatusCodes.Status404NotFound);
+        var component = Create(componentType);
+        component.State.Id = memo["id"]!.GetValue<string>();
+        component.State.Errors = new(memo["errors"].Deserialize<Dictionary<string, string[]>>() ?? [], StringComparer.OrdinalIgnoreCase);
+        component.State.Children = memo["children"].Deserialize<Dictionary<string, LiveChild>>() ?? [];
+        component.State.Lazy = memo["lazy"]?.GetValue<bool>() ?? false;
+
+        var type = LiveType.Of(componentType);
+        var data = root["data"]!.AsObject();
+        foreach (var prop in type.Properties)
+            if (data.TryGetPropertyValue(prop.Name, out var value))
+                prop.SetValue(component, value.Deserialize(prop.PropertyType, LiveJson.Options));
+        return (component, type);
+    }
+
+    static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    // ---- rendering ----
+
+    async Task<string> RenderView(LiveComponent component)
+    {
+        var previous = scope.Value;
+        var current = new RenderScope(component.State.Children);
+        scope.Value = current;
+        try
+        {
+            var html = await views.Render(component.View, component);
+            component.State.Children = current.Children;
+            return html;
+        }
+        finally { scope.Value = previous; }
+    }
+
+    string WithRootAttributes(LiveComponent component, string html, out string tag, bool includeSnapshot = true)
+    {
+        var match = RootTag().Match(html);
+        if (!match.Success) throw new InvalidOperationException($"The view of live component '{component.Name}' must have one root HTML element.");
+        tag = match.Groups["tag"].Value;
+        var attributes = $" live:id=\"{component.Id}\"";
+        if (includeSnapshot)
+        {
+            var (snapshot, checksum) = Snapshot(component);
+            attributes += $" live:snapshot=\"{WebUtility.HtmlEncode(snapshot)}\" live:checksum=\"{WebUtility.HtmlEncode(checksum)}\"";
+            if (component.State.Lazy) attributes += " live:lazy";
+        }
+        var at = match.Groups["tag"].Index + match.Groups["tag"].Length;
+        return html[..at] + attributes + html[at..];
+    }
+
+    [GeneratedRegex(@"^\s*(?:<!--.*?-->\s*)*<(?<tag>[a-zA-Z][\w:-]*)", RegexOptions.Singleline)]
+    private static partial Regex RootTag();
+
+    // ---- assets ----
+
+    public IHtmlContent Scripts()
+    {
+        var context = accessor.HttpContext ?? throw new InvalidOperationException("Live.Scripts() must be called while rendering a page.");
+        var token = services.GetRequiredService<IAntiforgery>().GetAndStoreTokens(context).RequestToken;
+        return new HtmlString(
+            $"<meta name=\"live-token\" content=\"{WebUtility.HtmlEncode(token)}\" />" +
+            "<style>[live\\:loading]:not([live\\:loading\\.remove]),[live\\:cloak]{display:none}</style>" +
+            $"<script src=\"/_live/live.js?v={LiveAssets.Version}\" defer></script>");
+    }
+}
+
+internal static class LiveJson
+{
+    // Models by id (like queued jobs), numbers accepted as strings (form inputs), LiveFile as its token.
+    public static JsonSerializerOptions Options { get; } = new(JobSerializer.Options);
+}
+
+internal static class LiveAssets
+{
+    public static readonly byte[] Script = Load();
+    public static readonly string Version = Convert.ToHexString(SHA256.HashData(Script))[..12].ToLowerInvariant();
+
+    static byte[] Load()
+    {
+        var assembly = typeof(LiveAssets).Assembly;
+        string Read(string name)
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream("DotBlaze.Live." + name)!);
+            return reader.ReadToEnd();
+        }
+        return Encoding.UTF8.GetBytes(Read("morphdom.min.js") + "\n" + Read("live.js"));
+    }
+}
+
+/// <summary>The /_live endpoints: component updates, file uploads, and the script.</summary>
+internal static class LiveEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/_live/live.js", (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Results.Bytes(LiveAssets.Script, "text/javascript; charset=utf-8");
+        });
+
+        app.MapPost("/_live/update", async (HttpContext context, IAntiforgery antiforgery, LiveManager live) =>
+        {
+            if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
+            LiveRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<LiveRequest>(); }
+            catch (JsonException) { request = null; }
+            if (request is null) return Results.BadRequest(new { message = "Invalid live request." });
+
+            try { return Results.Json(await live.Update(request)); }
+            catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
+        });
+
+        app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads) =>
+        {
+            if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
+            if (!context.Request.HasFormContentType) return Results.BadRequest(new { message = "Expected multipart form data." });
+            var form = await context.Request.ReadFormAsync();
+            if (form.Files.Count == 0) return Results.BadRequest(new { message = "No file uploaded." });
+            if (form.Files.Any(f => f.Length > uploads.MaxBytes))
+                return Results.Json(new { message = $"The file may not be larger than {uploads.MaxBytes / 1024} kilobytes." }, statusCode: 413);
+
+            var tokens = new List<string>();
+            foreach (var file in form.Files) tokens.Add((await uploads.Save(file)).Token);
+            return Results.Json(new { tokens });
+        }).DisableAntiforgery();
+    }
+
+    static async Task<bool> Csrf(HttpContext context, IAntiforgery antiforgery)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context);
+            return true;
+        }
+        catch (AntiforgeryValidationException) { return false; }
+    }
+}

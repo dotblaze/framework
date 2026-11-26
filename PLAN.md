@@ -479,7 +479,8 @@ public class Counter : LiveComponent {
   <button live:click="Increment">+</button>
 </div>
 ```
-Pemakaian: `<live:counter />` atau `@await Live.Render<Counter>()`.
+Pemakaian: `@(await Live.Render<Counter>())` (tanda kurung wajib untuk generic di markup Razor). Sintaks tag `<live:counter />`
+tidak dibuat: tag helper tidak bisa mencocokkan nama tag dengan wildcard tanpa memeriksa setiap elemen.
 
 **Alur (HTTP saja, tanpa SignalR, bukan Blazor circuit):**
 1. Render awal: state publik diserialisasi ke JSON, ditandatangani dengan Data Protection
@@ -496,6 +497,19 @@ lifecycle hook (`Mount`, `Updated`), polling, upload file, lazy loading.
 
 **Keamanan:** hanya method publik yang ditandai/diizinkan yang bisa dipanggil; snapshot
 yang dimanipulasi ditolak; CSRF wajib. Key Data Protection dibagi antar server (database/Redis).
+
+Fase 8–9 ✅ (`src/DotBlaze/Live`, docs/live.md):
+- Snapshot = JSON `{data, memo}` terbaca oleh klien (untuk `$live`), ditandatangani terpisah (`live:checksum`, Data Protection atas SHA-256).
+  Model di state disimpan sebagai id dan di-fetch ulang; properti model otomatis `[Locked]`.
+- Endpoint minimal API: `POST /_live/update` (CSRF lewat header `RequestVerificationToken`, 419 bila salah), `POST /_live/upload`,
+  `GET /_live/live.js` (morphdom 2.7.8 + live.js, embedded resource, tanpa npm).
+- Nama komponen = kebab-case nama kelas, view `resources/views/live/{name}.cshtml`, namespace aplikasi `X.LiveComponents`
+  (bukan `X.Live`, yang akan menutupi facade `Live`). Hanya tipe di assembly aplikasi yang bisa di-instansiasi.
+- Aksi = method publik yang dideklarasikan di komponen (bukan hook, bukan member base class). `live:model` default deferred (Livewire 3),
+  `.live`/`.debounce.Xms`/`.blur`/`.change`. Validasi: `LiveComponent<TSelf>.Rules` + `Validate()`/`ValidateOnly()`.
+- Anak komponen: dicocokkan per `key` (default posisi); saat parent re-render, server mengirim placeholder dan morphdom melewati anak.
+- Upload: file sementara di `storage/app/live-tmp`, referensi token bertanda tangan 24 jam; `LiveFile.Store()` ke disk.
+- Diuji: `SampleApp.Tests/LiveTest.cs` (HTTP) dan `tests/Browser/live.e2e.js` (Playwright/Chromium, job CI `browser`).
 
 Push dari server ke komponen (realtime) tidak termasuk; SignalR hanya dipakai untuk channel
 `broadcast` di Notification.
@@ -606,8 +620,8 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
 | 6 ✅ | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
 | 7 ✅* | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
-| 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
-| 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
+| 8 ✅ | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
+| 9 ✅ | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
 | 10 | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
 
 \* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI

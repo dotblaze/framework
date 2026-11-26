@@ -19,6 +19,7 @@
     - [Requests](/docs/{{version}}/requests)
     - [Responses](/docs/{{version}}/responses)
     - [Views](/docs/{{version}}/views)
+    - [Live Components](/docs/{{version}}/live)
     - [URL Generation](/docs/{{version}}/urls)
     - [Validation](/docs/{{version}}/validation)
     - [Logging](/docs/{{version}}/logging)

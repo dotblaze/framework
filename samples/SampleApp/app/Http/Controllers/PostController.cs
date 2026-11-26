@@ -7,10 +7,10 @@ namespace SampleApp.Controllers;
 
 public class PostController : BaseController
 {
-    public async Task<IActionResult> Index() =>
-        View(await Post.Scope(Post.Latest).With(p => p.User).Paginate(10));
+    // The list and the form are live components (app/Live/PostSearch.cs, PostForm.cs).
+    public IActionResult Index() => View();
 
-    public IActionResult Create() => View(new Post());
+    public IActionResult Create() => View();
 
     public async Task<IActionResult> Store(PostRequest request)
     {

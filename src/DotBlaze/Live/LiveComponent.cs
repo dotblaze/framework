@@ -1,0 +1,154 @@
+using FluentValidation;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+
+namespace DotBlaze;
+
+/// <summary>
+/// A Livewire-style component: public properties are its state, public methods are actions the browser can call.
+/// The view is resources/views/live/{name}.cshtml (name = kebab-case class name) with the component as its model.
+/// State travels with each request in a signed snapshot; nothing is kept on the server between requests.
+/// </summary>
+public abstract class LiveComponent
+{
+    internal LiveState State { get; } = new();
+
+    /// <summary>The component's id on the page.</summary>
+    public string Id => State.Id;
+
+    /// <summary>The component name, e.g. "contact-form" for ContactForm.</summary>
+    public string Name => LiveRegistry.NameOf(GetType());
+
+    /// <summary>The Razor view to render (default "live/{name}").</summary>
+    public virtual string View => "live/" + Name;
+
+    // ---- lifecycle hooks (Livewire's) ----
+
+    /// <summary>Once, when the component is first rendered; parameters passed to Live.Render are already set.</summary>
+    public virtual Task Mount() => Task.CompletedTask;
+    /// <summary>At the start of every request (first render and updates).</summary>
+    public virtual Task Boot() => Task.CompletedTask;
+    /// <summary>At the start of every update request, after the state is restored.</summary>
+    public virtual Task Hydrate() => Task.CompletedTask;
+    /// <summary>Before a property is updated from the browser. Also <c>Updating{Property}(value)</c> methods.</summary>
+    public virtual Task Updating(string property, object? value) => Task.CompletedTask;
+    /// <summary>After a property is updated from the browser. Also <c>Updated{Property}()</c> methods.</summary>
+    public virtual Task Updated(string property) => Task.CompletedTask;
+    /// <summary>Before every render.</summary>
+    public virtual Task Rendering() => Task.CompletedTask;
+    /// <summary>At the end of every request, before the state is serialized.</summary>
+    public virtual Task Dehydrate() => Task.CompletedTask;
+
+    /// <summary>HTML shown while a lazy component (<c>Live.Render&lt;T&gt;(lazy: true)</c>) loads. One root element.</summary>
+    public virtual string Placeholder() => "<div></div>";
+
+    // ---- validation errors ----
+
+    public IReadOnlyDictionary<string, string[]> Errors => State.Errors;
+    public string? Error(string field) => State.Errors.TryGetValue(Naming.Normalize(field), out var m) ? m.FirstOrDefault() : null;
+    public bool HasError(string field) => State.Errors.ContainsKey(Naming.Normalize(field));
+    public bool HasErrors() => State.Errors.Count > 0;
+
+    /// <summary>Add an error by hand (e.g. "these credentials do not match").</summary>
+    public void AddError(string field, string message) =>
+        State.Errors[Naming.Normalize(field)] = [.. State.Errors.GetValueOrDefault(Naming.Normalize(field)) ?? [], message];
+
+    public void ResetErrors(params string[] fields)
+    {
+        if (fields.Length == 0) State.Errors.Clear();
+        else foreach (var f in fields) State.Errors.Remove(Naming.Normalize(f));
+    }
+
+    // ---- effects ----
+
+    /// <summary>
+    /// Dispatch an event: components with an <see cref="OnAttribute"/> method for it are called, and a browser
+    /// event with that name is fired on window (listen with Alpine's <c>x-on:name.window</c>).
+    /// </summary>
+    protected void Dispatch(string name, object? data = null) => State.Dispatches.Add(new(name, data, null));
+
+    /// <summary>Dispatch only to components of type <typeparamref name="T"/>.</summary>
+    protected void DispatchTo<T>(string name, object? data = null) where T : LiveComponent =>
+        State.Dispatches.Add(new(name, data, LiveRegistry.NameOf(typeof(T))));
+
+    /// <summary>Dispatch only to this component.</summary>
+    protected void DispatchSelf(string name, object? data = null) => State.Dispatches.Add(new(name, data, "@" + Id));
+
+    /// <summary>Navigate the browser to <paramref name="url"/> after this request.</summary>
+    protected void Redirect(string url) => State.Redirect = url;
+
+    protected void RedirectRoute(string name, object? values = null) => State.Redirect = URL.Route(name, values, absolute: false);
+
+    /// <summary>Flash data for the next page (read with TempData["key"]), e.g. before <see cref="Redirect"/>.</summary>
+    protected void Flash(string key, object? value)
+    {
+        var context = Facade.Resolve<IHttpContextAccessor>().HttpContext ?? throw new InvalidOperationException("Flash needs an HTTP request.");
+        var tempData = context.RequestServices.GetRequiredService<ITempDataDictionaryFactory>().GetTempData(context);
+        tempData[key] = value is null or string or int or bool ? value : value.ToString();
+        DotBlaze.Flash.Track(tempData, key);
+        State.TempData = tempData;
+    }
+
+    /// <summary>Do not re-render after this request (the state is still updated).</summary>
+    protected void SkipRender() => State.SkipRender = true;
+}
+
+/// <summary>A live component with validation rules, like a <see cref="FormRequest{TSelf}"/>.</summary>
+public abstract class LiveComponent<TSelf> : LiveComponent where TSelf : LiveComponent<TSelf>
+{
+    public virtual void Rules(RuleSet<TSelf> rules) { }
+
+    /// <summary>Validate every rule. On failure the errors are shown and the current action stops (like Livewire's validate()).</summary>
+    protected async Task Validate()
+    {
+        var rules = new RuleSet<TSelf>();
+        Rules(rules);
+        var result = await rules.ValidateAsync((TSelf)this);
+        ResetErrors();
+        if (result.IsValid) return;
+        foreach (var e in result.Errors) AddError(e.PropertyName, e.ErrorMessage);
+        throw new LiveValidationException();
+    }
+
+    /// <summary>Validate the rules of one property (real-time validation in an Updated hook); other errors are kept.</summary>
+    protected async Task ValidateOnly(string property)
+    {
+        var rules = new RuleSet<TSelf>();
+        Rules(rules);
+        var result = await rules.ValidateAsync((TSelf)this, o => o.IncludeProperties(property));
+        ResetErrors(property);
+        if (result.IsValid) return;
+        foreach (var e in result.Errors) AddError(e.PropertyName, e.ErrorMessage);
+        throw new LiveValidationException();
+    }
+}
+
+/// <summary>Thrown by Validate(): stops the action and renders the component with its errors.</summary>
+public sealed class LiveValidationException() : Exception("The given data was invalid.");
+
+/// <summary>The property cannot be changed from the browser (models are always locked).</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class LockedAttribute : Attribute;
+
+/// <summary>Call this method when the event is dispatched (by a component or by <c>Live.dispatch</c> in JavaScript).</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+public sealed class OnAttribute(string eventName) : Attribute
+{
+    public string Event => eventName;
+}
+
+internal sealed record LiveDispatch(string Name, object? Data, string? To);
+
+/// <summary>Per-request bookkeeping of a component (not part of its public state).</summary>
+internal sealed class LiveState
+{
+    public string Id { get; set; } = "";
+    public Dictionary<string, string[]> Errors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, LiveChild> Children { get; set; } = [];
+    public bool Lazy { get; set; }
+    public List<LiveDispatch> Dispatches { get; } = [];
+    public string? Redirect { get; set; }
+    public bool SkipRender { get; set; }
+    public ITempDataDictionary? TempData { get; set; }
+}
+
+internal sealed record LiveChild(string Id, string Tag);

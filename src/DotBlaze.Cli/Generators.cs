@@ -98,6 +98,7 @@ internal static partial class Generators
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
         ["make:event"] = new("Create an event", "make:event <Name>", [], true, Event),
         ["make:job"] = new("Create a job (queued unless --sync)", "make:job <Name> [--sync]", ["sync"], true, Job),
+        ["make:live"] = new("Create a live component and its view", "make:live <Name>", [], true, Live),
         ["make:mail"] = new("Create a mailable (queued with --queued)", "make:mail <Name> [--queued]", ["queued"], true, Mail),
         ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
         ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
@@ -265,6 +266,48 @@ internal static partial class Generators
             }
 
             """);
+    }
+
+    static bool Live(MakeContext c)
+    {
+        var (path, _, name) = c.Target("app/Live", "LiveComponents");
+        if (c.Name!.Contains('/') || c.Name.Contains('\\'))
+        {
+            c.Error.WriteLine("Live components are found by class name: create them directly in app/Live (no subfolders).");
+            return false;
+        }
+        var ns = c.Root + ".LiveComponents";
+        var view = Naming.Snake(name).Replace('_', '-');
+        if (!c.Write(path, $$"""
+            namespace {{ns}};
+
+            // Render it in a view with @(await Live.Render<{{name}}>()); the layout needs @Live.Scripts().
+            // Public properties are its state, public methods are actions (live:click="Increment").
+            public class {{name}} : LiveComponent
+            {
+                public int Count { get; set; }
+
+                public void Increment() => Count++;
+            }
+
+            """)) return false;
+        if (!c.Write(Path.Combine("resources", "views", "live", view + ".cshtml"), $$"""
+            @model {{name}}
+            <div>
+                <span>@Model.Count</span>
+                <button type="button" live:click="Increment">+</button>
+            </div>
+
+            """)) return false;
+
+        // Views need the component namespace once.
+        var imports = Path.Combine(c.Project.Directory, "resources", "views", "_ViewImports.cshtml");
+        if (File.Exists(imports) && !File.ReadAllText(imports).Contains($"@using {ns}"))
+        {
+            File.WriteAllText(imports, $"@using {ns}\n" + File.ReadAllText(imports));
+            c.Output.WriteLine("  Updated: resources/views/_ViewImports.cshtml");
+        }
+        return true;
     }
 
     static bool Mail(MakeContext c)

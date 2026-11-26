@@ -15,6 +15,7 @@
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MailKit" Version="4.18.2" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
+    <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

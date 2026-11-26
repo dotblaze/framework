@@ -156,7 +156,9 @@ Several DotBlaze features rely on ASP.NET Core [Data Protection](https://learn.m
 
 - `Crypt.Encrypt` / `Crypt.Decrypt` (see [Encryption](encryption.md)),
 - the authentication cookie (see [Authentication](authentication.md)),
-- CSRF tokens and TempData, which carries flash messages, validation errors, and old input across redirects.
+- CSRF tokens and TempData, which carries flash messages, validation errors, and old input across redirects,
+- signed URLs (see [URL generation](urls.md)) and the "remember me" cookie,
+- the signed snapshots of [live components](live.md) and their temporary upload references.
 
 DotBlaze persists the keys by default to `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/app.json`, or `app__keys_path` in the environment) and fixes the application name to `app.name`, so restarts no longer log users out.
 

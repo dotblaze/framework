@@ -61,6 +61,7 @@ public sealed class Application
         }).GetAwaiter().GetResult();
         app.Services.GetRequiredService<RouteRegistry>().Map(app);
         app.MapHub<BroadcastHub>(app.Configuration["broadcasting:path"] ?? "/broadcasting");
+        LiveEndpoints.Map(app);
 
         return new Application(app, command);
     }
@@ -112,6 +113,9 @@ public sealed class Application
         services.AddScoped<IMailer, MailManager>();
         services.AddSingleton<INotificationDispatcher, NotificationSender>();
 
+        services.AddSingleton<LiveRegistry>();
+        services.AddSingleton<LiveUploads>();
+
         if (config["app:locale"] is { Length: > 0 } locale)
             FluentValidation.ValidatorOptions.Global.LanguageManager.Culture = new CultureInfo(locale);
     }
@@ -146,6 +150,7 @@ public sealed class Application
         services.AddAuthorization();
         services.AddSignalR();
         services.AddSingleton<IViewRenderer, ViewRenderer>();
+        services.AddScoped<LiveManager>();
 
         if (config.GetValue("queue:worker", false)) services.AddHostedService<QueueWorkerService>();
     }

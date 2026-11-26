@@ -146,6 +146,7 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |
 | `make:listener Name` | `app/Listeners` | `--event=Name` (required), `--queued`. |
+| `make:live Name` | `app/Live` + `resources/views/live` | The class and its view; adds `@using <App>.LiveComponents` to `_ViewImports.cshtml`. See [Live Components](live.md). |
 | `make:mail Name` | `app/Mail` | `--queued`: implements `IShouldQueue`. See [Mail](mail.md). |
 | `make:notification Name` | `app/Notifications` | `--sync`: not queued. See [Notifications](notifications.md). |
 | `make:policy Name` | `app/Policies` | `--model=Post`: the model (inferred from `PostPolicy`). See [Authorization](authorization.md). |
@@ -276,4 +277,4 @@ The `dotblaze` tool returns the exit code of the command it forwarded.
 
 ## Not Yet Available
 
-There is no task scheduler (Laravel's `schedule:run`), no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet. Generators for mail, notifications, and live components arrive with those features (Phases 7–9 of the [roadmap](roadmap.md)).
+There is no task scheduler (Laravel's `schedule:run`), no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.

@@ -39,6 +39,8 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 5 | The `Http` client and `Storage` (local, public, and S3 disks). |
 | 6 | The `dotblaze` CLI tool (`new`, `serve`, `make:*` generators including `make:auth`, forwarding to the application); application-defined commands with Laravel-style signatures. |
 | 7 | [Mail](mail.md) (MailKit: smtp, log, array) and [Notifications](notifications.md) (mail, database, broadcast over SignalR, queued per channel); [Gate and policies](authorization.md); remember-me tokens; [login rate limiting](rate-limiting.md); [password reset](passwords.md); [email verification](verification.md); [signed URLs](urls.md). |
+| 8 | [Live components](live.md) MVP: `LiveComponent`, signed snapshots, `/_live/update`, `live:click`/`live:submit`/`live:model`, rendering with morphdom, validation, `make:live`. |
+| 9 | Advanced live components: events (`Dispatch`, `[On]`), lifecycle hooks, loading states, polling, file uploads, lazy loading, nested components, the Alpine `$live` bridge; the sample app is interactive (live search, live post form with cover upload, notification bell). |
 
 > [!NOTE]
 > Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only.
@@ -49,8 +51,6 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 
 | Phase | Contents | Done when |
 |---|---|---|
-| 8 | Live components MVP (Livewire-style): click, model binding, rendering, signed snapshots. | A live counter and a live form with validation work. |
-| 9 | Advanced live components: events, lifecycle hooks, loading states, polling, uploads. | The sample app is fully interactive. |
 | 10 | Redis drivers (queue, cache), documentation. | Ready for internal projects. |
 
 <a name="other-known-gaps"></a>
