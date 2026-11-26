@@ -39,7 +39,7 @@ dotblaze serve
 | `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`). |
 | `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
 | `tests/` | `DotBlaze.Tests`, `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
-| `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md)). |
+| `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md), and a [comparison with Laravel](docs/compare-with-laravel.md)). |
 | `PLAN.md` | Design decisions and the roadmap (in Indonesian). |
 
 ## Tests
