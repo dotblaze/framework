@@ -74,7 +74,7 @@ dotnet test tests/SampleApp.Tests
 > [!WARNING]
 > Run the two test projects one after the other, not in parallel: both reset the same database.
 
-The S3 storage test runs when `DOTBLAZE_TEST_S3_ENDPOINT` points at an S3-compatible server such as MinIO (see the CI workflow for the exact setup). Likewise, the SMTP test runs when `DOTBLAZE_TEST_SMTP_HOST` names a [Mailpit](https://mailpit.axllent.org) server, and the Redis tests (queue, cache, shared keys, SignalR backplane) when `DOTBLAZE_TEST_REDIS` names a Redis host:
+The S3 storage test runs when `DOTBLAZE_TEST_S3_ENDPOINT` points at an S3-compatible server such as MinIO or [moto](https://github.com/getmoto/moto) (CI uses moto; see the workflow for the exact setup). Likewise, the SMTP test runs when `DOTBLAZE_TEST_SMTP_HOST` names a [Mailpit](https://mailpit.axllent.org) server, and the Redis tests (queue, cache, shared keys, SignalR backplane) when `DOTBLAZE_TEST_REDIS` names a Redis host:
 
 ```shell
 docker run -d -p 6379:6379 redis:7
@@ -89,7 +89,7 @@ DOTBLAZE_TEST_REDIS=127.0.0.1 dotnet test tests/DotBlaze.Tests
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- **sqlite**: all test projects on SQLite, the S3 test against MinIO, the SMTP test against Mailpit, the Redis tests, and a template smoke test. The smoke test packs `src/DotBlaze`, installs the template, creates an app with `dotnet new dotblaze-app`, builds it, runs `migrate` and `db:check`, and builds its CSS and JavaScript with npm.
+- **sqlite**: all test projects on SQLite, the S3 test against moto (an S3-compatible server), the SMTP test against Mailpit, the Redis tests, and a template smoke test. The smoke test packs `src/DotBlaze`, installs the template, creates an app with `dotnet new dotblaze-app`, builds it, runs `migrate` and `db:check`, and builds its CSS and JavaScript with npm.
 - **databases**: both test projects against PostgreSQL 17, MySQL 8.4, and SQL Server 2022.
 - **browser**: the sample app in Chromium (`tests/Browser/live.e2e.js`), exercising live components end to end.
 

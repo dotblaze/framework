@@ -111,9 +111,9 @@ public class StorageTest
         });
     }
 
-    /// <summary>Runs only when CI provides MinIO (DOTBLAZE_TEST_S3_ENDPOINT); otherwise passes without checking.</summary>
+    /// <summary>Runs only when an S3-compatible server is available (DOTBLAZE_TEST_S3_ENDPOINT, e.g. moto or MinIO); otherwise passes without checking.</summary>
     [Fact]
-    public async Task S3_disk_against_minio()
+    public async Task S3_disk_against_s3_compatible_server()
     {
         var endpoint = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_S3_ENDPOINT");
         if (endpoint is null) return;

@@ -1,5 +1,6 @@
 - ## Prologue
     - [Roadmap](/docs/{{version}}/roadmap)
+    - [Compare With Laravel](/docs/{{version}}/compare-with-laravel)
     - [Contribution Guide](/docs/{{version}}/contributions)
 - ## Getting Started
     - [Installation](/docs/{{version}}/installation)
