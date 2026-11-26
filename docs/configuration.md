@@ -11,6 +11,7 @@
     - [Setting Values at Runtime](#setting-values-at-runtime)
     - [Constructor Injection](#constructor-injection)
 - [Framework Configuration Keys](#framework-configuration-keys)
+- [Maintenance Mode](#maintenance-mode)
 
 <a name="introduction"></a>
 
@@ -194,3 +195,41 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `queue.worker_queues` | `default` | Comma-separated queues for the in-app worker. |
 | `filesystems.default`, `filesystems.disks.*` | | See [File Storage](filesystem.md). |
 | `Logging.LogLevel.*` | | Standard ASP.NET Core log levels. See [Logging](logging.md#configuration). |
+| `app.timezone` | UTC | The time zone [scheduled tasks](scheduling.md#timezones) are evaluated in. |
+| `app.faker_locale` | `en` | The language of [factory](models-factories.md) fake data. |
+| `app.maintenance.driver`, `app.maintenance.store` | `file` | Where the maintenance mode state lives, see below. |
+
+<a name="maintenance-mode"></a>
+
+## Maintenance Mode
+
+While you deploy or migrate, `dotblaze down` answers every request with `503 Service Unavailable` (a simple page, or `{ "message": "Service Unavailable" }` for JSON requests), and `dotblaze up` brings the application back:
+
+```shell
+dotblaze down
+dotblaze up
+```
+
+| Option | |
+|---|---|
+| `--retry=60` | Send `Retry-After: 60`. |
+| `--refresh=15` | Make browsers reload the page every 15 seconds. |
+| `--secret=xyz` / `--with-secret` | Visiting `/xyz` (or the generated path the command prints) sets a cookie that lets that browser use the site normally for 12 hours, to check a deployment. |
+| `--redirect=/status` | Redirect every request there instead. |
+| `--render=errors/503` | Render this Razor view instead of the built-in page; its model is the `MaintenanceOptions`. |
+| `--status=503` | Another status code. |
+
+Static files keep working, so a custom page can load its CSS. Keep paths such as health checks or webhooks working in a provider's `Boot` method:
+
+```csharp
+Maintenance.Except("/health", "/webhooks/*");
+```
+
+The state is the file `storage/framework/down`, so it applies to one server. With several servers, keep it in a shared cache instead, in `config/app.json`:
+
+```json
+"maintenance": { "driver": "cache", "store": "redis" }
+```
+
+`Maintenance.Down(...)`, `Maintenance.Up()`, and `Maintenance.Active()` do the same from code.
+

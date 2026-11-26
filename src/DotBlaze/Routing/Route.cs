@@ -175,6 +175,7 @@ public sealed class RouteRegistry
         ["csrf"] = typeof(ValidateCsrfToken),
         ["trim-strings"] = typeof(TrimStrings),
         ["throttle"] = typeof(ThrottleRequests),
+        ["cache.headers"] = typeof(SetCacheHeaders),
     };
     internal Dictionary<string, List<string>> MiddlewareGroups { get; } = new()
     {

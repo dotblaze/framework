@@ -11,7 +11,7 @@ public static class Api
         Route.Prefix("api").Middleware("api").Name("api.").Group(() =>
         {
             Route.Get<Controllers.Api.PostController>("/posts", c => c.Index).Name("posts.index");
-            Route.Get<Controllers.Api.PostController>("/posts/{post}", c => c.Show).Name("posts.show");
+            Route.Get<Controllers.Api.PostController>("/posts/{post}", c => c.Show).Name("posts.show").Middleware("cache.headers:public;max_age=60;etag");
         });
     }
 }

@@ -69,6 +69,8 @@ The `.env` file is not part of the publish output. In production, either create 
 
 `ASPNETCORE_ENVIRONMENT` defaults to `Production` when it is not set, so production servers need nothing special. Never set it to `Development` in production: that enables the detailed exception page.
 
+Put the application into [maintenance mode](configuration.md#maintenance-mode) while you deploy, if a migration or a restart would disturb visitors: `dotblaze down --retry=60` before, `dotblaze up` after.
+
 <a name="running-migrations"></a>
 
 ## Running Migrations

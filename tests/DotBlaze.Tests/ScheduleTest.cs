@@ -142,3 +142,21 @@ public class ScheduleTest
         Assert.Equal(["a", "b c", "d e", ""], Commands.Split("a \"b c\" 'd e' \"\""));
     }
 }
+
+[Collection("database")]
+public class MaintenanceCommandTest
+{
+    [Fact]
+    public async Task Down_and_up_write_and_remove_the_down_file()
+    {
+        var app = await TestApp.Create();
+        var output = new StringWriter();
+        Assert.Equal(0, await Commands.Call(app.Services, ["down", "--with-secret", "--retry=30"], output, output, default));
+        Assert.Contains("Bypass it by visiting /", output.ToString());
+        Assert.True(await app.Run(() => Maintenance.Active()));
+
+        Assert.Equal(0, await Commands.Call(app.Services, ["up"], output, output, default));
+        Assert.False(await app.Run(() => Maintenance.Active()));
+        Assert.Contains("Application is now live.", output.ToString());
+    }
+}

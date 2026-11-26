@@ -182,3 +182,56 @@ public sealed record Limit(int MaxAttempts, int DecaySeconds)
     /// <summary>Write your own response when the limit is reached (the status is already 429).</summary>
     public Limit WithResponse(Func<HttpContext, Task> response) => this with { Response = response };
 }
+
+/// <summary>
+/// Middleware "cache.headers": Cache-Control and ETag for GET/HEAD responses, like Laravel's SetCacheHeaders.
+/// Directives are separated by semicolons: <c>cache.headers:public;max_age=3600;etag</c>.
+/// <c>public</c>, <c>private</c>, <c>no_cache</c>, <c>no_store</c>, <c>must_revalidate</c>, <c>immutable</c>, <c>max_age=N</c>,
+/// <c>s_maxage=N</c>; <c>etag</c> adds an ETag from the body and answers <c>304 Not Modified</c> when it matches <c>If-None-Match</c>.
+/// </summary>
+public sealed class SetCacheHeaders : IParameterizedRouteMiddleware
+{
+    public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+    {
+        var method = context.Request.Method;
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method)) { await next(); return; }
+
+        var directives = string.Join(";", parameters).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var etag = directives.Contains("etag", StringComparer.OrdinalIgnoreCase);
+        var cacheControl = string.Join(", ", directives.Where(d => !d.Equals("etag", StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.Replace('_', '-').ToLowerInvariant()));
+
+        if (!etag)
+        {
+            context.Response.OnStarting(() =>
+            {
+                if (context.Response.StatusCode is >= 200 and < 300 && cacheControl.Length > 0) context.Response.Headers.CacheControl = cacheControl;
+                return Task.CompletedTask;
+            });
+            await next();
+            return;
+        }
+
+        // The ETag needs the whole body: buffer it.
+        var original = context.Response.Body;
+        using var buffer = new MemoryStream();
+        context.Response.Body = buffer;
+        try { await next(); }
+        finally { context.Response.Body = original; }
+
+        if (context.Response.StatusCode is >= 200 and < 300)
+        {
+            if (cacheControl.Length > 0) context.Response.Headers.CacheControl = cacheControl;
+            var tag = "\"" + Convert.ToHexString(System.Security.Cryptography.MD5.HashData(buffer.ToArray())).ToLowerInvariant() + "\"";
+            context.Response.Headers.ETag = tag;
+            if (context.Request.Headers.IfNoneMatch.Any(v => v == tag || v == "W/" + tag))
+            {
+                context.Response.StatusCode = StatusCodes.Status304NotModified;
+                context.Response.ContentLength = null;
+                return;
+            }
+        }
+        buffer.Position = 0;
+        await buffer.CopyToAsync(original);
+    }
+}

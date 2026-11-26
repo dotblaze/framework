@@ -131,6 +131,15 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
 | `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
 
+<a name="maintenance-commands"></a>
+
+### Maintenance Commands
+
+| Command | Description |
+|---|---|
+| `down` | Put the application into [maintenance mode](configuration.md#maintenance-mode). Options: `--secret=`, `--with-secret`, `--retry=`, `--refresh=`, `--redirect=`, `--render=`, `--status=503`. |
+| `up` | Bring it back up. |
+
 <a name="route-commands"></a>
 
 ### Route Commands

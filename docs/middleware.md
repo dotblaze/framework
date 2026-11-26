@@ -9,6 +9,7 @@
     - [Validate CSRF Token (`csrf`)](#validate-csrf-token)
     - [Trim Strings (`trim-strings`)](#trim-strings)
     - [Throttling Requests (`throttle`)](#throttling-requests)
+    - [Cache Headers (`cache.headers`)](#cache-headers)
     - [Laravel Middleware Without an Alias](#laravel-middleware-without-an-alias)
 - [Defining Middleware](#defining-middleware)
     - [Middleware Parameters](#middleware-parameters)
@@ -119,6 +120,18 @@ Route.Post<UploadController>("/uploads", c => c.Store).Middleware("throttle:uplo
 
 The `api` limiter (60 requests per minute per user or IP address) is defined out of the box and used by the `api` group; call `RateLimiter.For("api", ...)` to change it. Counts are kept by the [`RateLimiter`](rate-limiting.md) in the cache, so with the `redis` cache store they are shared by every server.
 
+<a name="cache-headers"></a>
+
+### Cache Headers (`cache.headers`)
+
+`cache.headers` sets `Cache-Control` on successful `GET` and `HEAD` responses, with directives separated by semicolons like Laravel's. With `etag`, it also adds an `ETag` computed from the body, and answers `304 Not Modified` (without a body) when the browser sends the same tag in `If-None-Match`:
+
+```csharp
+Route.Get<Api.PostController>("/posts/{post}", c => c.Show).Middleware("cache.headers:public;max_age=60;etag");
+```
+
+The directives are `public`, `private`, `no_cache`, `no_store`, `must_revalidate`, `immutable`, `max_age=N`, and `s_maxage=N`.
+
 <a name="laravel-middleware-without-an-alias"></a>
 
 ### Laravel Middleware Without an Alias
@@ -134,6 +147,7 @@ Several of Laravel's default middleware are covered by ASP.NET Core or by DotBla
 | `ValidatePostSize` | Kestrel's request body limit (30 MB by default, `Kestrel:Limits:MaxRequestBodySize`). |
 | `TrustProxies` | ASP.NET Core's `UseForwardedHeaders`, in a provider. |
 | `HandleCors` | ASP.NET Core's `AddCors`/`UseCors`, in a provider. |
+| `PreventRequestsDuringMaintenance` | Built in: [maintenance mode](configuration.md#maintenance-mode) (`dotblaze down`) runs before routing for every request. |
 | `Authorize` (`can:update,post`) | `.Can("update", "post")` on the route, see [authorization](authorization.md#via-middleware). |
 
 <a name="defining-middleware"></a>
@@ -323,5 +337,4 @@ Because `csrf` is in the `web` group, it runs before `auth`: a guest posting wit
 
 > [!NOTE]
 > - There is no `can:update,post` middleware alias; use `.Can("update", "post")` on the route instead (see [authorization](authorization.md#via-middleware)), which runs after model binding.
-> - There is no maintenance mode (`php artisan down`, `PreventRequestsDuringMaintenance`), no `password.confirm` middleware, and no `cache.headers` middleware.
 > - Global middleware has no DotBlaze API; add it to a group, or use `app.Use(...)` as shown above.

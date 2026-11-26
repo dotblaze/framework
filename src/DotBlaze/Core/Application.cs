@@ -102,6 +102,7 @@ public sealed class Application
         services.AddScoped<BatchRepository>();
         services.AddSingleton<ScheduleRegistry>();
         services.AddSingleton<ScheduleRunner>();
+        services.AddSingleton<MaintenanceStore>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 
@@ -186,6 +187,8 @@ public sealed class Application
         // HTML forms can only POST: <input name="_method" value="PUT"> overrides the method.
         app.UseHttpMethodOverride(new HttpMethodOverrideOptions { FormFieldName = "_method" });
         app.Use((context, next) => ServiceScope.Use(context.RequestServices, () => next(context)));
+        // Maintenance mode (`dotblaze down`): after static files, so the 503 page can still load its assets.
+        app.Use((context, next) => MaintenanceMiddleware.Handle(context, () => next(context)));
         app.Use(async (context, next) =>
         {
             try { await next(context); }
