@@ -91,6 +91,14 @@ The view must have **one root element**; DotBlaze adds its attributes to it.
 ## Rendering Components
 
 ```html
+<live:counter />
+<live:counter step="2" key="first" />
+<live:post-stats lazy />
+```
+
+The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key` and `lazy`. The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.cshtml`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
+
+```html
 @(await Live.Render<Counter>())
 @(await Live.Render("counter"))
 ```

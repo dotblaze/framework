@@ -35,12 +35,12 @@
         <form method="post" action="@Route("two-factor.enable")" class="mt-4">@Csrf()<button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">@__("Turn on")</button></form>
     }
 </section>
-<section class="rounded border border-red-200 bg-white p-6">
-    <h2 class="text-lg font-semibold">@__("Delete account")</h2>
+<x-card class="border-red-200" data-danger-zone>
+    <x-slot:title>@__("Delete account")</x-slot:title>
     <p class="mt-1 text-sm text-gray-600">@__("Deleting your account also deletes your :count posts.", new { count = Model.Posts.Count })</p>
     <form method="post" action="@Route("account.destroy")" class="mt-4" x-data x-on:submit="if (!confirm('@__("Are you sure?")')) $event.preventDefault()">
         @Csrf()
         @Method("DELETE")
         <button type="submit" class="rounded bg-red-600 px-4 py-2 text-white">@__("Delete account")</button>
     </form>
-</section>
+</x-card>

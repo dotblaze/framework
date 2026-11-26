@@ -139,3 +139,32 @@ public class SessionLocaleAndPasswordConfirmTest(BlogApp app) : IClassFixture<Bl
         (await app.Client().ActingAs(other).GetJson("/settings")).AssertStatus(423);
     }
 }
+
+[Collection("app")]
+public class ComponentTagTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task Components_slots_and_live_tags_render()
+    {
+        var home = (await app.Client().Get("/")).AssertOk();
+        home.AssertSee("live:lazy", escape: false).AssertSee("data-title>Counters</h2>", escape: false);
+        Assert.Matches("<button type=\"button\" live:click=\"Add\" class=\"text-sm text-indigo-600\">Add counter</button>", home.Body);   // disabled="@false" leaves no attribute
+
+        var group = await app.Client().Live("/", "counter-group");
+        for (var i = 0; i < 4; i++) await group.Call("Add");
+        group.AssertSet("Counters", 5);
+        Assert.Contains("disabled=\"disabled\">Add counter</button>", group.Html);   // disabled="@true"
+
+        var user = await app.Run(() => User.Factory().Create());
+        var client = app.Client().ActingAs(user).FollowingRedirects();
+        var created = await client.Post("/posts", new { Title = "With a flash", Body = "Body" });
+        created.AssertSee("<div x-data=\"{ open: true }\" x-show=\"open\" class=\"mb-4 flex justify-between rounded p-3 bg-green-100 text-green-800\" role=\"alert\">", escape: false)
+            .AssertDontSee("attributes=", escape: false)
+            .AssertSee("aria-label=\"Close\"", escape: false).AssertSeeText("Post created.");
+
+        await client.Post("/confirm-password", new { password = "password" });
+        var settings = await client.Get("/settings");
+        settings.AssertSee("<section class=\"mb-6 rounded border bg-white p-6 border-red-200\" data-danger-zone>", escape: false)
+            .AssertSee("<h2 class=\"text-lg font-semibold\">Delete account</h2>", escape: false);
+    }
+}

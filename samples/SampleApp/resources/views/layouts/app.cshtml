@@ -40,10 +40,7 @@
     <main class="mx-auto max-w-3xl p-6">
         @if (TempData["status"] is string status)
         {
-            <div x-data="{ open: true }" x-show="open" class="mb-4 flex justify-between rounded bg-green-100 p-3 text-green-800">
-                <span>@status</span>
-                <button type="button" x-on:click="open = false">&times;</button>
-            </div>
+            <x-alert type="success" dismissible>@status</x-alert>
         }
         @RenderBody()
     </main>
