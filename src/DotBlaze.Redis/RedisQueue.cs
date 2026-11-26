@@ -17,7 +17,11 @@ internal sealed class RedisQueueConnector(RedisConnections connections) : IQueue
 /// </summary>
 internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWorkableQueue
 {
+    // Scores are Unix seconds. "Due" checks use the current second rounded down, and availability times are rounded up,
+    // so a job never comes back early: reserved at 12.95s with retry_after 1 it is due at 14, not at 13 (50 ms later).
     static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static long After(double seconds) =>
+        seconds <= 0 ? Now : (long)Math.Ceiling(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 + seconds);   // 0: due right away
     static RedisKey Ready(string queue) => "queues:" + queue;
     static RedisKey Delayed(string queue) => "queues:" + queue + ":delayed";
     static RedisKey Reserved(string queue) => "queues:" + queue + ":reserved";
@@ -58,7 +62,7 @@ internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWork
     public async Task Push(string payload, string queue, TimeSpan? delay)
     {
         var value = JsonSerializer.Serialize(new Stored(Guid.NewGuid().ToString("N"), 0, payload), Json);
-        if (delay is { TotalSeconds: > 0 } d) await redis.SortedSetAddAsync(Delayed(queue), value, Now + (long)d.TotalSeconds);
+        if (delay is { TotalSeconds: > 0 } d) await redis.SortedSetAddAsync(Delayed(queue), value, After(d.TotalSeconds));
         else await redis.ListRightPushAsync(Ready(queue), value);
     }
 
@@ -68,7 +72,7 @@ internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWork
         await redis.ScriptEvaluateAsync(MigrateScript, [Delayed(queue), Ready(queue)], [now]);
         await redis.ScriptEvaluateAsync(MigrateScript, [Reserved(queue), Ready(queue)], [now]);
 
-        var result = (RedisResult[])(await redis.ScriptEvaluateAsync(PopScript, [Ready(queue), Reserved(queue)], [now + retryAfterSeconds]))!;
+        var result = (RedisResult[])(await redis.ScriptEvaluateAsync(PopScript, [Ready(queue), Reserved(queue)], [After(retryAfterSeconds)]))!;
         if (result[0].IsNull) return null;
         var reserved = (string)result[1]!;
         var stored = JsonSerializer.Deserialize<Stored>(reserved, Json)!;
@@ -78,7 +82,7 @@ internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWork
     public Task Delete(ReservedJob job) => redis.SortedSetRemoveAsync(Reserved(job.Queue), (string)job.Reservation!);
 
     public Task Release(ReservedJob job, int delaySeconds) =>
-        redis.ScriptEvaluateAsync(ReleaseScript, [Reserved(job.Queue), Delayed(job.Queue)], [(string)job.Reservation!, Now + delaySeconds]);
+        redis.ScriptEvaluateAsync(ReleaseScript, [Reserved(job.Queue), Delayed(job.Queue)], [(string)job.Reservation!, After(delaySeconds)]);
 
     public async Task<long> Size(string queue) =>
         await redis.ListLengthAsync(Ready(queue)) + await redis.SortedSetLengthAsync(Delayed(queue)) + await redis.SortedSetLengthAsync(Reserved(queue));
