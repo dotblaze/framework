@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\DotBlaze.Storage.S3\DotBlaze.Storage.S3.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Redis\DotBlaze.Redis.csproj" />
     <ProjectReference Include="..\DotBlaze.TestPackage\DotBlaze.TestPackage.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Tinker\DotBlaze.Tinker.csproj" />
   </ItemGroup>
 
 </Project>

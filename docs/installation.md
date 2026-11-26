@@ -53,7 +53,7 @@ cd dotblaze
 dotnet pack src/DotBlaze -o ~/dotblaze-feed
 ```
 
-If your application will use a database other than SQLite, the S3 disk, or [Redis](redis.md), pack those packages too:
+If your application will use a database other than SQLite, the S3 disk, [Redis](redis.md), [Tinker](console.md#tinker), or the [testing helpers](testing.md), pack those packages too:
 
 ```shell
 dotnet pack src/DotBlaze.Database.Postgres -o ~/dotblaze-feed
@@ -61,6 +61,8 @@ dotnet pack src/DotBlaze.Database.MySql -o ~/dotblaze-feed
 dotnet pack src/DotBlaze.Database.SqlServer -o ~/dotblaze-feed
 dotnet pack src/DotBlaze.Storage.S3 -o ~/dotblaze-feed
 dotnet pack src/DotBlaze.Redis -o ~/dotblaze-feed
+dotnet pack src/DotBlaze.Tinker -o ~/dotblaze-feed
+dotnet pack src/DotBlaze.Testing -o ~/dotblaze-feed
 ```
 
 Then register the folder as a NuGet source once:

@@ -52,7 +52,7 @@ public sealed record AppAssembly(Assembly Assembly)
     static IEnumerable<string> DependentsInDepsFile()
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in (AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var file in (AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))   // ';' on every OS
         {
             try
             {

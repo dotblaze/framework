@@ -4,6 +4,7 @@
     - [The dotblaze Tool](#the-dotblaze-tool)
     - [Running Commands](#running-commands)
     - [Passing Options](#passing-options)
+- [Tinker (REPL)](#tinker)
 - [Available Commands](#available-commands)
     - [Database Commands](#database-commands)
     - [Queue Commands](#queue-commands)
@@ -82,6 +83,55 @@ dotblaze queue:retry 12
 ```
 
 Unknown options, missing arguments, and extra arguments print the usage and exit with `1`.
+
+<a name="tinker"></a>
+
+## Tinker (REPL)
+
+Tinker is an interactive C# console with your application loaded, like `php artisan tinker`. You can use your models, facades, and services in it. It ships as a separate package, because it brings the C# compiler (Roslyn) with it:
+
+```bash
+dotnet add package DotBlaze.Tinker
+```
+
+```bash
+dotblaze tinker
+```
+
+```text
+> await Post.Query().Count()
+= 18
+> var user = await User.Find(1);
+> user.Email
+= "ada@example.com"
+> if (user is not null) {
+*   Console.WriteLine(user.Name);
+* }
+Ada
+> exit
+```
+
+How Tinker works:
+
+- An expression without a semicolon prints its value. Strings are shown quoted, and models and collections as JSON, with hidden attributes left out.
+- A statement or declaration ending in `;` prints nothing. Its variables, methods, classes, and `using` directives stay available for the rest of the session.
+- `await` works at the top level.
+- Code that is not finished yet, such as an open `{`, continues on the next line, shown as `*`.
+- An error prints the compiler message or the exception, and the session keeps its state.
+
+The namespaces `System`, `System.Linq`, `System.Collections.Generic`, `System.Threading.Tasks`, `System.Text`, and `DotBlaze` are imported, plus every namespace of your application and its [packages](packages.md). A type such as `Post` therefore needs no `using`.
+
+The code runs in one service scope for the whole session, like a command does. Saving models, sending mail, and dispatching jobs all happen for real, in the database the configuration points at.
+
+To run code without the prompt, pass it with `--execute`, or pipe it in. The exit code is 1 if the code failed:
+
+```bash
+dotblaze tinker --execute="await User.Query().Count()"
+```
+
+```bash
+echo 'await Cache.Forget("post-stats")' | dotblaze tinker
+```
 
 <a name="available-commands"></a>
 
@@ -329,4 +379,4 @@ The `dotblaze` tool returns the exit code of the command it forwarded.
 
 ## Not Yet Available
 
-There is no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.
+There are no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.

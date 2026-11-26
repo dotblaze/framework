@@ -10,6 +10,7 @@
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
     <Project Path="src/DotBlaze.Testing/DotBlaze.Testing.csproj" />
+    <Project Path="src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
     <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
   <Folder Name="/tests/">
