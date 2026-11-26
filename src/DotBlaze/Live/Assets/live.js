@@ -231,6 +231,9 @@
   async function upload(component, name, el) {
     const body = new FormData();
     for (const file of el.files) body.append("files", file);
+    // The component's signed snapshot: the server checks it and the page's middleware before storing anything.
+    body.append("snapshot", component.snapshot);
+    body.append("checksum", component.checksum);
     const done = component.loading(true, [name]);
     try {
       const response = await fetch("/_live/upload", { method: "POST", headers: { "RequestVerificationToken": token() }, body });
@@ -239,6 +242,7 @@
         window.dispatchEvent(new CustomEvent("live:upload-error", { detail: { name, message: json.message } }));
         return;
       }
+      if (json.effects?.redirect) { window.location.href = json.effects.redirect; return; }   // the page's middleware said no
       component.set(name, el.multiple ? json.tokens : json.tokens[0]);
     } finally { done(); }
     await component.commit();

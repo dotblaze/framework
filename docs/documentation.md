@@ -37,6 +37,7 @@
     - [HTTP Client](/docs/{{version}}/http-client)
     - [Mail](/docs/{{version}}/mail)
     - [Notifications](/docs/{{version}}/notifications)
+    - [Processes](/docs/{{version}}/processes)
     - [Queues](/docs/{{version}}/queues)
     - [Rate Limiting](/docs/{{version}}/rate-limiting)
     - [Task Scheduling](/docs/{{version}}/scheduling)

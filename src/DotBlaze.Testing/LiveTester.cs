@@ -100,6 +100,8 @@ public sealed partial class LiveTester
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new(contentType);
         form.Add(file, "files", fileName);
+        form.Add(new StringContent(Snapshot), "snapshot");
+        form.Add(new StringContent(Checksum), "checksum");
         var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = form };
         request.Headers.Add("RequestVerificationToken", token);
         var response = await client.Http.SendAsync(request);

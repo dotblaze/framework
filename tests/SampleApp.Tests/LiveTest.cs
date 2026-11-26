@@ -78,6 +78,8 @@ public sealed class LiveDriver
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new(contentType);
         form.Add(file, "files", name);
+        form.Add(new StringContent(Snapshot), "snapshot");
+        form.Add(new StringContent(Checksum), "checksum");
         var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = form };
         request.Headers.Add("RequestVerificationToken", token);
         var response = await browser.SendAsync(request);
@@ -149,6 +151,21 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
         Assert.Equal("/verify-email", form.Effects.GetProperty("redirect").GetString());
         Assert.Equal(before, form.Snapshot);   // no new state
+
+        // Uploads run the same checks: they need the component's snapshot, and the page's middleware.
+        var token = WebUtility.HtmlDecode(Regex.Match(await author.GetStringAsync("/"), "<meta name=\"live-token\" content=\"([^\"]+)\"").Groups[1].Value);
+        async Task<HttpResponseMessage> Upload(bool withSnapshot)
+        {
+            var body = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "files", "a.png" } };
+            if (withSnapshot) { body.Add(new StringContent(form.Snapshot), "snapshot"); body.Add(new StringContent(form.Checksum), "checksum"); }
+            var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = body };
+            request.Headers.Add("RequestVerificationToken", token);
+            return await author.SendAsync(request);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(withSnapshot: false)).StatusCode);
+        var refusedUpload = await Upload(withSnapshot: true);
+        Assert.Equal(HttpStatusCode.OK, refusedUpload.StatusCode);
+        Assert.Contains("\"redirect\":\"/verify-email\"", await refusedUpload.Content.ReadAsStringAsync());
 
         // The home page only has the web group: of it, only the sample's "locale" middleware is checked again.
         var counter = await LiveDriver.Find(author, "/", "counter-group");

@@ -221,10 +221,28 @@ public class CreateJobsTable : Migration
             t.BigInteger("finished_at").Nullable();
             t.Primary("id");
         });
+
+        Schema.Create("cache", t =>
+        {
+            t.String("key");
+            t.Text("value");
+            t.BigInteger("expiration").Index();
+            t.Primary("key");
+        });
+
+        Schema.Create("cache_locks", t =>
+        {
+            t.String("key");
+            t.String("owner");
+            t.BigInteger("expiration").Index();
+            t.Primary("key");
+        });
     }
 
     public override void Down()
     {
+        Schema.DropIfExists("cache_locks");
+        Schema.DropIfExists("cache");
         Schema.DropIfExists("job_batches");
         Schema.DropIfExists("failed_jobs");
         Schema.DropIfExists("jobs");

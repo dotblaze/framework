@@ -241,6 +241,17 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
     }
 
     /// <summary>Runs the stored middleware as if the page were requested again, then the Can checks. Null when allowed.</summary>
+    /// <summary>Uploads belong to a component: verify its snapshot and run its page's checks. Null when allowed.</summary>
+    internal async Task<IResult?> AuthorizeUpload(string? snapshot, string? checksum)
+    {
+        if (string.IsNullOrEmpty(snapshot) || string.IsNullOrEmpty(checksum))
+            return Results.Json(new { message = "Uploads need the component's snapshot." }, statusCode: StatusCodes.Status400BadRequest);
+        JsonNode root;
+        try { root = Verify(snapshot, checksum); }
+        catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
+        return root["memo"]?["route"] is JsonObject route ? await CheckRoute(route) : null;
+    }
+
     internal async Task<IResult?> CheckRoute(JsonObject route)
     {
         var http = accessor.HttpContext!;
@@ -416,7 +427,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     static JsonNode Parse(string snapshot) => JsonNode.Parse(snapshot)!;
 
-    JsonNode Verify(string snapshot, string checksum)
+    internal JsonNode Verify(string snapshot, string checksum)
     {
         try
         {
@@ -542,11 +553,12 @@ internal static class LiveEndpoints
             catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
         });
 
-        app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads) =>
+        app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads, LiveManager live) =>
         {
             if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
             if (!context.Request.HasFormContentType) return Results.BadRequest(new { message = "Expected multipart form data." });
             var form = await context.Request.ReadFormAsync();
+            if (await live.AuthorizeUpload(form["snapshot"], form["checksum"]) is { } refused) return refused;
             if (form.Files.Count == 0) return Results.BadRequest(new { message = "No file uploaded." });
             if (form.Files.Any(f => f.Length > uploads.MaxBytes))
                 return Results.Json(new { message = $"The file may not be larger than {uploads.MaxBytes / 1024} kilobytes." }, statusCode: 413);

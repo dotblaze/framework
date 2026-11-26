@@ -45,7 +45,7 @@ var count = await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => P
 |---|---|
 | `default` | The store used by the facade. Defaults to `memory`. |
 | `prefix` | Prepended to every key (also `stores.*.prefix` per store). |
-| `stores.*.driver` | `memory` or `redis`. |
+| `stores.*.driver` | `memory`, `database`, or `redis`. |
 | `stores.*.connection` | For `redis`: the [Redis connection](redis.md#configuration). |
 | `limiter` | The store the [rate limiter](rate-limiting.md) uses. Defaults to `default`. |
 
@@ -56,9 +56,16 @@ var count = await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => P
 | Driver | |
 |---|---|
 | `memory` | In the process. Fast, but each server (and each `queue:work` process) has its own, and it is empty after a restart. |
+| `database` | The `cache` and `cache_locks` tables of a database connection. Shared by every server without extra infrastructure; slower than Redis. |
 | `redis` | Shared by every server. Needs the `DotBlaze.Redis` package, see [Redis](redis.md). |
 
-With more than one server, use `redis`, so that `Cache.Forget`, counters, and locks mean the same thing everywhere.
+With more than one server, use `redis` or `database`, so that `Cache.Forget`, counters, and locks mean the same thing everywhere.
+
+The `database` store's tables come with the application template (the `create_cache_table` migration). Its options are `connection` (default: the default connection), `table` (`cache`), and `lock_table` (`cache_locks`):
+
+```json
+"database": { "driver": "database", "table": "cache", "lock_table": "cache_locks" }
+```
 
 <a name="cache-usage"></a>
 

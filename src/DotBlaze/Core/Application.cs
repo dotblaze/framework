@@ -114,6 +114,7 @@ public sealed class Application
         services.AddSingleton<PresenceStore>();
         services.AddSingleton<ConnectionChannels>();
         services.AddSingleton<Broadcaster>();
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 
