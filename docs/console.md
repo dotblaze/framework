@@ -145,7 +145,8 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | Command | Creates | Options |
 |---|---|---|
 | `make:controller Name` | `app/Http/Controllers` | `--resource` (`-r`): the seven [resource actions](controllers.md); `--model=Post`: actions take a `Post` (inferred from `PostController` when `app/Models/Post.cs` exists). |
-| `make:model Name` | `app/Models` | `--migration` (`-m`): also a `create_<table>_table` migration. |
+| `make:factory Name` | `database/factories` | `--model=Post` (inferred from the name otherwise). |
+| `make:model Name` | `app/Models` | `--factory`: also a factory. `--migration` (`-m`): also a `create_<table>_table` migration. |
 | `make:migration name` | `database/migrations` | `--create=table`, `--table=table`. See [Migrations](migrations.md#generating-migrations). |
 | `make:seeder Name` | `database/seeders` | |
 | `make:request Name` | `app/Http/Requests` | |

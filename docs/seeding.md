@@ -3,9 +3,9 @@
 - [Introduction](#introduction)
 - [Writing Seeders](#writing-seeders)
     - [Calling Additional Seeders](#calling-additional-seeders)
+    - [Using Model Factories](#using-model-factories)
     - [Using Services in Seeders](#using-services-in-seeders)
 - [Running Seeders](#running-seeders)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
@@ -48,6 +48,25 @@ Checking before inserting, as above, keeps a seeder safe to run more than once.
 await Call<PostSeeder>();
 
 await Call(typeof(UserSeeder), typeof(PostSeeder), typeof(CommentSeeder));
+```
+
+<a name="using-model-factories"></a>
+
+### Using Model Factories
+
+[Factories](models-factories.md) create many records with fake data in one line. From the sample app:
+
+```csharp
+public class PostSeeder : Seeder
+{
+    public override async Task Run()
+    {
+        var author = await User.Where(u => u.Email == "test@example.com").FirstOrFail();
+        await Post.Factory().For(author).CreateMany(12);
+
+        await User.Factory().Has(Post.Factory().Count(2)).CreateMany(3);   // three more authors with two posts each
+    }
+}
 ```
 
 <a name="using-services-in-seeders"></a>
@@ -93,9 +112,3 @@ dotnet run -- migrate:fresh --seed
 > With `migrate --seed` and `migrate:fresh --seed`, the option that picks a different seeder is `--seeder=Name`, not `--class=Name`. This is intentional, as in Laravel.
 
 Seeders run in the same way inside tests, see [Seeding in Tests](database-testing.md#running-seeders).
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-Model factories (`User::factory()->count(10)->create()`) are not built yet; create records with `Model.Create` or `new Model { ... }.Save()` in a loop.

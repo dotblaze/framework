@@ -129,5 +129,4 @@ Jobs that fail permanently end up in `failed_jobs`, which you can check with `DB
 
 ## Not Yet Available
 
-- **Model factories** are not built yet. Create records with `Model.Create` or a small helper method in your test project.
 - There is no `RefreshDatabase`/`DatabaseTransactions` trait and no database assertion helpers; these are planned for the `DotBlaze.Testing` package.

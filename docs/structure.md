@@ -33,6 +33,7 @@ config/
   app.json  auth.json  broadcasting.json  cache.json  database.json  filesystems.json  mail.json  queue.json
 database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
+  factories/UserFactory.cs
   seeders/DatabaseSeeder.cs
 resources/
   css/app.css
@@ -66,7 +67,7 @@ The `config` directory contains one JSON file per area of the framework. The fil
 
 ### The Database Directory
 
-The `database` directory contains your [migrations](migrations.md) and [seeders](seeding.md). When you use SQLite, the database file (`database/app.db`) is created here as well; it is ignored by git.
+The `database` directory contains your [migrations](migrations.md), [model factories](models-factories.md), and [seeders](seeding.md). When you use SQLite, the database file (`database/app.db`) is created here as well; it is ignored by git.
 
 The template ships with two migrations: the `users` table, and the `jobs` and `failed_jobs` tables used by the database [queue](queues.md) driver.
 

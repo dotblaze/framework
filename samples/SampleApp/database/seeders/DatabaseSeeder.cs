@@ -1,3 +1,4 @@
+using SampleApp.Database.Factories;
 using SampleApp.Models;
 
 namespace SampleApp.Database.Seeders;
@@ -8,7 +9,7 @@ public class DatabaseSeeder : Seeder
     public override async Task Run()
     {
         if (!await User.Where(u => u.Email == "test@example.com").Exists())
-            await User.Create(new { Name = "Test User", Email = "test@example.com", Password = "password" });
+            await User.Factory().Create(new { Name = "Test User", Email = "test@example.com" });
 
         await Call<PostSeeder>();
     }
@@ -19,10 +20,9 @@ public class PostSeeder : Seeder
     public override async Task Run()
     {
         var author = await User.Where(u => u.Email == "test@example.com").FirstOrFail();
-        for (var i = 1; i <= 12; i++)
-        {
-            var post = new Post { UserId = author.Id };
-            await post.Update(new { Title = $"Sample post {i}", Body = $"This is sample post number {i}, created by PostSeeder." });
-        }
+        await Post.Factory().For(author).CreateMany(12);
+
+        // A few other authors with posts of their own.
+        await User.Factory().Has(Post.Factory().Count(2)).CreateMany(3);
     }
 }

@@ -14,6 +14,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MailKit" Version="4.18.2" />
+    <PackageReference Include="Bogus" Version="35.6.5" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
   </ItemGroup>

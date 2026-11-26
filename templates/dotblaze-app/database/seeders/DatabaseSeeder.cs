@@ -8,7 +8,9 @@ public class DatabaseSeeder : Seeder
     public override async Task Run()
     {
         if (!await User.Where(u => u.Email == "test@example.com").Exists())
-            await User.Create(new { Name = "Test User", Email = "test@example.com", Password = "password" });
+            await User.Factory().Create(new { Name = "Test User", Email = "test@example.com" });
+
+        // More fake users: await User.Factory().CreateMany(10);
 
         // Call other seeders here: await Call<PostSeeder>();
     }

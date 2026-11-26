@@ -528,4 +528,3 @@ An observer is created for each event with services from DI. To stop a save or d
 ## Not Yet Available
 
 - **Lazy loading** does not exist, by design. Load relationships with `With` or `Load`, see [Relationships](models-relationships.md).
-- **Model factories** are not built yet, see [Seeding](seeding.md#not-yet-available).

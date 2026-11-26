@@ -108,7 +108,8 @@ public class GeneratorTest
         using var app = new TempApp();
         string[][] commands =
         [
-            ["make:model", "Post", "--migration"],
+            ["make:model", "Post", "--migration", "--factory"],
+            ["make:factory", "Admin/AuditFactory", "--model=Post"],
             ["make:controller", "PostController", "--resource"],
             ["make:controller", "Admin/DashboardController"],
             ["make:controller", "PhotoController", "--resource"],

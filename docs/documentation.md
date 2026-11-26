@@ -55,6 +55,7 @@
     - [Relationships](/docs/{{version}}/models-relationships)
     - [Casts & Mutators](/docs/{{version}}/models-mutators)
     - [Serialization](/docs/{{version}}/models-serialization)
+    - [Factories](/docs/{{version}}/models-factories)
 - ## Testing
     - [Getting Started](/docs/{{version}}/testing)
     - [HTTP Tests](/docs/{{version}}/http-tests)

@@ -27,6 +27,12 @@ public abstract class Model<T> : IModel where T : Model<T>, new()
     public static Task<Collection<T>> All() => Query().Get();
     public static Task<Paginator<T>> Paginate(int perPage = 15, int? page = null) => Query().Paginate(perPage, page);
 
+    /// <summary>The application's factory for this model (the <c>Factory&lt;T&gt;</c> subclass), for tests and seeders.</summary>
+    public static Factory<T> Factory() => DotBlaze.Factory<T>.Resolve();
+
+    /// <summary>A specific factory, to use its own states: <c>User.Factory&lt;UserFactory&gt;().Unverified()</c>.</summary>
+    public static TFactory Factory<TFactory>() where TFactory : Factory<T>, new() => new();
+
     public static async Task<T> Create(object attributes)
     {
         var model = new T();
