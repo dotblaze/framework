@@ -59,7 +59,7 @@
       try {
         response = await fetch("/_live/update", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Accept": "application/json", "RequestVerificationToken": token() },
+          headers: { "Content-Type": "application/json", "Accept": "application/json", "RequestVerificationToken": token(), ...(window.DotBlazeSocketId ? { "X-Socket-ID": window.DotBlazeSocketId } : {}) },
           body: JSON.stringify({ snapshot: this.snapshot, checksum: this.checksum, updates, calls }),
         });
       } finally { loading(); }

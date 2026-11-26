@@ -203,17 +203,14 @@ The `broadcast` channel pushes the notification to the user's browser through a 
 
 ### Listening in the Browser
 
-Use the SignalR JavaScript client (`@microsoft/signalr`); the login cookie authenticates the connection. The sample layout turns notifications into a window event and updates an unread badge with Alpine:
+Use DotBlaze's [broadcasting client](broadcasting.md#client-side-installation); the login cookie authenticates the connection. The sample layout forwards each notification to its live notification bell:
 
 ```html
-<a href="@Route("notifications.index")" x-data="{ unread: @(await Auth.User<User>()!.UnreadNotifications().Count()) }"
-   x-on:notification.window="unread++">Notifications <span x-show="unread > 0" x-text="unread"></span></a>
-
 <script src="~/build/signalr.js"></script>
+@Broadcast.Scripts()
 <script>
-    const connection = new signalR.HubConnectionBuilder().withUrl("/broadcasting").withAutomaticReconnect().build();
-    connection.on("notification", n => window.dispatchEvent(new CustomEvent("notification", { detail: n })));
-    connection.start();
+    window.Echo = new DotBlazeEcho();
+    Echo.notification(n => Live.dispatch("notification-received", n));
 </script>
 ```
 

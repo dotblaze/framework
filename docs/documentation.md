@@ -27,6 +27,7 @@
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper
     - [Console Commands](/docs/{{version}}/console)
+    - [Broadcasting](/docs/{{version}}/broadcasting)
     - [Cache](/docs/{{version}}/cache)
     - [Collections](/docs/{{version}}/collections)
     - [Events](/docs/{{version}}/events)

@@ -178,6 +178,9 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     /// <summary>Find a user by column values (e.g. Email), for password reset and similar flows.</summary>
     internal Task<IAuthenticatable?> FindUser(Dictionary<string, object?> where) => FindBy(where);
 
+    /// <summary>Find a user by id (e.g. the user of a SignalR connection).</summary>
+    internal Task<IAuthenticatable?> FindUserById(object id) => FindBy(null, id);
+
     Task<IAuthenticatable?> FindBy(Dictionary<string, object?>? where, object? id = null)
     {
         if (options.UserType == typeof(IAuthenticatable))

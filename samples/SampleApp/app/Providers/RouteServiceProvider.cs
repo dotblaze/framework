@@ -9,6 +9,7 @@ public class RouteServiceProvider : Provider
         Web.Map();
         Api.Map();
         ConsoleRoutes.Map();
+        Channels.Map();
         AuthRoutes.Map();
     }
 }

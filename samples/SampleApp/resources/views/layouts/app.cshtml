@@ -19,6 +19,10 @@
                     <a href="@Route("settings")">@__("Settings")</a>
                     @(await Live.Render<NotificationBell>())
                     <span class="text-gray-500">@(Auth.User<User>()!.Name)</span>
+                    @* Presence channel: who else is online right now. *@
+                    <span class="text-xs text-green-700" x-data="{ online: [] }"
+                          x-init="Echo.join('online').here(u => online = u).joining(u => online.push(u)).leaving(u => online = online.filter(x => x.id !== u.id))"
+                          x-text="online.length + ' online'"></span>
                     <form method="post" action="@Route("logout")">
                         @Csrf()
                         <button type="submit" class="text-red-600">@__("Log out")</button>
@@ -45,12 +49,14 @@
     </main>
     @if (Auth.Check())
     {
-        @* Broadcast notifications: SignalR connects to /broadcasting with the login cookie; each one refreshes the live bell and list. *@
+        @* Broadcasting: SignalR connects to /broadcasting with the login cookie. Notifications refresh the live bell and list;
+           new posts (the public "posts" channel) refresh open post lists. *@
         <script src="~/build/signalr.js" asp-append-version="true"></script>
+        @Broadcast.Scripts()
         <script>
-            const connection = new signalR.HubConnectionBuilder().withUrl("/broadcasting").withAutomaticReconnect().build();
-            connection.on("notification", n => Live.dispatch("notification-received", n));
-            connection.start();
+            window.Echo = new DotBlazeEcho();
+            Echo.notification(n => Live.dispatch("notification-received", n));
+            Echo.channel("posts").listen("PostCreated", e => Live.dispatch("post-created", e));
         </script>
     }
 </body>

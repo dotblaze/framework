@@ -159,6 +159,8 @@ internal sealed class EventDispatcher : IEventDispatcher
                 foreach (var handler in handlers) await handler(e);
         }
 
+        if (e is IShouldBroadcast broadcast) await ServiceScope.Current.GetRequiredService<Broadcaster>().Dispatch(broadcast);
+
         var current = wildcards;
         if (current.Count == 0) return;
         var name = Event.NameOf(e);

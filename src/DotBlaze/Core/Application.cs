@@ -62,6 +62,11 @@ public sealed class Application
         app.Services.GetRequiredService<RouteRegistry>().Map(app);
         app.MapHub<BroadcastHub>(app.Configuration["broadcasting:path"] ?? "/broadcasting");
         LiveEndpoints.Map(app);
+        app.MapGet("/_dotblaze/echo.js", (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Results.Bytes(EchoScript.Content, "text/javascript; charset=utf-8");
+        });
 
         return new Application(app, command);
     }
@@ -105,6 +110,10 @@ public sealed class Application
         services.AddSingleton<MaintenanceStore>();
         services.AddSingleton<Translator>();
         services.AddScoped<SessionManager>();
+        services.AddSingleton<ChannelRegistry>();
+        services.AddSingleton<PresenceStore>();
+        services.AddSingleton<ConnectionChannels>();
+        services.AddSingleton<Broadcaster>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 

@@ -18,6 +18,7 @@
     <InternalsVisibleTo Include="DotBlaze.Tests" />
     <InternalsVisibleTo Include="DotBlaze.Testing" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
   </ItemGroup>
 
 </Project>

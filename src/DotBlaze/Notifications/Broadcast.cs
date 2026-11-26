@@ -1,19 +1,78 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 
 namespace DotBlaze;
 
 /// <summary>
-/// SignalR hub for the "broadcast" notification channel, mapped at the broadcasting.path config (default /broadcasting).
-/// A logged-in user joins the group "{UserType}.{id}"; notifications arrive as the "notification" client event.
+/// The SignalR hub of broadcasting, mapped at the broadcasting.path config (default /broadcasting).
+/// A logged-in user joins the group "{UserType}.{id}" (broadcast notifications arrive as the "notification" client event).
+/// Browsers call <see cref="Subscribe"/> for channels; events arrive as "broadcast" and presence changes as "presence".
 /// </summary>
-public sealed class BroadcastHub(AuthOptions options) : Hub
+public sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry, PresenceStore presence, ConnectionChannels subscriptions, IServiceProvider services) : Hub
 {
     public override async Task OnConnectedAsync()
     {
         if (Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) is { } id && options.UserType != typeof(IAuthenticatable))
             await Groups.AddToGroupAsync(Context.ConnectionId, $"{options.UserType.Name}.{id}");
         await base.OnConnectedAsync();
+    }
+
+    /// <summary>
+    /// Join a channel: "posts", "private-orders.1", or "presence-chat.1". Private and presence channels are authorized by
+    /// <see cref="Broadcast.Channel"/>; a presence channel returns its members.
+    /// </summary>
+    public async Task<List<JsonElement>?> Subscribe(string channel)
+    {
+        var isPresence = channel.StartsWith("presence-", StringComparison.Ordinal);
+        var name = isPresence ? channel["presence-".Length..] : channel.StartsWith("private-", StringComparison.Ordinal) ? channel["private-".Length..] : null;
+        JsonElement? member = null;
+        if (name is not null)
+        {
+            object? result = null;
+            await ServiceScope.Use(services, async () =>
+            {
+                if (Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) is { } id
+                    && await services.GetRequiredService<AuthManager>().FindUserById(id) is { } user)
+                    result = await registry.Authorize(user, name);
+            });
+            if (result is null) throw new HubException($"Not allowed to listen on {channel}.");
+            if (isPresence)
+                member = result is true
+                    ? JsonSerializer.SerializeToElement(new { id = Context.User!.FindFirstValue(ClaimTypes.NameIdentifier) })
+                    : JsonSerializer.SerializeToElement(result, ModelJson.Options);
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, channel);
+        subscriptions.Add(Context.ConnectionId, channel);
+        if (member is not { } data) return null;
+
+        List<JsonElement> here = [];
+        var joined = false;
+        await ServiceScope.Use(services, async () => (here, joined) = await presence.Join(channel, Context.ConnectionId, data));
+        if (joined) await Clients.OthersInGroup(channel).SendAsync("presence", new { channel, type = "joining", member = data });
+        return here;
+    }
+
+    public async Task Unsubscribe(string channel)
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, channel);
+        subscriptions.Remove(Context.ConnectionId, channel);
+        if (channel.StartsWith("presence-", StringComparison.Ordinal)) await Leave(channel);
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        foreach (var channel in subscriptions.Drop(Context.ConnectionId).Where(c => c.StartsWith("presence-", StringComparison.Ordinal)))
+            await Leave(channel);
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    async Task Leave(string channel)
+    {
+        JsonElement? left = null;
+        await ServiceScope.Use(services, async () => left = await presence.Leave(channel, Context.ConnectionId));
+        if (left is { } member) await Clients.Group(channel).SendAsync("presence", new { channel, type = "leaving", member });
     }
 }
 
