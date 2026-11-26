@@ -129,12 +129,17 @@ public abstract class Model<T> : IModel where T : Model<T>, new()
         await db.SaveChangesAsync();
     }
 
-    public Task Restore()
+    public async Task Restore()
     {
         if (this is not ISoftDeletes soft) throw new InvalidOperationException($"{typeof(T).Name} does not use ISoftDeletes.");
+        await Event.Dispatch(new Restoring<T>((T)this));
         soft.DeletedAt = null;
-        return Save();
+        await Save();
+        await Event.Dispatch(new Restored<T>((T)this));
     }
+
+    /// <summary>Register an observer class for this model (or put <see cref="ObservedByAttribute"/> on the model).</summary>
+    public static void Observe<TObserver>() => ModelObservers.Register(Facade.Resolve<IEventDispatcher>(), typeof(T), typeof(TObserver));
 
     public bool Trashed() => this is ISoftDeletes { DeletedAt: not null };
 

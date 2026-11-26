@@ -14,7 +14,15 @@ public static class DB
     public static Task<List<Dictionary<string, object?>>> Select(string sql, params object?[] bindings) => Connection().Select(sql, bindings);
     public static Task<int> Statement(string sql, params object?[] bindings) => Connection().Statement(sql, bindings);
     public static TableQuery Table(string table) => Connection().Table(table);
+    /// <summary>A raw SQL expression for Select, OrderBy, or GroupBy (not quoted, not escaped): <c>DB.Raw("COUNT(*) AS total")</c>.</summary>
+    public static RawExpression Raw(string sql) => new(sql);
     public static Task Transaction(Func<Task> work) => Connection().Transaction(work);
+
+    /// <summary>
+    /// Run <paramref name="callback"/> once the current <see cref="Transaction"/> commits (never if it rolls back),
+    /// or right away when there is no transaction.
+    /// </summary>
+    public static Task AfterCommit(Func<Task> callback, string? connection = null) => Connection(connection).AfterCommit(callback);
 }
 
 public sealed class DatabaseConnection(DotBlazeDbContext db)
@@ -55,18 +63,68 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
 
     public TableQuery Table(string table) => new(this, table);
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IDbContextTransaction, List<Func<Task>>> afterCommit = new();
+
     /// <summary>Commits on success, rolls back on exception. Nested transactions join the outer one.</summary>
     public async Task Transaction(Func<Task> work)
     {
         if (db.Database.CurrentTransaction is not null) { await work(); return; }
 
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        await work();
-        await transaction.CommitAsync();
+        List<Func<Task>> callbacks;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            callbacks = afterCommit.GetValue(transaction, _ => []);
+            try
+            {
+                await work();
+                await transaction.CommitAsync();
+            }
+            finally { afterCommit.Remove(transaction); }
+        }
+        foreach (var callback in callbacks) await callback();
     }
 
-    internal string Quote(string identifier) =>
-        string.Join(".", identifier.Split('.').Select(db.GetService<ISqlGenerationHelper>().DelimitIdentifier));
+    /// <summary>Run after the current <see cref="Transaction"/> commits; right away without one.</summary>
+    public Task AfterCommit(Func<Task> callback)
+    {
+        if (db.Database.CurrentTransaction is { } transaction && afterCommit.TryGetValue(transaction, out var callbacks))
+        {
+            callbacks.Add(callback);
+            return Task.CompletedTask;
+        }
+        return callback();
+    }
+
+    /// <summary>"sqlite", "pgsql", "mysql", or "sqlsrv".</summary>
+    internal string Dialect { get; } = db.Database.ProviderName switch
+    {
+        { } p when p.Contains("Npgsql") => "pgsql",
+        { } p when p.Contains("MySql", StringComparison.OrdinalIgnoreCase) => "mysql",
+        { } p when p.Contains("SqlServer") => "sqlsrv",
+        _ => "sqlite",
+    };
+
+    /// <summary>Quotes "column", "table.column", "table.*", and "column as alias".</summary>
+    internal string Quote(string identifier)
+    {
+        var alias = System.Text.RegularExpressions.Regex.Match(identifier, @"^(.+?)\s+as\s+(\S+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (alias.Success) return Quote(alias.Groups[1].Value) + " AS " + QuotePart(alias.Groups[2].Value);
+        return string.Join(".", identifier.Trim().Split('.').Select(QuotePart));
+    }
+
+    string QuotePart(string part) => part == "*" ? "*" : db.GetService<ISqlGenerationHelper>().DelimitIdentifier(part);
+
+    internal async Task<object?> Scalar(string sql, object?[] bindings)
+    {
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await using var command = Command(sql, bindings);
+            var value = await command.ExecuteScalarAsync();
+            return value is DBNull ? null : value;
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
 
     /// <summary>Read rows; the callback returns false to stop.</summary>
     internal async Task Read(string sql, object?[] bindings, Func<DbDataReader, bool> row)
@@ -114,7 +172,8 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         {
             var p = command.CreateParameter();
             p.ParameterName = $"@p{i}";
-            p.Value = bindings[i] ?? DBNull.Value;
+            // SQLite has no decimal type: a decimal parameter would be sent as text and compared as text.
+            p.Value = bindings[i] is decimal d && Dialect == "sqlite" ? (double)d : bindings[i] ?? DBNull.Value;
             command.Parameters.Add(p);
             text = text.Replace($"{{{i}}}", $"@p{i}");
         }
@@ -123,100 +182,3 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
     }
 }
 
-/// <summary>Query builder based on table/column names (DB::table() style). Values are always parameters.</summary>
-public sealed class TableQuery(DatabaseConnection connection, string table)
-{
-    static readonly HashSet<string> Operators = ["=", "!=", "<>", "<", ">", "<=", ">=", "like", "not like"];
-
-    readonly List<(string Sql, object? Value)> wheres = [];
-    readonly List<string> orders = [];
-    int? limit;
-
-    public TableQuery Where(string column, object? value) => Where(column, value is null ? "is" : "=", value);
-
-    public TableQuery Where(string column, string op, object? value)
-    {
-        op = op.ToLowerInvariant();
-        if (value is null && op is "=" or "is") { wheres.Add(($"{connection.Quote(column)} IS NULL", null)); return this; }
-        if (value is null && op is "!=" or "<>") { wheres.Add(($"{connection.Quote(column)} IS NOT NULL", null)); return this; }
-        if (!Operators.Contains(op)) throw new ArgumentException($"Operator '{op}' is not allowed.", nameof(op));
-        wheres.Add(($"{connection.Quote(column)} {op.ToUpperInvariant()} {{?}}", value));
-        return this;
-    }
-
-    public TableQuery OrderBy(string column, bool descending = false)
-    {
-        orders.Add($"{connection.Quote(column)} {(descending ? "DESC" : "ASC")}");
-        return this;
-    }
-
-    // shortcut: limit is applied while reading (no per-provider LIMIT/TOP), fine for small queries, use Model/EF for large data.
-    public TableQuery Limit(int count) { limit = count; return this; }
-
-    public async Task<List<Dictionary<string, object?>>> Get()
-    {
-        var (sql, bindings) = Build($"SELECT * FROM {connection.Quote(table)}", withOrder: true);
-        var rows = new List<Dictionary<string, object?>>();
-        await connection.Read(sql, bindings, reader =>
-        {
-            var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-            rows.Add(row);
-            return limit is null || rows.Count < limit;
-        });
-        return rows;
-    }
-
-    public async Task<Dictionary<string, object?>?> First() => (await Limit(1).Get()).FirstOrDefault();
-
-    public async Task<long> Count()
-    {
-        var (sql, bindings) = Build($"SELECT COUNT(*) FROM {connection.Quote(table)}", withOrder: false);
-        long count = 0;
-        await connection.Read(sql, bindings, reader => { count = Convert.ToInt64(reader.GetValue(0)); return false; });
-        return count;
-    }
-
-    public async Task<bool> Exists() => await Count() > 0;
-
-    public Task<int> Insert(object values)
-    {
-        var data = Naming.ToDictionary(values);
-        var columns = string.Join(", ", data.Keys.Select(connection.Quote));
-        var placeholders = string.Join(", ", data.Keys.Select((_, i) => $"{{{i}}}"));
-        return connection.Execute($"INSERT INTO {connection.Quote(table)} ({columns}) VALUES ({placeholders})", [.. data.Values]);
-    }
-
-    public Task<int> Update(object values)
-    {
-        var data = Naming.ToDictionary(values);
-        var set = string.Join(", ", data.Keys.Select((k, i) => $"{connection.Quote(k)} = {{{i}}}"));
-        var (sql, bindings) = Build($"UPDATE {connection.Quote(table)} SET {set}", withOrder: false, offset: data.Count);
-        return connection.Execute(sql, [.. data.Values, .. bindings]);
-    }
-
-    public Task<int> Delete()
-    {
-        var (sql, bindings) = Build($"DELETE FROM {connection.Quote(table)}", withOrder: false);
-        return connection.Execute(sql, bindings);
-    }
-
-    (string Sql, object?[] Bindings) Build(string head, bool withOrder, int offset = 0)
-    {
-        var sb = new StringBuilder(head);
-        var bindings = new List<object?>();
-        for (var i = 0; i < wheres.Count; i++)
-        {
-            sb.Append(i == 0 ? " WHERE " : " AND ");
-            var (clause, value) = wheres[i];
-            if (clause.Contains("{?}"))
-            {
-                sb.Append(clause.Replace("{?}", $"{{{offset + bindings.Count}}}"));
-                bindings.Add(value);
-            }
-            else sb.Append(clause);
-        }
-        if (withOrder && orders.Count > 0) sb.Append(" ORDER BY ").Append(string.Join(", ", orders));
-        return (sb.ToString(), [.. bindings]);
-    }
-}

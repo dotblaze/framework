@@ -18,11 +18,13 @@
     - [Updates](#updates)
     - [Examining Attribute Changes](#examining-attribute-changes)
     - [Mass Assignment](#mass-assignment)
+    - [Mass Updates](#mass-updates)
 - [Deleting Models](#deleting-models)
     - [Soft Deleting](#soft-deleting)
     - [Querying Soft Deleted Models](#querying-soft-deleted-models)
 - [Query Scopes](#query-scopes)
 - [Events](#events)
+    - [Observers](#observers)
 - [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
@@ -368,6 +370,23 @@ var post = new Post { UserId = userId }.Fill(new { request.Title, request.Body }
 await post.Save();
 ```
 
+<a name="mass-updates"></a>
+
+### Mass Updates
+
+`Update`, `Increment`, `Decrement`, and `Delete` on a model query change every matching row in one statement:
+
+```csharp
+await Post.Where(p => p.UserId == user.Id).Update(new { Published = true });
+await Post.Where(p => p.Id == id).Increment(p => p.Views);
+await Post.Where(p => p.Id == id).Decrement(p => p.Stock, 2);
+await Post.Where(p => p.CreatedAt < cutoff).Delete();        // soft delete for ISoftDeletes models
+await Post.WithTrashed().Where(...).ForceDelete();          // really delete
+await Post.OnlyTrashed().Where(...).Restore();
+```
+
+Like Laravel, these run in the database without loading the models: no [model events](#events), no mass-assignment rules, and no casts that run on save (such as `Hashed`). `UpdatedAt` is set when the model has it. Each returns the number of affected rows. Models of that type already loaded in the scope (without unsaved changes) are forgotten, so the next query reads the new values.
+
 <a name="deleting-models"></a>
 
 ## Deleting Models
@@ -453,6 +472,7 @@ Saving and deleting a model dispatches these events through the [`Event` facade]
 | `Updating<T>` / `Updated<T>` | Before / after an update. |
 | `Saved<T>` | After every insert or update. |
 | `Deleting<T>` / `Deleted<T>` | Before / after `Delete` or `ForceDelete`. |
+| `Restoring<T>` / `Restored<T>` | Before / after `Restore` of a soft-deleted model. |
 
 The order for an insert is `Saving`, `Creating`, (insert), `Created`, `Saved`. A soft delete is an update, so it fires `Deleting`, then the four update events, then `Deleted`. A `Save` that changes nothing fires no events.
 
@@ -469,13 +489,43 @@ public class StampSlug : Listener<Saving<Post>>
 }
 ```
 
-Changes made in `Saving` or `Creating`/`Updating` listeners are saved with the model. See [Events](events.md) for closure listeners and queued listeners. Because model events go through the `Event` facade, `Event.Fake()` records them in tests.
+Changes made in `Saving` or `Creating`/`Updating` listeners are saved with the model. See [Events](events.md) for closure listeners and queued listeners. Because model events go through the `Event` facade, `Event.Fake()` records them in tests (and observers do not run).
+
+Every model event also implements `IModelEvent` (with `Kind`, `ModelType`, and `Model`), so one listener can handle all of them, and a [wildcard listener](events.md#wildcard-listeners) can match their Laravel-style names such as `eloquent.created: SampleApp.Models.Post`.
+
+<a name="observers"></a>
+
+### Observers
+
+An observer groups a model's event handlers in one class. Name each method after the event, taking the model:
+
+```csharp
+public class PostObserver(ILogger<PostObserver> logger)
+{
+    public void Creating(Post post) => post.Slug = Str.Slug(post.Title);
+
+    public async Task Deleted(Post post)
+    {
+        await Storage.Delete(post.CoverPath!);
+        logger.LogInformation("Post {Id} deleted", post.Id);
+    }
+}
+```
+
+Methods may be `void` or return `Task`; any of `Saving`, `Saved`, `Creating`, `Created`, `Updating`, `Updated`, `Deleting`, `Deleted`, `Restoring`, and `Restored` can be present. Register the observer with an attribute on the model, or in a provider's `Boot` method:
+
+```csharp
+[ObservedBy(typeof(PostObserver))]
+public class Post : Model<Post> { ... }
+
+Post.Observe<PostObserver>();
+```
+
+An observer is created for each event with services from DI. To stop a save or delete, throw an exception.
 
 <a name="not-yet-available"></a>
 
 ## Not Yet Available
 
-- **Observer classes** are not built; write one listener per model event instead.
 - **Lazy loading** does not exist, by design. Load relationships with `With` or `Load`, see [Relationships](models-relationships.md).
-- **Bulk update and delete** through a model query (`Post::where(...)->update([...])`) are not available. Use `DB.Table(...).Update(...)`/`Delete()`, or EF Core's `ExecuteUpdateAsync`/`ExecuteDeleteAsync` on `AsQueryable()`. Both bypass model events, timestamps, and soft deletes.
 - **Model factories** are not built yet, see [Seeding](seeding.md#not-yet-available).

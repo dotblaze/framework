@@ -4,11 +4,13 @@
 - [Basic Usage](#basic-usage)
     - [Paginating Model Queries](#paginating-model-queries)
     - [Choosing the Page Manually](#choosing-the-page-manually)
+    - [Simple Pagination](#simple-pagination)
+    - [Cursor Pagination](#cursor-pagination)
+    - [Paginating Query Builder Results](#paginating-query-builder-results)
 - [Displaying Pagination Results](#displaying-pagination-results)
     - [Generating Page Links](#generating-page-links)
     - [Converting Results to JSON](#converting-results-to-json)
 - [Paginator Reference](#paginator-reference)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
@@ -49,6 +51,39 @@ page.LastPage;     // 3
 page.HasMorePages; // true
 ```
 
+<a name="simple-pagination"></a>
+
+### Simple Pagination
+
+When the page only needs "previous" and "next" links, `SimplePaginate` skips the `COUNT` query: it fetches one row more than the page size to know whether another page exists.
+
+```csharp
+var posts = await Post.Latest().SimplePaginate(15);   // SimplePaginator<Post>: Items, HasMorePages, Links()
+```
+
+<a name="cursor-pagination"></a>
+
+### Cursor Pagination
+
+`CursorPaginate` continues after the last value of the previous page (`WHERE id > 120`) instead of skipping rows, so it stays fast on large tables and does not repeat or skip rows when rows are added meanwhile. It suits infinite scrolling and "load more" buttons. Order by a unique column:
+
+```csharp
+var posts = await Post.Query().CursorPaginate(p => p.Id, perPage: 15);                    // oldest first
+var newest = await Post.Query().CursorPaginate(p => p.Id, perPage: 15, descending: true);
+```
+
+The cursor is read from the `cursor` query string parameter (or pass `cursor:`). `NextPageUrl` and `PreviousPageUrl` carry it; `NextCursor` and `PreviousCursor` are the raw values for an API. Unlike `Paginate`, there is no total and no page numbers. A damaged cursor shows the first page.
+
+<a name="paginating-query-builder-results"></a>
+
+### Paginating Query Builder Results
+
+[`DB.Table`](queries.md) queries have `Paginate` and `SimplePaginate` too; the items are rows (dictionaries):
+
+```csharp
+var users = await DB.Table("users").OrderBy("name").Paginate(15);
+```
+
 <a name="displaying-pagination-results"></a>
 
 ## Displaying Pagination Results
@@ -76,7 +111,13 @@ page.HasMorePages; // true
 
 ### Generating Page Links
 
-DotBlaze does not render pagination markup for you. Build the links with `Url(page)`, which returns the current path with `page` set and the rest of the query string kept (so filters such as `?search=dotblaze` survive):
+`Links()` renders Tailwind-styled links, like Laravel's `$paginator->links()`: previous, the page numbers around the current page (with `...` for gaps), and next. `SimplePaginator` and `CursorPaginator` render previous and next only:
+
+```html
+@Model.Links()
+```
+
+For your own markup, `Url(page)` returns the current path with `page` set and the rest of the query string kept (so filters such as `?search=dotblaze` survive):
 
 ```html
 <div class="mt-6 flex justify-between text-sm">
@@ -123,9 +164,8 @@ public async Task<IActionResult> Index() => Json(await Post.Paginate());
 | `HasMorePages` | `true` if there is a page after this one. |
 | `OnFirstPage` | `true` on page 1. |
 | `Url(int page)` | URL for the given page, keeping the current query string. |
+| `PreviousPageUrl`, `NextPageUrl` | URLs of the neighbouring pages, or `null`. |
+| `FirstItem`, `LastItem` | Numbers of the first and last item on this page ("Showing 16 to 30 of 50"). |
+| `Links(onEachSide = 2)` | Page links as HTML. |
 
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-There is no `simplePaginate`, cursor pagination, built-in link views, or pagination for `DB.Table` queries. Use `Skip` and `Take` on a model query when you need something else.
+`SimplePaginator<T>` has `Items`, `PerPage`, `CurrentPage`, `HasMorePages`, `OnFirstPage`, `Url`, `PreviousPageUrl`, `NextPageUrl`, and `Links()`. `CursorPaginator<T>` has `Items`, `PerPage`, `NextCursor`, `PreviousCursor`, `HasMorePages`, `OnFirstPage`, `PreviousPageUrl`, `NextPageUrl`, and `Links()`.

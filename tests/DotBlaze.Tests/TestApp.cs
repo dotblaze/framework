@@ -108,6 +108,7 @@ public class Tag : Model<Tag>
 }
 
 /// <summary>No [Fillable]/[Guarded]: mass assignment must be refused.</summary>
+[ObservedBy(typeof(LockedObserver))]
 public class Locked : Model<Locked>
 {
     public long Id { get; set; }

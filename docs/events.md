@@ -6,8 +6,11 @@
     - [Registering Listeners](#registering-listeners)
     - [Closure Listeners](#closure-listeners)
     - [Listening to Base Types and Interfaces](#listening-to-base-types-and-interfaces)
+    - [Wildcard Listeners](#wildcard-listeners)
+- [Event Subscribers](#event-subscribers)
 - [Queued Event Listeners](#queued-event-listeners)
 - [Dispatching Events](#dispatching-events)
+    - [Dispatching Events After Database Transactions](#dispatching-events-after-database-transactions)
 - [Model Events](#model-events)
 - [Testing](#testing)
 - [Not Yet Available](#not-yet-available)
@@ -98,6 +101,39 @@ public class AuditEverything : Listener<IEvent>
 }
 ```
 
+<a name="wildcard-listeners"></a>
+
+### Wildcard Listeners
+
+`Event.Listen(pattern, ...)` matches events by name, with `*` as a wildcard. An event's name is its full type name; [model events](#model-events) are named like Laravel's, `eloquent.{event}: {model type}`. The handler gets the name and the event:
+
+```csharp
+Event.Listen("SampleApp.Events.Order*", (name, e) => Log.Info("{Event} dispatched", name));
+Event.Listen("eloquent.deleted: *", async (name, e) => await Audit.Record(((IModelEvent)e).Model));
+```
+
+<a name="event-subscribers"></a>
+
+## Event Subscribers
+
+A subscriber registers several listeners from one class. DotBlaze finds classes that implement `IEventSubscriber` in your application, creates one instance at startup, and calls `Subscribe`:
+
+```csharp
+public class UserEventSubscriber : IEventSubscriber
+{
+    public void Subscribe(EventSubscriptions events)
+    {
+        events.Listen<Registered>(HandleRegistered);
+        events.Listen<Logout>(e => Log.Info("{Id} logged out", e.User.Id));
+        events.Listen("eloquent.created: *", (name, e) => Task.CompletedTask);
+    }
+
+    Task HandleRegistered(Registered e) => Mail.To(e.User).Send(new Welcome { User = e.User });
+}
+```
+
+Because the instance lives for the whole application, its constructor may only take singleton services; use facades inside the handlers.
+
 <a name="queued-event-listeners"></a>
 
 ## Queued Event Listeners
@@ -130,11 +166,29 @@ await Event.Dispatch(new OrderShipped(order));
 
 Listeners run one after another, in the dispatching code's flow. An exception from a listener stops the remaining listeners and propagates to the caller.
 
+<a name="dispatching-events-after-database-transactions"></a>
+
+### Dispatching Events After Database Transactions
+
+An event that implements `IShouldDispatchAfterCommit` waits until the current [`DB.Transaction`](database.md#database-transactions) commits, and is never dispatched if it rolls back. Without a transaction it is dispatched right away:
+
+```csharp
+public sealed record OrderShipped(Order Order) : IShouldDispatchAfterCommit;
+
+await DB.Transaction(async () =>
+{
+    await order.Update(new { Status = "shipped" });
+    await Event.Dispatch(new OrderShipped(order));   // listeners run after the commit
+});
+```
+
+`DB.AfterCommit(callback)` does the same for any code.
+
 <a name="model-events"></a>
 
 ## Model Events
 
-Models dispatch `Saving<T>`, `Saved<T>`, `Creating<T>`, `Created<T>`, `Updating<T>`, `Updated<T>`, `Deleting<T>`, and `Deleted<T>` through this same dispatcher, each with the model in its `Model` property. Listen to them like any other event:
+Models dispatch `Saving<T>`, `Saved<T>`, `Creating<T>`, `Created<T>`, `Updating<T>`, `Updated<T>`, `Deleting<T>`, `Deleted<T>`, `Restoring<T>`, and `Restored<T>` through this same dispatcher, each with the model in its `Model` property. Listen to them like any other event, or with an [observer](models.md#observers):
 
 ```csharp
 public class WelcomeNewUser : Listener<Created<User>>, IShouldQueue
@@ -172,6 +226,4 @@ See [Fakes](mocking.md#event-fake).
 
 ## Not Yet Available
 
-- **Observer classes** are not built; use one listener per [model event](#model-events).
-- **Wildcard listeners** (`Event::listen('order.*')`), event subscribers, and `ShouldDispatchAfterCommit` are not available. A listener for a shared base type or interface covers most wildcard uses.
 - Queued listeners cannot pick their own queue, connection, tries, or delay yet.
