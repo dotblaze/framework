@@ -1,3 +1,4 @@
+using DotBlaze;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -62,10 +63,11 @@ public sealed class LiveDriver
         if (response.IsSuccessStatusCode)
         {
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Snapshot = json.GetProperty("snapshot").GetString()!;
+            Effects = json.GetProperty("effects");
+            if (!json.TryGetProperty("snapshot", out var snapshot)) return response;   // the page's middleware redirected
+            Snapshot = snapshot.GetString()!;
             Checksum = json.GetProperty("checksum").GetString()!;
             Html = json.GetProperty("html").GetString() ?? Html;
-            Effects = json.GetProperty("effects");
         }
         return response;
     }
@@ -128,6 +130,35 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
 
         var noToken = await app.Browser().PostAsJsonAsync("/_live/update", new { snapshot = counter.Snapshot, checksum = counter.Checksum });
         Assert.Equal((HttpStatusCode)419, noToken.StatusCode);
+    }
+
+    [Fact]
+    public async Task Updates_run_the_page_routes_middleware_again()
+    {
+        var author = await app.SignUp("live-persistent@example.com");
+        var form = await LiveDriver.Find(author, "/posts/create", "post-form");
+        Assert.Equal(["auth", "verified"], form.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));
+
+        await form.Set(new { Title = "Still verified" });
+        Assert.Contains("Still verified", form.Html);
+
+        // The email address is no longer verified: "verified" sends the browser to the notice, like a page load would.
+        await ServiceScope.Run(app.Services, () => DB.Table("users").Where("email", "live-persistent@example.com").Update(new { email_verified_at = (DateTime?)null }));
+        var before = form.Snapshot;
+        var refused = await form.Set(new { Title = "Not any more" });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal("/verify-email", form.Effects.GetProperty("redirect").GetString());
+        Assert.Equal(before, form.Snapshot);   // no new state
+
+        // A page without route middleware (home) stores nothing to check again.
+        var counter = await LiveDriver.Find(author, "/", "counter-group");
+        Assert.Null(counter.Memo["route"]);
+
+        // After logging out, the CSRF token (bound to the user) is refused before anything else.
+        var guestCounter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
+        await author.Submit("/", "/logout", []);
+        Assert.Equal((HttpStatusCode)419, (await form.Call("$refresh")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guestCounter.Call("$refresh")).StatusCode);
     }
 
     [Fact]

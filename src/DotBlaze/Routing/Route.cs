@@ -204,13 +204,13 @@ public sealed class RouteRegistry
             if (parameters.Length > 0 && !typeof(IParameterizedRouteMiddleware).IsAssignableFrom(type))
                 throw new InvalidOperationException(
                     $"Route middleware '{alias}' ({type.Name}) does not take parameters, but '{name}' passes some ({pattern}). Implement IParameterizedRouteMiddleware to accept them.");
-            entries.Add(new(type, parameters));
+            entries.Add(new(name.Trim(), alias, type, parameters));
         }
         return [.. entries];
     }
 }
 
-internal sealed record RouteMiddlewareEntry(Type Type, string[] Parameters);
+internal sealed record RouteMiddlewareEntry(string Name, string Alias, Type Type, string[] Parameters);
 
 internal sealed record RouteMiddlewareMetadata(RouteMiddlewareEntry[] Middleware);
 
@@ -219,10 +219,13 @@ internal static class RouteMiddlewarePipeline
     public static Task Run(HttpContext context, Func<Task> next)
     {
         var metadata = context.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>();
-        if (metadata is null) return next();
+        return metadata is null ? next() : Run(context, metadata.Middleware, next);
+    }
 
+    public static Task Run(HttpContext context, IEnumerable<RouteMiddlewareEntry> entries, Func<Task> next)
+    {
         Func<Task> pipeline = next;
-        foreach (var entry in metadata.Middleware.Reverse())
+        foreach (var entry in entries.Reverse())
         {
             var inner = pipeline;
             var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, entry.Type);

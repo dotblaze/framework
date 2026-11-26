@@ -32,6 +32,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Helpers](helpers.md) | `Str::slug('Hello World')` | `Str.Slug("Hello World")` |
 | [HTTP Client](http-client.md) | `Http::get('https://example.com')` | `await Http.Get("https://example.com")` |
 | [Live Components](live.md) (Livewire) | `<livewire:counter />` | `@(await Live.Render<Counter>())` |
+| [Persistent Middleware](live.md#persistent-middleware) | `Livewire::addPersistentMiddleware([...])` | Automatic for every route middleware and `.Can` check |
 | [Logging](logging.md) | `Log::info('message')` | `Log.Info("message")` |
 | [Mail](mail.md) | `Mail::to($user)->send(new OrderShipped($order))` | `await Mail.To(user).Send(new OrderShipped { Order = order })` |
 | [Middleware](middleware.md) | `Route::middleware('auth')` | `.Middleware("auth")` |

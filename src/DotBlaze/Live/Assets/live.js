@@ -72,7 +72,7 @@
         return;
       }
       const json = await response.json();
-      this.accept(json.snapshot, json.checksum);
+      if (json.snapshot) this.accept(json.snapshot, json.checksum);   // absent when the page's middleware redirects
       if (json.html != null) this.morph(json.html);
       const effects = json.effects ?? {};
       for (const d of effects.dispatches ?? []) Live.dispatch(d.name, d.data, d.to);
