@@ -1,9 +1,0 @@
-{
-  "default": "sqlite",
-  "connections": {
-    "sqlite": { "driver": "sqlite", "database": "database/app.db" },
-    "pgsql": { "driver": "pgsql", "host": "127.0.0.1", "port": "5432", "database": "rakit", "username": "postgres", "password": "${DB_PASSWORD}" },
-    "mysql": { "driver": "mysql", "host": "127.0.0.1", "port": "3306", "database": "rakit", "username": "root", "password": "${DB_PASSWORD}" },
-    "sqlsrv": { "driver": "sqlsrv", "host": "127.0.0.1", "port": "1433", "database": "rakit", "username": "sa", "password": "${DB_PASSWORD}" }
-  }
-}

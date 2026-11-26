@@ -1,8 +1,0 @@
-{
-  "default": "database",
-  "worker": false,
-  "connections": {
-    "sync": { "driver": "sync" },
-    "database": { "driver": "database", "queue": "default", "retry_after": 90 }
-  }
-}

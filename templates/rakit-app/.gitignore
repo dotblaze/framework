@@ -1,7 +1,0 @@
-bin/
-obj/
-node_modules/
-wwwroot/build/
-database/*.db
-storage/
-.env
