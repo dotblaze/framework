@@ -197,7 +197,7 @@ await user.MarkNotificationsAsRead();   // all unread ones, returns the count
 The `broadcast` channel pushes the notification to the user's browser through a SignalR hub mapped at `/broadcasting` (config `broadcasting.path`). A logged-in user's connection joins the group `"{UserType}.{id}"`, and each notification arrives as a `notification` event with `{ id, type, data }`, where `data` is `ToBroadcast(notifiable)` (by default `ToArray`).
 
 > [!WARNING]
-> Connections live in the web process. A notification broadcast from a separate `dotblaze queue:work` process reaches no browser (a warning is logged): run queued broadcast notifications with the in-app worker (`"worker": true` in `config/queue.json`), or send them without the queue (`Notification.SendNow`). A Redis backplane is planned for Phase 10.
+> Connections live in the web process. Without a backplane, a notification broadcast from a separate `dotblaze queue:work` process (or another web server) reaches no browser, and a warning is logged. Set `"driver": "redis"` in `config/broadcasting.json` to use the [Redis backplane](redis.md#broadcasting-backplane), or run queued broadcast notifications with the in-app worker (`"worker": true` in `config/queue.json`).
 
 <a name="listening-in-the-browser"></a>
 

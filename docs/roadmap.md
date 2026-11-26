@@ -41,17 +41,16 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 7 | [Mail](mail.md) (MailKit: smtp, log, array) and [Notifications](notifications.md) (mail, database, broadcast over SignalR, queued per channel); [Gate and policies](authorization.md); remember-me tokens; [login rate limiting](rate-limiting.md); [password reset](passwords.md); [email verification](verification.md); [signed URLs](urls.md). |
 | 8 | [Live components](live.md) MVP: `LiveComponent`, signed snapshots, `/_live/update`, `live:click`/`live:submit`/`live:model`, rendering with morphdom, validation, `make:live`. |
 | 9 | Advanced live components: events (`Dispatch`, `[On]`), lifecycle hooks, loading states, polling, file uploads, lazy loading, nested components, the Alpine `$live` bridge; the sample app is interactive (live search, live post form with cover upload, notification bell). |
+| 10 | [Redis](redis.md) (`DotBlaze.Redis`): queue driver, cache store, shared Data Protection keys, SignalR backplane; the [`Cache`](cache.md) facade with atomic counters, locks, and `Cache.Fake()`; the rate limiter on the cache; `cache:clear`; documentation for every module. |
 
 > [!NOTE]
-> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only.
+> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only. The Redis tests (Phase 10) and the browser test of live components (Phases 8–9) run locally when Redis and Chromium are available, and always in CI.
 
 <a name="planned"></a>
 
 ### Planned
 
-| Phase | Contents | Done when |
-|---|---|---|
-| 10 | Redis drivers (queue, cache), documentation. | Ready for internal projects. |
+All ten phases are complete; DotBlaze is ready for internal projects. After this, the API is reviewed and declared stable before the packages are published. The gaps below are the candidates for what comes next.
 
 <a name="other-known-gaps"></a>
 
@@ -62,5 +61,7 @@ These are not tied to a specific phase yet:
 - Model factories (seeders exist, factories do not).
 - `Str.Ulid()`.
 - A task scheduler (Laravel's `schedule:run`).
-- A `Cache` facade (arrives with the Redis work in Phase 10).
-- A SignalR backplane, so broadcast notifications sent from a separate `queue:work` process reach browsers (with Redis, Phase 10).
+- `DotBlaze.Testing`: `ActingAs(user)`, fluent HTTP assertions (`Post(...).AssertRedirect(...)`), and fakes that reach requests served by `WebApplicationFactory`.
+- API token authentication, two-factor authentication, and social login (separate packages).
+- Queue job chaining and batching, unique jobs, and job middleware.
+- A database cache store (only `memory` and `redis` exist).

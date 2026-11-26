@@ -25,6 +25,7 @@
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper
     - [Console Commands](/docs/{{version}}/console)
+    - [Cache](/docs/{{version}}/cache)
     - [Collections](/docs/{{version}}/collections)
     - [Events](/docs/{{version}}/events)
     - [File Storage](/docs/{{version}}/filesystem)
@@ -47,6 +48,7 @@
     - [Pagination](/docs/{{version}}/pagination)
     - [Migrations](/docs/{{version}}/migrations)
     - [Seeding](/docs/{{version}}/seeding)
+    - [Redis](/docs/{{version}}/redis)
 - ## Models
     - [Getting Started](/docs/{{version}}/models)
     - [Relationships](/docs/{{version}}/models-relationships)

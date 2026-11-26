@@ -26,8 +26,38 @@ public sealed class FailedJobRecord
     public DateTime FailedAt { get; set; }
 }
 
+/// <summary>A job taken from a queue by a worker. <see cref="Id"/> and <see cref="Reservation"/> are driver data.</summary>
+public sealed record ReservedJob(string Id, string Queue, string Payload, int Attempts)
+{
+    public object? Reservation { get; init; }
+}
+
+/// <summary>A queue driver. Built in: sync, database; others come from packages (e.g. redis from DotBlaze.Redis).</summary>
+public interface IQueueDriver
+{
+    Task Push(string payload, string queue, TimeSpan? delay);
+}
+
+/// <summary>A queue a worker can take jobs from. <see cref="Pop"/> must reserve the job atomically, so no two workers get it.</summary>
+public interface IWorkableQueue : IQueueDriver
+{
+    /// <summary>Reserve the next available job (or one whose reservation is older than retry_after), counting the attempt.</summary>
+    Task<ReservedJob?> Pop(string queue);
+    Task Delete(ReservedJob job);
+    /// <summary>Put the job back to be retried after <paramref name="delaySeconds"/>.</summary>
+    Task Release(ReservedJob job, int delaySeconds);
+    /// <summary>Jobs waiting in the queue (including delayed and reserved ones), for monitoring.</summary>
+    Task<long> Size(string queue);
+}
+
+/// <summary>Creates a queue driver for a connection; register it with <c>services.AddKeyedSingleton&lt;IQueueConnector, T&gt;("driver")</c>.</summary>
+public interface IQueueConnector
+{
+    IWorkableQueue Connect(string connection, IConfigurationSection config);
+}
+
 /// <summary>Picks the driver from config/queue.json: { "default": "database", "connections": { ... } }.</summary>
-internal sealed class QueueManager(IConfiguration config, DatabaseManager db) : IQueue
+internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IServiceProvider services) : IQueue
 {
     public string DefaultConnection => config["queue:default"] ?? "sync";
 
@@ -40,30 +70,31 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db) : 
     public IQueueDriver Driver(string? connection = null)
     {
         connection ??= DefaultConnection;
-        var section = config.GetSection($"queue:connections:{connection}");
-        var driver = section["driver"] ?? connection;
-        return driver switch
-        {
-            "sync" => new SyncQueue(),
-            "database" => Database(connection),
-            _ => throw new InvalidOperationException($"Unknown queue driver '{driver}' (options: sync, database)."),
-        };
+        var driver = config[$"queue:connections:{connection}:driver"] ?? connection;
+        return driver == "sync" ? new SyncQueue() : Workable(connection);
     }
 
-    public DatabaseQueue Database(string? connection = null)
+    /// <summary>The driver of a connection that workers can take jobs from (every driver except sync).</summary>
+    public IWorkableQueue Workable(string? connection = null)
     {
         var name = connection ?? DefaultConnection;
         var section = config.GetSection($"queue:connections:{name}");
         var driver = section["driver"] ?? name;
-        if (driver != "database")
-            throw new InvalidOperationException(
-                $"Queue connection '{name}' uses the '{driver}' driver. Only 'database' connections can be worked: " +
-                "sync jobs already run when they are dispatched. Set queue.default or --connection to a database connection.");
-        return new DatabaseQueue(db.Context(section["connection"]), name, section.GetValue("retry_after", 90), db.Context());
+        return driver switch
+        {
+            "sync" => throw new InvalidOperationException(
+                $"Queue connection '{name}' uses the 'sync' driver: its jobs already run when they are dispatched. " +
+                "Set queue.default or --connection to a database or redis connection."),
+            "database" => new DatabaseQueue(db.Context(section["connection"]), section.GetValue("retry_after", 90)),
+            _ => services.GetKeyedService<IQueueConnector>(driver)?.Connect(name, section)
+                 ?? throw new InvalidOperationException(driver == "redis"
+                     ? "The redis queue driver requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
+                     : $"Unknown queue driver '{driver}' (options: sync, database, redis)."),
+        };
     }
 
-    /// <summary>The failed_jobs table is always on the default database connection, whatever the queue's own database.</summary>
-    public DatabaseQueue Failed() => new(db.Context(), DefaultConnection, 90, db.Context());
+    /// <summary>The failed_jobs table is always on the default database connection, whatever the queue's driver.</summary>
+    public FailedJobStore Failed() => new(db.Context());
 
     /// <summary>Push failed jobs (null id = all) back onto the queue connection they failed on. Returns the number of jobs.</summary>
     public async Task<int> Retry(long? id)
@@ -73,16 +104,11 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db) : 
         foreach (var job in jobs)
         {
             var connection = config.GetSection($"queue:connections:{job.Connection}").Exists() ? job.Connection : null;
-            await Database(connection).Push(job.Payload, job.Queue, null);
+            await Workable(connection).Push(job.Payload, job.Queue, null);
             await failed.DeleteFailed(job.Id);
         }
         return jobs.Count;
     }
-}
-
-internal interface IQueueDriver
-{
-    Task Push(string payload, string queue, TimeSpan? delay);
 }
 
 internal sealed class SyncQueue : IQueueDriver
@@ -104,7 +130,7 @@ internal sealed class SyncQueue : IQueueDriver
 /// Database driver. Jobs are claimed with a conditional UPDATE (not SELECT ... FOR UPDATE),
 /// so it is safe for many workers on every provider, including SQLite.
 /// </summary>
-internal sealed class DatabaseQueue(DotBlazeDbContext db, string connection, int retryAfterSeconds, DotBlazeDbContext failedDb) : IQueueDriver
+internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds) : IWorkableQueue
 {
     static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
@@ -117,7 +143,7 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, string connection, int
             $"INSERT INTO jobs (queue, payload, attempts, reserved_at, available_at, created_at) VALUES ({queue}, {payload}, 0, NULL, {available}, {now})");
     }
 
-    public async Task<JobRecord?> Pop(string queue)
+    public async Task<ReservedJob?> Pop(string queue)
     {
         var now = Now;
         var expired = now - retryAfterSeconds;
@@ -130,33 +156,48 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, string connection, int
             var claimed = await db.Set<JobRecord>()
                 .Where(j => j.Id == id && ((j.ReservedAt == null && j.AvailableAt <= now) || j.ReservedAt <= expired))
                 .ExecuteUpdateAsync(s => s.SetProperty(j => j.ReservedAt, now).SetProperty(j => j.Attempts, j => j.Attempts + 1));
-            if (claimed == 1) return await db.Set<JobRecord>().AsNoTracking().FirstAsync(j => j.Id == id);
+            if (claimed == 1)
+            {
+                var record = await db.Set<JobRecord>().AsNoTracking().FirstAsync(j => j.Id == id);
+                return new ReservedJob(record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), record.Queue, record.Payload, record.Attempts);
+            }
         }
         return null;
     }
 
-    public Task Delete(long id) => db.Set<JobRecord>().Where(j => j.Id == id).ExecuteDeleteAsync();
-
-    public Task Release(long id, int delaySeconds)
+    public Task Delete(ReservedJob job)
     {
+        var id = long.Parse(job.Id, System.Globalization.CultureInfo.InvariantCulture);
+        return db.Set<JobRecord>().Where(j => j.Id == id).ExecuteDeleteAsync();
+    }
+
+    public Task Release(ReservedJob job, int delaySeconds)
+    {
+        var id = long.Parse(job.Id, System.Globalization.CultureInfo.InvariantCulture);
         var available = Now + delaySeconds;
         return db.Set<JobRecord>().Where(j => j.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.ReservedAt, (long?)null).SetProperty(j => j.AvailableAt, available));
     }
 
-    public async Task Fail(JobRecord job, string uuid, Exception exception)
+    public async Task<long> Size(string queue) => await db.Set<JobRecord>().LongCountAsync(j => j.Queue == queue);
+}
+
+/// <summary>The failed_jobs table, on the default database connection for every queue driver.</summary>
+internal sealed class FailedJobStore(DotBlazeDbContext db)
+{
+    public async Task Add(string connection, ReservedJob job, string uuid, Exception exception)
     {
         var now = DateTime.UtcNow;
         var text = exception.ToString();
-        await failedDb.Database.ExecuteSqlAsync(
+        await db.Database.ExecuteSqlAsync(
             $"INSERT INTO failed_jobs (uuid, connection, queue, payload, exception, failed_at) VALUES ({uuid}, {connection}, {job.Queue}, {job.Payload}, {text}, {now})");
     }
 
-    public Task<List<FailedJobRecord>> FailedJobs() => failedDb.Set<FailedJobRecord>().AsNoTracking().OrderBy(f => f.Id).ToListAsync();
+    public Task<List<FailedJobRecord>> FailedJobs() => db.Set<FailedJobRecord>().AsNoTracking().OrderBy(f => f.Id).ToListAsync();
 
-    public Task<int> DeleteFailed(long id) => failedDb.Set<FailedJobRecord>().Where(f => f.Id == id).ExecuteDeleteAsync();
+    public Task<int> DeleteFailed(long id) => db.Set<FailedJobRecord>().Where(f => f.Id == id).ExecuteDeleteAsync();
 
-    public Task<int> Flush() => failedDb.Set<FailedJobRecord>().ExecuteDeleteAsync();
+    public Task<int> Flush() => db.Set<FailedJobRecord>().ExecuteDeleteAsync();
 }
 
 /// <summary>Queue worker: used by `queue:work` and optionally runs alongside the web app (config queue.worker = true).</summary>
@@ -197,11 +238,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         var processed = false;
         await ServiceScope.Run(root, async () =>
         {
-            var driver = ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Database(connection);
+            var manager = (QueueManager)ServiceScope.Current.GetRequiredService<IQueue>();
+            var driver = manager.Workable(connection);
             var record = await driver.Pop(queue);
             if (record is null) return;
             processed = true;
-            await Process(driver, record, exitOnStuckJob, stop);
+            await Process(driver, connection ?? manager.DefaultConnection, record, exitOnStuckJob, stop);
         });
         return processed;
     }
@@ -225,7 +267,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
                 string.Join(", ", tooLong.Select(x => $"{x.Type.Name} ({x.Timeout!.Value.TotalSeconds:0}s)")) + ".");
     }
 
-    async Task Process(DatabaseQueue driver, JobRecord record, bool exitOnStuckJob, CancellationToken stop)
+    async Task Process(IWorkableQueue driver, string connection, ReservedJob record, bool exitOnStuckJob, CancellationToken stop)
     {
         JobSerializer.Envelope? envelope = null;
         Job? job = null;
@@ -253,12 +295,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
             {
                 throw new JobTimeoutException(envelope.DisplayName, t, ignoredCancellation: false);
             }
-            await driver.Delete(record.Id);
+            await driver.Delete(record);
         }
         catch (Exception e)
         {
             // In-app worker: the stuck job keeps running here, so it must not be retried (it would run twice at once).
-            await HandleFailure(driver, record, envelope, job, e, retry: !(stuck && !exitOnStuckJob));
+            await HandleFailure(driver, connection, record, envelope, job, e, retry: !(stuck && !exitOnStuckJob));
         }
 
         if (stuck)
@@ -273,20 +315,20 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         }
     }
 
-    async Task HandleFailure(DatabaseQueue driver, JobRecord record, JobSerializer.Envelope? envelope, Job? job, Exception e, bool retry)
+    async Task HandleFailure(IWorkableQueue driver, string connection, ReservedJob record, JobSerializer.Envelope? envelope, Job? job, Exception e, bool retry)
     {
         var maxTries = envelope?.MaxTries ?? 1;
         if (retry && record.Attempts < maxTries)
         {
             var backoff = envelope!.Backoff[Math.Min(record.Attempts - 1, envelope.Backoff.Length - 1)];
             log.LogWarning(e, "Job #{Id} failed, retrying in {Delay} seconds", record.Id, backoff);
-            await driver.Release(record.Id, backoff);
+            await driver.Release(record, backoff);
             return;
         }
 
         log.LogError(e, "Job #{Id} failed permanently after {Attempts} attempts", record.Id, record.Attempts);
-        await driver.Fail(record, envelope?.Uuid ?? Guid.NewGuid().ToString(), e);
-        await driver.Delete(record.Id);
+        await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Add(connection, record, envelope?.Uuid ?? Guid.NewGuid().ToString(), e);
+        await driver.Delete(record);
         if (job is not null)
         {
             try { await job.Failed(e); }

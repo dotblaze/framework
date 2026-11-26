@@ -126,6 +126,14 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 |---|---|
 | `route:list` | List all registered routes with their HTTP methods, URI, name, controller action, and middleware. |
 
+<a name="cache-commands"></a>
+
+### Cache Commands
+
+| Command | Description |
+|---|---|
+| `cache:clear [store]` | Flush a [cache](cache.md) store (default: `cache.default`). |
+
 <a name="generating-code"></a>
 
 ## Generating Code

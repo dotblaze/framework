@@ -218,3 +218,65 @@ public class QueuedNotificationTest(QueuedBlogApp app) : IClassFixture<QueuedBlo
         Assert.Matches(@"^http://localhost/posts/\d+$", broadcast.GetProperty("data").GetProperty("url").GetString());
     }
 }
+
+/// <summary>The sample app with Redis for broadcasting (env DOTBLAZE_TEST_REDIS); instances with the same prefix share a backplane.</summary>
+public sealed class RedisBlogApp(string prefix) : BlogApp
+{
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("database:redis:default:host", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS"));
+        builder.UseSetting("database:redis:default:prefix", prefix);
+        builder.UseSetting("broadcasting:driver", "redis");
+    }
+}
+
+[Collection("app")]
+public class BroadcastBackplaneTest
+{
+    [Fact]
+    public async Task A_notification_sent_by_one_server_reaches_a_browser_on_another()
+    {
+        if (Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") is null) return;
+        var prefix = $"dotblaze-test:{Guid.NewGuid():N}:";
+        await using var web = new RedisBlogApp(prefix);
+        await using var worker = new RedisBlogApp(prefix);
+        await web.InitializeAsync();
+
+        var (browser, cookies) = web.BrowserWithCookies();
+        await web.SignUp("backplane@example.com", browser);
+        long userId = 0;
+        await ServiceScope.Run(web.Services, async () => userId = (await Models.User.Where(u => u.Email == "backplane@example.com").FirstOrFail()).Id);
+
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var hub = new HubConnectionBuilder()
+            .WithUrl(new Uri(web.Server.BaseAddress, "/broadcasting"), o =>
+            {
+                o.HttpMessageHandlerFactory = _ => web.Server.CreateHandler();
+                o.Transports = HttpTransportType.LongPolling;
+                o.Headers["Cookie"] = cookies.GetCookieHeader(web.Server.BaseAddress);
+            })
+            .Build();
+        hub.On<JsonElement>("notification", n => received.TrySetResult(n));
+        await hub.StartAsync();
+
+        // Another server (e.g. queue:work) has no browser connections of its own: the backplane carries it.
+        await ServiceScope.Run(worker.Services, () => Notification.SendNow(
+            new Models.User { Id = userId, Email = "backplane@example.com" },
+            new Notifications.PostPublished { Post = new Models.Post { Id = 7, Title = "Across servers" } },
+            ["broadcast"]));
+
+        var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("Across servers", message.GetProperty("data").GetProperty("title").GetString());
+
+        // A server with another prefix (another app on the same Redis) does not reach this browser.
+        var stray = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        hub.On<JsonElement>("notification", n => stray.TrySetResult(n));
+        await using var otherApp = new RedisBlogApp(prefix + "other:");
+        await ServiceScope.Run(otherApp.Services, () => Notification.SendNow(
+            new Models.User { Id = userId, Email = "backplane@example.com" },
+            new Notifications.PostPublished { Post = new Models.Post { Id = 8, Title = "Wrong app" } },
+            ["broadcast"]));
+        await Assert.ThrowsAsync<TimeoutException>(() => stray.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+}

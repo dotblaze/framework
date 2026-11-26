@@ -155,7 +155,7 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         // Real-time validation of one field (Updated hook) leaves the others alone.
         await form.Set(new { Title = "" });
         Assert.Contains("must not be empty", form.Html);
-        Assert.Equal(1, Regex.Matches(form.Html, "must not be empty").Count);
+        Assert.Single(Regex.Matches(form.Html, "must not be empty"));
 
         await form.Call("Save");
         Assert.Equal(2, Regex.Matches(form.Html, "must not be empty").Count);

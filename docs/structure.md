@@ -30,7 +30,7 @@ app/
   Providers/AppServiceProvider.cs
   Providers/RouteServiceProvider.cs
 config/
-  app.json  auth.json  database.json  filesystems.json  queue.json
+  app.json  auth.json  broadcasting.json  cache.json  database.json  filesystems.json  mail.json  queue.json
 database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
   seeders/DatabaseSeeder.cs

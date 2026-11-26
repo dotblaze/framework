@@ -29,10 +29,10 @@ internal sealed class BroadcastChannel(IServiceProvider services) : INotificatio
         var hub = services.GetService<IHubContext<BroadcastHub>>()
             ?? throw new InvalidOperationException("The broadcast channel needs the web application (SignalR is not registered).");
 
-        // A separate `queue:work` process has no browser connections: without a backplane (Redis, Phase 10) nothing arrives.
-        if (services.GetService<RunMode>() is { Console: true } && Interlocked.Exchange(ref warned, 1) == 0)
+        // A separate `queue:work` process has no browser connections: without a backplane (broadcasting.driver = redis) nothing arrives.
+        if (services.GetService<RunMode>() is { Console: true } && services.GetService<BroadcastBackplane>() is null && Interlocked.Exchange(ref warned, 1) == 0)
             services.GetRequiredService<ILoggerFactory>().CreateLogger("Broadcast").LogWarning(
-                "Broadcasting from a console process (e.g. queue:work) reaches no browsers: run the worker inside the web app (queue.worker = true) until a backplane is available.");
+                "Broadcasting from a console process (e.g. queue:work) reaches no browsers: set broadcasting.driver to redis (DotBlaze.Redis), or run the worker inside the web app (queue.worker = true).");
 
         await hub.Clients.Group(group).SendAsync("notification", new
         {

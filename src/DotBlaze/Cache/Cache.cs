@@ -1,0 +1,272 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+
+namespace DotBlaze;
+
+/// <summary>
+/// A cache store: raw values with an optional expiry, atomic counters, and locks.
+/// Built in: "memory" (per process). The "redis" store comes from DotBlaze.Redis.
+/// </summary>
+public interface ICacheStore
+{
+    Task<byte[]?> Get(string key);
+    /// <summary>Store a value; <paramref name="ttl"/> null = forever.</summary>
+    Task Put(string key, byte[] value, TimeSpan? ttl);
+    /// <summary>Store only if the key does not exist (atomic). True if stored.</summary>
+    Task<bool> Add(string key, byte[] value, TimeSpan? ttl);
+    /// <summary>Add to an integer value (a missing key counts as 0) atomically; the expiry is kept. Returns the new value.</summary>
+    Task<long> Increment(string key, long by);
+    Task<bool> Forget(string key);
+    /// <summary>Remove every key of this store (its prefix).</summary>
+    Task Flush();
+    /// <summary>Take a lock for <paramref name="owner"/> if nobody holds it (atomic).</summary>
+    Task<bool> AcquireLock(string name, string owner, TimeSpan ttl);
+    /// <summary>Release the lock only if <paramref name="owner"/> holds it.</summary>
+    Task<bool> ReleaseLock(string name, string owner);
+}
+
+/// <summary>Creates a cache store from its config section; register with <c>services.AddKeyedSingleton&lt;ICacheConnector, T&gt;("driver")</c>.</summary>
+public interface ICacheConnector
+{
+    ICacheStore Connect(string store, IConfigurationSection config, string prefix);
+}
+
+/// <summary>
+/// Laravel's Cache facade: <c>await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => Post.Query().Count())</c>.
+/// Stores are configured in config/cache.json; values are stored as JSON.
+/// </summary>
+public static class Cache
+{
+    static CacheManager Manager => Facade.Resolve<CacheManager>();
+
+    /// <summary>Another store from config/cache.json, e.g. <c>Cache.Store("redis")</c>.</summary>
+    public static CacheRepository Store(string? name = null) => Manager.Store(name);
+
+    public static Task<T?> Get<T>(string key, T? fallback = default) => Store().Get(key, fallback);
+    public static Task<bool> Has(string key) => Store().Has(key);
+    public static Task<bool> Missing(string key) => Store().Missing(key);
+    public static Task Put<T>(string key, T value, TimeSpan? ttl = null) => Store().Put(key, value, ttl);
+    public static Task Forever<T>(string key, T value) => Store().Forever(key, value);
+    public static Task<bool> Add<T>(string key, T value, TimeSpan? ttl = null) => Store().Add(key, value, ttl);
+    public static Task<T> Remember<T>(string key, TimeSpan ttl, Func<Task<T>> value) => Store().Remember(key, ttl, value);
+    public static Task<T> RememberForever<T>(string key, Func<Task<T>> value) => Store().RememberForever(key, value);
+    public static Task<T?> Pull<T>(string key, T? fallback = default) => Store().Pull(key, fallback);
+    public static Task<long> Increment(string key, long by = 1) => Store().Increment(key, by);
+    public static Task<long> Decrement(string key, long by = 1) => Store().Decrement(key, by);
+    public static Task<bool> Forget(string key) => Store().Forget(key);
+    public static Task Flush() => Store().Flush();
+    /// <summary>An atomic lock, e.g. to run something on only one server at a time.</summary>
+    public static CacheLock Lock(string name, TimeSpan ttl, string? owner = null) => Store().Lock(name, ttl, owner);
+
+    /// <summary>Use a fresh in-memory cache for this test flow (every store name maps to it).</summary>
+    public static CacheRepository Fake()
+    {
+        var manager = new CacheManager(new MemoryCacheStore());
+        Facade.Swap(manager);
+        return manager.Store();
+    }
+}
+
+/// <summary>Typed access to one cache store.</summary>
+public sealed class CacheRepository(ICacheStore store)
+{
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public ICacheStore Raw => store;
+
+    public async Task<T?> Get<T>(string key, T? fallback = default) =>
+        await store.Get(key) is { } bytes ? JsonSerializer.Deserialize<T>(bytes, Json) : fallback;
+
+    public async Task<bool> Has(string key) => await store.Get(key) is not null;
+    public async Task<bool> Missing(string key) => !await Has(key);
+
+    public Task Put<T>(string key, T value, TimeSpan? ttl = null) => store.Put(key, Encode(value), ttl);
+    public Task Forever<T>(string key, T value) => store.Put(key, Encode(value), null);
+    public Task<bool> Add<T>(string key, T value, TimeSpan? ttl = null) => store.Add(key, Encode(value), ttl);
+
+    /// <summary>The cached value, or compute it, store it for <paramref name="ttl"/>, and return it.</summary>
+    public async Task<T> Remember<T>(string key, TimeSpan ttl, Func<Task<T>> value)
+    {
+        if (await store.Get(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
+        var computed = await value();
+        await store.Put(key, Encode(computed), ttl);
+        return computed;
+    }
+
+    public async Task<T> RememberForever<T>(string key, Func<Task<T>> value)
+    {
+        if (await store.Get(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
+        var computed = await value();
+        await store.Put(key, Encode(computed), null);
+        return computed;
+    }
+
+    public async Task<T?> Pull<T>(string key, T? fallback = default)
+    {
+        var value = await Get(key, fallback);
+        await store.Forget(key);
+        return value;
+    }
+
+    public Task<long> Increment(string key, long by = 1) => store.Increment(key, by);
+    public Task<long> Decrement(string key, long by = 1) => store.Increment(key, -by);
+    public Task<bool> Forget(string key) => store.Forget(key);
+    public Task Flush() => store.Flush();
+    public CacheLock Lock(string name, TimeSpan ttl, string? owner = null) => new(store, name, ttl, owner ?? Str.Random(16));
+
+    static byte[] Encode<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
+}
+
+/// <summary>Laravel's atomic lock. Release it when done (or let it expire after its ttl).</summary>
+public sealed class CacheLock(ICacheStore store, string name, TimeSpan ttl, string owner)
+{
+    /// <summary>Who holds the lock; pass it to <see cref="Cache.Lock"/> in another process to release it there.</summary>
+    public string Owner => owner;
+
+    public Task<bool> Get() => store.AcquireLock(name, owner, ttl);
+
+    /// <summary>Run <paramref name="work"/> if the lock is free, then release it. False if someone else holds it.</summary>
+    public async Task<bool> Get(Func<Task> work)
+    {
+        if (!await Get()) return false;
+        try { await work(); }
+        finally { await Release(); }
+        return true;
+    }
+
+    /// <summary>Wait up to <paramref name="wait"/> for the lock, then run <paramref name="work"/>; throws <see cref="TimeoutException"/> otherwise.</summary>
+    public async Task Block(TimeSpan wait, Func<Task> work)
+    {
+        var until = DateTime.UtcNow + wait;
+        while (!await Get())
+        {
+            if (DateTime.UtcNow >= until) throw new TimeoutException($"Could not acquire the lock '{name}' within {wait.TotalSeconds:0.#} seconds.");
+            await Task.Delay(100);
+        }
+        try { await work(); }
+        finally { await Release(); }
+    }
+
+    public Task<bool> Release() => store.ReleaseLock(name, owner);
+}
+
+/// <summary>Stores from config/cache.json: { "default": "memory", "prefix": "...", "stores": { "memory": { "driver": "memory" } } }.</summary>
+public sealed class CacheManager
+{
+    readonly IConfiguration? config;
+    readonly IServiceProvider? services;
+    readonly ICacheStore? only;
+    readonly ConcurrentDictionary<string, CacheRepository> stores = new();
+
+    public CacheManager(IConfiguration config, IServiceProvider services)
+    {
+        this.config = config;
+        this.services = services;
+    }
+
+    internal CacheManager(ICacheStore only) => this.only = only;
+
+    public string DefaultStore => config?["cache:default"] is { Length: > 0 } name ? name : "memory";
+
+    public CacheRepository Store(string? name = null)
+    {
+        if (only is not null) return stores.GetOrAdd("", _ => new CacheRepository(only));
+        return stores.GetOrAdd(name ?? DefaultStore, Create);
+    }
+
+    CacheRepository Create(string name)
+    {
+        var section = config!.GetSection($"cache:stores:{name}");
+        var driver = section["driver"] ?? name;
+        var prefix = section["prefix"] ?? config["cache:prefix"] ?? "";
+        ICacheStore store = driver switch
+        {
+            "memory" or "array" => new MemoryCacheStore(),
+            _ => services!.GetKeyedService<ICacheConnector>(driver)?.Connect(name, section, prefix)
+                 ?? throw new InvalidOperationException(driver == "redis"
+                     ? "The redis cache store requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
+                     : $"Unknown cache driver '{driver}' (options: memory, redis)."),
+        };
+        return new CacheRepository(store);
+    }
+}
+
+/// <summary>In-process cache (driver "memory"). Each server has its own; use redis to share.</summary>
+public sealed class MemoryCacheStore : ICacheStore
+{
+    readonly ConcurrentDictionary<string, (byte[] Value, DateTimeOffset? Expires)> items = new();
+    readonly object gate = new();
+
+    bool TryRead(string key, out byte[] value)
+    {
+        if (items.TryGetValue(key, out var item))
+        {
+            if (item.Expires is null || item.Expires > DateTimeOffset.UtcNow)
+            {
+                value = item.Value;
+                return true;
+            }
+            items.TryRemove(key, out _);
+        }
+        value = [];
+        return false;
+    }
+
+    static DateTimeOffset? Expiry(TimeSpan? ttl) => ttl is { } t ? DateTimeOffset.UtcNow.Add(t) : null;
+
+    public Task<byte[]?> Get(string key) => Task.FromResult(TryRead(key, out var v) ? v : null);
+
+    public Task Put(string key, byte[] value, TimeSpan? ttl)
+    {
+        lock (gate) items[key] = (value, Expiry(ttl));
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> Add(string key, byte[] value, TimeSpan? ttl)
+    {
+        lock (gate)
+        {
+            if (TryRead(key, out _)) return Task.FromResult(false);
+            items[key] = (value, Expiry(ttl));
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<long> Increment(string key, long by)
+    {
+        lock (gate)
+        {
+            long current = 0;
+            DateTimeOffset? expires = null;
+            if (TryRead(key, out var bytes))
+            {
+                current = long.Parse(System.Text.Encoding.UTF8.GetString(bytes), System.Globalization.CultureInfo.InvariantCulture);
+                expires = items[key].Expires;
+            }
+            var next = current + by;
+            items[key] = (System.Text.Encoding.UTF8.GetBytes(next.ToString(System.Globalization.CultureInfo.InvariantCulture)), expires);
+            return Task.FromResult(next);
+        }
+    }
+
+    public Task<bool> Forget(string key) => Task.FromResult(items.TryRemove(key, out _));
+
+    public Task Flush()
+    {
+        items.Clear();
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> AcquireLock(string name, string owner, TimeSpan ttl) =>
+        Add("lock:" + name, System.Text.Encoding.UTF8.GetBytes(owner), ttl);
+
+    public Task<bool> ReleaseLock(string name, string owner)
+    {
+        lock (gate)
+        {
+            if (!TryRead("lock:" + name, out var held) || System.Text.Encoding.UTF8.GetString(held) != owner) return Task.FromResult(false);
+            items.TryRemove("lock:" + name, out _);
+            return Task.FromResult(true);
+        }
+    }
+}

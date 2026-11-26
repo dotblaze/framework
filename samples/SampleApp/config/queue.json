@@ -3,6 +3,7 @@
   "worker": false,
   "connections": {
     "sync": { "driver": "sync" },
-    "database": { "driver": "database", "queue": "default", "retry_after": 90 }
+    "database": { "driver": "database", "queue": "default", "retry_after": 90 },
+    "redis": { "driver": "redis", "connection": "default", "queue": "default", "retry_after": 90 }
   }
 }

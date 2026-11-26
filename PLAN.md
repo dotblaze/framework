@@ -133,7 +133,7 @@ Ada dua jenis:
 | `Event` | dispatcher in-process DotBlaze; listener bisa `IShouldQueue` | ✅ |
 | `Mail` | MailKit (transport smtp, log, array) | ✅ |
 | `Notification` | `DotBlaze.Notifications` | ✅ |
-| `Cache` | `IDistributedCache` (memory, Redis) | ✅ |
+| `Cache` | `ICacheStore` DotBlaze (memory, redis): JSON, counter atomik, lock | ✅ |
 | `Schema` | `MigrationBuilder` EF (untuk file migration) | – |
 | `Crypt` | ASP.NET Core Data Protection | – |
 | `URL` | route registry DotBlaze + Data Protection (signed URL) | – |
@@ -409,7 +409,9 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
   karena parameternya menjadi field privat.
 - `Handle()` tanpa parameter; service diambil lewat facade atau `Service<T>()` (constructor injection
   tidak didukung karena job dibuat ulang dari JSON).
-- Driver: `sync`, `database` (fase awal), `redis` (fase 10).
+- Driver: `sync`, `database` (fase awal), `redis` (Fase 10 ✅, paket `DotBlaze.Redis`: list `queues:{q}` + sorted set
+  `:delayed`/`:reserved`, pop lewat Lua seperti Laravel). Driver dari paket mendaftar `IQueueConnector` (keyed service);
+  worker bekerja lewat `IWorkableQueue`. `failed_jobs` selalu di database default.
 - Tabel `jobs` dan `failed_jobs` (migration ada di template). Job diklaim dengan `UPDATE` bersyarat
   (bukan `SELECT ... FOR UPDATE SKIP LOCKED`), jadi aman untuk banyak worker di semua provider termasuk SQLite.
 - Worker: `BackgroundService`, dijalankan via `dotblaze queue:work` atau bersama web app; graceful shutdown
@@ -622,7 +624,7 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 7 ✅* | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 ✅ | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 ✅ | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
-| 10 | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
+| 10 ✅ | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
 
 \* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
 (job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push. Fase 7: transport SMTP hanya diuji di CI (service Mailpit);
@@ -662,3 +664,18 @@ halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available
 ## 9. Pertanyaan Terbuka
 
 - (belum ada)
+
+## 10. Fase 10 ✅ — Redis, Cache, dokumentasi
+
+- Paket `DotBlaze.Redis` (StackExchange.Redis 2.x): koneksi di `config/database.json` → `"redis": { "default": {...} }` (host/port/password/
+  database/tls/url/prefix). Dimuat lewat `IDotBlazePackage` bila ada setting dengan driver `redis`; koneksi queue/cache yang hanya terdaftar
+  gagal saat dipakai bila paket tidak ada, sedangkan `app.keys_driver`/`broadcasting.driver` = redis gagal saat startup.
+- Isinya: driver queue `redis`, store cache `redis` (INCRBY, SET NX untuk lock), key Data Protection di Redis (`app.keys_driver`),
+  backplane SignalR (`broadcasting.driver`; prefix koneksi juga mem-prefix channel pub/sub, terbukti terisolasi di test), facade `Redis`.
+- Facade `Cache` di inti (bukan `IDistributedCache`, yang tidak punya increment atomik dan lock): `Get/Put/Add/Remember/Pull/Increment/
+  Forget/Flush/Lock`, `Cache.Fake()`, perintah `cache:clear`. `RateLimiter` pindah ke store cache (`cache.limiter`), pola Laravel
+  (timer + counter dengan `Add` lalu increment atomik).
+- Diuji dengan Redis sungguhan (env `DOTBLAZE_TEST_REDIS`, service Redis di CI): queue (retry, gagal, delayed, 4 worker paralel,
+  job yang worker-nya mati diambil lagi setelah retry_after), cache, rate limiter lintas instance, key Data Protection lintas instance,
+  backplane SignalR lintas dua instance SampleApp.
+- Dokumentasi: `docs/cache.md`, `docs/redis.md`, README di root; semua catatan "Not Yet Available" untuk fase 7–10 sudah diganti.

@@ -105,8 +105,7 @@ public sealed class Application
         services.AddSingleton<AuthOptions>();
         services.AddScoped<AuthManager>();
         services.AddSingleton<GateRegistry>();
-        // A shared cache (Redis, Phase 10) can replace it: TryAdd keeps one registered earlier.
-        services.AddDistributedMemoryCache();
+        services.AddSingleton<CacheManager>();
         services.AddSingleton<RateLimiterStore>();
 
         services.AddSingleton<ArrayTransport>();
@@ -115,6 +114,9 @@ public sealed class Application
 
         services.AddSingleton<LiveRegistry>();
         services.AddSingleton<LiveUploads>();
+
+        // Packages chosen by configuration (e.g. DotBlaze.Redis); registered last so their key store etc. win.
+        Packages.Register(services, config);
 
         if (config["app:locale"] is { Length: > 0 } locale)
             FluentValidation.ValidatorOptions.Global.LanguageManager.Culture = new CultureInfo(locale);

@@ -17,7 +17,7 @@ The `RateLimiter` facade is Laravel's rate limiter: it counts attempts per key w
 
 ### Cache Configuration
 
-Attempts are stored in `IDistributedCache`, which DotBlaze registers as an in-memory cache. Each server therefore counts on its own; register a shared `IDistributedCache` (for example Redis) in a provider's `Register` to share the counts. A `Cache` facade and the Redis driver are planned for Phase 10.
+Attempts are stored in the [cache](cache.md): the store named by `limiter` in `config/cache.json`, or the default store. With the `memory` store each server counts on its own; with `redis` the counts are shared by every server, and incrementing is atomic.
 
 <a name="basic-usage"></a>
 
@@ -85,5 +85,4 @@ public async Task<IActionResult> Login(LoginRequest request)
 }
 ```
 
-> [!NOTE]
-> Reading and updating a count are two cache operations, so under heavy concurrent load a few extra attempts can get through.
+`Cache.Fake()` in a test also gives the rate limiter a fresh, empty store.

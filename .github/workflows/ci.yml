@@ -12,8 +12,14 @@ jobs:
       mailpit:
         image: axllent/mailpit
         ports: ["1025:1025", "8025:8025"]
+      # Redis queue driver, cache store, shared Data Protection keys, and the SignalR backplane.
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
     env:
       DOTBLAZE_TEST_SMTP_HOST: 127.0.0.1
+      DOTBLAZE_TEST_REDIS: 127.0.0.1
       DOTBLAZE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
@@ -53,6 +59,7 @@ jobs:
           dotblaze make:policy PostPolicy
           dotblaze make:notification PostPublished
           dotblaze make:mail WelcomeMail
+          dotblaze make:live Counter
           dotnet build
           dotblaze migrate
           dotblaze db:check

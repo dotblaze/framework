@@ -1,5 +1,4 @@
-using System.Text.Json;
-using Microsoft.Extensions.Caching.Distributed;
+using System.Text;
 
 namespace DotBlaze;
 
@@ -7,7 +6,7 @@ namespace DotBlaze;
 /// Laravel's RateLimiter: count attempts per key (e.g. "login:email|ip") within a decay window.
 /// Unlike ASP.NET Core's rate limiting middleware, only the attempts you <see cref="Hit"/> are counted, so a login
 /// form can count failures only and <see cref="Clear"/> them on success.
-/// Stored in <see cref="IDistributedCache"/> (in memory by default, so per server until a shared cache is configured).
+/// Counts live in the cache store named by cache.limiter (default: the default store), so with redis every server shares them.
 /// </summary>
 public static class RateLimiter
 {
@@ -38,29 +37,39 @@ public static class RateLimiter
     }
 }
 
-internal sealed class RateLimiterStore(IDistributedCache cache)
+internal sealed class RateLimiterStore(IConfiguration config)
 {
     internal sealed record Entry(int Count, DateTimeOffset ResetAt);
 
-    static string CacheKey(string key) => "dotblaze:ratelimit:" + key;
+    // Through the facade, so Cache.Fake() applies too.
+    ICacheStore Store => Facade.Resolve<CacheManager>().Store(config["cache:limiter"] is { Length: > 0 } name ? name : null).Raw;
+
+    static string Key(string key) => "ratelimit:" + key;
 
     public async Task<Entry?> Get(string key)
     {
-        var bytes = await cache.GetAsync(CacheKey(key));
-        if (bytes is null) return null;
-        var entry = JsonSerializer.Deserialize<Entry>(bytes);
-        return entry is not null && entry.ResetAt > DateTimeOffset.UtcNow ? entry : null;
+        var store = Store;
+        if (await store.Get(Key(key) + ":timer") is not { } timer || await store.Get(Key(key)) is not { } hits) return null;
+        var resetAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(Encoding.UTF8.GetString(timer)));
+        return resetAt > DateTimeOffset.UtcNow ? new Entry(int.Parse(Encoding.UTF8.GetString(hits)), resetAt) : null;
     }
 
-    // shortcut: read-then-write is not atomic across concurrent requests; a few extra attempts can slip through under load.
+    // Like Laravel: the timer and the counter are created with the window's expiry, then the counter is incremented atomically.
     public async Task<int> Hit(string key, int decaySeconds)
     {
-        var current = await Get(key);
-        var entry = current is null ? new Entry(1, DateTimeOffset.UtcNow.AddSeconds(decaySeconds)) : current with { Count = current.Count + 1 };
-        await cache.SetAsync(CacheKey(key), JsonSerializer.SerializeToUtf8Bytes(entry),
-            new DistributedCacheEntryOptions { AbsoluteExpiration = entry.ResetAt });
-        return entry.Count;
+        var store = Store;
+        var decay = TimeSpan.FromSeconds(decaySeconds);
+        var resetAt = DateTimeOffset.UtcNow.Add(decay).ToUnixTimeSeconds();
+        await store.Add(Key(key) + ":timer", Encoding.UTF8.GetBytes(resetAt.ToString(System.Globalization.CultureInfo.InvariantCulture)), decay);
+        var added = await store.Add(Key(key), "0"u8.ToArray(), decay);
+        var hits = await store.Increment(Key(key), 1);
+        if (!added && hits == 1) await store.Put(Key(key), "1"u8.ToArray(), decay);   // the counter expired between the two calls
+        return (int)hits;
     }
 
-    public Task Clear(string key) => cache.RemoveAsync(CacheKey(key));
+    public async Task Clear(string key)
+    {
+        await Store.Forget(Key(key));
+        await Store.Forget(Key(key) + ":timer");
+    }
 }

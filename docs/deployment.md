@@ -163,7 +163,7 @@ Several DotBlaze features rely on ASP.NET Core [Data Protection](https://learn.m
 DotBlaze persists the keys by default to `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/app.json`, or `app__keys_path` in the environment) and fixes the application name to `app.name`, so restarts no longer log users out.
 
 > [!WARNING]
-> With several servers (web servers and queue workers), every instance must share the same key folder, or use another key store. Keep the folder out of source control.
+> With several servers (web servers and queue workers), every instance must share the same key folder, or use another key store, such as Redis (`"keys_driver": "redis"` in `config/app.json`, see [Redis](redis.md#data-protection-keys)). Keep the folder out of source control.
 
 To use another key store, extend DotBlaze's registration in a [service provider](providers.md). Calling `AddDataProtection()` again returns the builder for the same services, and the last key store registered wins. The example below stores keys in a database with the `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package; `KeysDbContext` is your own EF Core context that implements `IDataProtectionKeyContext`:
 
