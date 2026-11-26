@@ -148,5 +148,4 @@ Most framework services are also reachable through [facades](facades.md) (`Auth`
 ## Not Yet Available
 
 > [!NOTE]
-> - The `make:controller` generator is planned for Phase 6. Create controller files by hand for now.
 > - Authorizing actions with `Gate` / policies (Laravel's `$this->authorize(...)`) is planned for Phase 7.

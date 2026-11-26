@@ -47,7 +47,7 @@ public class AppServiceProvider : Provider
 Both methods are optional; the base class implementations do nothing.
 
 > [!NOTE]
-> **Not Yet Available:** there is no `make:provider` generator yet; create the class by hand. Generators are planned for Phase 6 of the [roadmap](roadmap.md).
+> Generate a provider with `dotblaze make:provider BillingServiceProvider`. See [Console Commands](console.md#generating-code).
 
 <a name="the-register-method"></a>
 

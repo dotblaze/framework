@@ -404,4 +404,3 @@ To run queued jobs for real in a test, resolve the `Worker` service and call `Ru
 - The **Redis** driver arrives in Phase 10.
 - **Job chaining and batching** (`Bus::chain`, `Bus::batch`), unique jobs, rate limiting, and job middleware are not built.
 - **`afterCommit`** is not available. With the `database` driver on the same database connection, a job dispatched inside a [transaction](database.md#database-transactions) is part of that transaction.
-- **`make:job`** arrives with the `dotblaze` CLI in Phase 6.

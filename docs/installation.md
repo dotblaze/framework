@@ -17,7 +17,7 @@
 
 ## Meet DotBlaze
 
-DotBlaze (Indonesian for "assemble") is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are Razor (`.cshtml`) styled with Tailwind CSS, with Alpine.js for small interactions.
+DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are Razor (`.cshtml`) styled with Tailwind CSS, with Alpine.js for small interactions.
 
 <a name="why-dotblaze"></a>
 
@@ -70,29 +70,33 @@ dotnet nuget add source ~/dotblaze-feed --name dotblaze-local
 
 <a name="installing-the-template"></a>
 
-### Installing the Template
+### Installing the Template and the CLI
 
-Still in the repository root, install the application template:
+Still in the repository root, install the application template and the `dotblaze` command line tool:
 
 ```shell
 dotnet new install ./templates/dotblaze-app
+
+dotnet pack src/DotBlaze.Cli -o ~/dotblaze-feed
+dotnet tool install --global DotBlaze.Cli --add-source ~/dotblaze-feed
 ```
+
+The tool is optional: everything it runs in your application also works with `dotnet run -- <command>`. See [Console Commands](console.md).
 
 <a name="creating-the-application"></a>
 
 ### Creating the Application
 
-Create a new application with `dotnet new`. The `-n` option names the project, its root namespace, and the directory it is created in:
+Create a new application with `dotblaze new`, which runs `dotnet new dotblaze-app`. The name is used for the project, its root namespace, and the directory it is created in:
 
 ```shell
-dotnet new dotblaze-app -n Blog
+dotblaze new Blog
 cd Blog
 ```
 
-The new application references the `DotBlaze` package (version `0.1.0`), which NuGet restores from the `dotblaze-local` source. See [Directory Structure](structure.md) for a tour of the generated files.
+Without the CLI, run `dotnet new dotblaze-app -n Blog` instead.
 
-> [!NOTE]
-> **Not Yet Available:** Laravel's `laravel new` installer has no DotBlaze equivalent yet. A `dotblaze` command line tool (`dotblaze new`, `dotblaze serve`, `make:*` generators) is planned for Phase 6 of the [roadmap](roadmap.md). Until then, use `dotnet new dotblaze-app` and run commands through the application with `dotnet run -- <command>`.
+The new application references the `DotBlaze` package (version `0.1.0`), which NuGet restores from the `dotblaze-local` source. See [Directory Structure](structure.md) for a tour of the generated files.
 
 <a name="running-the-application"></a>
 

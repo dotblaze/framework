@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dotblaze</ToolCommandName>
+    <PackageId>DotBlaze.Cli</PackageId>
+    <Version>0.1.0</Version>
+    <Description>The dotblaze command: create apps, generate code, and run application commands.</Description>
+    <RootNamespace>DotBlaze.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotBlaze.Cli.Tests" />
+    <Using Include="System.Reflection" />
+    <!-- Same naming rules as the framework, so generated tables match what models expect. -->
+    <Compile Include="../DotBlaze/Support/Naming.cs" Link="Naming.cs" />
+  </ItemGroup>
+
+  <!-- make:auth copies the sample app's auth code, so the generated files are the ones SampleApp.Tests exercises. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/AuthController.cs" LogicalName="auth/app/Http/Controllers/AuthController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/LoginRequest.cs" LogicalName="auth/app/Http/Requests/LoginRequest.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/RegisterRequest.cs" LogicalName="auth/app/Http/Requests/RegisterRequest.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/routes/auth.cs" LogicalName="auth/routes/auth.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/_Field.cshtml" LogicalName="auth/resources/views/_Field.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Login.cshtml" LogicalName="auth/resources/views/auth/Login.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Register.cshtml" LogicalName="auth/resources/views/auth/Register.cshtml" />
+  </ItemGroup>
+
+</Project>

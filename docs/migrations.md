@@ -33,7 +33,14 @@ DotBlaze does not use EF Core Migrations or `EnsureCreated`. EF Core only maps m
 
 ## Generating Migrations
 
-Migrations live in `database/migrations`. There is no `make:migration` generator yet (it arrives with the `dotblaze` CLI in Phase 6), so create the class by hand. Any non-abstract class that extends `DotBlaze.Migration` in the application assembly is discovered automatically.
+Migrations live in `database/migrations`. Create one with the [generator](console.md#generating-code):
+
+```shell
+dotblaze make:migration create_posts_table
+dotblaze make:migration add_votes_to_posts_table
+```
+
+A `create_x_table` name produces a `Schema.Create` stub, a name ending in `_to_x_table`, `_from_x_table`, or `_in_x_table` produces a `Schema.Table` stub, and `--create=table` / `--table=table` pick the table explicitly. You can also write the class by hand: any non-abstract class that extends `DotBlaze.Migration` in the application assembly is discovered automatically.
 
 Every migration needs a `[Migration]` attribute with a name in Laravel's `yyyy_MM_dd_HHmmss_description` format. The name decides the order in which migrations run (ordinal string sort) and is what gets recorded in the `migrations` table:
 

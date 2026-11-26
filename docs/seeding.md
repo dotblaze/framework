@@ -98,4 +98,4 @@ Seeders run in the same way inside tests, see [Seeding in Tests](database-testin
 
 ## Not Yet Available
 
-Model factories (`User::factory()->count(10)->create()`) are not built yet; create records with `Model.Create` or `new Model { ... }.Save()` in a loop. There is also no `make:seeder` generator until the `dotblaze` CLI arrives in Phase 6.
+Model factories (`User::factory()->count(10)->create()`) are not built yet; create records with `Model.Create` or `new Model { ... }.Save()` in a loop.

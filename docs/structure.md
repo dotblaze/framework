@@ -159,7 +159,9 @@ The template creates only what a new application needs. As your application grow
 - `app/Events` and `app/Listeners` for [events](events.md).
 
 > [!NOTE]
-> **Not Yet Available:** `make:*` generators that create these classes for you (like `php artisan make:controller`) are planned for Phase 6 of the [roadmap](roadmap.md). Folders for mail, notifications (Phase 7), and live components (Phases 8–9) will come with those features.
+> The `make:*` [generators](console.md#generating-code) create these classes for you, like `php artisan make:controller`. Console commands go in `app/Commands`.
+>
+> **Not Yet Available:** folders for mail, notifications (Phase 7), and live components (Phases 8–9) will come with those features.
 
 <a name="namespaces"></a>
 

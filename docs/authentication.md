@@ -19,7 +19,7 @@
 
 ## Introduction
 
-DotBlaze's authentication is modelled on Laravel's session guard and Breeze, built on ASP.NET Core cookie authentication. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth` and `guest` middleware, and password [hashing](hashing.md); the login and registration controllers and views are your own code. The sample blog in `samples/SampleApp` contains a complete, tested implementation you can copy.
+DotBlaze's authentication is modelled on Laravel's session guard and Breeze, built on ASP.NET Core cookie authentication. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth` and `guest` middleware, and password [hashing](hashing.md); the login and registration controllers and views are your own code. Run `dotblaze make:auth` to add a complete, tested implementation to your application: it copies the sample blog's `AuthController`, `LoginRequest`, `RegisterRequest`, login and registration views, and `routes/auth.cs`, and registers the routes in `RouteServiceProvider`.
 
 <a name="configuration"></a>
 
@@ -263,4 +263,4 @@ Log out from a `POST` route with a CSRF-protected form, never from a link:
 ## Not Yet Available
 
 > [!NOTE]
-> Planned for Phase 7: authorization with `Gate` and policies (including `.Can()` on routes), long-lived remember-me tokens, login rate limiting, password reset, and email verification. The `make:auth` scaffolding (copying the sample's controllers and views into your app) is planned for Phase 6. API token authentication is planned for a later, separate package. Until then, use the sample app's `AuthController` and views as your starting point.
+> Planned for Phase 7: authorization with `Gate` and policies (including `.Can()` on routes), long-lived remember-me tokens, login rate limiting, password reset, and email verification. API token authentication is planned for a later, separate package.

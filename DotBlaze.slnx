@@ -3,6 +3,7 @@
     <Project Path="samples/SampleApp/SampleApp.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/DotBlaze.Cli/DotBlaze.Cli.csproj" />
     <Project Path="src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
     <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
@@ -10,6 +11,7 @@
     <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DotBlaze.Cli.Tests/DotBlaze.Cli.Tests.csproj" />
     <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
     <Project Path="tests/SampleApp.Tests/SampleApp.Tests.csproj" />
   </Folder>

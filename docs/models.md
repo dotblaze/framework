@@ -479,4 +479,3 @@ Changes made in `Saving` or `Creating`/`Updating` listeners are saved with the m
 - **Lazy loading** does not exist, by design. Load relationships with `With` or `Load`, see [Relationships](models-relationships.md).
 - **Bulk update and delete** through a model query (`Post::where(...)->update([...])`) are not available. Use `DB.Table(...).Update(...)`/`Delete()`, or EF Core's `ExecuteUpdateAsync`/`ExecuteDeleteAsync` on `AsQueryable()`. Both bypass model events, timestamps, and soft deletes.
 - **Model factories** are not built yet, see [Seeding](seeding.md#not-yet-available).
-- **`make:model`** arrives with the `dotblaze` CLI in Phase 6.

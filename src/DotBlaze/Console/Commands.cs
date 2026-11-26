@@ -1,147 +1,189 @@
 namespace DotBlaze;
 
-/// <summary>
-/// Built-in console commands, run through the app itself: <c>dotnet run -- migrate</c>.
-/// </summary>
-// shortcut: hand-rolled argument parsing for the built-in commands; Phase 6 moves this to System.CommandLine with make:* and app commands.
-internal static class Commands
+// Built-in commands. They use the same Command base class as application commands.
+
+internal sealed class MigrateCommand : Command
 {
-    static readonly (string Name, string Help)[] Known =
-    [
-        ("list", "List commands"),
-        ("migrate", "Run pending migrations (--seed: run DatabaseSeeder afterwards)"),
-        ("migrate:rollback", "Roll back the last migration batch"),
-        ("migrate:reset", "Roll back all migrations"),
-        ("migrate:fresh", "Drop all tables on the default connection and re-run all migrations (--seed)"),
-        ("migrate:status", "Show which migrations have run"),
-        ("db:check", "Compare models with the database schema"),
-        ("db:seed", "Run DatabaseSeeder, or another seeder with --class=Name"),
-        ("queue:work", "Process jobs: --queue=a,b --connection=name --sleep=3 --stop-when-empty"),
-        ("queue:failed", "List failed jobs"),
-        ("queue:retry", "Push failed jobs back onto the queue: queue:retry <id|all>"),
-        ("queue:flush", "Delete all failed jobs"),
-        ("route:list", "List registered routes"),
-    ];
+    public override string Signature => "migrate {--seed : Run DatabaseSeeder afterwards} {--seeder= : Seeder to run with --seed}";
+    public override string Description => "Run pending migrations";
 
-    // Any first argument that is not an option (--x, x=y) is a command, so typos report an error
-    // instead of quietly starting the web server.
-    public static bool IsCommand(string[] args) =>
-        args.Length > 0 && !args[0].StartsWith('-') && !args[0].Contains('=');
-
-    public static async Task<int> Run(IServiceProvider services, string[] args)
+    public override async Task<int> Handle()
     {
-        var name = args[0];
-        var options = args.Skip(1).Where(a => a.StartsWith("--")).Select(a => a[2..].Split('=', 2))
-            .ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "true");
-        var positional = args.Skip(1).Where(a => !a.StartsWith("--")).ToArray();
-
-        var code = 0;
-        await ServiceScope.Run(services, async () => code = await Execute(services, name, options, positional));
-        return code;
+        Migrations.Print(this, "Migrated", await ServiceScope.Current.GetRequiredService<Migrator>().Migrate());
+        return await Migrations.SeedIfAsked(this, Flag("seed"), Option("seeder"));
     }
+}
 
-    static async Task<int> Execute(IServiceProvider root, string name, Dictionary<string, string> options, string[] positional)
+internal sealed class MigrateFreshCommand : Command
+{
+    public override string Signature => "migrate:fresh {--seed : Run DatabaseSeeder afterwards} {--seeder= : Seeder to run with --seed}";
+    public override string Description => "Drop all tables on the default connection and re-run all migrations";
+
+    public override async Task<int> Handle()
     {
-        var scope = ServiceScope.Current;
-        switch (name)
-        {
-            case "list":
-                foreach (var (command, help) in Known) Console.WriteLine($"  {command,-18} {help}");
-                return 0;
-
-            case "migrate":
-                Print("Migrated", await scope.GetRequiredService<Migrator>().Migrate());
-                return await SeedIfAsked(options);
-
-            case "migrate:rollback":
-                Print("Rolled back", await scope.GetRequiredService<Migrator>().Rollback());
-                return 0;
-
-            case "migrate:reset":
-                Print("Rolled back", await scope.GetRequiredService<Migrator>().Rollback(all: true));
-                return 0;
-
-            case "migrate:fresh":
-                Print("Migrated", await scope.GetRequiredService<Migrator>().Fresh());
-                return await SeedIfAsked(options);
-
-            case "db:seed":
-                Console.WriteLine($"  Seeded: {await root.GetRequiredService<SeederRunner>().Run(options.GetValueOrDefault("class"))}");
-                return 0;
-
-            case "migrate:status":
-                foreach (var (migration, batch) in await scope.GetRequiredService<Migrator>().Status())
-                    Console.WriteLine($"  {(batch is null ? "Pending" : $"Ran [{batch}]"),-10} {migration}");
-                return 0;
-
-            case "db:check":
-                var problems = await scope.GetRequiredService<SchemaChecker>().Problems();
-                foreach (var problem in problems) Console.WriteLine($"  {problem}");
-                Console.WriteLine(problems.Count == 0 ? "Schema matches the models." : $"{problems.Count} problem(s) found.");
-                return problems.Count == 0 ? 0 : 1;
-
-            case "queue:work":
-                using (var stop = new CancellationTokenSource())
-                {
-                    Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
-                    // systemd and Docker stop processes with SIGTERM: finish the current job first, like Ctrl+C.
-                    using var sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(
-                        System.Runtime.InteropServices.PosixSignal.SIGTERM, context => { context.Cancel = true; stop.Cancel(); });
-                    Console.WriteLine("Processing jobs. Ctrl+C or SIGTERM stops after the current job.");
-                    await root.GetRequiredService<Worker>().Run(
-                        (options.GetValueOrDefault("queue") ?? "default").Split(','),
-                        options.GetValueOrDefault("connection"),
-                        TimeSpan.FromSeconds(int.Parse(options.GetValueOrDefault("sleep") ?? "3")),
-                        stop.Token,
-                        stopWhenEmpty: options.ContainsKey("stop-when-empty"),
-                        exitOnStuckJob: true);
-                }
-                return 0;
-
-            case "queue:failed":
-                var failed = await FailedQueue(scope).FailedJobs();
-                foreach (var job in failed)
-                    Console.WriteLine($"  #{job.Id,-5} {job.FailedAt:u}  {job.Queue,-10} {JobSerializer.Read(job.Payload).DisplayName}");
-                Console.WriteLine($"{failed.Count} failed job(s).");
-                return 0;
-
-            case "queue:retry":
-                var target = positional.FirstOrDefault();
-                if (target is null || (target != "all" && !long.TryParse(target, out _)))
-                {
-                    Console.Error.WriteLine("Usage: queue:retry <id|all>");
-                    return 1;
-                }
-                var count = await ((QueueManager)scope.GetRequiredService<IQueue>()).Retry(target == "all" ? null : long.Parse(target));
-                Console.WriteLine($"{count} job(s) pushed back onto the queue.");
-                return 0;
-
-            case "queue:flush":
-                Console.WriteLine($"{await FailedQueue(scope).Flush()} failed job(s) deleted.");
-                return 0;
-
-            case "route:list":
-                foreach (var route in root.GetRequiredService<RouteRegistry>().All) Console.WriteLine($"  {route}");
-                return 0;
-
-            default:
-                Console.Error.WriteLine($"Unknown command '{name}'. Run `dotnet run -- list` to see the commands.");
-                return 1;
-        }
+        Migrations.Print(this, "Migrated", await ServiceScope.Current.GetRequiredService<Migrator>().Fresh());
+        return await Migrations.SeedIfAsked(this, Flag("seed"), Option("seeder"));
     }
+}
 
-    static async Task<int> SeedIfAsked(Dictionary<string, string> options)
+internal sealed class MigrateRollbackCommand : Command
+{
+    public override string Signature => "migrate:rollback";
+    public override string Description => "Roll back the last migration batch";
+
+    public override async Task<int> Handle()
     {
-        if (!options.ContainsKey("seed")) return 0;
-        Console.WriteLine($"  Seeded: {await ServiceScope.Current.GetRequiredService<SeederRunner>().Run(options.GetValueOrDefault("seeder"))}");
+        Migrations.Print(this, "Rolled back", await ServiceScope.Current.GetRequiredService<Migrator>().Rollback());
         return 0;
     }
+}
 
-    static DatabaseQueue FailedQueue(IServiceProvider scope) => ((QueueManager)scope.GetRequiredService<IQueue>()).Failed();
+internal sealed class MigrateResetCommand : Command
+{
+    public override string Signature => "migrate:reset";
+    public override string Description => "Roll back all migrations";
 
-    static void Print(string verb, List<string> migrations)
+    public override async Task<int> Handle()
     {
-        if (migrations.Count == 0) Console.WriteLine("Nothing to do.");
-        foreach (var migration in migrations) Console.WriteLine($"  {verb}: {migration}");
+        Migrations.Print(this, "Rolled back", await ServiceScope.Current.GetRequiredService<Migrator>().Rollback(all: true));
+        return 0;
+    }
+}
+
+internal sealed class MigrateStatusCommand : Command
+{
+    public override string Signature => "migrate:status";
+    public override string Description => "Show which migrations have run";
+
+    public override async Task<int> Handle()
+    {
+        foreach (var (migration, batch) in await ServiceScope.Current.GetRequiredService<Migrator>().Status())
+            Line($"  {(batch is null ? "Pending" : $"Ran [{batch}]"),-10} {migration}");
+        return 0;
+    }
+}
+
+internal sealed class DbCheckCommand : Command
+{
+    public override string Signature => "db:check";
+    public override string Description => "Compare models with the database schema";
+
+    public override async Task<int> Handle()
+    {
+        var problems = await ServiceScope.Current.GetRequiredService<SchemaChecker>().Problems();
+        foreach (var problem in problems) Line($"  {problem}");
+        Line(problems.Count == 0 ? "Schema matches the models." : $"{problems.Count} problem(s) found.");
+        return problems.Count == 0 ? 0 : 1;
+    }
+}
+
+internal sealed class DbSeedCommand : Command
+{
+    public override string Signature => "db:seed {--class= : Seeder class to run [default: DatabaseSeeder]}";
+    public override string Description => "Seed the database";
+
+    public override async Task<int> Handle()
+    {
+        Info($"  Seeded: {await ServiceScope.Current.GetRequiredService<SeederRunner>().Run(Option("class"))}");
+        return 0;
+    }
+}
+
+internal sealed class QueueWorkCommand : Command
+{
+    public override string Signature =>
+        "queue:work {--queue=default : Queues to work, in priority order (comma separated)} {--connection= : Queue connection} " +
+        "{--sleep=3 : Seconds to wait when the queue is empty} {--stop-when-empty : Stop when the queue is empty}";
+    public override string Description => "Process jobs on the queue";
+
+    public override async Task<int> Handle()
+    {
+        Info("Processing jobs. Ctrl+C or SIGTERM stops after the current job.");
+        await ServiceScope.Current.GetRequiredService<Worker>().Run(
+            Option("queue")!.Split(','), Option("connection"), TimeSpan.FromSeconds(int.Parse(Option("sleep")!)), Stopping,
+            stopWhenEmpty: Flag("stop-when-empty"), exitOnStuckJob: true);
+        return 0;
+    }
+}
+
+internal sealed class QueueFailedCommand : Command
+{
+    public override string Signature => "queue:failed";
+    public override string Description => "List failed jobs";
+
+    public override async Task<int> Handle()
+    {
+        var failed = await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().FailedJobs();
+        foreach (var job in failed)
+            Line($"  #{job.Id,-5} {job.FailedAt:u}  {job.Queue,-10} {JobSerializer.Read(job.Payload).DisplayName}");
+        Line($"{failed.Count} failed job(s).");
+        return 0;
+    }
+}
+
+internal sealed class QueueRetryCommand : Command
+{
+    public override string Signature => "queue:retry {id : Failed job id, or \"all\"}";
+    public override string Description => "Push failed jobs back onto their queue";
+
+    public override async Task<int> Handle()
+    {
+        var target = Argument("id")!;
+        if (target != "all" && !long.TryParse(target, out _))
+        {
+            Error("Usage: queue:retry <id|all>");
+            return 1;
+        }
+        var count = await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Retry(target == "all" ? null : long.Parse(target));
+        Info($"{count} job(s) pushed back onto the queue.");
+        return 0;
+    }
+}
+
+internal sealed class QueueFlushCommand : Command
+{
+    public override string Signature => "queue:flush";
+    public override string Description => "Delete all failed jobs";
+
+    public override async Task<int> Handle()
+    {
+        Info($"{await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Flush()} failed job(s) deleted.");
+        return 0;
+    }
+}
+
+internal sealed class RouteListCommand : Command
+{
+    public override string Signature => "route:list";
+    public override string Description => "List registered routes";
+
+    public override Task<int> Handle()
+    {
+        foreach (var route in ServiceScope.Current.GetRequiredService<RouteRegistry>().All) Line($"  {route}");
+        return Task.FromResult(0);
+    }
+}
+
+// `list` is answered by the runner (it needs every command's signature); this entry only shows it in the list.
+internal sealed class ListCommand : Command
+{
+    public override string Signature => "list";
+    public override string Description => "List commands";
+    public override Task<int> Handle() => Task.FromResult(0);
+}
+
+internal static class Migrations
+{
+    public static void Print(Command command, string verb, List<string> migrations)
+    {
+        if (migrations.Count == 0) command.Line("Nothing to do.");
+        foreach (var migration in migrations) command.Line($"  {verb}: {migration}");
+    }
+
+    public static async Task<int> SeedIfAsked(Command command, bool seed, string? seeder)
+    {
+        if (!seed) return 0;
+        Print(command, "Seeded", [await ServiceScope.Current.GetRequiredService<SeederRunner>().Run(seeder)]);
+        return 0;
     }
 }

@@ -29,17 +29,24 @@ jobs:
 
       - run: dotnet test tests/DotBlaze.Tests
       - run: dotnet test tests/SampleApp.Tests
+      - run: dotnet test tests/DotBlaze.Cli.Tests
 
-      # Template smoke test: a new app from `dotnet new dotblaze-app` must build, migrate, and build its CSS.
-      - run: dotnet pack src/DotBlaze -o "$RUNNER_TEMP/feed"
-      - run: dotnet new install ./templates/dotblaze-app
-      - run: dotnet new dotblaze-app -n SmokeApp -o "$RUNNER_TEMP/SmokeApp"
-      - run: dotnet restore "$RUNNER_TEMP/SmokeApp" -s "$RUNNER_TEMP/feed" -s https://api.nuget.org/v3/index.json
-      - run: dotnet build "$RUNNER_TEMP/SmokeApp" --no-restore
+      # Smoke test through the packed tool and template: a new app must build with make:auth, migrate, and build its CSS.
+      - run: |
+          dotnet pack src/DotBlaze -o "$RUNNER_TEMP/feed"
+          dotnet pack src/DotBlaze.Cli -o "$RUNNER_TEMP/feed"
+          dotnet nuget add source "$RUNNER_TEMP/feed" --name dotblaze-local
+          dotnet new install ./templates/dotblaze-app
+          dotnet tool install --global DotBlaze.Cli --add-source "$RUNNER_TEMP/feed"
+      - working-directory: ${{ runner.temp }}
+        run: dotblaze new SmokeApp
       - working-directory: ${{ runner.temp }}/SmokeApp
         run: |
-          dotnet run --no-build -- migrate
-          dotnet run --no-build -- db:check
+          dotblaze make:auth
+          dotblaze make:model Post --migration
+          dotnet build
+          dotblaze migrate
+          dotblaze db:check
           npm install --no-audit --no-fund
           npm run build
           test -s wwwroot/build/app.css && test -s wwwroot/build/alpine.js

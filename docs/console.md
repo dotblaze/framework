@@ -1,12 +1,20 @@
 # Console Commands
 
 - [Introduction](#introduction)
+    - [The dotblaze Tool](#the-dotblaze-tool)
     - [Running Commands](#running-commands)
     - [Passing Options](#passing-options)
 - [Available Commands](#available-commands)
     - [Database Commands](#database-commands)
     - [Queue Commands](#queue-commands)
     - [Route Commands](#route-commands)
+- [Generating Code](#generating-code)
+    - [Authentication Scaffolding](#authentication-scaffolding)
+- [Writing Commands](#writing-commands)
+    - [Defining Input](#defining-input)
+    - [Reading Input](#reading-input)
+    - [Writing Output](#writing-output)
+    - [Long-Running Commands](#long-running-commands)
 - [How Commands Run](#how-commands-run)
     - [Exit Codes](#exit-codes)
 - [Not Yet Available](#not-yet-available)
@@ -15,13 +23,33 @@
 
 ## Introduction
 
-Laravel ships with Artisan, a command line interface that runs inside your application. DotBlaze takes the same approach: the commands are built into the application, and you run them by passing the command name to your app.
+Laravel ships with Artisan, a command line interface that runs inside your application. DotBlaze takes the same approach: the commands are built into the application, and you run them by passing the command name to your app, either directly or through the `dotblaze` tool.
+
+<a name="the-dotblaze-tool"></a>
+
+### The dotblaze Tool
+
+`dotblaze` is a `dotnet tool` (see [Installation](installation.md#installing-the-template) for how to install it). Run it anywhere inside your application folder; it finds the nearest `.csproj` that references DotBlaze by searching upward from the current directory.
+
+| Command | What it does |
+|---|---|
+| `dotblaze new Blog` | Creates a new application (runs `dotnet new dotblaze-app -n Blog -o Blog`). |
+| `dotblaze serve` | Runs the web server (`dotnet run`). Extra arguments go to `dotnet run`. |
+| `dotblaze make:...` | Generates code, see [Generating Code](#generating-code). These run in the tool itself and do not build your app. |
+| `dotblaze <command>` | Anything else runs in your application: `dotblaze migrate` is `dotnet run -- migrate`. |
 
 <a name="running-commands"></a>
 
 ### Running Commands
 
-From the project directory, put the command after `--`, so `dotnet run` passes it to your application:
+With the tool:
+
+```shell
+dotblaze list
+dotblaze migrate
+```
+
+Without it, put the command after `--`, so `dotnet run` passes it to your application:
 
 ```shell
 dotnet run -- list
@@ -34,23 +62,25 @@ A published application takes the command as its first argument:
 dotnet Blog.dll migrate
 ```
 
-Use `list` to see every available command:
+`list` shows every command: the built-in ones, your own, and (through the tool) the generators. `--help` after a command name shows its arguments and options:
 
 ```shell
-dotnet run -- list
+dotblaze queue:work --help
 ```
 
 <a name="passing-options"></a>
 
 ### Passing Options
 
-Options use the `--name=value` form; an option without a value is a flag. Other arguments are positional:
+Options use the `--name=value` or `--name value` form; an option without a value is a flag. Other arguments are positional:
 
 ```shell
-dotnet run -- queue:work --queue=emails,default --sleep=5
-dotnet run -- migrate:fresh --seed
-dotnet run -- queue:retry 12
+dotblaze queue:work --queue=emails,default --sleep=5
+dotblaze migrate:fresh --seed
+dotblaze queue:retry 12
 ```
+
+Unknown options, missing arguments, and extra arguments print the usage and exit with `1`.
 
 <a name="available-commands"></a>
 
@@ -83,7 +113,7 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 |---|---|
 | `queue:work` | Process jobs until stopped. Options: `--queue=a,b` (queues in priority order, default `default`), `--connection=name`, `--sleep=3` (seconds to wait when the queues are empty), `--stop-when-empty`. |
 | `queue:failed` | List failed jobs. |
-| `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage line and exits with `1`. |
+| `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
 | `queue:flush` | Delete all failed jobs. |
 
 `queue:work` checks the queues in the order given and always drains the first one before moving to the next. Pressing Ctrl+C (`SIGINT`) or sending `SIGTERM` lets the current job finish before the worker stops. In production, run workers under a process supervisor; see [Deployment](deployment.md#running-queue-workers) and [Queues](queues.md).
@@ -96,6 +126,121 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 |---|---|
 | `route:list` | List all registered routes with their HTTP methods, URI, name, controller action, and middleware. |
 
+<a name="generating-code"></a>
+
+## Generating Code
+
+The `make:*` generators write a new file into the conventional folder, with the namespace taken from your project (its `<RootNamespace>`, or the `.csproj` file name). A name with slashes creates subfolders and namespaces: `dotblaze make:controller Admin/DashboardController` writes `app/Http/Controllers/Admin/DashboardController.cs` in namespace `Blog.Controllers.Admin`.
+
+Generators never overwrite an existing file unless you pass `--force` (`-f`).
+
+| Command | Creates | Options |
+|---|---|---|
+| `make:controller Name` | `app/Http/Controllers` | `--resource` (`-r`): the seven [resource actions](controllers.md); `--model=Post`: actions take a `Post` (inferred from `PostController` when `app/Models/Post.cs` exists). |
+| `make:model Name` | `app/Models` | `--migration` (`-m`): also a `create_<table>_table` migration. |
+| `make:migration name` | `database/migrations` | `--create=table`, `--table=table`. See [Migrations](migrations.md#generating-migrations). |
+| `make:seeder Name` | `database/seeders` | |
+| `make:request Name` | `app/Http/Requests` | |
+| `make:middleware Name` | `app/Http/Middleware` | |
+| `make:provider Name` | `app/Providers` | |
+| `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
+| `make:event Name` | `app/Events` | |
+| `make:listener Name` | `app/Listeners` | `--event=Name` (required), `--queued`. |
+| `make:command Name` | `app/Commands` | `--command=app:name`: the command name; by default `SendEmailsCommand` becomes `app:send-emails`. |
+| `make:auth` | Login, registration, and logout | See below. |
+
+Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade.
+
+<a name="authentication-scaffolding"></a>
+
+### Authentication Scaffolding
+
+`dotblaze make:auth` adds the login, registration, and logout code from the sample blog, which is covered by its tests:
+
+- `app/Http/Controllers/AuthController.cs`
+- `app/Http/Requests/LoginRequest.cs` and `RegisterRequest.cs`
+- `resources/views/auth/Login.cshtml`, `Register.cshtml`, and the `_Field.cshtml` partial
+- `routes/auth.cs`, whose `AuthRoutes.Map()` is added after `Web.Map()` in `RouteServiceProvider`
+
+If any of these files already exists, nothing is written unless you pass `--force`. Your layout is not changed; the command prints the snippet for the login, register, and logout links. After logging in, users go to `/` (the `Home` constant in `AuthController`). See [Authentication](authentication.md).
+
+<a name="writing-commands"></a>
+
+## Writing Commands
+
+Generate a command with `dotblaze make:command SendEmailsCommand`. Any non-abstract class in your application that extends `DotBlaze.Command` is discovered automatically:
+
+```csharp
+namespace Blog.Commands;
+
+public class SendEmailsCommand(IQueue queue) : Command
+{
+    public override string Signature => "mail:send {user : The user id} {--queue=default}";
+    public override string Description => "Send the welcome email to a user";
+
+    public override async Task<int> Handle()
+    {
+        var user = await User.Find(long.Parse(Argument("user")!));
+        if (user is null)
+        {
+            Error("User not found.");
+            return 1;
+        }
+
+        await queue.Push(new SendWelcomeEmail { User = user }, Option("queue"));
+        Info($"Queued the email for {user.Email}.");
+        return 0;
+    }
+}
+```
+
+The constructor may take services from dependency injection. Facades and models work inside `Handle`, as in a controller. `Handle` returns the exit code: `0` for success. Two commands with the same name stop the application at startup with an error naming both classes.
+
+<a name="defining-input"></a>
+
+### Defining Input
+
+The signature uses Laravel's syntax: the command name, then each argument and option in braces.
+
+| Syntax | Meaning |
+|---|---|
+| `{user}` | Required argument. |
+| `{user?}` | Optional argument. |
+| `{user=1}` | Optional argument with a default. |
+| `{--force}` | Boolean option (flag). |
+| `{--queue=}` | Option that takes a value. |
+| `{--queue=default}` | Option with a default value. |
+| `{--F\|force}` | Adds the shortcut `-F`. |
+| `{user : The user id}` | A description, shown by `--help`. |
+
+Arrays (`{user*}`) are not supported.
+
+<a name="reading-input"></a>
+
+### Reading Input
+
+`Argument("user")` and `Option("queue")` return the value as a string, the default when it was not passed, or `null`. `Flag("force")` returns whether a boolean option was passed.
+
+<a name="writing-output"></a>
+
+### Writing Output
+
+`Line(text)` and `Info(text)` write to standard output, `Error(text)` to standard error. There are no colors, tables, or prompts yet.
+
+<a name="long-running-commands"></a>
+
+### Long-Running Commands
+
+The `Stopping` token is cancelled on Ctrl+C or `SIGTERM`. Pass it to async calls, or check it in a loop, so the command can stop cleanly:
+
+```csharp
+foreach (var user in await User.All())
+{
+    if (Stopping.IsCancellationRequested) return 1;
+    await SendReport(user);
+}
+```
+
 <a name="how-commands-run"></a>
 
 ## How Commands Run
@@ -104,8 +249,10 @@ When the first argument is a command name, `Application.Create` builds the appli
 
 Because the web host is not started for a command, hosted services do not run. In particular, the in-app queue worker (`queue.worker: true`) never runs during a command.
 
+The `dotblaze` tool forwards a command with `dotnet run --project <your.csproj> -- <command>`, so it builds your application first if needed. Build errors are shown and the command does not run.
+
 > [!NOTE]
-> Any first argument that is not an option (`--x` or `x=y`) is treated as a command. An unknown one, such as a misspelled `dotnet run -- migrat`, prints `Unknown command 'migrat'. Run `dotnet run -- list` ...` and exits with `1` instead of starting the web server.
+> Any first argument that is not an option (`--x` or `x=y`) is treated as a command. An unknown one, such as a misspelled `dotblaze migrat`, prints `Unknown command 'migrat'.` and exits with `1` instead of starting the web server.
 
 <a name="exit-codes"></a>
 
@@ -115,16 +262,13 @@ Commands exit with code `0` on success. Some commands use other codes, which is 
 
 - `db:check` exits with `1` when the schema does not match the models.
 - `queue:work` exits with `1` when a job ignores its timeout, so a process supervisor can start a fresh worker.
+- Bad input (unknown command or option, missing argument) exits with `1`.
 - An unhandled exception (for example a failing migration) ends the command with a non-zero code.
+
+The `dotblaze` tool returns the exit code of the command it forwarded.
 
 <a name="not-yet-available"></a>
 
 ## Not Yet Available
 
-The following are planned for Phase 6 of the [roadmap](roadmap.md):
-
-- A `dotblaze` command line tool (installed as a `dotnet tool`) that forwards to `dotnet run --`, so you can type `dotblaze migrate` like `php artisan migrate`.
-- `make:*` generators: `make:controller`, `make:model`, `make:migration`, `make:job`, `make:auth`, and others.
-- Application-defined commands, discovered automatically from `app/Console/Commands`.
-
-There is also no task scheduler (Laravel's `schedule:run`) and no interactive shell like Tinker yet. Until application commands exist, you can run one-off code in a seeder and execute it with `db:seed --class=Name`.
+There is no task scheduler (Laravel's `schedule:run`), no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet. Generators for mail, notifications, and live components arrive with those features (Phases 7–9 of the [roadmap](roadmap.md)).

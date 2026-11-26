@@ -272,6 +272,5 @@ The override is applied to `POST` requests with form content before routing, so 
 >
 > - Authorizing routes with `.Can("update", "post")` (Gate and policies, Phase 7).
 > - A separate `routes/api.cs` file with its own middleware group. Today all routes share one pipeline.
-> - `make:controller` and the standalone `dotblaze` CLI (Phase 6). Run built-in commands with `dotnet run -- <command>`.
 >
 > There are no fallback routes, redirect routes (`Route::redirect`), view routes (`Route::view`), or route-level rate limiting.

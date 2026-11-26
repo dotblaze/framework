@@ -1,7 +1,5 @@
 # DotBlaze Documentation
 
-DotBlaze is a Laravel-style web framework on top of ASP.NET Core. This folder holds its documentation, one Markdown file per topic, in the same layout as [laravel/docs](https://github.com/laravel/docs).
-
 Start with [Installation](installation.md). The full table of contents is in [documentation.md](documentation.md).
 
 ## Contribution Guidelines

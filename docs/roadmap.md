@@ -37,6 +37,7 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 3 | Full database layer: relationships, casts, appends, timestamps, soft deletes, model events, multiple connections, MySQL and SQL Server, `migrate:rollback`/`migrate:fresh`, `db:check`. |
 | 4 | Queues (built in-house): `sync` and `database` drivers, worker, retry/backoff, `failed_jobs`; `Event` and listeners, including queued listeners. |
 | 5 | The `Http` client and `Storage` (local, public, and S3 disks). |
+| 6 | The `dotblaze` CLI tool (`new`, `serve`, `make:*` generators including `make:auth`, forwarding to the application); application-defined commands with Laravel-style signatures. |
 
 > [!NOTE]
 > Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`).
@@ -47,7 +48,6 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 
 | Phase | Contents | Done when |
 |---|---|---|
-| 6 | The `dotblaze` CLI tool: `make:*` generators, `migrate`, `queue:*`, `route:list`, application-defined commands; `make:auth` extracted from the sample app's auth code. | Every generator produces code that compiles. |
 | 7 | Mail and Notifications (mail, database, broadcast over SignalR); advanced auth: `Gate` and policies, remember me, login rate limiting, password reset, email verification. | A queued `user.Notify()` reaches all three channels; password reset by email works end to end. |
 | 8 | Live components MVP (Livewire-style): click, model binding, rendering, signed snapshots. | A live counter and a live form with validation work. |
 | 9 | Advanced live components: events, lifecycle hooks, loading states, polling, uploads. | The sample app is fully interactive. |

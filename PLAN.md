@@ -31,7 +31,7 @@ dan komponen reaktif ala Livewire. Frontend default: Razor + Tailwind CSS + Alpi
 | Mail | MailKit |
 | Realtime/broadcast | SignalR |
 | Cache | `IDistributedCache` (memory, Redis) |
-| CLI | System.CommandLine sebagai `dotnet tool` |
+| CLI | `dotnet tool` `dotblaze` tanpa System.CommandLine: parser signature gaya Laravel sendiri (`Command.Signature`) |
 | Frontend | Tailwind CSS, Alpine.js, morphdom |
 | Test | xUnit |
 
@@ -546,14 +546,19 @@ dotblaze db:check
 dotblaze queue:work --queue=emails | queue:retry | queue:failed
 dotblaze route:list
 ```
-Command kustom aplikasi di-discover otomatis dari `app/Console/Commands`.
+Command kustom aplikasi (`: Command`, namespace `X.Commands`, folder `app/Commands`) di-discover otomatis dari assembly aplikasi.
 
 Sudah ada (Fase 2–5): command bawaan dijalankan lewat aplikasi itu sendiri, seperti artisan:
 `dotnet run -- migrate | migrate:rollback | migrate:reset | migrate:fresh | migrate:status | db:check |
 db:seed | queue:work | queue:failed | queue:retry | queue:flush | route:list | list`.
 Seeder sudah ada: `Seeder` dengan `Run()` dan `Call<T>()`, `DatabaseSeeder` sebagai titik masuk,
 `db:seed [--class=Nama]`, dan `migrate`/`migrate:fresh --seed`. Model factory belum ada.
-Fase 6: tool `dotblaze` meneruskan ke `dotnet run --`, ditambah generator `make:*` dan command aplikasi.
+Fase 6 ✅: tool `dotblaze` (`src/DotBlaze.Cli`, tanpa referensi ke framework) menjalankan `new`, `serve`, dan `make:*` sendiri;
+command lain diteruskan ke `dotnet run --project <app> -- <args>`. Generator: controller (`--resource`, `--model`), model (`-m`),
+migration (create/table dari nama), seeder, request, middleware, provider, job (`--sync`), event, listener (`--event`, `--queued`),
+command, auth. `make:auth` menyalin file auth SampleApp (embedded resource) sehingga stub-nya ikut teruji oleh SampleApp.Tests;
+versi sekarang hanya login/register/logout (lupa password, verifikasi email menunggu Mail di Fase 7).
+`make:notification` dan `make:live` menyusul bersama fiturnya.
 
 ### 6.10 Testing
 
@@ -579,7 +584,7 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 3 ✅* | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
 | 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
 | 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
-| 6 | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
+| 6 ✅ | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
 | 7 | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |

@@ -1,0 +1,116 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+namespace DotBlaze.Cli;
+
+/// <summary>
+/// The <c>dotblaze</c> tool. <c>new</c>, <c>serve</c>, and <c>make:*</c> run here; every other command is
+/// forwarded to the application (<c>dotnet run -- &lt;args&gt;</c>), where built-in and app commands live.
+/// </summary>
+internal static partial class Cli
+{
+    public static async Task<int> Execute(string[] args, string cwd, TextWriter output, TextWriter error)
+    {
+        if (args is [] or ["--help"] or ["-h"])
+        {
+            output.WriteLine(Help);
+            return 0;
+        }
+
+        if (args[0] == "new")
+        {
+            if (args.Length < 2 || args[1].StartsWith('-'))
+            {
+                error.WriteLine("Usage: dotblaze new <Name> [dotnet new options]");
+                return 1;
+            }
+            return await Run(cwd, ["new", "dotblaze-app", "-n", args[1], "-o", args[1], .. args[2..]]);
+        }
+
+        var project = AppProject.Find(cwd);
+        if (project is null)
+        {
+            error.WriteLine("No DotBlaze application found: run dotblaze inside an app folder (a .csproj that references DotBlaze).");
+            return 1;
+        }
+
+        if (args[0] == "serve") return await Run(project.Directory, ["run", "--project", project.Path, .. args[1..]]);
+
+        if (args[0].StartsWith("make:"))
+        {
+            if (!Generators.All.TryGetValue(args[0], out var generator))
+            {
+                error.WriteLine($"Unknown generator '{args[0]}'. Generators: {string.Join(", ", Generators.All.Keys)}.");
+                return 1;
+            }
+            return generator.Run(project, args[1..], output, error);
+        }
+
+        var code = await Run(project.Directory, ["run", "--project", project.Path, "--", .. args]);
+        if (args[0] == "list" && code == 0)
+        {
+            // After the app's list, whose ungrouped commands come first.
+            output.WriteLine(" dotblaze");
+            output.WriteLine($"  {"new",-20} Create a new application");
+            output.WriteLine($"  {"serve",-20} Run the web server");
+            output.WriteLine(" make");
+            foreach (var (name, generator) in Generators.All) output.WriteLine($"  {name,-20} {generator.Description}");
+        }
+        return code;
+    }
+
+    const string Help = """
+        DotBlaze CLI
+
+        Usage:
+          dotblaze new <Name>          Create a new application
+          dotblaze serve               Run the web server (dotnet run)
+          dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators
+          dotblaze <command> [args]    Run an application command, e.g. migrate, queue:work, route:list
+        """;
+
+    /// <summary>Runs <c>dotnet</c> with the console attached and returns its exit code.</summary>
+    static async Task<int> Run(string cwd, string[] args)
+    {
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = cwd };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        // The child gets Ctrl+C itself (same console); stay alive until it has finished its shutdown.
+        ConsoleCancelEventHandler ignore = (_, e) => e.Cancel = true;
+        Console.CancelKeyPress += ignore;
+        try
+        {
+            await process.WaitForExitAsync();
+            return process.ExitCode;
+        }
+        finally { Console.CancelKeyPress -= ignore; }
+    }
+}
+
+/// <summary>The application the tool works on: the nearest .csproj (searching upward) that references DotBlaze.</summary>
+internal sealed partial record AppProject(string Path, string RootNamespace)
+{
+    public string Directory => System.IO.Path.GetDirectoryName(Path)!;
+
+    public static AppProject? Find(string from)
+    {
+        for (var dir = new DirectoryInfo(from); dir is not null; dir = dir.Parent)
+        {
+            foreach (var file in dir.GetFiles("*.csproj"))
+            {
+                var xml = File.ReadAllText(file.FullName);
+                if (!References().IsMatch(xml)) continue;
+                var ns = RootNamespaceTag().Match(xml) is { Success: true } m ? m.Groups[1].Value.Trim() : System.IO.Path.GetFileNameWithoutExtension(file.Name);
+                return new AppProject(file.FullName, ns);
+            }
+        }
+        return null;
+    }
+
+    // PackageReference Include="DotBlaze" or a ProjectReference to DotBlaze.csproj (not the driver packages alone).
+    [GeneratedRegex(@"Include=""(DotBlaze|[^""]*[\/]DotBlaze\.csproj)""")]
+    private static partial Regex References();
+
+    [GeneratedRegex(@"<RootNamespace>([^<]+)</RootNamespace>")]
+    private static partial Regex RootNamespaceTag();
+}

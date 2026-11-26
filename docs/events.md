@@ -175,4 +175,3 @@ See [Fakes](mocking.md#event-fake).
 - **Observer classes** are not built; use one listener per [model event](#model-events).
 - **Wildcard listeners** (`Event::listen('order.*')`), event subscribers, and `ShouldDispatchAfterCommit` are not available. A listener for a shared base type or interface covers most wildcard uses.
 - Queued listeners cannot pick their own queue, connection, tries, or delay yet.
-- **`make:event`** and **`make:listener`** arrive with the `dotblaze` CLI in Phase 6.
