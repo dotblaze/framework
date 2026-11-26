@@ -52,6 +52,13 @@ public sealed class TestApp
     }
 
     public Task Run(Func<Task> work) => ServiceScope.Run(Services, work);
+
+    public async Task<T> Run<T>(Func<Task<T>> work)
+    {
+        T result = default!;
+        await ServiceScope.Run(Services, async () => result = await work());
+        return result;
+    }
 }
 
 /// <summary>Tests that share one database server run one at a time.</summary>
@@ -199,10 +206,26 @@ public class CreateJobsTable : Migration
             t.Text("exception");
             t.DateTime("failed_at");
         });
+
+        Schema.Create("job_batches", t =>
+        {
+            t.String("id", 36);
+            t.String("name");
+            t.Integer("total_jobs");
+            t.Integer("pending_jobs");
+            t.Integer("failed_jobs");
+            t.Text("failed_job_ids");
+            t.Text("options");
+            t.BigInteger("cancelled_at").Nullable();
+            t.BigInteger("created_at");
+            t.BigInteger("finished_at").Nullable();
+            t.Primary("id");
+        });
     }
 
     public override void Down()
     {
+        Schema.DropIfExists("job_batches");
         Schema.DropIfExists("failed_jobs");
         Schema.DropIfExists("jobs");
     }

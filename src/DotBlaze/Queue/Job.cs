@@ -9,6 +9,15 @@ namespace DotBlaze;
 public interface IShouldQueue;
 
 /// <summary>
+/// Only one copy of this job (per <see cref="Job.UniqueId"/>) may be on the queue at a time: dispatching it again while
+/// one is waiting or running does nothing. The lock is a cache lock, released when the job finishes or fails for good.
+/// </summary>
+public interface IShouldBeUnique;
+
+/// <summary>Like <see cref="IShouldBeUnique"/>, but the lock is released as soon as the job starts running.</summary>
+public interface IShouldBeUniqueUntilProcessing : IShouldBeUnique;
+
+/// <summary>
 /// Job. Payload = public properties with a setter/init (serialized to JSON).
 /// Models inside the payload are stored as ids and re-fetched when run (like SerializesModels).
 /// Services are obtained through facades or <see cref="Service{TService}"/>.
@@ -40,9 +49,55 @@ public abstract class Job
     public abstract Task Handle();
     public virtual Task Failed(Exception exception) => Task.CompletedTask;
 
+    /// <summary>Middleware the job runs through, e.g. <c>[new RateLimited("backups", 1, 3600), new WithoutOverlapping(UserId)]</c>.</summary>
+    public virtual IEnumerable<IJobMiddleware> Middleware() => [];
+
+    /// <summary>Push the job only after the current database transaction commits (also <c>.AfterCommit()</c> or the connection's <c>after_commit</c>).</summary>
+    public virtual bool AfterCommit => false;
+
+    /// <summary>For <see cref="IShouldBeUnique"/> jobs: what makes two dispatches "the same" (default: the job type alone).</summary>
+    public virtual string UniqueId => "";
+
+    /// <summary>For <see cref="IShouldBeUnique"/> jobs: the longest the lock is held, in seconds (default one day).</summary>
+    public virtual int UniqueFor => 86400;
+
+    /// <summary>
+    /// Stop this attempt and put the job back on the queue, to run again after <paramref name="delaySeconds"/>
+    /// (counts as an attempt, like Laravel's <c>release()</c>). Not a failure.
+    /// </summary>
+    protected void Release(int delaySeconds = 0) => throw new JobReleasedException(delaySeconds);
+
+    /// <summary>The batch this job belongs to (or whose callback it is), with its progress; null outside a batch.</summary>
+    protected Task<Batch?> Batch() => Meta.BatchId is { } id ? Bus.FindBatch(id) : Task.FromResult<Batch?>(null);
+
+    /// <summary>True when the job's batch was cancelled (e.g. another job of it failed); such jobs usually return early.</summary>
+    protected async Task<bool> BatchCancelled() => (await Batch())?.Cancelled == true;
+
     protected static TService Service<TService>() where TService : notnull => ServiceScope.Current.GetRequiredService<TService>();
 
     public PendingDispatch Dispatch() => new(this);
+
+    /// <summary>Queue data that travels with the job (chain, batch, unique lock, after-commit), not part of its payload.</summary>
+    internal JobMeta Meta { get; set; } = new();
+}
+
+internal sealed class JobMeta
+{
+    public List<string>? Chain { get; set; }
+    public string? ChainQueue { get; set; }
+    public string? ChainConnection { get; set; }
+    public string? ChainCatch { get; set; }
+    public string? BatchId { get; set; }
+    public bool BatchCallback { get; set; }
+    public string? UniqueKey { get; set; }
+    public string? UniqueOwner { get; set; }
+    public bool? AfterCommit { get; set; }
+}
+
+/// <summary>Thrown by <see cref="Job.Release"/>: the worker puts the job back instead of failing it.</summary>
+public sealed class JobReleasedException(int delaySeconds) : Exception($"The job was released back onto the queue ({delaySeconds}s).")
+{
+    public int DelaySeconds => delaySeconds;
 }
 
 public sealed class PendingDispatch(Job job)
@@ -53,11 +108,20 @@ public sealed class PendingDispatch(Job job)
     public PendingDispatch OnQueue(string name) { queue = name; return this; }
     public PendingDispatch OnConnection(string name) { connection = name; return this; }
     public PendingDispatch Delay(TimeSpan by) { delay = by; return this; }
+    /// <summary>Push only after the current database transaction commits (dropped if it rolls back).</summary>
+    public PendingDispatch AfterCommit() { job.Meta.AfterCommit = true; return this; }
+    /// <summary>Push right away even if the connection is configured with <c>after_commit</c>.</summary>
+    public PendingDispatch BeforeCommit() { job.Meta.AfterCommit = false; return this; }
 
     public TaskAwaiter GetAwaiter() => Send().GetAwaiter();
 
-    // A job without IShouldQueue runs immediately, like Laravel's dispatch().
-    Task Send() => job is IShouldQueue ? Queue.Push(job, queue, delay, connection) : job.Handle();
+    // A job without IShouldQueue runs immediately (through its middleware), like Laravel's dispatch().
+    async Task Send()
+    {
+        if (job is IShouldQueue) { await Queue.Push(job, queue, delay, connection); return; }
+        try { await JobRunner.Execute(job); }
+        catch (JobReleasedException) { }   // nothing to release to
+    }
 }
 
 public interface IQueue
@@ -128,12 +192,15 @@ public static class JobSerializer
         TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(OnlyPayload),
     };
 
-    internal sealed record Envelope(string Uuid, string DisplayName, string Job, int MaxTries, int[] Backoff, JsonElement Data);
+    internal sealed record Envelope(string Uuid, string DisplayName, string Job, int MaxTries, int[] Backoff, JsonElement Data)
+    {
+        public JobMeta? Meta { get; init; }
+    }
 
     internal static string Serialize(Job job) => JsonSerializer.Serialize(new Envelope(
         Guid.NewGuid().ToString(), job.GetType().Name, job.GetType().AssemblyQualifiedName!,
         Math.Max(1, job.Tries), job.Backoff.Length > 0 ? job.Backoff : [0],
-        JsonSerializer.SerializeToElement(job, job.GetType(), Options)), Options);
+        JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = job.Meta }, Options);
 
     internal static Envelope Read(string payload) => JsonSerializer.Deserialize<Envelope>(payload, Options)!;
 
@@ -143,6 +210,7 @@ public static class JobSerializer
         var type = Type.GetType(envelope.Job, throwOnError: true)!;
         var job = (Job)envelope.Data.Deserialize(type, Options)!;
         job.Attempts = attempts;
+        job.Meta = envelope.Meta ?? new();
         return job;
     }
 

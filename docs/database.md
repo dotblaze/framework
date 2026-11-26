@@ -187,7 +187,7 @@ await DB.Transaction(async () =>
 ```
 
 > [!NOTE]
-> A job dispatched to the `database` queue inside a transaction on the same connection is inserted in that transaction, so it disappears when the transaction rolls back. There is no `afterCommit` option yet.
+> A job dispatched to the `database` queue inside a transaction on the same connection is inserted in that transaction, so it disappears when the transaction rolls back. For other connections, use [`AfterCommit()`](queues.md#jobs-and-database-transactions).
 
 <a name="checking-the-schema"></a>
 

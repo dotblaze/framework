@@ -55,6 +55,23 @@ public sealed class ObservedByAttribute(params Type[] observers) : Attribute
 public abstract class Listener<TEvent>
 {
     public abstract Task Handle(TEvent e);
+
+    // Options for queued listeners (IShouldQueue), like the properties of Laravel's queued listeners.
+
+    /// <summary>The queue to push to (default: the connection's default queue).</summary>
+    public virtual string? Queue => null;
+    public virtual string? Connection => null;
+    public virtual TimeSpan? Delay => null;
+    public virtual int Tries => 1;
+    public virtual int[] Backoff => [0];
+    /// <summary>Queue the listener only after the current database transaction commits.</summary>
+    public virtual bool AfterCommit => false;
+
+    /// <summary>Whether to queue the listener for this event at all (queued listeners only).</summary>
+    public virtual bool ShouldQueue(TEvent e) => true;
+
+    /// <summary>Called when the queued listener fails for good.</summary>
+    public virtual Task Failed(TEvent e, Exception exception) => Task.CompletedTask;
 }
 
 public interface IEventDispatcher
@@ -134,7 +151,7 @@ internal sealed class EventDispatcher : IEventDispatcher
             foreach (var listener in listeners[type])
             {
                 if (typeof(IShouldQueue).IsAssignableFrom(listener))
-                    await Queue.Push(CallQueuedListener.For(listener, e));
+                    await QueueListener(listener, e);
                 else
                     await Invoke(listener, e, ServiceScope.Current);
             }
@@ -149,6 +166,20 @@ internal sealed class EventDispatcher : IEventDispatcher
             if (pattern.IsMatch(name)) await handler(name, e);
     }
 
+    static async Task QueueListener(Type listener, object e)
+    {
+        // An instance only to read its options (it may take services in its constructor).
+        dynamic options = ActivatorUtilities.CreateInstance(ServiceScope.Current, listener);
+        if (!(bool)options.ShouldQueue((dynamic)e)) return;
+        var job = CallQueuedListener.For(listener, e, (int)options.Tries, (int[])options.Backoff);
+        var pending = job.Dispatch();
+        if ((string?)options.Queue is { } queue) _ = pending.OnQueue(queue);
+        if ((string?)options.Connection is { } connection) _ = pending.OnConnection(connection);
+        if ((TimeSpan?)options.Delay is { } delay) _ = pending.Delay(delay);
+        if ((bool)options.AfterCommit) _ = pending.AfterCommit();
+        await pending;
+    }
+
     public void Listen(Type eventType, Func<object, Task> handler) =>
         closures.AddOrUpdate(eventType, _ => [handler], (_, list) => list.Add(handler));
 
@@ -161,7 +192,13 @@ internal sealed class EventDispatcher : IEventDispatcher
     internal static Task Invoke(Type listener, object e, IServiceProvider services)
     {
         var instance = ActivatorUtilities.CreateInstance(services, listener);
-        return (Task)listener.GetMethod(nameof(Listener<object>.Handle), [ListenerEventType(listener)!])!.Invoke(instance, [e])!;
+        try { return (Task)listener.GetMethod(nameof(Listener<object>.Handle), [ListenerEventType(listener)!])!.Invoke(instance, [e])!; }
+        catch (TargetInvocationException wrapped) when (wrapped.InnerException is { } inner)
+        {
+            // A Handle that throws before its first await: rethrow the listener's own exception, not the reflection wrapper.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inner).Throw();
+            throw;
+        }
     }
 
     static Type? ListenerEventType(Type listener)
@@ -185,19 +222,36 @@ public sealed class CallQueuedListener : Job, IShouldQueue
     public required string Listener { get; init; }
     public required string EventType { get; init; }
     public required JsonElement Payload { get; init; }
+    public int MaxTries { get; init; } = 1;
+    public int[] BackoffSeconds { get; init; } = [0];
 
-    internal static CallQueuedListener For(Type listener, object e) => new()
+    public override int Tries => MaxTries;
+    public override int[] Backoff => BackoffSeconds;
+
+    internal static CallQueuedListener For(Type listener, object e, int tries = 1, int[]? backoff = null) => new()
     {
         Listener = listener.AssemblyQualifiedName!,
         EventType = e.GetType().AssemblyQualifiedName!,
         Payload = JsonSerializer.SerializeToElement(e, e.GetType(), JobSerializer.Options),
+        MaxTries = tries,
+        BackoffSeconds = backoff ?? [0],
     };
 
-    public override Task Handle()
+    object Event() => Payload.Deserialize(Type.GetType(EventType, throwOnError: true)!, JobSerializer.Options)!;
+
+    public override Task Handle() => EventDispatcher.Invoke(Type.GetType(Listener, throwOnError: true)!, Event(), ServiceScope.Current);
+
+    public override Task Failed(Exception exception)
     {
-        var eventType = Type.GetType(EventType, throwOnError: true)!;
-        var e = Payload.Deserialize(eventType, JobSerializer.Options)!;
-        return EventDispatcher.Invoke(Type.GetType(Listener, throwOnError: true)!, e, ServiceScope.Current);
+        var type = Type.GetType(Listener, throwOnError: true)!;
+        var e = Event();
+        var instance = ActivatorUtilities.CreateInstance(ServiceScope.Current, type);
+        try { return (Task)type.GetMethod(nameof(Listener<object>.Failed), [e.GetType(), typeof(Exception)])!.Invoke(instance, [e, exception])!; }
+        catch (TargetInvocationException wrapped) when (wrapped.InnerException is { } inner)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inner).Throw();
+            throw;
+        }
     }
 }
 

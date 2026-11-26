@@ -1,6 +1,6 @@
 namespace DotBlazeApp.Database.Migrations;
 
-/// <summary>Tables for the "database" queue driver and failed jobs.</summary>
+/// <summary>Tables for the "database" queue driver, failed jobs, and job batches.</summary>
 [Migration("0001_01_01_000001_create_jobs_table")]
 public class CreateJobsTable : Migration
 {
@@ -27,10 +27,26 @@ public class CreateJobsTable : Migration
             t.Text("exception");
             t.DateTime("failed_at");
         });
+
+        Schema.Create("job_batches", t =>
+        {
+            t.String("id", 36);
+            t.String("name");
+            t.Integer("total_jobs");
+            t.Integer("pending_jobs");
+            t.Integer("failed_jobs");
+            t.Text("failed_job_ids");
+            t.Text("options");
+            t.BigInteger("cancelled_at").Nullable();
+            t.BigInteger("created_at");
+            t.BigInteger("finished_at").Nullable();
+            t.Primary("id");
+        });
     }
 
     public override void Down()
     {
+        Schema.DropIfExists("job_batches");
         Schema.DropIfExists("failed_jobs");
         Schema.DropIfExists("jobs");
     }

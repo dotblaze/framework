@@ -13,7 +13,6 @@
     - [Dispatching Events After Database Transactions](#dispatching-events-after-database-transactions)
 - [Model Events](#model-events)
 - [Testing](#testing)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
@@ -150,9 +149,31 @@ public class GenerateInvoicePdf : Listener<OrderShipped>, IShouldQueue
 }
 ```
 
-When the event is dispatched, DotBlaze pushes an internal `CallQueuedListener` job onto the default queue of the default connection. The event is serialized with the same rules as [job payloads](queues.md#models-in-job-payloads): models inside it are stored by id and fetched again when the listener runs, so the event's properties must be serializable to JSON. The worker then creates the listener with dependency injection and calls `Handle`.
+When the event is dispatched, DotBlaze pushes an internal `CallQueuedListener` job, by default onto the default queue of the default connection. The event is serialized with the same rules as [job payloads](queues.md#models-in-job-payloads): models inside it are stored by id and fetched again when the listener runs, so the event's properties must be serializable to JSON. The worker then creates the listener with dependency injection and calls `Handle`.
 
 With the `sync` queue driver, queued listeners run immediately.
+
+Override these members to change how the listener is queued:
+
+```csharp
+public class GenerateInvoicePdf : Listener<OrderShipped>, IShouldQueue
+{
+    public override string? Queue => "invoices";
+    public override string? Connection => "redis";
+    public override TimeSpan? Delay => TimeSpan.FromMinutes(1);
+    public override int Tries => 3;
+    public override int[] Backoff => [10, 60];
+    public override bool AfterCommit => true;   // queue it only after the current transaction commits
+
+    // Decide per event whether to queue the listener at all.
+    public override bool ShouldQueue(OrderShipped e) => e.Order.Total > 0;
+
+    public override Task Handle(OrderShipped e) { ... }
+
+    // Called when the listener has failed its last attempt.
+    public override Task Failed(OrderShipped e, Exception exception) { ... }
+}
+```
 
 <a name="dispatching-events"></a>
 
@@ -221,9 +242,3 @@ events.AssertNotDispatched<Deleted<Author>>();
 ```
 
 See [Fakes](mocking.md#event-fake).
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-- Queued listeners cannot pick their own queue, connection, tries, or delay yet.

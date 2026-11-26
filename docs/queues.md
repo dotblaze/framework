@@ -13,6 +13,15 @@
     - [Jobs That Run Immediately](#jobs-that-run-immediately)
     - [Max Attempts and Backoff](#max-attempts-and-backoff)
     - [Timeouts](#timeouts)
+    - [Releasing a Job](#releasing-a-job)
+    - [Jobs and Database Transactions](#jobs-and-database-transactions)
+- [Unique Jobs](#unique-jobs)
+- [Job Middleware](#job-middleware)
+- [Job Chaining](#job-chaining)
+- [Job Batching](#job-batching)
+    - [Defining and Dispatching Batches](#dispatching-batches)
+    - [Inspecting and Cancelling Batches](#inspecting-batches)
+    - [Batch Failures](#batch-failures)
 - [Running the Queue Worker](#running-the-queue-worker)
     - [The `queue:work` Command](#the-queue-work-command)
     - [Queue Priorities](#queue-priorities)
@@ -23,7 +32,6 @@
     - [Cleaning Up After Failed Jobs](#cleaning-up-after-failed-jobs)
     - [Retrying Failed Jobs](#retrying-failed-jobs)
 - [Testing](#testing)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
@@ -271,6 +279,185 @@ public class ImportFeed : Job, IShouldQueue
 2. A job that ignores the token gets a 10 second grace period. If it is still running after that, `queue:work` records the failed attempt (it is retried later if it has tries left) and then **exits with code 1**, so a process supervisor can start a fresh worker. A worker [inside the web app](#running-the-worker-inside-the-web-app) cannot exit; it moves the job straight to `failed_jobs` without retrying (it may still be running) and logs a critical message.
 3. A worker refuses to start when any job's `Timeout` plus the grace period is not shorter than the connection's `retry_after`, because the still-running job would be handed to another worker. Raise `retry_after` or lower the timeout.
 
+<a name="releasing-a-job"></a>
+
+### Releasing a Job
+
+`Release(seconds)` stops the current attempt and puts the job back on the queue, like Laravel's `release()`. It is not a failure, but it counts as an attempt; a job attempted more often than its `Tries` is moved to `failed_jobs` with a `MaxAttemptsExceededException`:
+
+```csharp
+public override int Tries => 10;
+
+public override async Task Handle()
+{
+    if (!await Api.IsUp()) Release(30);   // try again in 30 seconds
+    ...
+}
+```
+
+<a name="jobs-and-database-transactions"></a>
+
+### Jobs and Database Transactions
+
+A job dispatched inside a [transaction](database.md#database-transactions) may run before the transaction commits (on another worker, which cannot see the new rows yet), or after it rolled back. `AfterCommit()` pushes it only once the transaction commits, and drops it on rollback:
+
+```csharp
+await DB.Transaction(async () =>
+{
+    var order = await Order.Create(...);
+    await new SendOrderConfirmation { Order = order }.Dispatch().AfterCommit();
+});
+```
+
+Make it the default for a job with `public override bool AfterCommit => true;`, or for a whole connection with `"after_commit": true` in `config/queue.json`; `BeforeCommit()` then opts one dispatch out. Without a transaction, the job is pushed right away.
+
+<a name="unique-jobs"></a>
+
+## Unique Jobs
+
+`IShouldBeUnique` makes sure only one copy of a job is on the queue: while one is waiting or running, dispatching another does nothing. `UniqueId` says what makes two dispatches the same (default: the job type alone):
+
+```csharp
+public class UpdateSearchIndex : Job, IShouldQueue, IShouldBeUnique
+{
+    public required long ProductId { get; init; }
+
+    public override string UniqueId => ProductId.ToString();
+    public override int UniqueFor => 3600;   // the lock lasts at most an hour (default: one day)
+
+    public override Task Handle() { ... }
+}
+```
+
+The lock is a [cache lock](cache.md#atomic-locks), released when the job succeeds or fails for good; use the `redis` cache store so it holds across servers. With `IShouldBeUniqueUntilProcessing`, the lock is released as soon as the job starts, so a new one can be queued while it runs.
+
+<a name="job-middleware"></a>
+
+## Job Middleware
+
+Middleware wraps a job's `Handle`. Return it from `Middleware()`:
+
+```csharp
+public override IEnumerable<IJobMiddleware> Middleware() =>
+[
+    new RateLimited($"backups:{UserId}", maxAttempts: 1, decaySeconds: 3600),
+    new WithoutOverlapping($"user:{UserId}").DontRelease(),
+    Skip.When(() => User.Unsubscribed),
+];
+```
+
+| Middleware | |
+|---|---|
+| `RateLimited(key, maxAttempts, decaySeconds)` | Runs at most that many jobs with the key per window; others are released until it resets. |
+| `WithoutOverlapping(key, releaseAfter, expireAfter)` | Never two jobs with the key at once (a cache lock). An overlapping job is released after `releaseAfter` seconds, or dropped with `.DontRelease()`. |
+| `Skip.When(condition)` / `Skip.Unless(condition)` | Skip the job (it counts as done). |
+
+Write your own by implementing `IJobMiddleware`:
+
+```csharp
+public class LogDuration(ILogger log) : IJobMiddleware
+{
+    public async Task Handle(Job job, Func<Task> next)
+    {
+        var started = Stopwatch.StartNew();
+        await next();
+        log.LogInformation("{Job} took {Ms}ms", job.GetType().Name, started.ElapsedMilliseconds);
+    }
+}
+```
+
+Throwing from middleware fails the attempt like an exception in `Handle`; `throw new JobReleasedException(seconds)` releases the job.
+
+<a name="job-chaining"></a>
+
+## Job Chaining
+
+A chain runs jobs one after another; each is queued when the previous one succeeds. When a job fails for good, the rest are not run and the `Catch` job, if any, is dispatched:
+
+```csharp
+await Bus.Chain(
+        new ProcessPodcast { Podcast = podcast },
+        new OptimizePodcast { Podcast = podcast },
+        new ReleasePodcast { Podcast = podcast })
+    .OnQueue("podcasts")
+    .Catch(new NotifyPodcastFailed { Podcast = podcast })
+    .Dispatch();
+```
+
+<a name="job-batching"></a>
+
+## Job Batching
+
+A batch runs jobs in parallel, tracks their progress, and dispatches callback jobs when they are done. Batches are stored in the `job_batches` table, which the application template's jobs migration creates. For an older app, add it in a migration:
+
+```csharp
+Schema.Create("job_batches", t =>
+{
+    t.String("id", 36);
+    t.String("name");
+    t.Integer("total_jobs");
+    t.Integer("pending_jobs");
+    t.Integer("failed_jobs");
+    t.Text("failed_job_ids");
+    t.Text("options");
+    t.BigInteger("cancelled_at").Nullable();
+    t.BigInteger("created_at");
+    t.BigInteger("finished_at").Nullable();
+    t.Primary("id");
+});
+```
+
+<a name="dispatching-batches"></a>
+
+### Defining and Dispatching Batches
+
+```csharp
+var batch = await Bus.Batch(
+        new ImportCsv { Start = 1, End = 100 },
+        new ImportCsv { Start = 101, End = 200 })
+    .Named("Import CSV")
+    .Then(new NotifyImportDone { UserId = user.Id })       // every job succeeded
+    .Catch(new NotifyImportFailed { UserId = user.Id })    // the first job failure
+    .Finally(new CleanUpImport())                          // every job has run
+    .OnQueue("imports")
+    .Dispatch();
+
+return Redirect($"/imports/{batch.Id}");
+```
+
+The callbacks are jobs too, queued on the batch's queue. Inside any job of the batch (or a callback), `await Batch()` returns the batch.
+
+<a name="inspecting-batches"></a>
+
+### Inspecting and Cancelling Batches
+
+```csharp
+var batch = await Bus.FindBatch(id);
+
+batch.TotalJobs; batch.PendingJobs; batch.FailedJobs; batch.ProcessedJobs;
+batch.Progress;      // 0-100
+batch.Finished; batch.Cancelled; batch.HasFailures;
+
+await batch.Add(new ImportCsv { Start = 201, End = 300 });   // more jobs, while it has not finished
+await batch.Cancel();
+```
+
+Cancelling does not stop jobs that are already queued. Like in Laravel, jobs check it themselves:
+
+```csharp
+public override async Task Handle()
+{
+    if (await BatchCancelled()) return;
+    ...
+}
+```
+
+<a name="batch-failures"></a>
+
+### Batch Failures
+
+By default the first job that fails for good cancels the batch: `Catch` is dispatched, `Then` is not, and `Finally` still runs once every job has run. `AllowFailures()` keeps the batch going; `Catch` is still dispatched for the first failure. `FailedJobIds` lists the failed jobs' ids in `failed_jobs`, so `queue:retry` can retry them.
+
 <a name="running-the-queue-worker"></a>
 
 ## Running the Queue Worker
@@ -396,11 +583,16 @@ queue.AssertPushedOn<SendWelcomeEmail>("emails");
 queue.AssertNotPushed<ImportFeed>();
 ```
 
+`Bus.Fake()` records chains and batches, and fakes the queue too:
+
+```csharp
+var bus = Bus.Fake();
+
+await importer.Start();
+
+bus.AssertChained(typeof(ProcessPodcast), typeof(OptimizePodcast), typeof(ReleasePodcast));
+bus.AssertBatched(b => b.Name == "Import CSV" && b.Jobs.Count == 10);
+bus.AssertDispatched<SendReport>();
+```
+
 To run queued jobs for real in a test, resolve the `Worker` service and call `RunNext("default")`, which processes one job and returns `false` when the queue is empty. See [Fakes](mocking.md#queue-fake) and [Database Testing](database-testing.md#running-queued-jobs).
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-- **Job chaining and batching** (`Bus::chain`, `Bus::batch`), unique jobs, rate limiting, and job middleware are not built.
-- **`afterCommit`** is not available. With the `database` driver on the same database connection, a job dispatched inside a [transaction](database.md#database-transactions) is part of that transaction.

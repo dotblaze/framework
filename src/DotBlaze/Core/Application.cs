@@ -96,7 +96,10 @@ public sealed class Application
         services.AddSingleton<SeederRunner>();
 
         services.AddSingleton<IEventDispatcher, EventDispatcher>();
-        services.AddScoped<IQueue, QueueManager>();
+        services.AddScoped<QueueManager>();
+        services.AddScoped<IQueue>(sp => sp.GetRequiredService<QueueManager>());
+        services.AddScoped<IBus, BusDispatcher>();
+        services.AddScoped<BatchRepository>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 
