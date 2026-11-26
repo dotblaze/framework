@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
     <Description>Laravel-style testing for DotBlaze applications: HTTP tests with ActingAs and fluent assertions, database assertions, and live component testing.</Description>
   </PropertyGroup>
 

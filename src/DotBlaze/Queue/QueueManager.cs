@@ -228,6 +228,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
     // Replaceable so tests can observe the exit without ending the test process.
     internal Action<int> Exit { get; set; } = Environment.Exit;
 
+    /// <summary>Process jobs from <paramref name="queues"/> (in priority order) until <paramref name="stop"/> fires.</summary>
+    /// <param name="queues">Queue names, highest priority first.</param>
+    /// <param name="connection">The queue connection; null for <c>queue.default</c>.</param>
+    /// <param name="sleep">How long to wait when every queue is empty.</param>
+    /// <param name="stop">Stops the worker after the current job.</param>
+    /// <param name="stopWhenEmpty">Return once the queues are empty (<c>queue:work --stop-when-empty</c>).</param>
     /// <param name="exitOnStuckJob">
     /// True for `queue:work`: when a job ignores its timeout, mark it failed and end the process so a supervisor
     /// restarts a clean worker. False for the in-app worker, which cannot exit: it logs and moves on while the stuck job keeps running.

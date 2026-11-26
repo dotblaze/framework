@@ -8,7 +8,6 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dotblaze</ToolCommandName>
     <PackageId>DotBlaze.Cli</PackageId>
-    <Version>0.1.0</Version>
     <Description>The dotblaze command: create apps, generate code, and run application commands.</Description>
     <RootNamespace>DotBlaze.Cli</RootNamespace>
   </PropertyGroup>

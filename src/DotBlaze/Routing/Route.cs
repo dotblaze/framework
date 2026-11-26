@@ -89,7 +89,7 @@ public interface IRouteMiddleware
 
 /// <summary>
 /// Route middleware that takes parameters after its alias, like Laravel's <c>role:admin,editor</c>:
-/// the text after the colon is split on commas and passed as <paramref name="parameters"/>.
+/// the text after the colon is split on commas and passed as <c>parameters</c>.
 /// Without parameters (<c>"role"</c>) it receives an empty array.
 /// </summary>
 public interface IParameterizedRouteMiddleware : IRouteMiddleware
@@ -162,7 +162,7 @@ public sealed class RouteGroupBuilder
 }
 
 /// <summary>The application's routes. Singleton; mapped to MVC endpoints after all providers Boot.</summary>
-public sealed class RouteRegistry
+internal sealed class RouteRegistry
 {
     internal List<RouteDefinition> Routes { get; } = [];
     internal Stack<(string Prefix, string[] Middleware, string NamePrefix, string[] Without)> Groups { get; } = new();

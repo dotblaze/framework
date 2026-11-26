@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
     <Description>Redis for DotBlaze: queue driver, cache store, Data Protection key store, and SignalR backplane.</Description>
   </PropertyGroup>
 

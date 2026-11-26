@@ -1,0 +1,31 @@
+<Project>
+  <!-- Shared settings and NuGet metadata for every package in src/. One version for all packages. -->
+
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>DotBlaze contributors</Authors>
+    <Copyright>Copyright © DotBlaze contributors</Copyright>
+    <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>dotblaze;laravel;aspnetcore;framework;web;mvc;orm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- TODO before publishing: choose a license and set PackageLicenseExpression (e.g. MIT). -->
+
+    <!-- Source Link and symbols: step into DotBlaze's code from an application. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- XML docs ship in the packages for IntelliSense; not every public member has a summary yet. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

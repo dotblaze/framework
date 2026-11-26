@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>DotBlaze</PackageId>
-    <Version>0.1.0</Version>
     <Description>Laravel-style web framework on top of ASP.NET Core.</Description>
   </PropertyGroup>
 

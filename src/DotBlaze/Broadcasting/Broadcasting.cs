@@ -140,7 +140,7 @@ public sealed class BroadcastEvent : Job, IShouldQueue
 }
 
 /// <summary>Channel authorization callbacks (singleton).</summary>
-public sealed partial class ChannelRegistry
+internal sealed partial class ChannelRegistry
 {
     readonly List<(Regex Pattern, Delegate Authorize)> channels = [];
 
@@ -213,7 +213,7 @@ public sealed partial class ChannelRegistry
 }
 
 /// <summary>Who is in each presence channel, in a cache store (so with redis every server sees everyone).</summary>
-public sealed class PresenceStore
+internal sealed class PresenceStore
 {
     static string Key(string channel) => "presence:" + channel;
 
@@ -261,7 +261,7 @@ public sealed class PresenceStore
 }
 
 /// <summary>Which channels each connection subscribed to (this server only), to leave presence channels on disconnect.</summary>
-public sealed class ConnectionChannels
+internal sealed class ConnectionChannels
 {
     readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> channels = new();
     internal void Add(string connection, string channel) => channels.GetOrAdd(connection, _ => new())[channel] = 0;

@@ -268,7 +268,7 @@ public sealed class ScheduledEvent
 }
 
 /// <summary>The application's scheduled events (singleton), filled while providers boot.</summary>
-public sealed class ScheduleRegistry
+internal sealed class ScheduleRegistry
 {
     readonly List<ScheduledEvent> events = [];
     public IReadOnlyList<ScheduledEvent> Events { get { lock (events) return [.. events]; } }
@@ -281,7 +281,7 @@ public sealed class ScheduleRegistry
 }
 
 /// <summary>Runs the events that are due. Used by <c>schedule:run</c>, <c>schedule:work</c>, and tests.</summary>
-public sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry registry, IHostEnvironment environment, IConfiguration config, ILogger<ScheduleRunner> log)
+internal sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry registry, IHostEnvironment environment, IConfiguration config, ILogger<ScheduleRunner> log)
 {
     /// <summary>Run every event due in the minute of <paramref name="now"/>. Returns the events that ran.</summary>
     public async Task<List<ScheduledEvent>> RunDue(DateTimeOffset now, TextWriter? output = null, CancellationToken stopping = default)

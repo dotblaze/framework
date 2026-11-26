@@ -73,7 +73,7 @@ public sealed class UserGate
 }
 
 /// <summary>Abilities and policies. Singleton; abilities are usually defined in a provider's Boot.</summary>
-public sealed class GateRegistry
+internal sealed class GateRegistry
 {
     readonly ConcurrentDictionary<string, Func<IAuthenticatable?, object?[], Task<bool>>> abilities = new(StringComparer.OrdinalIgnoreCase);
     ImmutableList<Func<IAuthenticatable?, string, bool?>> befores = [];

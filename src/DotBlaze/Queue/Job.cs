@@ -186,7 +186,7 @@ public sealed class QueueFake : IQueue
 }
 
 /// <summary>Job payload: a JSON envelope holding the type, attempt limit, and job data.</summary>
-public static class JobSerializer
+internal static class JobSerializer
 {
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {

@@ -9,7 +9,7 @@ namespace DotBlaze;
 /// A logged-in user joins the group "{UserType}.{id}" (broadcast notifications arrive as the "notification" client event).
 /// Browsers call <see cref="Subscribe"/> for channels; events arrive as "broadcast" and presence changes as "presence".
 /// </summary>
-public sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry, PresenceStore presence, ConnectionChannels subscriptions, IServiceProvider services) : Hub
+internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry, PresenceStore presence, ConnectionChannels subscriptions, IServiceProvider services) : Hub
 {
     public override async Task OnConnectedAsync()
     {

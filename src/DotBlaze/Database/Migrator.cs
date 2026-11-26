@@ -115,7 +115,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
 }
 
 /// <summary>Compare the EF model with the database schema: tables/columns used by the model that do not exist.</summary>
-public sealed class SchemaChecker(DatabaseManager databases, DatabaseConfig config)
+internal sealed class SchemaChecker(DatabaseManager databases, DatabaseConfig config)
 {
     public async Task<List<string>> Problems()
     {

@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
+    <Description>Amazon S3 (and S3-compatible) disk for DotBlaze file storage.</Description>
   </PropertyGroup>
 
   <ItemGroup>

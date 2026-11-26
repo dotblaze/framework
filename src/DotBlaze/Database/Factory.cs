@@ -135,14 +135,14 @@ public abstract class Factory<TModel> : ModelFactory where TModel : Model<TModel
     /// <summary>One model, not saved.</summary>
     public TModel Make(object? attributes = null) => Build(0, attributes);
 
-    /// <summary><paramref name="count"/> (default: <see cref="Count"/>) models, not saved.</summary>
+    /// <summary><paramref name="count"/> (default: the factory's count, see <c>Count(n)</c>) models, not saved.</summary>
     public Collection<TModel> MakeMany(int? count = null, object? attributes = null) =>
         new(Enumerable.Range(0, count ?? this.count).Select(i => Build(i, attributes)).ToList());
 
     /// <summary>One saved model (model events fire, timestamps are set).</summary>
     public async Task<TModel> Create(object? attributes = null) => await Persist(Build(0, attributes));
 
-    /// <summary><paramref name="count"/> (default: <see cref="Count"/>) saved models.</summary>
+    /// <summary><paramref name="count"/> (default: the factory's count, see <c>Count(n)</c>) saved models.</summary>
     public async Task<Collection<TModel>> CreateMany(int? count = null, object? attributes = null)
     {
         var models = new List<TModel>();
