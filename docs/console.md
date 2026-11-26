@@ -131,6 +131,14 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
 | `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
 
+<a name="auth-commands"></a>
+
+### Auth Commands
+
+| Command | Description |
+|---|---|
+| `tokens:prune-expired` | Delete [API tokens](api-tokens.md#token-expiration) that expired more than `--hours=24` ago. |
+
 <a name="maintenance-commands"></a>
 
 ### Maintenance Commands

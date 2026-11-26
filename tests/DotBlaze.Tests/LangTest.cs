@@ -84,3 +84,26 @@ public class QueuedLocaleTest
         Assert.Equal(["id"], Probe.Of(key));
     }
 }
+
+public class TotpTest
+{
+    // RFC 6238 appendix B (SHA-1), last six digits.
+    [Theory]
+    [InlineData(59, "287082")]
+    [InlineData(1111111109, "081804")]
+    [InlineData(1111111111, "050471")]
+    [InlineData(1234567890, "005924")]
+    [InlineData(2000000000, "279037")]
+    public void Matches_the_rfc_test_vectors(long unixTime, string code)
+    {
+        var secret = Totp.Base32(System.Text.Encoding.ASCII.GetBytes("12345678901234567890"));
+        Assert.Equal("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", secret);
+        var time = DateTimeOffset.FromUnixTimeSeconds(unixTime);
+        Assert.Equal(code, Totp.Code(secret, time));
+        Assert.Equal(unixTime / 30, Totp.Matches(secret, code, time));
+        Assert.Equal(unixTime / 30, Totp.Matches(secret, code, time.AddSeconds(30)));   // one step of drift
+        Assert.Null(Totp.Matches(secret, code, time.AddSeconds(90)));
+        Assert.Null(Totp.Matches(secret, "12345", time));
+        Assert.Equal(System.Text.Encoding.ASCII.GetBytes("12345678901234567890"), Totp.FromBase32(secret));
+    }
+}

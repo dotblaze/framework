@@ -14,6 +14,7 @@
     - [Logging In a User Instance](#logging-in-a-user-instance)
 - [Logging Out](#logging-out)
 - [Password Confirmation](#password-confirmation)
+- [More Authentication Features](#more-authentication-features)
 
 <a name="introduction"></a>
 
@@ -327,9 +328,11 @@ public async Task<IActionResult> Store([FromForm] string? password)
 
 To send users to another route, name it: `password.confirm:account.confirm`.
 
-<a name="not-yet-available"></a>
+<a name="more-authentication-features"></a>
 
-## Not Yet Available
+## More Authentication Features
 
-> [!NOTE]
-> API token authentication (an `api` guard), two-factor authentication, and social login are planned for later, separate packages.
+- [API tokens](api-tokens.md) for scripts and mobile apps (`Authorization: Bearer`), with abilities.
+- [Two-factor authentication](two-factor.md) with authenticator apps and recovery codes.
+- [Social login](socialite.md) with GitHub, Google, and other OAuth providers.
+

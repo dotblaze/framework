@@ -89,6 +89,7 @@ public sealed class DotBlazeDbContext : DbContext
         builder.Entity<JobRecord>();
         builder.Entity<FailedJobRecord>();
         ModelConventions.Register(builder, typeof(DatabaseNotification));
+        ModelConventions.Register(builder, typeof(PersonalAccessToken));
         ModelConventions.Apply(builder);
     }
 }

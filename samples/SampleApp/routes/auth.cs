@@ -18,6 +18,13 @@ public static class AuthRoutes
             Route.Post<PasswordResetController>("/forgot-password", c => c.SendLink).Name("password.email");
             Route.Get<PasswordResetController>("/reset-password/{token}", c => c.Show).Name("password.reset");
             Route.Post<PasswordResetController>("/reset-password", c => c.Store).Name("password.store");
+
+            Route.Get<TwoFactorChallengeController>("/two-factor-challenge", c => c.Show).Name("two-factor.login");
+            Route.Post<TwoFactorChallengeController>("/two-factor-challenge", c => c.Store).Middleware("throttle:5,1");
+
+            // "Log in with GitHub/Google" (configure config/services.json first).
+            Route.Get<SocialiteController>("/auth/{provider}/redirect", c => c.ToProvider).Name("socialite.redirect");
+            Route.Get<SocialiteController>("/auth/{provider}/callback", c => c.Callback).Name("socialite.callback");
         });
 
         Route.Middleware("auth").Group(() =>

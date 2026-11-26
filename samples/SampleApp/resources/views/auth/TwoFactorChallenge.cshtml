@@ -1,0 +1,24 @@
+@{
+    ViewData["Title"] = "Two-factor authentication";
+}
+<h1 class="mb-2 text-2xl font-bold">Two-factor authentication</h1>
+<form method="post" action="@Route("two-factor.login")" class="space-y-4" x-data="{ recovery: false }">
+    @Csrf()
+    <p class="text-sm text-gray-600" x-show="!recovery">Enter the code from your authenticator app.</p>
+    <p class="text-sm text-gray-600" x-show="recovery" x-cloak>Enter one of your recovery codes.</p>
+    <div x-show="!recovery">
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" autofocus class="w-full rounded border p-2" placeholder="123456" />
+    </div>
+    <div x-show="recovery" x-cloak>
+        <input name="recovery_code" autocomplete="off" class="w-full rounded border p-2" placeholder="abcdefghij-klmnopqrst" />
+    </div>
+    @if (Error("Code") is string error)
+    {
+        <p class="text-sm text-red-600">@error</p>
+    }
+    <div class="flex items-center justify-between">
+        <button type="button" class="text-sm text-indigo-600" x-on:click="recovery = !recovery"
+                x-text="recovery ? 'Use an authentication code' : 'Use a recovery code'">Use a recovery code</button>
+        <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
+    </div>
+</form>

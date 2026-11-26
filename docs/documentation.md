@@ -42,6 +42,9 @@
     - [Task Scheduling](/docs/{{version}}/scheduling)
 - ## Security
     - [Authentication](/docs/{{version}}/authentication)
+    - [API Authentication](/docs/{{version}}/api-tokens)
+    - [Two-Factor Authentication](/docs/{{version}}/two-factor)
+    - [Social Login](/docs/{{version}}/socialite)
     - [Authorization](/docs/{{version}}/authorization)
     - [Email Verification](/docs/{{version}}/verification)
     - [Encryption](/docs/{{version}}/encryption)

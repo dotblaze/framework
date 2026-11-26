@@ -181,8 +181,10 @@ public sealed class Application
 
     static void UsePipeline(WebApplication app)
     {
+        // In tests (the Testing environment), a failing request shows the exception and stack trace in its body.
+        if (app.Environment.IsEnvironment("Testing")) app.UseDeveloperExceptionPage();
         // Outside Development, unhandled exceptions return a plain 500 page (details stay in the logs).
-        if (!app.Environment.IsDevelopment())
+        else if (!app.Environment.IsDevelopment())
             app.UseExceptionHandler(error => error.Run(context =>
             {
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;

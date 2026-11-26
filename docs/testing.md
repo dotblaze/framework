@@ -83,6 +83,8 @@ For tests it sets:
 | `cache.default` | `memory` |
 | `hashing.iterations` | `1000`, so password hashing is fast |
 
+In the `Testing` environment, a request that throws answers `500` with the exception and stack trace in its body, so a failing assertion shows what went wrong.
+
 `RefreshDatabase()` drops every table and runs the migrations again, like Laravel's `RefreshDatabase` trait. Call it before each test (as above) for a clean database, or once in a derived fixture when the tests in a class may share data.
 
 <a name="changing-settings"></a>

@@ -199,6 +199,8 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `app.faker_locale` | `en` | The language of [factory](models-factories.md) fake data. |
 | `app.fallback_locale`, `app.lang_path` | | See [Localization](localization.md#configuring-the-locale). |
 | `session.store`, `session.lifetime`, `session.cookie` | | See [Session](session.md#configuration). |
+| `auth.tokens.expiration` | (none) | Minutes after which [API tokens](api-tokens.md#token-expiration) expire. |
+| `services.*` | | Credentials of external services, e.g. [social login](socialite.md#configuration) providers (`config/services.json`). |
 | `app.maintenance.driver`, `app.maintenance.store` | `file` | Where the maintenance mode state lives, see below. |
 
 <a name="maintenance-mode"></a>

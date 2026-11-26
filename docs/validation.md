@@ -137,7 +137,7 @@ Errors and old input are flash data: they are removed at the end of the request 
 
 ### Creating Form Requests
 
-A form request is a class that derives from `FormRequest<TSelf>`, passing its own type, and implements `Rules`. The sample app keeps them in `app/Http/Requests`:
+A form request is a class that derives from `FormRequest<TSelf>`, passing its own type, and implements `Rules`. It is filled from the form fields and query string, or from the body of a JSON request (`Content-Type: application/json`, property names in any casing), so the same request class serves forms and API clients. The sample app keeps them in `app/Http/Requests`:
 
 ```csharp
 public class RegisterRequest : FormRequest<RegisterRequest>
@@ -244,7 +244,7 @@ Refer to the [FluentValidation documentation](https://docs.fluentvalidation.net/
 
 ## Localization
 
-The `locale` key in `config/app.json` sets the language of FluentValidation's built-in messages for the whole application when it starts:
+FluentValidation's built-in messages follow the current culture: `app.locale` in `config/app.json` by default, or what [`Lang.SetLocale`](localization.md#changing-the-locale-per-request) chose for the request:
 
 ```json
 {
@@ -253,4 +253,4 @@ The `locale` key in `config/app.json` sets the language of FluentValidation's bu
 }
 ```
 
-Messages set with `WithMessage` are used as written.
+Messages set with `WithMessage` are used as written; translate them with `__`, see [Localization](localization.md#validation-messages).

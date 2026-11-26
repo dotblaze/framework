@@ -11,6 +11,7 @@
     - [Throttling Requests (`throttle`)](#throttling-requests)
     - [Cache Headers (`cache.headers`)](#cache-headers)
     - [Confirm Password (`password.confirm`)](#confirm-password)
+    - [Token Abilities (`abilities`, `ability`)](#token-abilities)
     - [Laravel Middleware Without an Alias](#laravel-middleware-without-an-alias)
 - [Defining Middleware](#defining-middleware)
     - [Middleware Parameters](#middleware-parameters)
@@ -138,6 +139,12 @@ The directives are `public`, `private`, `no_cache`, `no_store`, `must_revalidate
 ### Confirm Password (`password.confirm`)
 
 Asks the logged-in user for their password again unless they confirmed it recently. See [Password Confirmation](authentication.md#password-confirmation).
+
+<a name="token-abilities"></a>
+
+### Token Abilities (`abilities`, `ability`)
+
+For [API tokens](api-tokens.md#protecting-routes): `abilities:posts:create,posts:delete` requires every ability, `ability:posts:delete,admin` any of them. Requests with the login cookie pass.
 
 <a name="laravel-middleware-without-an-alias"></a>
 

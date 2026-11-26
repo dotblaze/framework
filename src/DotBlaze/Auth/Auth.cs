@@ -30,6 +30,9 @@ public static class Auth
 
     /// <summary>Check credentials (e.g. new { Email, Password }) and log in if they match.</summary>
     public static Task<bool> Attempt(object credentials, bool remember = false) => Manager.Attempt(credentials, remember);
+
+    /// <summary>The user matching the credentials (with a correct password), without logging them in; null otherwise.</summary>
+    public static Task<IAuthenticatable?> Validate(object credentials) => Manager.Validate(credentials);
     public static Task Login(IAuthenticatable user, bool remember = false) => Manager.Login(user, remember);
 
     /// <summary>Does <paramref name="password"/> match the logged-in user's password?</summary>
@@ -74,7 +77,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     public IAuthenticatable? User => accessor.HttpContext?.Items[UserKey] as IAuthenticatable;
 
-    public async Task<bool> Attempt(object credentials, bool remember)
+    public async Task<IAuthenticatable?> Validate(object credentials)
     {
         var values = Naming.ToDictionary(credentials);
         var passwordKey = values.Keys.FirstOrDefault(k => k.Equals("password", StringComparison.OrdinalIgnoreCase))
@@ -86,10 +89,16 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         if (user is null)
         {
             Hash.Check(password, options.DummyHash.Value);
-            return false;
+            return null;
         }
-        if (!Hash.Check(password, user.GetAuthPassword())) return false;
+        if (!Hash.Check(password, user.GetAuthPassword())) return null;
 
+        return user;
+    }
+
+    public async Task<bool> Attempt(object credentials, bool remember)
+    {
+        if (await Validate(credentials) is not { } user) return false;
         await Login(user, remember);
         return true;
     }
@@ -144,9 +153,14 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
             return;
         }
 
-        if (context.Request.Cookies[RememberCookie] is not { Length: > 0 } cookie) return;
-        if (await FromRememberCookie(cookie) is { } remembered) await SignIn(remembered);
-        else context.Response.Cookies.Delete(RememberCookie);
+        if (context.Request.Cookies[RememberCookie] is { Length: > 0 } cookie)
+        {
+            if (await FromRememberCookie(cookie) is { } remembered) { await SignIn(remembered); return; }
+            context.Response.Cookies.Delete(RememberCookie);
+        }
+
+        // API clients: Authorization: Bearer {token} (models implementing IHasApiTokens).
+        if (await ApiTokens.Authenticate(context, options, userId => FindBy(null, userId)) is { } tokenUser) context.Items[UserKey] = tokenUser;
     }
 
     async Task<IAuthenticatable?> FromRememberCookie(string cookie)
