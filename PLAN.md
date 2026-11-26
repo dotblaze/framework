@@ -137,7 +137,7 @@ Ada dua jenis:
 | `Schema` | `MigrationBuilder` EF (untuk file migration) | – |
 | `Crypt` | ASP.NET Core Data Protection | – |
 | `URL` | route registry DotBlaze + Data Protection (signed URL) | – |
-| `RateLimiter` | `IDistributedCache` (memory default) | – |
+| `RateLimiter` | store `Cache` (`cache.limiter`); middleware `throttle` + named limiter `RateLimiter.For` | – (pakai `Cache.Fake()`) |
 | `Password` | tabel `password_reset_tokens` + notification `ResetPassword` | – |
 | `Config` | `IConfiguration` (`config/*.json` + env) | `Config.Set()` |
 | `Log` | `ILogger` (Serilog opsional) | ✅ |
@@ -291,7 +291,10 @@ Route.Resource<PostController>("/posts");
 - Route model binding: parameter `User user` otomatis di-resolve dari `{user}` lewat model binder MVC
   untuk semua turunan `Model<T>`; tidak ditemukan → 404.
 - `Route.Resource<PostController>("/posts")` → nama `posts.index` ... `posts.destroy`, parameter `{post}`.
-- Middleware route lewat alias: `auth`, `guest` bawaan; alias aplikasi `Route.AliasMiddleware<T>("admin")`.
+- Middleware route lewat alias: `auth`, `guest`, `verified`, `signed`, `csrf`, `trim-strings`, `throttle` bawaan; alias aplikasi
+  `Route.AliasMiddleware<T>("admin")`; parameter `role:admin,editor` (`IParameterizedRouteMiddleware`).
+- Group middleware seperti Laravel: `web` (trim-strings, csrf) = default semua route, `api` (trim-strings, throttle:api) untuk
+  `routes/api.cs`; `Route.MiddlewareGroup/PushMiddlewareToGroup/PrependMiddlewareToGroup`, `.WithoutMiddleware(...)`.
 - Form HTML memakai `_method` (PUT/PATCH/DELETE) lewat `UseHttpMethodOverride`.
 - Template menambahkan `<Using Include="DotBlaze.Route" Alias="Route" />` karena `Microsoft.AspNetCore.Routing.Route`
   juga ada di implicit usings.
@@ -617,18 +620,19 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 0 ✅ | Solution, CI, template `dotblaze-app`, `samples/SampleApp` (blog) | `dotnet new dotblaze-app` jalan dan render halaman |
 | 1 ✅ | Core: bootstrap, ServiceScope, Facade + Fake (`AsyncLocal`), ServiceProvider, `Config`, `Log`, `Crypt`, `Hash`; Support: `Str`, `Arr`, `Collection` | Facade jalan di request, background service, CLI; test paralel dengan Fake hijau |
 | 2 ✅ | **Vertical slice:** `Route` + controller MVC + view helper + Tailwind/Alpine; `Model<T>` minimal (Find, Where, Create, Update, Delete, Fillable, Hidden, `Hashed`); `Schema` builder + `dotblaze migrate` (sqlite, pgsql); FormRequest; Auth dasar (`Auth`, middleware auth/guest, login/register/logout ditulis di sample app) | Di sample blog: register, login, CRUD post dengan error validasi + old input, kode sama di sqlite dan pgsql |
-| 3 ✅* | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
+| 3 ✅ | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
 | 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
-| 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
+| 5 ✅ | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
 | 6 ✅ | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
-| 7 ✅* | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
+| 7 ✅ | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 ✅ | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 ✅ | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
 | 10 ✅ | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
 
-\* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
-(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push. Fase 7: transport SMTP hanya diuji di CI (service Mailpit);
-acceptance (queue database → worker → mail array + tabel notifications + klien SignalR) diuji di `SampleApp.Tests` (`QueuedNotificationTest`).
+Verifikasi: lokal di SQLite dan disk lokal; pgsql, mysql, sqlsrv (job `databases`), S3 (server moto, karena image `minio/minio`
+sudah tidak ada di Docker Hub), SMTP (Mailpit), Redis, dan browser (Playwright) diuji di CI, dan semua job sudah hijau
+(November 2026). Acceptance notification (queue database → worker → mail array + tabel notifications + klien SignalR)
+diuji di `SampleApp.Tests` (`QueuedNotificationTest`).
 
 ## 7b. Dokumentasi
 
@@ -679,3 +683,38 @@ halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available
   job yang worker-nya mati diambil lagi setelah retry_after), cache, rate limiter lintas instance, key Data Protection lintas instance,
   backplane SignalR lintas dua instance SampleApp.
 - Dokumentasi: `docs/cache.md`, `docs/redis.md`, README di root; semua catatan "Not Yet Available" untuk fase 7–10 sudah diganti.
+
+## 11. Setelah Fase 10 ✅
+
+- `docs/compare-with-laravel.md`: tabel fitur Laravel ↔ DotBlaze, fitur yang belum ada berlabel **Not Yet**.
+- Parameter middleware: `.Middleware("role:admin,editor")` → `IParameterizedRouteMiddleware.Handle(context, next, string[] parameters)`;
+  alias tak dikenal / parameter untuk middleware biasa gagal saat startup; `make:middleware --parameters`.
+- Persistent middleware live component: middleware route halaman (dengan parameter) dan cek `.Can` yang lolos disimpan di snapshot
+  bertanda tangan, dijalankan ulang di setiap `/_live/update` seolah halaman di-GET lagi (redirect → effect redirect, penolakan lain
+  diteruskan statusnya, `.Can` mengambil ulang model). Semua alias persistent secara default kecuali `guest`, `signed`, `csrf`,
+  `trim-strings`; `Live.SkipPersistentMiddleware(...)`. Logout tertangkap lebih dulu oleh CSRF (419) karena token terikat login.
+- Group middleware `web`/`api`; CSRF pindah dari filter MVC global ke middleware `csrf` di group `web` (419 Page Expired seperti Laravel);
+  `trim-strings` (query, form, JSON; kecuali field password); `throttle:max,menit[,prefix]` dan named limiter `RateLimiter.For` + `Limit`,
+  limiter `api` default 60/menit; `routes/api.cs` di template dan sample.
+- Perbaikan: route sekarang terikat ke tipe controller-nya (route value `dotblaze_controller`), jadi `PostController` dan
+  `Api.PostController` bisa berdampingan.
+
+## 12. Backlog (belum dikerjakan, belum ada nomor fase)
+
+Kandidat fase berikutnya, kira-kira menurut kegunaan untuk proyek internal:
+
+1. **DotBlaze.Testing**: `ActingAs(user)`, assertion HTTP fluent (`Post(...).AssertRedirect(...)`, `AssertSessionHasErrors`),
+   `RefreshDatabase`, `AssertDatabaseHas`, fake yang ikut ke request di WebApplicationFactory.
+2. **Model factory** (`User.Factory().Count(10).Create()`).
+3. **Task scheduler** (`schedule:run`, `Schedule.Command(...).Daily()`).
+4. Queue lanjutan: job chaining/batching, unique job, job middleware, `afterCommit`; queued listener memilih queue/delay sendiri.
+5. Auth lanjutan (paket terpisah): token API (`api` guard ala Sanctum), 2FA, social login.
+6. Localization (`__('messages.welcome')`) dan session umum (saat ini hanya flash lewat `TempData`).
+7. Broadcasting event (bukan hanya notification), presence/private channel.
+8. Maintenance mode (`down`/`up`), middleware `password.confirm`, `cache.headers`.
+9. Query builder `DB.Table` lebih lengkap (select kolom, join, orWhere, whereIn, chunk, upsert), `simplePaginate`/cursor pagination,
+   bulk update/delete lewat query model, observer class, wildcard listener.
+10. Store cache `database`, `Str.Ulid()`, komponen ala Blade (`<x-alert>`), sintaks tag `<live:counter />`, cek persistent middleware
+    juga di `/_live/upload`, Tinker, `Process`, dukungan package development.
+11. Review API lalu nyatakan stabil, publish paket ke NuGet (rencana setelah Fase 10, belum dilakukan).
+

@@ -43,8 +43,10 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 9 | Advanced live components: events (`Dispatch`, `[On]`), lifecycle hooks, loading states, polling, file uploads, lazy loading, nested components, the Alpine `$live` bridge; the sample app is interactive (live search, live post form with cover upload, notification bell). |
 | 10 | [Redis](redis.md) (`DotBlaze.Redis`): queue driver, cache store, shared Data Protection keys, SignalR backplane; the [`Cache`](cache.md) facade with atomic counters, locks, and `Cache.Fake()`; the rate limiter on the cache; `cache:clear`; documentation for every module. |
 
+After Phase 10: a [comparison with Laravel](compare-with-laravel.md); [middleware parameters](middleware.md#middleware-parameters); [middleware groups](middleware.md#middleware-groups) (`web`, `api`) with the `csrf`, `trim-strings`, and [`throttle`](middleware.md#throttling-requests) middleware and `routes/api.cs`; [persistent middleware](live.md#persistent-middleware) for live components.
+
 > [!NOTE]
-> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 are exercised by the CI workflow (the `databases` job and the S3 step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only. The Redis tests (Phase 10) and the browser test of live components (Phases 8–9) run locally when Redis and Chromium are available, and always in CI.
+> Locally, the tests run on SQLite and the local disk. The CI workflow (`.github/workflows/ci.yml`) also runs them on PostgreSQL, MySQL, and SQL Server, against an S3-compatible server (moto), Mailpit (SMTP), and Redis, and runs the live components in Chromium; all of these jobs pass.
 
 <a name="planned"></a>
 
@@ -65,3 +67,5 @@ These are not tied to a specific phase yet:
 - API token authentication, two-factor authentication, and social login (separate packages).
 - Queue job chaining and batching, unique jobs, and job middleware.
 - A database cache store (only `memory` and `redis` exist).
+- Localization, a general session, broadcasting of events (not only notifications), and maintenance mode (`down`/`up`).
+- Publishing the packages to NuGet once the API is declared stable.
