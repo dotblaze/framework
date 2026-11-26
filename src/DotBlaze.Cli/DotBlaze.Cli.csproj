@@ -25,6 +25,7 @@
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/AuthController.cs" LogicalName="auth/app/Http/Controllers/AuthController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/PasswordResetController.cs" LogicalName="auth/app/Http/Controllers/PasswordResetController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/EmailVerificationController.cs" LogicalName="auth/app/Http/Controllers/EmailVerificationController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/ConfirmablePasswordController.cs" LogicalName="auth/app/Http/Controllers/ConfirmablePasswordController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/LoginRequest.cs" LogicalName="auth/app/Http/Requests/LoginRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/RegisterRequest.cs" LogicalName="auth/app/Http/Requests/RegisterRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ForgotPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ForgotPasswordRequest.cs" />
@@ -36,6 +37,7 @@
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ForgotPassword.cshtml" LogicalName="auth/resources/views/auth/ForgotPassword.cshtml" />
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ResetPassword.cshtml" LogicalName="auth/resources/views/auth/ResetPassword.cshtml" />
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/VerifyEmail.cshtml" LogicalName="auth/resources/views/auth/VerifyEmail.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ConfirmPassword.cshtml" LogicalName="auth/resources/views/auth/ConfirmPassword.cshtml" />
   </ItemGroup>
 
 </Project>

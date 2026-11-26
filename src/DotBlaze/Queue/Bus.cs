@@ -144,6 +144,7 @@ internal static class JobRunner
 {
     public static async Task Execute(Job job)
     {
+        if (job.Meta.Locale is { } locale) Lang.SetLocale(locale);
         if (job is IShouldBeUniqueUntilProcessing) await ReleaseUniqueLock(job);
 
         Func<Task> pipeline = job.Handle;

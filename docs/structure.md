@@ -35,6 +35,7 @@ database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
   factories/UserFactory.cs
   seeders/DatabaseSeeder.cs
+lang/
 resources/
   css/app.css
   views/_ViewImports.cshtml  views/_ViewStart.cshtml
@@ -69,7 +70,13 @@ The `config` directory contains one JSON file per area of the framework. The fil
 
 The `database` directory contains your [migrations](migrations.md), [model factories](models-factories.md), and [seeders](seeding.md). When you use SQLite, the database file (`database/app.db`) is created here as well; it is ignored by git.
 
-The template ships with two migrations: the `users` table, and the `jobs` and `failed_jobs` tables used by the database [queue](queues.md) driver.
+The template ships with its migrations: the `users` table, the `notifications` table, and the `jobs`, `failed_jobs`, and `job_batches` tables used by the database [queue](queues.md) driver.
+
+<a name="the-lang-directory"></a>
+
+### The Lang Directory
+
+The `lang` directory holds [translation strings](localization.md): `lang/id.json` for strings keyed by their default text, and `lang/id/*.json` for short keys. A new application has none until you add a language.
 
 <a name="the-resources-directory"></a>
 

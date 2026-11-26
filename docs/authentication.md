@@ -13,7 +13,7 @@
     - [Remembering Users](#remembering-users)
     - [Logging In a User Instance](#logging-in-a-user-instance)
 - [Logging Out](#logging-out)
-- [Not Yet Available](#not-yet-available)
+- [Password Confirmation](#password-confirmation)
 
 <a name="introduction"></a>
 
@@ -48,6 +48,7 @@ Authentication is configured in `config/auth.json`:
 | `remember_days` | `400` | How long the "remember me" cookie lasts. |
 | `passwords.expire`, `passwords.throttle` | `60`, `60` | Reset token lifetime (minutes) and the wait between reset emails (seconds). See [passwords](passwords.md#configuration). |
 | `verification.expire` | `60` | Lifetime of email verification links in minutes. |
+| `password_timeout` | `10800` | Seconds a [password confirmation](#password-confirmation) lasts. |
 | `model` | (auto) | Full type name of the user model, only needed if several types implement `IAuthenticatable`. |
 
 The authentication cookie is named `.dotblaze.auth`; the "remember me" cookie `.dotblaze.remember`.
@@ -291,7 +292,7 @@ public async Task<IActionResult> Logout()
 }
 ```
 
-Logging out also deletes the "remember me" cookie and replaces the user's remember token. Log out from a `POST` route with a CSRF-protected form, never from a link:
+Logging out also deletes the "remember me" cookie, replaces the user's remember token, and clears the [session](session.md) (logging in gives the session a new id). Log out from a `POST` route with a CSRF-protected form, never from a link:
 
 ```html
 <form method="post" action="@Route("logout")">
@@ -299,6 +300,32 @@ Logging out also deletes the "remember me" cookie and replaces the user's rememb
     <button type="submit">Log out</button>
 </form>
 ```
+
+<a name="password-confirmation"></a>
+
+## Password Confirmation
+
+Some pages should ask for the password again, even from a logged-in user: account deletion, changing an email address, billing. Put the `password.confirm` [middleware](middleware.md) on them (after `auth`). A user who has not confirmed their password in the last three hours (`auth.password_timeout`) is sent to the `password.confirm` route, and back afterwards; JSON requests get `423 Locked`. From the sample app:
+
+```csharp
+Route.Get<AccountController>("/settings", c => c.Show).Name("settings").Middleware("password.confirm");
+Route.Delete<AccountController>("/settings/account", c => c.Destroy).Name("account.destroy").Middleware("password.confirm");
+```
+
+`dotblaze make:auth` adds the confirmation screen (`ConfirmablePasswordController` and `auth/ConfirmPassword.cshtml`) and its routes. The controller checks the password with `Auth.ValidatePassword` and records the confirmation in the session with `Auth.PasswordConfirmed()`:
+
+```csharp
+public async Task<IActionResult> Store([FromForm] string? password)
+{
+    if (string.IsNullOrEmpty(password) || !Auth.ValidatePassword(password))
+        return Back().WithErrors(new { Password = "The provided password is incorrect." });
+
+    await Auth.PasswordConfirmed();
+    return Intended("/");
+}
+```
+
+To send users to another route, name it: `password.confirm:account.confirm`.
 
 <a name="not-yet-available"></a>
 

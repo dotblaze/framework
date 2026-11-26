@@ -91,3 +91,51 @@ public class TestingPackageTest(BlogApp app) : IClassFixture<BlogApp>
         form.AssertHasNoErrors().AssertRedirect();
     }
 }
+
+[Collection("app")]
+public class SessionLocaleAndPasswordConfirmTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task The_language_is_kept_in_the_session_and_survives_login()
+    {
+        var client = app.Client();
+        (await client.Get("/?lang=id")).AssertOk().AssertSee("Selamat datang di SampleApp").AssertSee("<html lang=\"id\">", escape: false);
+        (await client.Get("/")).AssertSee("Baca tulisan");                       // from the session
+
+        // Validation messages follow the culture.
+        (await client.Post("/login", new { Email = "", Password = "" })).AssertSessionHasErrors("Email");
+        var page = await client.Get("/login");
+        page.AssertDontSeeText("must not be empty").AssertSeeText("tidak boleh kosong");
+
+        // Logging in keeps the session data (with a new session id).
+        var user = await app.Run(() => User.Factory().Create());
+        (await client.ActingAs(user).Get("/")).AssertSee("Selamat datang di SampleApp");
+        (await client.Get("/?lang=en")).AssertSee("Welcome to SampleApp");
+
+        (await app.Client().Get("/")).AssertSee("Welcome to SampleApp");           // other visitors are unaffected
+    }
+
+    [Fact]
+    public async Task Settings_ask_for_the_password_again_before_deleting_the_account()
+    {
+        var user = await app.Run(async () => await User.Factory().Has(Post.Factory().Count(2)).Create());
+        var client = app.Client().ActingAs(user);
+
+        (await client.Get("/settings")).AssertRedirect("/confirm-password");
+        (await client.Get("/confirm-password")).AssertOk().AssertSee("Confirm your password");
+        (await client.Post("/confirm-password", new { password = "wrong" })).AssertRedirect().AssertSessionHasErrors("Password");
+        (await client.Post("/confirm-password", new { password = "password" })).AssertRedirect("/settings");
+
+        (await client.Get("/settings")).AssertOk().AssertSee("Deleting your account also deletes your 2 posts.");
+        (await client.GetJson("/settings")).AssertOk();
+
+        (await client.Delete("/settings/account")).AssertRedirect("/").AssertSessionHas("status", "Your account has been deleted.");
+        await app.AssertModelMissing(user);
+        await app.AssertDatabaseMissing("posts", new { user_id = user.Id });
+        (await client.Get("/posts")).AssertRedirect("/login");
+
+        // JSON requests get 423 until the password is confirmed.
+        var other = await app.Run(() => User.Factory().Create());
+        (await app.Client().ActingAs(other).GetJson("/settings")).AssertStatus(423);
+    }
+}

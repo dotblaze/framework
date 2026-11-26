@@ -22,6 +22,7 @@
     - [Views](/docs/{{version}}/views)
     - [Live Components](/docs/{{version}}/live)
     - [URL Generation](/docs/{{version}}/urls)
+    - [Session](/docs/{{version}}/session)
     - [Validation](/docs/{{version}}/validation)
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper
@@ -31,6 +32,7 @@
     - [Events](/docs/{{version}}/events)
     - [File Storage](/docs/{{version}}/filesystem)
     - [Helpers](/docs/{{version}}/helpers)
+    - [Localization](/docs/{{version}}/localization)
     - [HTTP Client](/docs/{{version}}/http-client)
     - [Mail](/docs/{{version}}/mail)
     - [Notifications](/docs/{{version}}/notifications)

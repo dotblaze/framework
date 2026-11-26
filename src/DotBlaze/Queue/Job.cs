@@ -92,6 +92,8 @@ internal sealed class JobMeta
     public string? UniqueKey { get; set; }
     public string? UniqueOwner { get; set; }
     public bool? AfterCommit { get; set; }
+    /// <summary>The locale when the job was dispatched; the job runs in it.</summary>
+    public string? Locale { get; set; }
 }
 
 /// <summary>Thrown by <see cref="Job.Release"/>: the worker puts the job back instead of failing it.</summary>

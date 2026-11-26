@@ -103,6 +103,8 @@ public sealed class Application
         services.AddSingleton<ScheduleRegistry>();
         services.AddSingleton<ScheduleRunner>();
         services.AddSingleton<MaintenanceStore>();
+        services.AddSingleton<Translator>();
+        services.AddScoped<SessionManager>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 
@@ -124,8 +126,13 @@ public sealed class Application
         // Packages chosen by configuration (e.g. DotBlaze.Redis); registered last so their key store etc. win.
         Packages.Register(services, config);
 
+        // The app's locale is the default culture (jobs, commands); requests start with it too and may change it with
+        // Lang.SetLocale. FluentValidation follows the current UI culture, so its messages are translated with it.
         if (config["app:locale"] is { Length: > 0 } locale)
-            FluentValidation.ValidatorOptions.Global.LanguageManager.Culture = new CultureInfo(locale);
+        {
+            try { CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo(locale.Replace('_', '-')); }
+            catch (CultureNotFoundException) { }
+        }
     }
 
     static void AddWeb(IServiceCollection services, IConfiguration config)
@@ -186,7 +193,17 @@ public sealed class Application
 
         // HTML forms can only POST: <input name="_method" value="PUT"> overrides the method.
         app.UseHttpMethodOverride(new HttpMethodOverrideOptions { FormFieldName = "_method" });
-        app.Use((context, next) => ServiceScope.Use(context.RequestServices, () => next(context)));
+        app.Use((context, next) => ServiceScope.Use(context.RequestServices, () =>
+        {
+            Lang.SetLocale(context.RequestServices.GetRequiredService<Translator>().DefaultLocale);   // every request starts in the app's locale
+            return next(context);
+        }));
+        // The session is loaded lazily and saved before the response starts; save again if it changed after that.
+        app.Use(async (context, next) =>
+        {
+            await next(context);
+            await context.RequestServices.GetRequiredService<SessionManager>().Save();
+        });
         // Maintenance mode (`dotblaze down`): after static files, so the 503 page can still load its assets.
         app.Use((context, next) => MaintenanceMiddleware.Handle(context, () => next(context)));
         app.Use(async (context, next) =>

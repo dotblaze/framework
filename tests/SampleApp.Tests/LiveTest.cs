@@ -137,7 +137,7 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
     {
         var author = await app.SignUp("live-persistent@example.com");
         var form = await LiveDriver.Find(author, "/posts/create", "post-form");
-        Assert.Equal(["auth", "verified"], form.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));
+        Assert.Equal(["locale", "auth", "verified"], form.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));   // "locale" comes from the web group
 
         await form.Set(new { Title = "Still verified" });
         Assert.Contains("Still verified", form.Html);
@@ -150,9 +150,9 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal("/verify-email", form.Effects.GetProperty("redirect").GetString());
         Assert.Equal(before, form.Snapshot);   // no new state
 
-        // A page without route middleware (home) stores nothing to check again.
+        // The home page only has the web group: of it, only the sample's "locale" middleware is checked again.
         var counter = await LiveDriver.Find(author, "/", "counter-group");
-        Assert.Null(counter.Memo["route"]);
+        Assert.Equal(["locale"], counter.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));
 
         // After logging out, the CSRF token (bound to the user) is refused before anything else.
         var guestCounter = await LiveDriver.Find(app.Browser(), "/", "counter-group");

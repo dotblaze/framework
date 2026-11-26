@@ -1,0 +1,14 @@
+@model User
+@{
+    ViewData["Title"] = __("Settings");
+}
+<h1 class="mb-6 text-2xl font-bold">@__("Settings")</h1>
+<section class="rounded border border-red-200 bg-white p-6">
+    <h2 class="text-lg font-semibold">@__("Delete account")</h2>
+    <p class="mt-1 text-sm text-gray-600">@__("Deleting your account also deletes your :count posts.", new { count = Model.Posts.Count })</p>
+    <form method="post" action="@Route("account.destroy")" class="mt-4" x-data x-on:submit="if (!confirm('@__("Are you sure?")')) $event.preventDefault()">
+        @Csrf()
+        @Method("DELETE")
+        <button type="submit" class="rounded bg-red-600 px-4 py-2 text-white">@__("Delete account")</button>
+    </form>
+</section>

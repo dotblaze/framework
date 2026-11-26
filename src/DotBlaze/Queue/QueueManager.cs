@@ -67,6 +67,7 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
         {
             // A unique job that is already waiting or running is not pushed again.
             if (job is IShouldBeUnique && job.Meta.UniqueKey is null && !await JobRunner.AcquireUniqueLock(job)) return;
+            job.Meta.Locale ??= Lang.Locale;
             await Driver(connection).Push(JobSerializer.Serialize(job), queue ?? DefaultQueue(connection), delay);
         }
 

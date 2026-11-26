@@ -26,6 +26,9 @@ public static class AuthRoutes
             Route.Get<EmailVerificationController>("/verify-email/{id}/{hash}", c => c.Verify).Name("verification.verify").Middleware("signed", "throttle:6,1");
             Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send).Name("verification.send").Middleware("throttle:6,1");
 
+            Route.Get<ConfirmablePasswordController>("/confirm-password", c => c.Show).Name("password.confirm");
+            Route.Post<ConfirmablePasswordController>("/confirm-password", c => c.Store).Middleware("throttle:6,1");
+
             Route.Post<AuthController>("/logout", c => c.Logout).Name("logout");
         });
     }

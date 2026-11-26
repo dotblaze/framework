@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@Lang.Locale">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -15,19 +15,21 @@
             <div class="flex items-center gap-4 text-sm">
                 @if (Auth.Check())
                 {
-                    <a href="@Route("posts.index")">Posts</a>
+                    <a href="@Route("posts.index")">@__("Posts")</a>
+                    <a href="@Route("settings")">@__("Settings")</a>
                     @(await Live.Render<NotificationBell>())
                     <span class="text-gray-500">@(Auth.User<User>()!.Name)</span>
                     <form method="post" action="@Route("logout")">
                         @Csrf()
-                        <button type="submit" class="text-red-600">Log out</button>
+                        <button type="submit" class="text-red-600">@__("Log out")</button>
                     </form>
                 }
                 else
                 {
-                    <a href="@Route("login")">Log in</a>
-                    <a href="@Route("register")">Register</a>
+                    <a href="@Route("login")">@__("Log in")</a>
+                    <a href="@Route("register")">@__("Register")</a>
                 }
+                <span class="text-gray-400"><a href="?lang=en" class="@(Lang.IsLocale("en") ? "font-semibold text-gray-900" : "")">EN</a> · <a href="?lang=id" class="@(Lang.IsLocale("id") ? "font-semibold text-gray-900" : "")">ID</a></span>
             </div>
         </div>
     </nav>

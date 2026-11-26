@@ -176,6 +176,7 @@ public sealed class RouteRegistry
         ["trim-strings"] = typeof(TrimStrings),
         ["throttle"] = typeof(ThrottleRequests),
         ["cache.headers"] = typeof(SetCacheHeaders),
+        ["password.confirm"] = typeof(RequirePassword),
     };
     internal Dictionary<string, List<string>> MiddlewareGroups { get; } = new()
     {

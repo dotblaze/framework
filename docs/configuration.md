@@ -183,7 +183,7 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 |---|---|---|
 | `app.name` | the assembly name | Application name; used by the welcome page and as the Data Protection application name. |
 | `app.keys_path` | `storage/framework/keys` | Folder where Data Protection keys are persisted. See [Deployment](deployment.md#data-protection-keys). |
-| `app.locale` | (none) | Culture for validation messages (FluentValidation), e.g. `en` or `id`. |
+| `app.locale` | `en` | The default [locale](localization.md): translations, the culture of dates and numbers, and validation messages. |
 | `auth.login` | `/login` | Where unauthenticated users are redirected. |
 | `auth.home` | `/` | Where authenticated users are redirected by the `guest` middleware. |
 | `auth.lifetime` | `120` | Auth cookie lifetime in minutes (sliding). |
@@ -197,6 +197,8 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `Logging.LogLevel.*` | | Standard ASP.NET Core log levels. See [Logging](logging.md#configuration). |
 | `app.timezone` | UTC | The time zone [scheduled tasks](scheduling.md#timezones) are evaluated in. |
 | `app.faker_locale` | `en` | The language of [factory](models-factories.md) fake data. |
+| `app.fallback_locale`, `app.lang_path` | | See [Localization](localization.md#configuring-the-locale). |
+| `session.store`, `session.lifetime`, `session.cookie` | | See [Session](session.md#configuration). |
 | `app.maintenance.driver`, `app.maintenance.store` | `file` | Where the maintenance mode state lives, see below. |
 
 <a name="maintenance-mode"></a>

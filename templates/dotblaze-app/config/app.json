@@ -1,5 +1,7 @@
 {
   "name": "DotBlazeApp",
   "url": "${APP_URL}",
-  "locale": "en"
+  "locale": "en",
+  "fallback_locale": "en",
+  "timezone": "UTC"
 }

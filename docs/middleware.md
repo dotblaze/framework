@@ -10,6 +10,7 @@
     - [Trim Strings (`trim-strings`)](#trim-strings)
     - [Throttling Requests (`throttle`)](#throttling-requests)
     - [Cache Headers (`cache.headers`)](#cache-headers)
+    - [Confirm Password (`password.confirm`)](#confirm-password)
     - [Laravel Middleware Without an Alias](#laravel-middleware-without-an-alias)
 - [Defining Middleware](#defining-middleware)
     - [Middleware Parameters](#middleware-parameters)
@@ -132,6 +133,12 @@ Route.Get<Api.PostController>("/posts/{post}", c => c.Show).Middleware("cache.he
 
 The directives are `public`, `private`, `no_cache`, `no_store`, `must_revalidate`, `immutable`, `max_age=N`, and `s_maxage=N`.
 
+<a name="confirm-password"></a>
+
+### Confirm Password (`password.confirm`)
+
+Asks the logged-in user for their password again unless they confirmed it recently. See [Password Confirmation](authentication.md#password-confirmation).
+
 <a name="laravel-middleware-without-an-alias"></a>
 
 ### Laravel Middleware Without an Alias
@@ -141,7 +148,7 @@ Several of Laravel's default middleware are covered by ASP.NET Core or by DotBla
 | Laravel | In DotBlaze |
 |---|---|
 | `EncryptCookies`, `AddQueuedCookiesToResponse` | The login, remember-me, flash data, and CSRF cookies are protected with Data Protection. Encrypt your own cookie values with [`Crypt`](encryption.md). |
-| `StartSession`, `ShareErrorsFromSession` | Flash data and validation errors use `TempData` and are available in every view; see [responses](responses.md). There is no general session. |
+| `StartSession`, `ShareErrorsFromSession` | The [session](session.md) is started for every request, lazily; flash data and validation errors use `TempData` and are available in every view, see [responses](responses.md). |
 | `ConvertEmptyStringsToNull` | Model binding (see above). |
 | `SubstituteBindings` | [Route model binding](routing.md#route-model-binding). |
 | `ValidatePostSize` | Kestrel's request body limit (30 MB by default, `Kestrel:Limits:MaxRequestBodySize`). |
