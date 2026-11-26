@@ -78,7 +78,7 @@ public class ScheduleTest
         });
 
         var ran = await runner.RunDue(At("2026-11-26T12:00:30"));
-        Assert.Equal(["from cron", "closure", "failure hook: boom", "after hook"], Probe.Of(key).Reverse());
+        Assert.Equal(["from cron", "closure", "failure hook: boom", "after hook"], Probe.Of(key));
         Assert.Equal(3, ran.Count);
 
         await runner.RunDue(At("2026-11-26T13:00:00"));

@@ -109,13 +109,13 @@ public class QueueAdvancedTest
         await app.Run(() => Bus.Chain(new StepJob { Key = key, Name = "one" }, new StepJob { Key = key, Name = "two" }, new StepJob { Key = key, Name = "three" }).Dispatch());
         Assert.Equal(1, await Jobs(app));   // only the first job is on the queue
         await Drain(app);
-        Assert.Equal(["one", "two", "three"], Probe.Of(key).Reverse());
+        Assert.Equal(["one", "two", "three"], Probe.Of(key));
 
         var failing = Key();
         await app.Run(() => Bus.Chain(new StepJob { Key = failing, Name = "a" }, new StepJob { Key = failing, Name = "b", Fail = true }, new StepJob { Key = failing, Name = "c" })
             .Catch(new StepJob { Key = failing, Name = "caught" }).Dispatch());
         await Drain(app);
-        Assert.Equal(["a", "caught"], Probe.Of(failing).Reverse());
+        Assert.Equal(["a", "caught"], Probe.Of(failing));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class QueueAdvancedTest
         await worker.RunNext("default");
         await worker.RunNext("default");
         await worker.RunNext("default");                   // third attempt > Tries (2): failed without running
-        Assert.Equal(["attempt 1", "attempt 2", "MaxAttemptsExceededException"], Probe.Of(releasing).Reverse());
+        Assert.Equal(["attempt 1", "attempt 2", "MaxAttemptsExceededException"], Probe.Of(releasing));
         Assert.Equal(1, await app.Run(() => DB.Table("failed_jobs").Count()));
     }
 

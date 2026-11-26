@@ -6,8 +6,8 @@ namespace DotBlaze.Tests;
 /// <summary>Records what jobs did; keyed by a per-test id so parallel tests do not mix.</summary>
 public static class Probe
 {
-    public static readonly ConcurrentDictionary<string, ConcurrentBag<string>> Runs = new();
-    public static void Record(string key, string value) => Runs.GetOrAdd(key, _ => []).Add(value);
+    public static readonly ConcurrentDictionary<string, ConcurrentQueue<string>> Runs = new();
+    public static void Record(string key, string value) => Runs.GetOrAdd(key, _ => new()).Enqueue(value);
     public static string[] Of(string key) => Runs.TryGetValue(key, out var bag) ? [.. bag] : [];
 }
 
