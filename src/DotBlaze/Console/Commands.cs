@@ -152,6 +152,19 @@ internal sealed class QueueFlushCommand : Command
     }
 }
 
+internal sealed class CacheClearCommand : Command
+{
+    public override string Signature => "cache:clear {store? : Cache store (default: cache.default)}";
+    public override string Description => "Flush the application cache";
+
+    public override async Task<int> Handle()
+    {
+        await Cache.Store(Argument("store")).Flush();
+        Info("Application cache cleared.");
+        return 0;
+    }
+}
+
 internal sealed class RouteListCommand : Command
 {
     public override string Signature => "route:list";

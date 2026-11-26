@@ -128,14 +128,17 @@ Ada dua jenis:
 | `Storage` | abstraksi `IFilesystem`; driver local, S3 (AWSSDK, kompatibel MinIO) | ✅ |
 | `Auth` | cookie authentication ASP.NET Core | `ActingAs()` (belum ada; bersama DotBlaze.Testing) |
 | `Hash` | PBKDF2-SHA256 (`Rfc2898DeriveBytes`, 600k iterasi default) | – |
-| `Gate` | `IAuthorizationService` + policy | ✅ |
+| `Gate` | registry DotBlaze sendiri (closure + `Policy<T>`), async | – (uji dengan `Gate.ForUser(user)`) |
 | `Queue` | `DotBlaze.Queue` (driver sync, database, redis) | ✅ |
 | `Event` | dispatcher in-process DotBlaze; listener bisa `IShouldQueue` | ✅ |
-| `Mail` | MailKit | ✅ |
+| `Mail` | MailKit (transport smtp, log, array) | ✅ |
 | `Notification` | `DotBlaze.Notifications` | ✅ |
-| `Cache` | `IDistributedCache` (memory, Redis) | ✅ |
+| `Cache` | `ICacheStore` DotBlaze (memory, redis): JSON, counter atomik, lock | ✅ |
 | `Schema` | `MigrationBuilder` EF (untuk file migration) | – |
 | `Crypt` | ASP.NET Core Data Protection | – |
+| `URL` | route registry DotBlaze + Data Protection (signed URL) | – |
+| `RateLimiter` | `IDistributedCache` (memory default) | – |
+| `Password` | tabel `password_reset_tokens` + notification `ResetPassword` | – |
 | `Config` | `IConfiguration` (`config/*.json` + env) | `Config.Set()` |
 | `Log` | `ILogger` (Serilog opsional) | ✅ |
 | `Str` | helper statis | – |
@@ -406,7 +409,9 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
   karena parameternya menjadi field privat.
 - `Handle()` tanpa parameter; service diambil lewat facade atau `Service<T>()` (constructor injection
   tidak didukung karena job dibuat ulang dari JSON).
-- Driver: `sync`, `database` (fase awal), `redis` (fase 10).
+- Driver: `sync`, `database` (fase awal), `redis` (Fase 10 ✅, paket `DotBlaze.Redis`: list `queues:{q}` + sorted set
+  `:delayed`/`:reserved`, pop lewat Lua seperti Laravel). Driver dari paket mendaftar `IQueueConnector` (keyed service);
+  worker bekerja lewat `IWorkableQueue`. `failed_jobs` selalu di database default.
 - Tabel `jobs` dan `failed_jobs` (migration ada di template). Job diklaim dengan `UPDATE` bersyarat
   (bukan `SELECT ... FOR UPDATE SKIP LOCKED`), jadi aman untuk banyak worker di semua provider termasuk SQLite.
 - Worker: `BackgroundService`, dijalankan via `dotblaze queue:work` atau bersama web app; graceful shutdown
@@ -426,18 +431,29 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
 ### 6.4 Notification
 
 ```csharp
-public class InvoicePaid(Invoice invoice) : Notification, IShouldQueue {
+public class InvoicePaid : Notification, IShouldQueue {
+    public required Invoice Invoice { get; init; }      // property publik (bukan primary constructor) agar bisa di-queue
     public override string[] Via(object notifiable) => ["mail", "database", "broadcast"];
-    public MailMessage ToMail(object n) => new MailMessage().Subject("Invoice dibayar").Line("...");
-    public object ToDatabase(object n) => new { invoice.Id, invoice.Amount };
+    public override MailMessage ToMail(object n) => new MailMessage().Subject("Invoice dibayar").Line("...");
+    public override object ToArray(object n) => new { Invoice.Id, Invoice.Amount };
 }
 
-await user.Notify(new InvoicePaid(invoice));
-await Notification.Send(users, new InvoicePaid(invoice));
+await user.Notify(new InvoicePaid { Invoice = invoice });
+await Notification.Send(users, new InvoicePaid { Invoice = invoice });
 ```
 
-- Channel: `mail`, `database`, `broadcast` (SignalR); channel kustom via interface `INotificationChannel`.
-- Notification yang `IShouldQueue` otomatis lewat queue.
+- Channel: `mail`, `database`, `broadcast` (SignalR); channel kustom via `INotificationChannel` + `services.AddNotificationChannel<T>("sms")` (keyed service).
+- Notification yang `IShouldQueue` otomatis lewat queue: satu job per notifiable per channel (seperti Laravel), id notification sama.
+- `Notification` adalah base class sekaligus facade (static `Send`, `SendNow`, `Route`, `Fake`), karena C# tidak bisa punya dua tipe bernama sama.
+- Penerima: model yang `INotifiable` (`RouteNotificationFor(channel)` default: property `Email`, model itu sendiri, grup SignalR `"{Type}.{id}"`).
+- Database: tabel `notifications` (id uuid string, type, notifiable_type, notifiable_id string, data JSON, read_at); `user.Notifications()`,
+  `UnreadNotifications()`, `MarkNotificationsAsRead()`, model `DatabaseNotification` (didaftarkan framework di setiap DbContext).
+- Broadcast: hub `BroadcastHub` di `/broadcasting`; user login otomatis masuk grupnya. Batasan: dikirim dari proses `queue:work` terpisah
+  tidak sampai ke browser (koneksi ada di proses web); perlu backplane Redis (Fase 10). Sampai itu: worker di dalam web app atau `SendNow`.
+
+Mail (Fase 7 ✅): `Mailable` dengan `Build()` → `MailMessage` (baris + tombol dengan template HTML bawaan, view Razor tanpa layout, atau HTML/teks),
+`Mail.To(user).Send(...)`, `Queue`, `Later`; mailable `IShouldQueue` selalu di-queue (job `SendQueuedMailable`). Transport `smtp` (MailKit),
+`log`, `array`, atau kustom via `AddMailTransport<T>(name)`. Subject default dari nama kelas.
 
 ### 6.5 View
 
@@ -465,7 +481,8 @@ public class Counter : LiveComponent {
   <button live:click="Increment">+</button>
 </div>
 ```
-Pemakaian: `<live:counter />` atau `@await Live.Render<Counter>()`.
+Pemakaian: `@(await Live.Render<Counter>())` (tanda kurung wajib untuk generic di markup Razor). Sintaks tag `<live:counter />`
+tidak dibuat: tag helper tidak bisa mencocokkan nama tag dengan wildcard tanpa memeriksa setiap elemen.
 
 **Alur (HTTP saja, tanpa SignalR, bukan Blazor circuit):**
 1. Render awal: state publik diserialisasi ke JSON, ditandatangani dengan Data Protection
@@ -482,6 +499,19 @@ lifecycle hook (`Mount`, `Updated`), polling, upload file, lazy loading.
 
 **Keamanan:** hanya method publik yang ditandai/diizinkan yang bisa dipanggil; snapshot
 yang dimanipulasi ditolak; CSRF wajib. Key Data Protection dibagi antar server (database/Redis).
+
+Fase 8–9 ✅ (`src/DotBlaze/Live`, docs/live.md):
+- Snapshot = JSON `{data, memo}` terbaca oleh klien (untuk `$live`), ditandatangani terpisah (`live:checksum`, Data Protection atas SHA-256).
+  Model di state disimpan sebagai id dan di-fetch ulang; properti model otomatis `[Locked]`.
+- Endpoint minimal API: `POST /_live/update` (CSRF lewat header `RequestVerificationToken`, 419 bila salah), `POST /_live/upload`,
+  `GET /_live/live.js` (morphdom 2.7.8 + live.js, embedded resource, tanpa npm).
+- Nama komponen = kebab-case nama kelas, view `resources/views/live/{name}.cshtml`, namespace aplikasi `X.LiveComponents`
+  (bukan `X.Live`, yang akan menutupi facade `Live`). Hanya tipe di assembly aplikasi yang bisa di-instansiasi.
+- Aksi = method publik yang dideklarasikan di komponen (bukan hook, bukan member base class). `live:model` default deferred (Livewire 3),
+  `.live`/`.debounce.Xms`/`.blur`/`.change`. Validasi: `LiveComponent<TSelf>.Rules` + `Validate()`/`ValidateOnly()`.
+- Anak komponen: dicocokkan per `key` (default posisi); saat parent re-render, server mengirim placeholder dan morphdom melewati anak.
+- Upload: file sementara di `storage/app/live-tmp`, referensi token bertanda tangan 24 jam; `LiveFile.Store()` ke disk.
+- Diuji: `SampleApp.Tests/LiveTest.cs` (HTTP) dan `tests/Browser/live.e2e.js` (Playwright/Chromium, job CI `browser`).
 
 Push dari server ke komponen (realtime) tidak termasuk; SignalR hanya dipakai untuk channel
 `broadcast` di Notification.
@@ -510,8 +540,14 @@ dan controller-nya di-generate ke aplikasi sehingga sepenuhnya milik developer.
 - Facade `Hash`: `Hash.Make()`, `Hash.Check()`, `Hash.NeedsRehash()` (PBKDF2-SHA256; `Hash.IsHashed()` dipakai cast `Hashed`).
 - User adalah `Model<User>` biasa yang mengimplementasikan `IAuthenticatable`.
 - Middleware `auth` dan `guest`; `Redirect.Intended()` setelah login.
-- Remember me (token di tabel users), rate limiting login (ASP.NET Core rate limiter).
+- Remember me (token di tabel users), rate limiting login (facade `RateLimiter` di atas `IDistributedCache`, bukan middleware
+  ASP.NET Core: hanya kegagalan yang dihitung dan dihapus saat login berhasil, seperti Breeze).
 - Token reset password (tabel `password_reset_tokens`) dan verifikasi email (signed URL).
+- Fase 7 ✅: cookie login selalu session; "remember me" = cookie `.dotblaze.remember` terenkripsi (id | remember_token | sidik jari hash password),
+  400 hari; token diganti saat logout dan saat reset password. Default interface method (`HasVerifiedEmail`, `SendEmailVerificationNotification`,
+  `SetRememberToken`, ...) juga tersedia sebagai extension method karena C# tidak mengekspos DIM pada tipe kelas.
+  Middleware baru: `verified`, `signed`. `Gate` + `Policy<TModel>` (auto-discover), `Authorize()` di controller, `.Can()` di route
+  (setelah model binding, lewat MVC filter), `await Can()` di view; `AuthorizationException` → 403.
 - Guard bisa diperluas: `web` (cookie) sekarang, `api` (token) belakangan.
 
 ```csharp
@@ -557,8 +593,8 @@ Fase 6 ✅: tool `dotblaze` (`src/DotBlaze.Cli`, tanpa referensi ke framework) m
 command lain diteruskan ke `dotnet run --project <app> -- <args>`. Generator: controller (`--resource`, `--model`), model (`-m`),
 migration (create/table dari nama), seeder, request, middleware, provider, job (`--sync`), event, listener (`--event`, `--queued`),
 command, auth. `make:auth` menyalin file auth SampleApp (embedded resource) sehingga stub-nya ikut teruji oleh SampleApp.Tests;
-versi sekarang hanya login/register/logout (lupa password, verifikasi email menunggu Mail di Fase 7).
-`make:notification` dan `make:live` menyusul bersama fiturnya.
+Fase 7 ✅: `make:auth` juga menyalin lupa/reset password dan verifikasi email (controller, request, view); generator baru `make:mail`
+(`--queued`), `make:notification` (`--sync`), `make:policy` (`--model`). `make:live` menyusul bersama fiturnya (Fase 8).
 
 ### 6.10 Testing
 
@@ -568,8 +604,8 @@ await Post("/users", new { Name = "Ali" }).AssertRedirect("/users");
 Queue.AssertPushed<SendWelcomeEmail>();
 ```
 Fake untuk Queue, Mail, Notification, Event, Cache, Storage. Helper `ActingAs(user)` untuk test dengan user login.
-Sudah ada: fake Queue, Event, Log, Http, Storage. Belum ada: `ActingAs`, helper `Post(...).AssertRedirect`, dan fake yang
-mengalir ke request di WebApplicationFactory (paket DotBlaze.Testing).
+Sudah ada: fake Queue, Event, Log, Http, Storage, Mail, Notification; transport mail `array` untuk test end-to-end (mengikuti link di email).
+Belum ada: `ActingAs`, helper `Post(...).AssertRedirect`, dan fake yang mengalir ke request di WebApplicationFactory (paket DotBlaze.Testing).
 
 ## 7. Roadmap
 
@@ -585,13 +621,14 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
 | 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
 | 6 ✅ | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
-| 7 | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
-| 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
-| 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
-| 10 | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
+| 7 ✅* | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
+| 8 ✅ | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
+| 9 ✅ | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
+| 10 ✅ | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
 
 \* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
-(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push.
+(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push. Fase 7: transport SMTP hanya diuji di CI (service Mailpit);
+acceptance (queue database → worker → mail array + tabel notifications + klien SignalR) diuji di `SampleApp.Tests` (`QueuedNotificationTest`).
 
 ## 7b. Dokumentasi
 
@@ -610,6 +647,9 @@ halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available
   EF Migrations tidak dipakai.
 - Queue: **dibangun sendiri** (tidak membungkus Hangfire). Job memakai property publik, `Handle()` tanpa parameter.
 - Live Components: **HTTP saja**. SignalR hanya untuk channel `broadcast`.
+- Gate: registry sendiri (async, closure + policy), bukan `IAuthorizationService`; tidak ada `Gate.Fake()` (Laravel juga tidak), uji dengan `Gate.ForUser`.
+- URL absolut di luar request (mail/notification di queue) memakai config `app.url`; facade bernama `URL` agar tidak bentrok dengan `Controller.Url`.
+  Signed URL ditandatangani dengan Data Protection atas path + query (bukan host).
 - Auth: gaya Laravel Breeze di atas cookie auth ASP.NET Core, tanpa ASP.NET Identity.
 - Facade: Route, Http, DB, Schema, Storage, Auth, Hash, Gate, Queue, Event, Mail, Notification, Cache, Crypt, Config, Log.
   Helper statis: Str, Arr, Collection.
@@ -624,3 +664,18 @@ halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available
 ## 9. Pertanyaan Terbuka
 
 - (belum ada)
+
+## 10. Fase 10 ✅ — Redis, Cache, dokumentasi
+
+- Paket `DotBlaze.Redis` (StackExchange.Redis 2.x): koneksi di `config/database.json` → `"redis": { "default": {...} }` (host/port/password/
+  database/tls/url/prefix). Dimuat lewat `IDotBlazePackage` bila ada setting dengan driver `redis`; koneksi queue/cache yang hanya terdaftar
+  gagal saat dipakai bila paket tidak ada, sedangkan `app.keys_driver`/`broadcasting.driver` = redis gagal saat startup.
+- Isinya: driver queue `redis`, store cache `redis` (INCRBY, SET NX untuk lock), key Data Protection di Redis (`app.keys_driver`),
+  backplane SignalR (`broadcasting.driver`; prefix koneksi juga mem-prefix channel pub/sub, terbukti terisolasi di test), facade `Redis`.
+- Facade `Cache` di inti (bukan `IDistributedCache`, yang tidak punya increment atomik dan lock): `Get/Put/Add/Remember/Pull/Increment/
+  Forget/Flush/Lock`, `Cache.Fake()`, perintah `cache:clear`. `RateLimiter` pindah ke store cache (`cache.limiter`), pola Laravel
+  (timer + counter dengan `Add` lalu increment atomik).
+- Diuji dengan Redis sungguhan (env `DOTBLAZE_TEST_REDIS`, service Redis di CI): queue (retry, gagal, delayed, 4 worker paralel,
+  job yang worker-nya mati diambil lagi setelah retry_after), cache, rate limiter lintas instance, key Data Protection lintas instance,
+  backplane SignalR lintas dua instance SampleApp.
+- Dokumentasi: `docs/cache.md`, `docs/redis.md`, README di root; semua catatan "Not Yet Available" untuk fase 7–10 sudah diganti.

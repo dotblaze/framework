@@ -2,7 +2,9 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Extensions.DependencyInjection;
+using MimeKit;
 using DotBlaze;
 
 namespace SampleApp.Tests;
@@ -11,16 +13,20 @@ namespace SampleApp.Tests;
 /// SampleApp on a fresh database. Driver: env DOTBLAZE_TEST_DB (sqlite by default); connection settings
 /// for other drivers come from env vars such as database__connections__pgsql__host (see CI).
 /// </summary>
-public sealed class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
+public class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     readonly string dir = Directory.CreateTempSubdirectory("dotblaze-sample-").FullName;
+
+    protected virtual string QueueConnection => "sync";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("database:default", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite");
         builder.UseSetting("database:connections:sqlite:database", Path.Combine(dir, "test.db"));
         builder.UseSetting("hashing:iterations", "1000");
-        builder.UseSetting("queue:default", "sync");
+        builder.UseSetting("queue:default", QueueConnection);
+        builder.UseSetting("mail:default", "array");
+        builder.UseSetting("app:url", "http://localhost");
     }
 
     public Task InitializeAsync() =>
@@ -29,6 +35,46 @@ public sealed class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
     Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
 
     public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    /// <summary>A browser whose cookies the test can read (e.g. to pass the login cookie to a SignalR client).</summary>
+    public (HttpClient Client, CookieContainer Cookies) BrowserWithCookies()
+    {
+        var cookies = new CookieContainer();
+        return (CreateDefaultClient(new CookieContainerHandler(cookies)), cookies);
+    }
+
+    /// <summary>Mail sent through the "array" mailer.</summary>
+    public IReadOnlyList<MimeMessage> Outbox => Services.GetRequiredService<ArrayTransport>().Messages;
+
+    public MimeMessage LastMailTo(string email) =>
+        Outbox.LastOrDefault(m => m.To.Mailboxes.Any(a => a.Address == email)) ?? throw new Xunit.Sdk.XunitException($"No mail to {email}.");
+
+    /// <summary>The path of the first link in the mail's text part that starts with <paramref name="path"/>.</summary>
+    public string LinkIn(MimeMessage mail, string path)
+    {
+        var match = Regex.Match(mail.TextBody ?? "", $@"http://localhost({Regex.Escape(path)}\S*)");
+        Assert.True(match.Success, $"No {path} link in: {mail.TextBody}");
+        return match.Groups[1].Value;
+    }
+
+    /// <summary>Register and verify the email by following the link in the verification mail.</summary>
+    public async Task<HttpClient> SignUp(string email, HttpClient? browser = null)
+    {
+        browser ??= Browser();
+        var registered = await browser.Submit("/register", "/register", Registration(email));
+        Assert.Equal("/posts", registered.Location());
+        var verified = await browser.GetAsync(LinkIn(LastMailTo(email), "/verify-email/"));
+        Assert.Equal("/posts?verified=1", verified.Location());
+        return browser;
+    }
+
+    public static Dictionary<string, string> Registration(string email) => new()
+    {
+        ["Name"] = "Ali",
+        ["Email"] = email,
+        ["Password"] = "password123",
+        ["PasswordConfirmation"] = "password123",
+    };
 }
 
 /// <summary>Both classes reset the same database server in CI, so they run one at a time.</summary>
@@ -73,13 +119,7 @@ public class HomePageTest(BlogApp app) : IClassFixture<BlogApp>
 [Collection("app")]
 public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
 {
-    static Dictionary<string, string> Registration(string email) => new()
-    {
-        ["Name"] = "Ali",
-        ["Email"] = email,
-        ["Password"] = "password123",
-        ["PasswordConfirmation"] = "password123",
-    };
+    static Dictionary<string, string> Registration(string email) => BlogApp.Registration(email);
 
     [Fact]
     public async Task Guests_are_redirected_to_login()
@@ -138,9 +178,7 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
     [Fact]
     public async Task Register_write_edit_delete_and_ownership()
     {
-        var owner = app.Browser();
-        var registered = await owner.Submit("/register", "/register", Registration("owner@example.com"));
-        Assert.Equal("/posts", registered.Location());
+        var owner = await app.SignUp("owner@example.com");
         Assert.Contains("No posts yet", await owner.GetStringAsync("/posts"));
 
         var duplicate = await app.Browser().Submit("/register", "/register", Registration("owner@example.com"));
@@ -159,13 +197,14 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("Hello DotBlaze", show);
         Assert.Contains("Post created.", show);
         Assert.Contains("by Ali", show);
+        Assert.Contains("Edit</a>", show);
 
         var updated = await owner.Submit(postUrl + "/edit", postUrl, new() { ["_method"] = "PUT", ["Title"] = "Hello again", ["Body"] = "Edited." });
         Assert.Equal(postUrl, updated.Location());
         Assert.Contains("Hello again", await owner.GetStringAsync("/posts"));
 
-        var stranger = app.Browser();
-        await stranger.Submit("/register", "/register", Registration("stranger@example.com"));
+        var stranger = await app.SignUp("stranger@example.com");
+        Assert.DoesNotContain("Edit</a>", await stranger.GetStringAsync(postUrl));   // @if (await Can("update", Model))
         Assert.Equal(HttpStatusCode.Forbidden, (await stranger.GetAsync(postUrl + "/edit")).StatusCode);
         var hijack = await stranger.Submit("/posts", postUrl, new() { ["_method"] = "DELETE" });
         Assert.Equal(HttpStatusCode.Forbidden, hijack.StatusCode);
@@ -178,7 +217,7 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
     [Fact]
     public async Task Login_failure_then_success_redirects_to_intended_page()
     {
-        await app.Browser().Submit("/register", "/register", Registration("login@example.com"));
+        await app.SignUp("login@example.com");
 
         var browser = app.Browser();
         Assert.Equal("/login", (await browser.GetAsync("/posts/create")).Location());

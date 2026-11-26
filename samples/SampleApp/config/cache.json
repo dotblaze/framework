@@ -1,0 +1,8 @@
+{
+  "default": "memory",
+  "prefix": "cache:",
+  "stores": {
+    "memory": { "driver": "memory" },
+    "redis": { "driver": "redis", "connection": "cache" }
+  }
+}

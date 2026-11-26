@@ -123,6 +123,14 @@ public class GeneratorTest
             ["make:command", "SendEmailsCommand"],
             ["make:migration", "add_votes_to_posts_table"],
             ["make:migration", "backfill_votes"],
+            ["make:mail", "OrderShipped"],
+            ["make:mail", "Billing/InvoiceReady", "--queued"],
+            ["make:notification", "InvoicePaid"],
+            ["make:notification", "Welcome", "--sync"],
+            ["make:policy", "PostPolicy"],
+            ["make:policy", "Admin/PhotoPolicy", "--model=Post"],
+            ["make:live", "Counter"],
+            ["make:live", "SearchUsers"],
             ["make:auth"],
         ];
         foreach (var command in commands)
@@ -132,6 +140,14 @@ public class GeneratorTest
         }
         Assert.Contains("AuthRoutes.Map();", app.Read("app/Providers/RouteServiceProvider.cs"));
         Assert.Contains("const string Home = \"/\";", app.Read("app/Http/Controllers/AuthController.cs"));
+        Assert.Contains("const string Home = \"/\";", app.Read("app/Http/Controllers/EmailVerificationController.cs"));
+        Assert.Contains("Name(\"password.reset\")", app.Read("routes/auth.cs"));
+        Assert.Contains("Mailable, IShouldQueue", app.Read("app/Mail/Billing/InvoiceReady.cs"));
+        Assert.Contains(".Subject(\"Order Shipped\")", app.Read("app/Mail/OrderShipped.cs"));
+        Assert.DoesNotContain("IShouldQueue", app.Read("app/Notifications/Welcome.cs"));
+        Assert.Contains("Policy<Post>", app.Read("app/Policies/Admin/PhotoPolicy.cs"));
+        Assert.Contains("@model SearchUsers", app.Read("resources/views/live/search-users.cshtml"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(app.Read("resources/views/_ViewImports.cshtml"), "@using Blog.LiveComponents"));
 
         var build = await Dotnet(app.Dir, "build");
         Assert.True(build.Code == 0, build.Output);

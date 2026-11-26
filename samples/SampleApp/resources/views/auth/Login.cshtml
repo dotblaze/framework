@@ -7,5 +7,8 @@
     <partial name="_Field" model="@(("Email", "Email", "email", (string?)null))" />
     <partial name="_Field" model="@(("Password", "Password", "password", (string?)null))" />
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="Remember" value="true" /> Remember me</label>
-    <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
+    <div class="flex items-center justify-between">
+        <a href="@Route("password.request")" class="text-sm text-indigo-600">Forgot your password?</a>
+        <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
+    </div>
 </form>

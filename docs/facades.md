@@ -201,8 +201,16 @@ public static class Payment
 | `Queue` | `IQueue` | `Queue.Fake()` | [Queues](queues.md) |
 | `Route` | `RouteRegistry` | – | [Routing](routing.md) |
 | `Storage` | `StorageManager` | `Storage.Fake()` | [File Storage](filesystem.md) |
+| `Cache` | `CacheManager` | `Cache.Fake()` | [Cache](cache.md) |
+| `Mail` | `IMailer` | `Mail.Fake()` | [Mail](mail.md) |
+| `Notification` | `INotificationDispatcher` | `Notification.Fake()` | [Notifications](notifications.md) |
+| `Gate` | `GateRegistry` | – (use `Gate.ForUser(user)`) | [Authorization](authorization.md) |
+| `Password` | `AuthManager` + `password_reset_tokens` | – | [Resetting Passwords](passwords.md) |
+| `RateLimiter` | `CacheManager` | – (use `Cache.Fake()`) | [Rate Limiting](rate-limiting.md) |
+| `URL` | `UrlGenerator` | – | [URL Generation](urls.md) |
+| `Live` | `LiveManager` | – | [Live Components](live.md) |
+| `Redis` | `RedisConnections` (DotBlaze.Redis) | – | [Redis](redis.md) |
 
 `Schema` is used inside [migrations](migrations.md) only and does not resolve a service.
 
-> [!NOTE]
-> **Not Yet Available:** `Mail`, `Notification`, and `Gate` are planned for Phase 7 of the [roadmap](roadmap.md), and `Cache` for Phase 10.
+

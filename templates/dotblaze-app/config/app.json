@@ -1,4 +1,5 @@
 {
   "name": "DotBlazeApp",
+  "url": "${APP_URL}",
   "locale": "en"
 }

@@ -30,7 +30,7 @@ app/
   Providers/AppServiceProvider.cs
   Providers/RouteServiceProvider.cs
 config/
-  app.json  auth.json  database.json  filesystems.json  queue.json
+  app.json  auth.json  broadcasting.json  cache.json  database.json  filesystems.json  mail.json  queue.json
 database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
   seeders/DatabaseSeeder.cs
@@ -139,7 +139,7 @@ Controllers are ordinary ASP.NET Core MVC controllers. Extending DotBlaze's `Bas
 
 ### The Models Directory
 
-Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF Core. The template includes a `User` model that implements `IAuthenticatable` for [authentication](authentication.md). See [Models](models.md).
+Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF Core. The template includes a `User` model that implements `IAuthenticatable` for [authentication](authentication.md), plus `INotifiable`, `ICanResetPassword`, and `IMustVerifyEmail` for [notifications](notifications.md), [password reset](passwords.md), and [email verification](verification.md). See [Models](models.md).
 
 <a name="the-providers-directory"></a>
 
@@ -157,11 +157,12 @@ The template creates only what a new application needs. As your application grow
 - `app/Http/Middleware` for route middleware.
 - `app/Jobs` for [queued jobs](queues.md).
 - `app/Events` and `app/Listeners` for [events](events.md).
+- `app/Live` for [live components](live.md) (namespace `<App>.LiveComponents`, views in `resources/views/live`).
+- `app/Mail` for [mailables](mail.md), `app/Notifications` for [notifications](notifications.md), and `app/Policies` for [policies](authorization.md#creating-policies).
 
 > [!NOTE]
 > The `make:*` [generators](console.md#generating-code) create these classes for you, like `php artisan make:controller`. Console commands go in `app/Commands`.
 >
-> **Not Yet Available:** folders for mail, notifications (Phase 7), and live components (Phases 8–9) will come with those features.
 
 <a name="namespaces"></a>
 

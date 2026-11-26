@@ -6,7 +6,7 @@ namespace DotBlaze;
 /// Eloquent-style active record on top of EF Core. The DbContext comes from the active scope.
 /// Relations are navigation properties; load them with With() (eager) or Load() (afterwards). There is no lazy loading.
 /// </summary>
-public abstract class Model<T> where T : Model<T>, new()
+public abstract class Model<T> : IModel where T : Model<T>, new()
 {
     static readonly string? ConnectionName = typeof(T).GetCustomAttribute<ConnectionAttribute>()?.Name;
 
@@ -81,6 +81,19 @@ public abstract class Model<T> where T : Model<T>, new()
 
         await Event.Dispatch(creating ? new Created<T>((T)this) : new Updated<T>((T)this));
         await Event.Dispatch(new Saved<T>((T)this));
+    }
+
+    // Saves only the column changes: no model events and no timestamps (e.g. the remember token).
+    Task IModel.SaveQuietly()
+    {
+        var db = Db;
+        var entry = db.Entry((T)this);
+        if (entry.State == EntityState.Detached)
+        {
+            if (entry.IsKeySet) db.Update((T)this);
+            else db.Add((T)this);
+        }
+        return db.SaveChangesAsync();
     }
 
     public Task Update(object attributes)
@@ -201,4 +214,11 @@ public abstract class Model<T> where T : Model<T>, new()
                 throw new MassAssignmentException($"{typeof(T).Name} has no [Fillable] or [Guarded] properties; mass assignment is rejected.");
         }
     }
+}
+
+/// <summary>Non-generic access to a model instance, for framework code that only knows the object (e.g. the auth user).</summary>
+internal interface IModel
+{
+    Task Save();
+    Task SaveQuietly();
 }

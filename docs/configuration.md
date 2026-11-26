@@ -16,7 +16,7 @@
 
 ## Introduction
 
-All configuration files for a DotBlaze application are stored in the `config` directory. Like Laravel, each file covers one area of the framework: `app.json`, `auth.json`, `database.json`, `filesystems.json`, and `queue.json` in a new application.
+All configuration files for a DotBlaze application are stored in the `config` directory. Like Laravel, each file covers one area of the framework: `app.json`, `auth.json`, `broadcasting.json`, `cache.json`, `database.json` (including Redis connections), `filesystems.json`, `mail.json`, and `queue.json` in a new application.
 
 Under the hood, DotBlaze loads these files into ASP.NET Core's `IConfiguration`, so everything the .NET configuration system offers (environment variables, `appsettings.json`, user secrets, command line arguments) keeps working.
 

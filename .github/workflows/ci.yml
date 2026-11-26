@@ -7,10 +7,22 @@ on:
 jobs:
   sqlite:
     runs-on: ubuntu-latest
+    services:
+      # SMTP server with an HTTP API, for the SMTP mail transport test.
+      mailpit:
+        image: axllent/mailpit
+        ports: ["1025:1025", "8025:8025"]
+      # Redis queue driver, cache store, shared Data Protection keys, and the SignalR backplane.
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
     env:
+      DOTBLAZE_TEST_SMTP_HOST: 127.0.0.1
+      DOTBLAZE_TEST_REDIS: 127.0.0.1
       DOTBLAZE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
       AWS_DEFAULT_REGION: us-east-1
     steps:
       - uses: actions/checkout@v4
@@ -21,10 +33,11 @@ jobs:
         with:
           node-version: 22
 
-      # MinIO for the S3 disk test (services cannot pass the `server` command, so start it here).
+      # An S3-compatible server for the S3 disk test. Moto runs from pip, because the
+      # minio/minio image is no longer published on Docker Hub.
       - run: |
-          docker run -d --name minio -p 9000:9000 minio/minio server /data
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
+          pipx run --spec "moto[server]==5.1.17" moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:9000/moto-api/ > /dev/null && break; sleep 1; done
           aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://dotblaze
 
       - run: dotnet test tests/DotBlaze.Tests
@@ -44,12 +57,48 @@ jobs:
         run: |
           dotblaze make:auth
           dotblaze make:model Post --migration
+          dotblaze make:policy PostPolicy
+          dotblaze make:notification PostPublished
+          dotblaze make:mail WelcomeMail
+          dotblaze make:live Counter
           dotnet build
           dotblaze migrate
           dotblaze db:check
           npm install --no-audit --no-fund
           npm run build
           test -s wwwroot/build/app.css && test -s wwwroot/build/alpine.js
+
+  # Live components in a real browser: the sample app with Playwright (tests/Browser/live.e2e.js).
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: samples/SampleApp
+        run: npm install --no-audit --no-fund && npm run build
+      - working-directory: tests/Browser
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - working-directory: samples/SampleApp
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          APP_URL: http://127.0.0.1:5077
+          database__connections__sqlite__database: ${{ runner.temp }}/browser.db
+          queue__default: sync
+          mail__default: log
+        run: |
+          dotnet build
+          dotnet run --no-build -- migrate
+          nohup dotnet run --no-build --urls http://127.0.0.1:5077 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5077/ > /dev/null && break; sleep 1; done
+      - working-directory: tests/Browser
+        env:
+          SERVER_LOG: ${{ runner.temp }}/server.log
+        run: npm test
 
   databases:
     runs-on: ubuntu-latest

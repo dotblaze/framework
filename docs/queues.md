@@ -39,7 +39,8 @@ The configuration lives in `config/queue.json`:
   "worker": false,
   "connections": {
     "sync": { "driver": "sync" },
-    "database": { "driver": "database", "queue": "default", "retry_after": 90 }
+    "database": { "driver": "database", "queue": "default", "retry_after": 90 },
+    "redis": { "driver": "redis", "connection": "default", "queue": "default", "retry_after": 90 }
   }
 }
 ```
@@ -49,10 +50,10 @@ The configuration lives in `config/queue.json`:
 | `default` | The queue connection used when none is given. Defaults to `sync`. |
 | `worker` | `true` runs a worker inside the web app, see [below](#running-the-worker-inside-the-web-app). |
 | `worker_queues` | Comma-separated queues for that in-app worker. Defaults to `default`. |
-| `connections.*.driver` | `sync` or `database`. Defaults to the connection name. |
+| `connections.*.driver` | `sync`, `database`, or `redis` (package `DotBlaze.Redis`, see [Redis](redis.md#queues)). Defaults to the connection name. |
 | `connections.*.queue` | The queue jobs go to when none is given. Defaults to `default`. |
 | `connections.*.retry_after` | Seconds after which a reserved job counts as abandoned and is handed out again. Defaults to `90`. |
-| `connections.*.connection` | The [database connection](database.md#configuration) holding the `jobs` table. Defaults to the default database connection. |
+| `connections.*.connection` | `database`: the [database connection](database.md#configuration) holding the `jobs` table (default: the default connection). `redis`: the [Redis connection](redis.md#configuration) (default: `default`). |
 
 <a name="connections-vs-queues"></a>
 
@@ -401,6 +402,5 @@ To run queued jobs for real in a test, resolve the `Worker` service and call `Ru
 
 ## Not Yet Available
 
-- The **Redis** driver arrives in Phase 10.
 - **Job chaining and batching** (`Bus::chain`, `Bus::batch`), unique jobs, rate limiting, and job middleware are not built.
 - **`afterCommit`** is not available. With the `database` driver on the same database connection, a job dispatched inside a [transaction](database.md#database-transactions) is part of that transaction.
