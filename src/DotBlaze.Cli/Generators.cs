@@ -103,7 +103,7 @@ internal static partial class Generators
         ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
         ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
         ["make:listener"] = new("Create an event listener", "make:listener <Name> --event=<Event> [--queued]", ["event", "queued"], true, Listener),
-        ["make:middleware"] = new("Create a route middleware", "make:middleware <Name>", [], true, Middleware),
+        ["make:middleware"] = new("Create a route middleware (taking parameters with --parameters)", "make:middleware <Name> [--parameters]", ["parameters"], true, Middleware),
         ["make:migration"] = new("Create a migration", "make:migration <name> [--create=table] [--table=table]", ["create", "table"], true, Migration),
         ["make:model"] = new("Create a model", "make:model <Name> [--migration]", ["migration"], true, Model),
         ["make:provider"] = new("Create a service provider", "make:provider <Name>", [], true, Provider),
@@ -386,7 +386,22 @@ internal static partial class Generators
     static bool Middleware(MakeContext c)
     {
         var (path, ns, name) = c.Target("app/Http/Middleware", "Middleware");
-        if (!c.Write(path, $$"""
+        var code = c.Flag("parameters")
+            ? $$"""
+            namespace {{ns}};
+
+            // Give it an alias in a provider's Boot: Route.AliasMiddleware<{{name}}>("name");
+            // Parameters come after the alias: .Middleware("name:a,b") → parameters = ["a", "b"].
+            public class {{name}} : IParameterizedRouteMiddleware
+            {
+                public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+                {
+                    await next();
+                }
+            }
+
+            """
+            : $$"""
             namespace {{ns}};
 
             // Give it an alias in a provider's Boot: Route.AliasMiddleware<{{name}}>("name");
@@ -398,7 +413,8 @@ internal static partial class Generators
                 }
             }
 
-            """)) return false;
+            """;
+        if (!c.Write(path, code)) return false;
         c.Output.WriteLine($"  Register an alias in a provider's Boot: Route.AliasMiddleware<{name}>(\"name\");");
         return true;
     }

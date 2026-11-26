@@ -74,6 +74,18 @@ public interface IRouteMiddleware
     Task Handle(HttpContext context, Func<Task> next);
 }
 
+/// <summary>
+/// Route middleware that takes parameters after its alias, like Laravel's <c>role:admin,editor</c>:
+/// the text after the colon is split on commas and passed as <paramref name="parameters"/>.
+/// Without parameters (<c>"role"</c>) it receives an empty array.
+/// </summary>
+public interface IParameterizedRouteMiddleware : IRouteMiddleware
+{
+    Task Handle(HttpContext context, Func<Task> next, string[] parameters);
+
+    Task IRouteMiddleware.Handle(HttpContext context, Func<Task> next) => Handle(context, next, []);
+}
+
 public sealed class RouteDefinition
 {
     public required string[] Methods { get; init; }
@@ -162,13 +174,11 @@ public sealed class RouteRegistry
         for (var i = 0; i < Routes.Count; i++)
         {
             var route = Routes[i];
-            var unknown = route.MiddlewareNames.Where(m => !Aliases.ContainsKey(m)).ToList();
-            if (unknown.Count > 0) throw new InvalidOperationException($"Unknown route middleware: {string.Join(", ", unknown)} ({route.Pattern}).");
+            var middleware = ResolveMiddleware(route.MiddlewareNames, route.Pattern);
 
             var controller = route.Controller.Name.EndsWith("Controller") ? route.Controller.Name[..^"Controller".Length] : route.Controller.Name;
             var action = route.Action.GetCustomAttribute<ActionNameAttribute>()?.Name
                          ?? (route.Action.Name.EndsWith("Async") ? route.Action.Name[..^"Async".Length] : route.Action.Name);
-            var middleware = route.MiddlewareNames.Select(m => Aliases[m]).ToArray();
 
             endpoints.MapControllerRoute(route.RouteName ?? $"__dotblaze_{i}", route.Pattern.TrimStart('/'), new { controller, action })
                 .Add(b =>
@@ -179,9 +189,30 @@ public sealed class RouteRegistry
                 });
         }
     }
+
+    /// <summary>Turns <c>"name"</c> / <c>"name:a,b"</c> entries into middleware types and parameters; unknown aliases throw.</summary>
+    internal RouteMiddlewareEntry[] ResolveMiddleware(IEnumerable<string> names, string pattern)
+    {
+        var entries = new List<RouteMiddlewareEntry>();
+        foreach (var name in names)
+        {
+            var colon = name.IndexOf(':');
+            var alias = (colon < 0 ? name : name[..colon]).Trim();
+            var parameters = colon < 0 ? [] : name[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries);
+            if (!Aliases.TryGetValue(alias, out var type))
+                throw new InvalidOperationException($"Unknown route middleware: {alias} ({pattern}).");
+            if (parameters.Length > 0 && !typeof(IParameterizedRouteMiddleware).IsAssignableFrom(type))
+                throw new InvalidOperationException(
+                    $"Route middleware '{alias}' ({type.Name}) does not take parameters, but '{name}' passes some ({pattern}). Implement IParameterizedRouteMiddleware to accept them.");
+            entries.Add(new(type, parameters));
+        }
+        return [.. entries];
+    }
 }
 
-internal sealed record RouteMiddlewareMetadata(Type[] Middleware);
+internal sealed record RouteMiddlewareEntry(Type Type, string[] Parameters);
+
+internal sealed record RouteMiddlewareMetadata(RouteMiddlewareEntry[] Middleware);
 
 internal static class RouteMiddlewarePipeline
 {
@@ -191,11 +222,13 @@ internal static class RouteMiddlewarePipeline
         if (metadata is null) return next();
 
         Func<Task> pipeline = next;
-        foreach (var type in metadata.Middleware.Reverse())
+        foreach (var entry in metadata.Middleware.Reverse())
         {
             var inner = pipeline;
-            var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, type);
-            pipeline = () => middleware.Handle(context, inner);
+            var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, entry.Type);
+            pipeline = middleware is IParameterizedRouteMiddleware parameterized
+                ? () => parameterized.Handle(context, inner, entry.Parameters)
+                : () => middleware.Handle(context, inner);
         }
         return pipeline();
     }

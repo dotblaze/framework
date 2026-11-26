@@ -35,6 +35,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Logging](logging.md) | `Log::info('message')` | `Log.Info("message")` |
 | [Mail](mail.md) | `Mail::to($user)->send(new OrderShipped($order))` | `await Mail.To(user).Send(new OrderShipped { Order = order })` |
 | [Middleware](middleware.md) | `Route::middleware('auth')` | `.Middleware("auth")` |
+| [Middleware Parameters](middleware.md#middleware-parameters) | `->middleware('role:admin,editor')` | `.Middleware("role:admin,editor")` |
 | [Migrations](migrations.md) | `Schema::create('posts', ...)` | `Schema.Create("posts", t => ...)` |
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |

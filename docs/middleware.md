@@ -7,6 +7,7 @@
     - [Ensure Email Is Verified (`verified`)](#ensure-email-is-verified)
     - [Validate Signature (`signed`)](#validate-signature)
 - [Defining Middleware](#defining-middleware)
+    - [Middleware Parameters](#middleware-parameters)
 - [Registering Middleware](#registering-middleware)
     - [Middleware Aliases](#middleware-aliases)
     - [Assigning Middleware to Routes](#assigning-middleware-to-routes)
@@ -103,6 +104,38 @@ public sealed class LogRequests(ILogger<LogRequests> logger) : IRouteMiddleware
 }
 ```
 
+<a name="middleware-parameters"></a>
+
+### Middleware Parameters
+
+Like Laravel's `role:editor`, a middleware can take parameters after its alias. Implement `IParameterizedRouteMiddleware` (or run `dotblaze make:middleware EnsureRole --parameters`); the text after the colon is split on commas and passed as `parameters`:
+
+```csharp
+public sealed class EnsureRole : IParameterizedRouteMiddleware
+{
+    public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+    {
+        // Assumes the User model has a Role property.
+        if (!parameters.Contains(Auth.User<User>()?.Role))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        await next();
+    }
+}
+```
+
+```csharp
+Route.AliasMiddleware<EnsureRole>("role");
+
+Route.Get<ReportController>("/reports", c => c.Index).Middleware("auth", "role:admin,editor");   // ["admin", "editor"]
+Route.Middleware("auth", "role:admin").Group(() => { ... });
+```
+
+Spaces around the values are trimmed. Used without a colon (`"role"`), the middleware receives an empty array. Passing parameters to a middleware that does not implement `IParameterizedRouteMiddleware` throws an `InvalidOperationException` when the application starts, like an unknown alias.
+
 <a name="registering-middleware"></a>
 
 ## Registering Middleware
@@ -180,7 +213,6 @@ Because route middleware runs before MVC filters, a guest posting to a route pro
 ## Not Yet Available
 
 > [!NOTE]
-> - Middleware parameters, such as Laravel's `throttle:60,1` or `role:admin`, are not supported. An alias is a plain name.
 > - There are no `web` and `api` middleware groups; CSRF protection applies to every controller action (see [CSRF protection](csrf.md)).
 > - There is no `can:update,post` middleware alias; use `.Can("update", "post")` on the route instead (see [authorization](authorization.md#via-middleware)), which runs after model binding.
-> - There is no `throttle` middleware; see [rate limiting](rate-limiting.md) for the `RateLimiter` facade.
+> - There is no built-in `throttle` middleware; write one with [parameters](#middleware-parameters) and the [`RateLimiter`](rate-limiting.md) facade.

@@ -149,7 +149,7 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | `make:migration name` | `database/migrations` | `--create=table`, `--table=table`. See [Migrations](migrations.md#generating-migrations). |
 | `make:seeder Name` | `database/seeders` | |
 | `make:request Name` | `app/Http/Requests` | |
-| `make:middleware Name` | `app/Http/Middleware` | |
+| `make:middleware Name` | `app/Http/Middleware` | `--parameters`: implements `IParameterizedRouteMiddleware` (`role:admin,editor`). |
 | `make:provider Name` | `app/Providers` | |
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |

@@ -119,6 +119,7 @@ public class GeneratorTest
             ["make:request", "StorePostRequest"],
             ["make:seeder", "PostSeeder"],
             ["make:middleware", "EnsureAdmin"],
+            ["make:middleware", "EnsureRole", "--parameters"],
             ["make:provider", "BillingServiceProvider"],
             ["make:command", "SendEmailsCommand"],
             ["make:migration", "add_votes_to_posts_table"],
