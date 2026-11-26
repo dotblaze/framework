@@ -2,7 +2,7 @@ using SampleApp.Controllers;
 
 namespace SampleApp.Routes;
 
-/// <summary>Login, registration, and logout routes, registered by app/Providers/RouteServiceProvider.</summary>
+/// <summary>Authentication routes (login, registration, password reset, email verification), registered by app/Providers/RouteServiceProvider.</summary>
 public static class AuthRoutes
 {
     public static void Map()
@@ -13,10 +13,19 @@ public static class AuthRoutes
             Route.Post<AuthController>("/login", c => c.Login);
             Route.Get<AuthController>("/register", c => c.ShowRegister).Name("register");
             Route.Post<AuthController>("/register", c => c.Register);
+
+            Route.Get<PasswordResetController>("/forgot-password", c => c.Forgot).Name("password.request");
+            Route.Post<PasswordResetController>("/forgot-password", c => c.SendLink).Name("password.email");
+            Route.Get<PasswordResetController>("/reset-password/{token}", c => c.Show).Name("password.reset");
+            Route.Post<PasswordResetController>("/reset-password", c => c.Store).Name("password.store");
         });
 
         Route.Middleware("auth").Group(() =>
         {
+            Route.Get<EmailVerificationController>("/verify-email", c => c.Notice).Name("verification.notice");
+            Route.Get<EmailVerificationController>("/verify-email/{id}/{hash}", c => c.Verify).Name("verification.verify").Middleware("signed");
+            Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send).Name("verification.send");
+
             Route.Post<AuthController>("/logout", c => c.Logout).Name("logout");
         });
     }

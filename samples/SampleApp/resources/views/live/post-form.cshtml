@@ -1,0 +1,29 @@
+@model PostForm
+<form method="post" action="@Route("posts.store")" live:submit="Save" class="space-y-4">
+    @Csrf()
+    <label class="block">
+        <span class="text-sm font-medium">Title</span>
+        <input type="text" name="Title" live:model.blur="Title" value="@(Model.Title == "" ? Old("Title") : Model.Title)" class="mt-1 w-full rounded border p-2" />
+        @if ((Model.Error("Title") ?? Error("Title")) is string titleError) { <span class="mt-1 block text-sm text-red-600">@titleError</span> }
+    </label>
+    <label class="block">
+        <span class="text-sm font-medium">Body</span>
+        <textarea name="Body" rows="8" live:model.blur="Body" class="mt-1 w-full rounded border p-2">@(Model.Body == "" ? Old("Body") : Model.Body)</textarea>
+        @if ((Model.Error("Body") ?? Error("Body")) is string bodyError) { <span class="mt-1 block text-sm text-red-600">@bodyError</span> }
+    </label>
+    <div class="block">
+        <span class="text-sm font-medium">Cover image (optional)</span>
+        <input type="file" accept="image/*" live:model="Cover" class="mt-1 block text-sm" />
+        <span live:loading live:target="Cover" class="text-sm text-gray-500">Uploading&hellip;</span>
+        @if (Model.Cover is not null)
+        {
+            <p class="mt-1 text-sm text-gray-600" data-cover>@Model.Cover.Name (@(Model.Cover.Size / 1024) KB)
+                <button type="button" live:click="RemoveCover" class="text-red-600">Remove</button></p>
+        }
+        @if (Model.Error("Cover") is string coverError) { <span class="mt-1 block text-sm text-red-600">@coverError</span> }
+    </div>
+    <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">
+        <span live:loading.remove live:target="Save">Save</span>
+        <span live:loading live:target="Save">Saving&hellip;</span>
+    </button>
+</form>

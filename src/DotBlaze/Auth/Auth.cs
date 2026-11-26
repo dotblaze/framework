@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 
 namespace DotBlaze;
@@ -13,6 +14,13 @@ public interface IAuthenticatable
 {
     object GetAuthIdentifier() => GetType().GetProperty("Id")!.GetValue(this)!;
     string GetAuthPassword() => (string)GetType().GetProperty("Password")!.GetValue(this)!;
+
+    /// <summary>The "remember me" token: the RememberToken property (remember_token column).</summary>
+    string? GetRememberToken() => (string?)RememberTokenProperty().GetValue(this);
+    void SetRememberToken(string token) => RememberTokenProperty().SetValue(this, token);
+
+    private PropertyInfo RememberTokenProperty() => GetType().GetProperty("RememberToken")
+        ?? throw new InvalidOperationException($"{GetType().Name} needs a RememberToken property (t.RememberToken() in the users migration) to use \"remember me\".");
 }
 
 /// <summary>Laravel-style auth on top of ASP.NET Core cookie authentication.</summary>
@@ -38,14 +46,19 @@ public sealed class AuthOptions(AppAssembly app, IConfiguration config)
 
     public string Home => config["auth:home"] ?? "/";
     public string LoginPath => config["auth:login"] ?? "/login";
+    /// <summary>How long the "remember me" cookie lasts (auth.remember_days, default 400: the most browsers allow).</summary>
+    public TimeSpan RememberFor => TimeSpan.FromDays(config.GetValue("auth:remember_days", 400));
 
     // Comparison hash used when the user is not found, so response time does not reveal registered emails.
     internal Lazy<string> DummyHash { get; } = new(() => Hash.Make(Guid.NewGuid().ToString()));
 }
 
-internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions options)
+internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions options, IDataProtectionProvider protection)
 {
     const string UserKey = "dotblaze.auth.user";
+    internal const string RememberCookie = ".dotblaze.remember";
+
+    readonly IDataProtector rememberProtector = protection.CreateProtector("DotBlaze.Remember");
 
     HttpContext Context => accessor.HttpContext ?? throw new InvalidOperationException("Auth can only be used inside an HTTP request.");
 
@@ -73,28 +86,84 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     public async Task Login(IAuthenticatable user, bool remember)
     {
+        // The session cookie always ends with the browser session / auth.lifetime; "remember me" is a separate long-lived cookie.
+        await SignIn(user);
+        if (remember)
+        {
+            if (string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
+            Context.Response.Cookies.Append(RememberCookie, rememberProtector.Protect(RememberValue(user)), new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Context.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.Add(options.RememberFor),
+                IsEssential = true,
+            });
+        }
+    }
+
+    async Task SignIn(IAuthenticatable user)
+    {
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!)],
             CookieAuthenticationDefaults.AuthenticationScheme);
-        await Context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = remember });
+        await Context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         Context.Items[UserKey] = user;
     }
 
     public async Task Logout()
     {
+        // Like Laravel: a new token on logout invalidates "remember me" cookies on every device.
+        if (User is { } user && HasRememberToken(user) && !string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
         await Context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Context.Response.Cookies.Delete(RememberCookie);
         Context.Items.Remove(UserKey);
     }
 
-    /// <summary>Middleware: load the user from the cookie once per request.</summary>
+    /// <summary>Middleware: load the user from the session cookie, or log in again from the "remember me" cookie.</summary>
     internal async Task LoadUser(HttpContext context)
     {
         var id = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (id is null) return;
-        var user = await FindBy(null, id);
-        if (user is not null) context.Items[UserKey] = user;
-        else await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);   // user has been deleted
+        if (id is not null)
+        {
+            var user = await FindBy(null, id);
+            if (user is not null) context.Items[UserKey] = user;
+            else await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);   // user has been deleted
+            return;
+        }
+
+        if (context.Request.Cookies[RememberCookie] is not { Length: > 0 } cookie) return;
+        if (await FromRememberCookie(cookie) is { } remembered) await SignIn(remembered);
+        else context.Response.Cookies.Delete(RememberCookie);
     }
+
+    async Task<IAuthenticatable?> FromRememberCookie(string cookie)
+    {
+        string value;
+        try { value = rememberProtector.Unprotect(cookie); }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
+
+        var parts = value.Split('|');
+        if (parts.Length != 3 || await FindBy(null, parts[0]) is not { } user || !HasRememberToken(user)) return null;
+        // The password hash is part of the cookie, so changing the password logs out remembered devices.
+        return FixedEquals(value, RememberValue(user)) ? user : null;
+    }
+
+    string RememberValue(IAuthenticatable user) =>
+        $"{user.GetAuthIdentifier()}|{user.GetRememberToken()}|{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())))[..16]}";
+
+    static bool FixedEquals(string a, string b) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+        System.Text.Encoding.UTF8.GetBytes(a), System.Text.Encoding.UTF8.GetBytes(b));
+
+    static bool HasRememberToken(IAuthenticatable user) => user.GetType().GetProperty("RememberToken") is not null;
+
+    static Task CycleRememberToken(IAuthenticatable user)
+    {
+        user.SetRememberToken(Str.Random(60));
+        return user is IModel model ? model.SaveQuietly() : Task.CompletedTask;
+    }
+
+    /// <summary>Find a user by column values (e.g. Email), for password reset and similar flows.</summary>
+    internal Task<IAuthenticatable?> FindUser(Dictionary<string, object?> where) => FindBy(where);
 
     Task<IAuthenticatable?> FindBy(Dictionary<string, object?>? where, object? id = null)
     {

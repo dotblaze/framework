@@ -23,12 +23,19 @@
   <!-- make:auth copies the sample app's auth code, so the generated files are the ones SampleApp.Tests exercises. -->
   <ItemGroup>
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/AuthController.cs" LogicalName="auth/app/Http/Controllers/AuthController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/PasswordResetController.cs" LogicalName="auth/app/Http/Controllers/PasswordResetController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/EmailVerificationController.cs" LogicalName="auth/app/Http/Controllers/EmailVerificationController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/LoginRequest.cs" LogicalName="auth/app/Http/Requests/LoginRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/RegisterRequest.cs" LogicalName="auth/app/Http/Requests/RegisterRequest.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ForgotPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ForgotPasswordRequest.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ResetPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ResetPasswordRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/routes/auth.cs" LogicalName="auth/routes/auth.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/_Field.cshtml" LogicalName="auth/resources/views/_Field.cshtml" />
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Login.cshtml" LogicalName="auth/resources/views/auth/Login.cshtml" />
     <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Register.cshtml" LogicalName="auth/resources/views/auth/Register.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ForgotPassword.cshtml" LogicalName="auth/resources/views/auth/ForgotPassword.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ResetPassword.cshtml" LogicalName="auth/resources/views/auth/ResetPassword.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/VerifyEmail.cshtml" LogicalName="auth/resources/views/auth/VerifyEmail.cshtml" />
   </ItemGroup>
 
 </Project>

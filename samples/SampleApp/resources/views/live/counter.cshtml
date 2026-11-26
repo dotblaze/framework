@@ -1,0 +1,7 @@
+@model Counter
+<div class="flex items-center gap-3 rounded border bg-white px-3 py-2">
+    <button type="button" live:click="Decrement" class="rounded bg-gray-200 px-3">&minus;</button>
+    <span class="w-8 text-center font-mono" data-count>@Model.Count</span>
+    <button type="button" live:click="Increment" class="rounded bg-gray-200 px-3">+</button>
+    <span class="text-xs text-gray-500">step @Model.Step</span>
+</div>

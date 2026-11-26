@@ -16,8 +16,7 @@ DotBlaze renders HTML on the server with Razor views, DotBlaze's counterpart to 
 
 The build is intentionally small: there is no bundler. The Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`.
 
-> [!NOTE]
-> **Not Yet Available:** Livewire-style live components (server-rendered components that update over HTTP) are planned for Phases 8 and 9 of the [roadmap](roadmap.md).
+For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `@Live.Scripts()` to the layout.
 
 <a name="building-assets"></a>
 

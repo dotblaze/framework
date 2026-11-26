@@ -1,0 +1,238 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace SampleApp.Tests;
+
+/// <summary>Drives a live component over HTTP the way live.js does: snapshot + checksum + updates + calls.</summary>
+public sealed class LiveDriver
+{
+    readonly HttpClient browser;
+    readonly string token;
+
+    public string Snapshot { get; private set; }
+    public string Checksum { get; private set; }
+    public string Html { get; private set; } = "";
+    public JsonElement Effects { get; private set; }
+    public JsonNode Data => JsonNode.Parse(Snapshot)!["data"]!;
+    public JsonNode Memo => JsonNode.Parse(Snapshot)!["memo"]!;
+
+    LiveDriver(HttpClient browser, string token, string snapshot, string checksum)
+    {
+        this.browser = browser;
+        this.token = token;
+        Snapshot = snapshot;
+        Checksum = checksum;
+    }
+
+    /// <summary>Every live component on the page, in order.</summary>
+    public static async Task<List<LiveDriver>> On(HttpClient browser, string page)
+    {
+        var html = await browser.GetStringAsync(page);
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "<meta name=\"live-token\" content=\"([^\"]+)\"").Groups[1].Value);
+        Assert.False(string.IsNullOrEmpty(token), "No @Live.Scripts() on " + page);
+        return Regex.Matches(html, "live:snapshot=\"([^\"]*)\" live:checksum=\"([^\"]*)\"")
+            .Select(m => new LiveDriver(browser, token, WebUtility.HtmlDecode(m.Groups[1].Value), WebUtility.HtmlDecode(m.Groups[2].Value)))
+            .ToList();
+    }
+
+    public static async Task<LiveDriver> Find(HttpClient browser, string page, string name) =>
+        (await On(browser, page)).FirstOrDefault(c => (string?)c.Memo["name"] == name) ?? throw new Xunit.Sdk.XunitException($"No '{name}' component on {page}.");
+
+    public Task<HttpResponseMessage> Call(string method, params object?[] args) => Send(null, (method, args));
+
+    public Task<HttpResponseMessage> Set(object updates, params (string Method, object?[] Args)[] calls) => Send(updates, calls);
+
+    public async Task<HttpResponseMessage> Send(object? updates, params (string Method, object?[] Args)[] calls)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/_live/update")
+        {
+            Content = JsonContent.Create(new
+            {
+                snapshot = Snapshot,
+                checksum = Checksum,
+                updates = updates ?? new { },
+                calls = calls.Select(c => new { method = c.Method, @params = c.Args }),
+            }),
+        };
+        request.Headers.Add("RequestVerificationToken", token);
+        var response = await browser.SendAsync(request);
+        if (response.IsSuccessStatusCode)
+        {
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Snapshot = json.GetProperty("snapshot").GetString()!;
+            Checksum = json.GetProperty("checksum").GetString()!;
+            Html = json.GetProperty("html").GetString() ?? Html;
+            Effects = json.GetProperty("effects");
+        }
+        return response;
+    }
+
+    public async Task<string> Upload(string name, byte[] content, string contentType)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new(contentType);
+        form.Add(file, "files", name);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = form };
+        request.Headers.Add("RequestVerificationToken", token);
+        var response = await browser.SendAsync(request);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return response.IsSuccessStatusCode ? json.GetProperty("tokens")[0].GetString()! : "error:" + (int)response.StatusCode;
+    }
+
+    public LiveDriver Tampered()
+    {
+        var copy = new LiveDriver(browser, token, Snapshot.Replace("\"Count\":", "\"Count\":10"), Checksum);
+        return copy;
+    }
+}
+
+[Collection("app")]
+public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task Counter_increments_and_keeps_state_between_requests()
+    {
+        var page = await LiveDriver.On(app.Browser(), "/");
+        var group = page.Single(c => (string?)c.Memo["name"] == "counter-group");
+        var counter = page.Single(c => (string?)c.Memo["name"] == "counter");
+
+        Assert.Equal(HttpStatusCode.OK, (await counter.Call("Increment")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await counter.Call("Increment")).StatusCode);
+        Assert.Contains("data-count>2</span>", counter.Html);
+        Assert.Equal(2, (int)counter.Data["Count"]!);
+        Assert.Contains($"live:id=\"{counter.Memo["id"]}\"", counter.Html);
+
+        // The parent re-renders: the existing child stays a placeholder (the browser keeps it), a new one is rendered in full.
+        await group.Set(new { Title = "My counters" }, ("Add", []));
+        Assert.Contains("data-title>My counters</h2>", group.Html);
+        Assert.Contains($"<div live:id=\"{counter.Memo["id"]}\"></div>", group.Html);
+        Assert.Contains("step 2", group.Html);
+        Assert.Single(Regex.Matches(group.Html, "live:snapshot="));
+    }
+
+    [Fact]
+    public async Task Rejects_tampering_locked_properties_unknown_actions_and_missing_csrf()
+    {
+        var counter = (await LiveDriver.On(app.Browser(), "/")).First(c => (string?)c.Memo["name"] == "counter");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await counter.Tampered().Call("Increment")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await counter.Set(new { Step = 100 })).StatusCode);   // [Locked]
+        Assert.Equal(HttpStatusCode.NotFound, (await counter.Call("Nope")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await counter.Call("Mount")).StatusCode);               // lifecycle hooks are not actions
+        Assert.Equal(HttpStatusCode.NotFound, (await counter.Call("Redirect", "https://evil.example")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await counter.Call("ToString")).StatusCode);
+
+        var noToken = await app.Browser().PostAsJsonAsync("/_live/update", new { snapshot = counter.Snapshot, checksum = counter.Checksum });
+        Assert.Equal((HttpStatusCode)419, noToken.StatusCode);
+    }
+
+    [Fact]
+    public async Task Lazy_component_renders_its_placeholder_then_loads()
+    {
+        var author = await app.SignUp("lazy@example.com");
+        await author.Submit("/posts/create", "/posts", new() { ["Title"] = "Lazy", ["Body"] = "x" });
+
+        var html = await app.Browser().GetStringAsync("/");
+        Assert.Contains("Loading stats&hellip;</p>", html);
+        Assert.Contains("live:lazy", html);
+
+        var stats = await LiveDriver.Find(app.Browser(), "/", "post-stats");
+        await stats.Call("__lazyLoad");
+        Assert.Matches(@"\d+ posts by \d+ authors\.", stats.Html);
+        Assert.False((bool)stats.Memo["lazy"]!);
+    }
+
+    [Fact]
+    public async Task Post_form_validates_live_uploads_a_cover_and_redirects_with_flash()
+    {
+        var author = await app.SignUp("live-form@example.com");
+        var form = await LiveDriver.Find(author, "/posts/create", "post-form");
+
+        // Real-time validation of one field (Updated hook) leaves the others alone.
+        await form.Set(new { Title = "" });
+        Assert.Contains("must not be empty", form.Html);
+        Assert.Single(Regex.Matches(form.Html, "must not be empty"));
+
+        await form.Call("Save");
+        Assert.Equal(2, Regex.Matches(form.Html, "must not be empty").Count);
+        Assert.True(form.Effects.GetProperty("redirect").ValueKind == JsonValueKind.Null);
+
+        var notAnImage = await form.Upload("notes.txt", "hello"u8.ToArray(), "text/plain");
+        await form.Set(new { Cover = notAnImage });
+        Assert.Contains("The cover must be an image.", form.Html);
+
+        var cover = await form.Upload("cover.png", [0x89, 0x50, 0x4E, 0x47], "image/png");
+        await form.Set(new { Title = "Live post", Body = "Written live.", Cover = cover });
+        Assert.Contains("cover.png (0 KB)", form.Html);
+        Assert.DoesNotContain("must not be empty", form.Html);
+
+        Assert.Equal(HttpStatusCode.OK, (await form.Call("Save")).StatusCode);
+        var redirect = form.Effects.GetProperty("redirect").GetString()!;
+        Assert.Matches(@"^/posts/\d+$", redirect);
+
+        var show = await author.GetStringAsync(redirect);
+        Assert.Contains("Post created.", show);
+        Assert.Matches(@"<img src=""/storage/covers/\w+\.png""", show);
+        Assert.Equal("Your post \"Live post\" is live", app.LastMailTo("live-form@example.com").Subject);
+
+        // A forged upload token is refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await form.Set(new { Cover = "forged" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_search_filters_paginates_and_deletes_with_the_policy()
+    {
+        var owner = await app.SignUp("searcher@example.com");
+        for (var i = 1; i <= 12; i++)
+            await owner.Submit("/posts/create", "/posts", new() { ["Title"] = $"Searchable {i:00}", ["Body"] = "Body." });
+        await owner.Submit("/posts/create", "/posts", new() { ["Title"] = "Unique zebra", ["Body"] = "Body." });
+
+        var search = await LiveDriver.Find(owner, "/posts", "post-search");
+        await search.Set(new { Search = "zebra" });
+        Assert.Contains("Unique zebra", search.Html);
+        Assert.DoesNotContain("Searchable", search.Html);
+
+        await search.Set(new { Search = "Searchable" });
+        Assert.Contains("Older &rarr;", search.Html);
+        await search.Call("GoToPage", 2);
+        Assert.Equal(2, (int)search.Data["Page"]!);
+        Assert.Equal(2, Regex.Matches(search.Html, "Searchable 0[12]").Count);
+
+        await search.Set(new { Search = "Searchable 0" });   // a new search goes back to page 1
+        Assert.Equal(1, (int)search.Data["Page"]!);
+
+        var id = long.Parse(Regex.Match(search.Html, @"live:click=""Delete\((\d+)\)""").Groups[1].Value);
+        var strangerBrowser = await app.SignUp("stranger-search@example.com");
+        Assert.DoesNotContain("live:click=\"Delete(", await strangerBrowser.GetStringAsync("/posts"));
+        var stranger = await LiveDriver.Find(strangerBrowser, "/posts", "post-search");
+        Assert.Equal(HttpStatusCode.Forbidden, (await stranger.Call("Delete", id)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await search.Call("Delete", id)).StatusCode);
+        Assert.Equal("post-deleted", search.Effects.GetProperty("dispatches")[0].GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/posts/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Events_from_one_component_refresh_another()
+    {
+        var owner = await app.SignUp("events@example.com");
+        await owner.Submit("/posts/create", "/posts", new() { ["Title"] = "Evented", ["Body"] = "Body." });
+
+        var components = await LiveDriver.On(owner, "/notifications");
+        var bell = components.Single(c => (string?)c.Memo["name"] == "notification-bell");
+        var list = components.Single(c => (string?)c.Memo["name"] == "notification-list");
+        Assert.Contains("notifications-read", bell.Memo["listeners"]!.AsArray().Select(x => (string?)x));
+
+        await list.Call("MarkAllRead");
+        var dispatch = list.Effects.GetProperty("dispatches")[0];
+        Assert.Equal("notifications-read", dispatch.GetProperty("name").GetString());
+
+        // live.js sends the event to every listening component.
+        await bell.Call("__dispatch", "notifications-read", null);
+        Assert.Contains("data-unread=\"0\"", bell.Html);
+    }
+}

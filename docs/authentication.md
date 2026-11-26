@@ -19,7 +19,9 @@
 
 ## Introduction
 
-DotBlaze's authentication is modelled on Laravel's session guard and Breeze, built on ASP.NET Core cookie authentication. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth` and `guest` middleware, and password [hashing](hashing.md); the login and registration controllers and views are your own code. Run `dotblaze make:auth` to add a complete, tested implementation to your application: it copies the sample blog's `AuthController`, `LoginRequest`, `RegisterRequest`, login and registration views, and `routes/auth.cs`, and registers the routes in `RouteServiceProvider`.
+DotBlaze's authentication is modelled on Laravel's session guard and Breeze, built on ASP.NET Core cookie authentication. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth`, `guest`, and `verified` middleware, "remember me" tokens, the [`Password`](passwords.md) broker, and password [hashing](hashing.md); the controllers and views are your own code. Run `dotblaze make:auth` to add a complete, tested implementation to your application: it copies the sample blog's login, registration, [password reset](passwords.md), and [email verification](verification.md) controllers, requests, views, and `routes/auth.cs`, and registers the routes in `RouteServiceProvider` (see [console](console.md#authentication-scaffolding)).
+
+Related pages: [Authorization](authorization.md) (Gate and policies), [Resetting Passwords](passwords.md), [Email Verification](verification.md), and [Rate Limiting](rate-limiting.md) (login throttling).
 
 <a name="configuration"></a>
 
@@ -31,7 +33,10 @@ Authentication is configured in `config/auth.json`:
 {
   "home": "/",
   "login": "/login",
-  "lifetime": 120
+  "lifetime": 120,
+  "remember_days": 400,
+  "passwords": { "expire": 60, "throttle": 60 },
+  "verification": { "expire": 60 }
 }
 ```
 
@@ -40,9 +45,12 @@ Authentication is configured in `config/auth.json`:
 | `home` | `/` | Where the `guest` middleware sends users who are already logged in. |
 | `login` | `/login` | Where the `auth` middleware sends guests. |
 | `lifetime` | `120` | Cookie lifetime in minutes. The expiry slides: it is renewed while the user is active. |
+| `remember_days` | `400` | How long the "remember me" cookie lasts. |
+| `passwords.expire`, `passwords.throttle` | `60`, `60` | Reset token lifetime (minutes) and the wait between reset emails (seconds). See [passwords](passwords.md#configuration). |
+| `verification.expire` | `60` | Lifetime of email verification links in minutes. |
 | `model` | (auto) | Full type name of the user model, only needed if several types implement `IAuthenticatable`. |
 
-The authentication cookie is named `.dotblaze.auth`.
+The authentication cookie is named `.dotblaze.auth`; the "remember me" cookie `.dotblaze.remember`.
 
 <a name="the-user-model"></a>
 
@@ -53,16 +61,20 @@ Any [model](models.md) that implements `IAuthenticatable` can log in. By default
 ```csharp
 namespace DotBlazeApp.Models;
 
-public class User : Model<User>, IAuthenticatable
+public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail
 {
     public long Id { get; set; }
     [Fillable] public string Name { get; set; } = "";
     [Fillable] public string Email { get; set; } = "";
+    public DateTime? EmailVerifiedAt { get; set; }
     [Fillable, Hidden, Cast(typeof(Hashed))] public string Password { get; set; } = "";
+    [Hidden] public string? RememberToken { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
 ```
+
+`RememberToken` (the `remember_token` column, `t.RememberToken()` in a migration) is needed for "remember me". `INotifiable`, `ICanResetPassword`, and `IMustVerifyEmail` are for [notifications](notifications.md), [password reset](passwords.md), and [email verification](verification.md); leave out the ones you do not use.
 
 The `Hashed` cast hashes the password when the model is saved (an already hashed value is left alone), and `[Hidden]` keeps it out of JSON. If your properties are named differently, implement the interface's methods yourself:
 
@@ -99,9 +111,15 @@ Route.Middleware("guest").Group(() =>
 Route.Middleware("auth").Group(() =>
 {
     Route.Post<AuthController>("/logout", c => c.Logout).Name("logout");
+});
+
+Route.Middleware("auth", "verified").Group(() =>
+{
     Route.Resource<PostController>("/posts", parameter: "post");
 });
 ```
+
+`routes/auth.cs` from `make:auth` also has the [password reset](passwords.md#routing) and [verification](verification.md#verification-routing) routes.
 
 <a name="registering-users"></a>
 
@@ -116,13 +134,30 @@ namespace SampleApp.Controllers;
 
 public class AuthController : BaseController
 {
+    // Where users go after logging in or registering.
+    const string Home = "/posts";
+
+    // Failed logins allowed per email and IP address before the form is locked for a minute.
+    const int MaxAttempts = 5;
+
     public IActionResult ShowLogin() => View("Login");
 
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        if (await Auth.Attempt(new { request.Email, request.Password }, request.Remember))
-            return Intended("/posts");
+        var key = $"login:{request.Email.ToLowerInvariant()}|{HttpContext.Connection.RemoteIpAddress}";
+        if (await RateLimiter.TooManyAttempts(key, MaxAttempts))
+        {
+            var seconds = await RateLimiter.AvailableIn(key);
+            return Back().WithErrors(new { Email = $"Too many login attempts. Please try again in {seconds} seconds." }).WithInput();
+        }
 
+        if (await Auth.Attempt(new { request.Email, request.Password }, request.Remember))
+        {
+            await RateLimiter.Clear(key);
+            return Intended(Home);
+        }
+
+        await RateLimiter.Hit(key);
         return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
     }
 
@@ -131,8 +166,9 @@ public class AuthController : BaseController
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         var user = await Models.User.Create(new { request.Name, request.Email, request.Password });
+        await user.SendEmailVerificationNotification();
         await Auth.Login(user);
-        return RedirectTo("/posts");
+        return RedirectTo(Home);
     }
 
     public async Task<IActionResult> Logout()
@@ -142,6 +178,8 @@ public class AuthController : BaseController
     }
 }
 ```
+
+Registration sends the [verification email](verification.md); failed logins are [throttled](rate-limiting.md#throttling-logins).
 
 `LoginRequest` and `RegisterRequest` are [form requests](validation.md#creating-form-requests). The login form posts `Email`, `Password`, and a `Remember` checkbox:
 
@@ -223,8 +261,12 @@ Pass `true` as the second argument to keep the user logged in after the browser 
 await Auth.Attempt(new { request.Email, request.Password }, remember: true);
 ```
 
-> [!NOTE]
-> "Remember me" currently makes the authentication cookie persistent; it is still bound by the `lifetime` setting (sliding). Laravel-style long-lived remember tokens stored on the users table are planned for Phase 7.
+Like Laravel, the login cookie itself still ends with the browser session (or after `lifetime` minutes of inactivity). "Remember me" adds a second, encrypted `.dotblaze.remember` cookie that lasts `remember_days` and holds the user id, a random token stored in the `remember_token` column, and a fingerprint of the password hash. When a request arrives without a valid login cookie, DotBlaze logs the user in again from it. The cookie stops working when:
+
+- the user logs out (a new token is saved, which logs out every remembered device), or
+- the password changes (the fingerprint no longer matches).
+
+A user model without a `RememberToken` property throws when `remember` is `true`.
 
 <a name="logging-in-a-user-instance"></a>
 
@@ -249,7 +291,7 @@ public async Task<IActionResult> Logout()
 }
 ```
 
-Log out from a `POST` route with a CSRF-protected form, never from a link:
+Logging out also deletes the "remember me" cookie and replaces the user's remember token. Log out from a `POST` route with a CSRF-protected form, never from a link:
 
 ```html
 <form method="post" action="@Route("logout")">
@@ -263,4 +305,4 @@ Log out from a `POST` route with a CSRF-protected form, never from a link:
 ## Not Yet Available
 
 > [!NOTE]
-> Planned for Phase 7: authorization with `Gate` and policies (including `.Can()` on routes), long-lived remember-me tokens, login rate limiting, password reset, and email verification. API token authentication is planned for a later, separate package.
+> API token authentication (an `api` guard), two-factor authentication, and social login are planned for later, separate packages.

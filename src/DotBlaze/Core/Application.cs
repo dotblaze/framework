@@ -42,6 +42,7 @@ public sealed class Application
         var appAssembly = Assembly.Load(new AssemblyName(builder.Environment.ApplicationName));
         AddCore(builder.Services, builder.Configuration, appAssembly, root);
         AddWeb(builder.Services, builder.Configuration);
+        builder.Services.AddSingleton(new RunMode(Console: command is not null));
 
         var providers = new AppAssembly(appAssembly).Types(typeof(Provider))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
@@ -59,6 +60,8 @@ public sealed class Application
             return Task.CompletedTask;
         }).GetAwaiter().GetResult();
         app.Services.GetRequiredService<RouteRegistry>().Map(app);
+        app.MapHub<BroadcastHub>(app.Configuration["broadcasting:path"] ?? "/broadcasting");
+        LiveEndpoints.Map(app);
 
         return new Application(app, command);
     }
@@ -98,8 +101,22 @@ public sealed class Application
         services.AddSingleton<StorageManager>();
 
         services.AddSingleton<RouteRegistry>();
+        services.AddSingleton<UrlGenerator>();
         services.AddSingleton<AuthOptions>();
         services.AddScoped<AuthManager>();
+        services.AddSingleton<GateRegistry>();
+        services.AddSingleton<CacheManager>();
+        services.AddSingleton<RateLimiterStore>();
+
+        services.AddSingleton<ArrayTransport>();
+        services.AddScoped<IMailer, MailManager>();
+        services.AddSingleton<INotificationDispatcher, NotificationSender>();
+
+        services.AddSingleton<LiveRegistry>();
+        services.AddSingleton<LiveUploads>();
+
+        // Packages chosen by configuration (e.g. DotBlaze.Redis); registered last so their key store etc. win.
+        Packages.Register(services, config);
 
         if (config["app:locale"] is { Length: > 0 } locale)
             FluentValidation.ValidatorOptions.Global.LanguageManager.Culture = new CultureInfo(locale);
@@ -111,6 +128,7 @@ public sealed class Application
             {
                 o.ModelBinderProviders.Insert(0, new ModelBinderProvider());
                 o.Filters.Add<FlashFilter>();
+                o.Filters.Add<GateFilter>();
                 o.Filters.Add<FormRequestFilter>();
                 o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
             })
@@ -132,6 +150,9 @@ public sealed class Application
             o.SlidingExpiration = true;
         });
         services.AddAuthorization();
+        services.AddSignalR();
+        services.AddSingleton<IViewRenderer, ViewRenderer>();
+        services.AddScoped<LiveManager>();
 
         if (config.GetValue("queue:worker", false)) services.AddHostedService<QueueWorkerService>();
     }
@@ -167,6 +188,13 @@ public sealed class Application
             {
                 context.Response.Clear();
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
+            }
+            catch (AuthorizationException e) when (!context.Response.HasStarted)
+            {
+                context.Response.Clear();
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                if (context.Request.WantsJson()) await context.Response.WriteAsJsonAsync(new { message = e.Message });
+                else await context.Response.WriteAsync("403 | " + e.Message);
             }
         });
         app.UseRouting();

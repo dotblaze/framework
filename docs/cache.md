@@ -1,0 +1,195 @@
+# Cache
+
+- [Introduction](#introduction)
+- [Configuration](#configuration)
+    - [Drivers](#drivers)
+- [Cache Usage](#cache-usage)
+    - [Retrieving Items](#retrieving-items-from-the-cache)
+    - [Storing Items](#storing-items-in-the-cache)
+    - [Retrieve and Store](#retrieve-store)
+    - [Incrementing and Decrementing](#incrementing-decrementing-values)
+    - [Removing Items](#removing-items-from-the-cache)
+    - [Accessing Multiple Stores](#accessing-multiple-cache-stores)
+- [Atomic Locks](#atomic-locks)
+- [Testing](#testing)
+- [Custom Drivers](#custom-drivers)
+
+<a name="introduction"></a>
+
+## Introduction
+
+The `Cache` facade is Laravel's cache: store the result of slow work (queries, API calls) for a while and read it back fast. Values are stored as JSON, so anything System.Text.Json can serialize works.
+
+```csharp
+var count = await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => Post.Query().Count());
+```
+
+<a name="configuration"></a>
+
+## Configuration
+
+`config/cache.json`:
+
+```json
+{
+  "default": "memory",
+  "prefix": "cache:",
+  "stores": {
+    "memory": { "driver": "memory" },
+    "redis": { "driver": "redis", "connection": "cache" }
+  }
+}
+```
+
+| Key | Description |
+|---|---|
+| `default` | The store used by the facade. Defaults to `memory`. |
+| `prefix` | Prepended to every key (also `stores.*.prefix` per store). |
+| `stores.*.driver` | `memory` or `redis`. |
+| `stores.*.connection` | For `redis`: the [Redis connection](redis.md#configuration). |
+| `limiter` | The store the [rate limiter](rate-limiting.md) uses. Defaults to `default`. |
+
+<a name="drivers"></a>
+
+### Drivers
+
+| Driver | |
+|---|---|
+| `memory` | In the process. Fast, but each server (and each `queue:work` process) has its own, and it is empty after a restart. |
+| `redis` | Shared by every server. Needs the `DotBlaze.Redis` package, see [Redis](redis.md). |
+
+With more than one server, use `redis`, so that `Cache.Forget`, counters, and locks mean the same thing everywhere.
+
+<a name="cache-usage"></a>
+
+## Cache Usage
+
+<a name="retrieving-items-from-the-cache"></a>
+
+### Retrieving Items
+
+```csharp
+var name = await Cache.Get<string>("user:1:name");               // null when missing
+var theme = await Cache.Get("user:1:theme", "light");            // with a fallback
+var stats = await Cache.Get<DashboardStats>("dashboard");        // any JSON-serializable type
+
+if (await Cache.Has("dashboard")) { ... }
+if (await Cache.Missing("dashboard")) { ... }
+```
+
+<a name="storing-items-in-the-cache"></a>
+
+### Storing Items
+
+```csharp
+await Cache.Put("dashboard", stats, TimeSpan.FromMinutes(10));
+await Cache.Put("settings", settings);            // no ttl: forever
+await Cache.Forever("settings", settings);
+
+var added = await Cache.Add("welcome-sent:1", true, TimeSpan.FromDays(1));   // only if missing (atomic)
+```
+
+<a name="retrieve-store"></a>
+
+### Retrieve and Store
+
+`Remember` returns the cached value, or runs the callback, stores its result, and returns it:
+
+```csharp
+var users = await Cache.Remember("users.active", TimeSpan.FromMinutes(5), async () =>
+    (await User.Where(u => u.Active).Get()).ToList());
+
+var config = await Cache.RememberForever("remote-config", () => FetchRemoteConfig());
+```
+
+`Pull` reads a value and deletes it:
+
+```csharp
+var code = await Cache.Pull<string>("login-code:1");
+```
+
+<a name="incrementing-decrementing-values"></a>
+
+### Incrementing and Decrementing
+
+Counters are atomic on every driver. A missing key counts as `0`, and the key's expiry is kept:
+
+```csharp
+await Cache.Increment("visits");
+await Cache.Increment("visits", 5);
+await Cache.Decrement("stock:42");
+var visits = await Cache.Get<long>("visits");
+```
+
+<a name="removing-items-from-the-cache"></a>
+
+### Removing Items
+
+```csharp
+await Cache.Forget("dashboard");
+await Cache.Flush();   // every key of the store's prefix
+```
+
+`dotblaze cache:clear [store]` flushes a store from the command line. On `redis` with an empty prefix, `Flush` empties the whole Redis database, like Laravel; keep a prefix when the database is shared.
+
+<a name="accessing-multiple-cache-stores"></a>
+
+### Accessing Multiple Stores
+
+```csharp
+var value = await Cache.Store("redis").Get<string>("key");
+await Cache.Store("memory").Put("key", "value", TimeSpan.FromSeconds(30));
+```
+
+<a name="atomic-locks"></a>
+
+## Atomic Locks
+
+A lock makes sure only one process does something at a time, across servers when the store is `redis`:
+
+```csharp
+var ran = await Cache.Lock("reports:daily", TimeSpan.FromMinutes(5)).Get(async () =>
+{
+    await BuildDailyReport();
+});   // false if another process holds the lock
+
+await Cache.Lock("invoice:42", TimeSpan.FromSeconds(30)).Block(TimeSpan.FromSeconds(10), async () =>
+{
+    await ChargeInvoice(42);
+});   // waits up to 10 seconds, otherwise TimeoutException
+```
+
+Without a callback, `Get()` returns whether you got the lock and `Release()` frees it. The lock expires after its ttl even if it is never released. Only the owner can release it; to release it in another process, pass the owner along:
+
+```csharp
+var lockHandle = Cache.Lock("import", TimeSpan.FromMinutes(10));
+if (await lockHandle.Get())
+    await new ImportJob { LockOwner = lockHandle.Owner }.Dispatch();
+
+// in the job
+await Cache.Lock("import", TimeSpan.FromMinutes(10), LockOwner).Release();
+```
+
+<a name="testing"></a>
+
+## Testing
+
+`Cache.Fake()` gives the current test flow an empty in-memory cache (every store name maps to it), so tests do not see each other's values:
+
+```csharp
+var cache = Cache.Fake();
+await service.RefreshDashboard();
+Assert.NotNull(await cache.Get<DashboardStats>("dashboard"));
+```
+
+See [Fakes](mocking.md) for where fakes apply.
+
+<a name="custom-drivers"></a>
+
+## Custom Drivers
+
+Implement `ICacheStore` (get, put, add, increment, forget, flush, and locks) and an `ICacheConnector` that creates it from the store's config section, then register the connector under the driver name:
+
+```csharp
+services.AddKeyedSingleton<ICacheConnector, DynamoCacheConnector>("dynamodb");
+```

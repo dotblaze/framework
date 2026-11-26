@@ -1,0 +1,55 @@
+# DotBlaze
+
+A Laravel-style full-stack framework on ASP.NET Core (.NET 10): conventional folders, facades with fakes,
+Eloquent-style models on EF Core, hand-written migrations, queues, mail and notifications, a `dotblaze` CLI
+like Artisan, and Livewire-style live components. Views are Razor with Tailwind CSS and Alpine.js.
+
+```csharp
+public class PostController : BaseController
+{
+    public async Task<IActionResult> Update(Post post, PostRequest request)
+    {
+        await Authorize("update", post);
+        await post.Update(new { request.Title, request.Body });
+        return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post updated.");
+    }
+}
+```
+
+## Getting started
+
+DotBlaze is used internally; the packages are built from this repository. See
+[docs/installation.md](docs/installation.md), then:
+
+```shell
+dotblaze new Blog
+cd Blog
+dotblaze make:auth
+dotblaze migrate
+dotblaze serve
+```
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `src/DotBlaze` | The framework (one package; modules per folder). |
+| `src/DotBlaze.Database.*`, `src/DotBlaze.Storage.S3`, `src/DotBlaze.Redis` | Driver packages, loaded when the configuration uses them. |
+| `src/DotBlaze.Cli` | The `dotblaze` tool. |
+| `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`). |
+| `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
+| `tests/` | `DotBlaze.Tests`, `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
+| `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md)). |
+| `PLAN.md` | Design decisions and the roadmap (in Indonesian). |
+
+## Tests
+
+```shell
+dotnet test tests/DotBlaze.Tests
+dotnet test tests/SampleApp.Tests
+dotnet test tests/DotBlaze.Cli.Tests
+```
+
+They run on SQLite by default. CI also runs them on PostgreSQL, MySQL, and SQL Server, with MinIO (S3),
+Mailpit (SMTP), Redis (`DOTBLAZE_TEST_REDIS`), and Chromium for the live components. See
+[.github/workflows/ci.yml](.github/workflows/ci.yml) and [docs/contributions.md](docs/contributions.md).

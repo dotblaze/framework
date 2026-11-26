@@ -11,6 +11,9 @@ public abstract class BaseController : Controller
     /// <summary>Go back to the previous page (local Referer header), or <paramref name="fallback"/>.</summary>
     protected RedirectWith Back(string fallback = "/") => new(RequestExtensions.PreviousUrl(HttpContext, fallback), TempData, HttpContext);
 
+    /// <summary>Gate check for the current user (Laravel's <c>$this->authorize()</c>); throws <see cref="AuthorizationException"/> → 403.</summary>
+    protected Task Authorize(string ability, params object?[] arguments) => Gate.Authorize(ability, arguments);
+
     protected RedirectWith RedirectTo(string url) => new(url, TempData, HttpContext);
 
     protected RedirectWith RedirectRoute(string name, object? values = null) => new(Url.Route(name, values), TempData, HttpContext);

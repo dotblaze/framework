@@ -181,4 +181,4 @@ The same rules apply as for the built-in fakes: call it in the test method, and 
 
 ## Not Yet Available
 
-Fakes for Mail, Notification, and Cache will arrive with those features (Mail and Notification in Phase 7; Cache with Redis in Phase 10).
+There is no fake for `Gate` (as in Laravel, test authorization with `Gate.ForUser(user)` and real policies). `Mail.Fake()`, `Notification.Fake()`, and `Cache.Fake()` are described with their features: [Mail](mail.md#testing-mail), [Notifications](notifications.md#testing-notifications), and [Cache](cache.md#testing).
