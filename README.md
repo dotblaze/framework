@@ -50,6 +50,6 @@ dotnet test tests/SampleApp.Tests
 dotnet test tests/DotBlaze.Cli.Tests
 ```
 
-They run on SQLite by default. CI also runs them on PostgreSQL, MySQL, and SQL Server, with MinIO (S3),
+They run on SQLite by default. CI also runs them on PostgreSQL, MySQL, and SQL Server, with moto (S3),
 Mailpit (SMTP), Redis (`DOTBLAZE_TEST_REDIS`), and Chromium for the live components. See
 [.github/workflows/ci.yml](.github/workflows/ci.yml) and [docs/contributions.md](docs/contributions.md).

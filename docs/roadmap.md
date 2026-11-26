@@ -44,7 +44,7 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 10 | [Redis](redis.md) (`DotBlaze.Redis`): queue driver, cache store, shared Data Protection keys, SignalR backplane; the [`Cache`](cache.md) facade with atomic counters, locks, and `Cache.Fake()`; the rate limiter on the cache; `cache:clear`; documentation for every module. |
 
 > [!NOTE]
-> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only. The Redis tests (Phase 10) and the browser test of live components (Phases 8–9) run locally when Redis and Chromium are available, and always in CI.
+> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 are exercised by the CI workflow (the `databases` job and the S3 step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only. The Redis tests (Phase 10) and the browser test of live components (Phases 8–9) run locally when Redis and Chromium are available, and always in CI.
 
 <a name="planned"></a>
 
