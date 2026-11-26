@@ -127,10 +127,10 @@ public sealed class Application
         services.AddControllersWithViews(o =>
             {
                 o.ModelBinderProviders.Insert(0, new ModelBinderProvider());
+                o.Conventions.Add(new ControllerTypeConvention());
                 o.Filters.Add<FlashFilter>();
                 o.Filters.Add<GateFilter>();
                 o.Filters.Add<FormRequestFilter>();
-                o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
             })
             .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions));
 

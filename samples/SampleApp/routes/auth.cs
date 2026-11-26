@@ -23,8 +23,8 @@ public static class AuthRoutes
         Route.Middleware("auth").Group(() =>
         {
             Route.Get<EmailVerificationController>("/verify-email", c => c.Notice).Name("verification.notice");
-            Route.Get<EmailVerificationController>("/verify-email/{id}/{hash}", c => c.Verify).Name("verification.verify").Middleware("signed");
-            Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send).Name("verification.send");
+            Route.Get<EmailVerificationController>("/verify-email/{id}/{hash}", c => c.Verify).Name("verification.verify").Middleware("signed", "throttle:6,1");
+            Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send).Name("verification.send").Middleware("throttle:6,1");
 
             Route.Post<AuthController>("/logout", c => c.Logout).Name("logout");
         });

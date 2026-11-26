@@ -23,7 +23,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')` | `Crypt.Encrypt("text")` |
-| [CSRF Protection](csrf.md) | `@csrf` | `@Csrf()` |
+| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
@@ -37,6 +37,10 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Mail](mail.md) | `Mail::to($user)->send(new OrderShipped($order))` | `await Mail.To(user).Send(new OrderShipped { Order = order })` |
 | [Middleware](middleware.md) | `Route::middleware('auth')` | `.Middleware("auth")` |
 | [Middleware Parameters](middleware.md#middleware-parameters) | `->middleware('role:admin,editor')` | `.Middleware("role:admin,editor")` |
+| [Middleware Groups](middleware.md#middleware-groups) | `web` / `api` groups | `web` (default) / `api` groups, `Route.MiddlewareGroup(...)` |
+| [Excluding Middleware](middleware.md#excluding-middleware) | `->withoutMiddleware('csrf')` | `.WithoutMiddleware("csrf")` |
+| [Throttling](middleware.md#throttling-requests) | `->middleware('throttle:60,1')`, `RateLimiter::for('api', ...)` | `.Middleware("throttle:60,1")`, `RateLimiter.For("api", ...)` |
+| [Trim Strings](middleware.md#trim-strings) | `TrimStrings` | `trim-strings` (in `web` and `api`) |
 | [Migrations](migrations.md) | `Schema::create('posts', ...)` | `Schema.Create("posts", t => ...)` |
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |

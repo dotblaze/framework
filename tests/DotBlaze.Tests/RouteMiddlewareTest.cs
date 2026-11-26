@@ -243,3 +243,125 @@ public class LivePersistentMiddlewareTest
         });
     }
 }
+
+[Collection("database")]
+public class BuiltInMiddlewareTest
+{
+    static RouteRegistry Registry()
+    {
+        var registry = new RouteRegistry();
+        registry.Aliases["tag"] = typeof(AddTagHeader);
+        return registry;
+    }
+
+    static string[] Names(RouteMiddlewareEntry[] entries) => [.. entries.Select(e => e.Name)];
+
+    [Fact]
+    public void Groups_expand_and_routes_are_in_web_unless_they_say_otherwise()
+    {
+        var registry = Registry();
+        RouteDefinition Route(params string[] middleware) => new()
+        {
+            Methods = ["GET"], Pattern = "/x", Controller = typeof(object), Action = typeof(object).GetMethod("ToString")!, NamePrefix = "",
+            MiddlewareNames = [.. middleware],
+        };
+
+        Assert.Equal(["trim-strings", "csrf", "auth"], Names(registry.ResolveMiddleware(Route("auth").EffectiveMiddlewareNames, "/x")));
+        Assert.Equal(["trim-strings", "throttle:api", "auth"], Names(registry.ResolveMiddleware(Route("api", "auth").EffectiveMiddlewareNames, "/x")));
+        Assert.Equal(["trim-strings", "auth"], Names(registry.ResolveMiddleware(Route("auth").EffectiveMiddlewareNames, "/x", ["csrf"])));
+
+        registry.MiddlewareGroups["admin"] = ["web", "auth", "tag"];
+        registry.MiddlewareGroups["web"].Add("tag");
+        Assert.Equal(["trim-strings", "csrf", "tag", "auth"], Names(registry.ResolveMiddleware(["web", "admin"], "/x")));   // repeats run once
+
+        registry.MiddlewareGroups["loop"] = ["loop"];
+        Assert.Contains("contains itself", Assert.Throws<InvalidOperationException>(() => registry.ResolveMiddleware(["loop"], "/x")).Message);
+    }
+
+    [Fact]
+    public async Task Trim_strings_trims_query_form_and_json_but_not_passwords()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.QueryString = new QueryString("?q=%20hi%20&Password=%20p%20");
+        http.Request.ContentType = "application/x-www-form-urlencoded";
+        http.Request.Body = new MemoryStream("Name=+Ali+&PasswordConfirmation=+p+&user%5Bcurrent_password%5D=+c+"u8.ToArray());
+        await new TrimStrings().Handle(http, () => Task.CompletedTask);
+        Assert.Equal("hi", http.Request.Query["q"]);
+        Assert.Equal(" p ", http.Request.Query["Password"]);
+        Assert.Equal("Ali", http.Request.Form["Name"]);
+        Assert.Equal(" p ", http.Request.Form["PasswordConfirmation"]);
+        Assert.Equal(" c ", http.Request.Form["user[current_password]"]);
+
+        TrimStrings.Except("Signature");
+        var json = new DefaultHttpContext();
+        json.Request.ContentType = "application/json";
+        json.Request.Body = new MemoryStream("""{"title":"  Hi ","tags":[" a ",1],"author":{"name":" B ","password":" x "},"signature":" s "}"""u8.ToArray());
+        await new TrimStrings().Handle(json, () => Task.CompletedTask);
+        var body = await new StreamReader(json.Request.Body).ReadToEndAsync();
+        Assert.Equal("""{"title":"Hi","tags":["a",1],"author":{"name":"B","password":" x "},"signature":" s "}""", body);
+        Assert.Equal(body.Length, json.Request.ContentLength);
+    }
+
+    [Fact]
+    public async Task Throttle_counts_per_user_or_ip_and_uses_named_limiters()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            Cache.Fake();
+            async Task<int> Request(string[] parameters, string ip = "10.0.0.1")
+            {
+                var http = new DefaultHttpContext { RequestServices = ServiceScope.Current };
+                http.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(ip);
+                http.Response.Body = new MemoryStream();
+                await new ThrottleRequests().Handle(http, () => Task.CompletedTask, parameters);
+                return http.Response.StatusCode;
+            }
+
+            Assert.Equal(200, await Request(["2", "1"]));
+            Assert.Equal(200, await Request(["2", "1"]));
+            Assert.Equal(429, await Request(["2", "1"]));
+            Assert.Equal(200, await Request(["2", "1"], "10.0.0.2"));          // another IP address
+            Assert.Equal(200, await Request(["2", "1", "uploads"]));           // a prefix counts separately
+
+            RateLimiter.For("search", _ => Limit.PerMinute(1).By("everyone"));
+            Assert.Equal(200, await Request(["search"]));
+            Assert.Equal(429, await Request(["search"], "10.0.0.9"));          // shared key
+            RateLimiter.For("open", _ => Limit.None());
+            for (var i = 0; i < 5; i++) Assert.Equal(200, await Request(["open"]));
+            RateLimiter.For("custom", _ => Limit.PerMinute(0).WithResponse(c => c.Response.WriteAsync("slow down")));
+            Assert.Equal(429, await Request(["custom"]));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Request(["missing"]));
+        });
+    }
+
+    sealed class RejectingAntiforgery : Microsoft.AspNetCore.Antiforgery.IAntiforgery
+    {
+        public Microsoft.AspNetCore.Antiforgery.AntiforgeryTokenSet GetAndStoreTokens(HttpContext c) => throw new NotSupportedException();
+        public Microsoft.AspNetCore.Antiforgery.AntiforgeryTokenSet GetTokens(HttpContext c) => throw new NotSupportedException();
+        public Task<bool> IsRequestValidAsync(HttpContext c) => Task.FromResult(false);
+        public Task ValidateRequestAsync(HttpContext c) => throw new NotSupportedException();
+        public void SetCookieTokenAndHeader(HttpContext c) { }
+    }
+
+    [Fact]
+    public async Task Csrf_checks_unsafe_methods_unless_ignored()
+    {
+        async Task<(int Status, bool Reached)> Request(string method, params object[] metadata)
+        {
+            var http = new DefaultHttpContext();
+            http.Request.Method = method;
+            http.Response.Body = new MemoryStream();
+            http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(metadata), "x"));
+            var reached = false;
+            await new ValidateCsrfToken(new RejectingAntiforgery()).Handle(http, () => { reached = true; return Task.CompletedTask; });
+            return (http.Response.StatusCode, reached);
+        }
+
+        Assert.True((await Request("GET")).Reached);
+        Assert.Equal((419, false), await Request("POST"));
+        Assert.Equal((419, false), await Request("DELETE"));
+        Assert.True((await Request("POST", new Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute())).Reached);
+    }
+}

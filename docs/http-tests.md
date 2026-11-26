@@ -41,11 +41,11 @@ Each call to `Browser()` is a new visitor with an empty cookie jar.
 
 ### Submitting Forms and CSRF Tokens
 
-DotBlaze validates an anti-forgery (CSRF) token on every `POST`, `PUT`, `PATCH`, and `DELETE`, so a bare `PostAsync` gets `400 Bad Request`:
+DotBlaze validates an anti-forgery (CSRF) token on every `POST`, `PUT`, `PATCH`, and `DELETE`, so a bare `PostAsync` gets `419`:
 
 ```csharp
 var response = await app.Browser().PostAsync("/register", new FormUrlEncodedContent(fields));
-Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+Assert.Equal((HttpStatusCode)419, response.StatusCode);   // 419 | Page Expired
 ```
 
 Submit forms like a browser does instead: load the page with the form, take the token from its hidden `__RequestVerificationToken` field, and post it with the fields. This extension method does that, and also sends the form page as `Referer` so `Back()` redirects work:

@@ -25,13 +25,13 @@ DotBlaze routes map a URL and an HTTP verb to an action on an MVC controller. In
 Route.Get<PostController>("/posts/{post}", c => c.Show);
 ```
 
-The lambda is never executed against a real controller; DotBlaze only reads which method it names. Under the hood every route becomes an ASP.NET Core conventional MVC endpoint, so controllers are plain MVC controllers (see [controllers](controllers.md)).
+The lambda is never executed against a real controller; DotBlaze only reads which method it names. Under the hood every route becomes an ASP.NET Core conventional MVC endpoint, so controllers are plain MVC controllers (see [controllers](controllers.md)). Each route maps to exactly the controller type it names, so controllers in different namespaces may share a name (`PostController` and `Api.PostController`).
 
 <a name="the-default-route-files"></a>
 
 ### The Default Route Files
 
-Routes are defined in C# in `routes/web.cs`, a static class that is called while the application boots. The application template registers it from `app/Providers/RouteServiceProvider.cs`:
+Routes are defined in C# in `routes/web.cs` and `routes/api.cs`, static classes that are called while the application boots. Routes in `web.cs` get the `web` [middleware group](middleware.md#middleware-groups) (CSRF protection, trimmed input); routes in `api.cs` are under `/api` and get the `api` group instead (no CSRF check, rate limited). The application template registers both from `app/Providers/RouteServiceProvider.cs`:
 
 ```csharp
 // routes/web.cs
@@ -59,11 +59,26 @@ public class RouteServiceProvider : Provider
     public override void Boot(WebApplication app)
     {
         Web.Map();
+        Api.Map();
     }
 }
 ```
 
-Routes may be registered from the `Boot` method of any [service provider](providers.md). They are mapped to endpoints after every provider has booted.
+```csharp
+// routes/api.cs
+public static class Api
+{
+    public static void Map()
+    {
+        Route.Prefix("api").Middleware("api").Name("api.").Group(() =>
+        {
+            Route.Get<Controllers.Api.PostController>("/posts", c => c.Index).Name("posts.index");
+        });
+    }
+}
+```
+
+The groups are decided by the middleware, not by the file: a route is in `web` unless it (or one of its groups) names `web` or `api`. Routes may be registered from the `Boot` method of any [service provider](providers.md). They are mapped to endpoints after every provider has booted.
 
 > [!NOTE]
 > `Microsoft.AspNetCore.Routing` also contains a type called `Route`. The application template adds `<Using Include="DotBlaze.Route" Alias="Route" />` to the project file so that `Route` always means DotBlaze's facade.
@@ -270,8 +285,4 @@ The override is applied to `POST` requests with form content before routing, so 
 ## Not Yet Available
 
 > [!NOTE]
-> The following are planned but not built yet:
->
-> - A separate `routes/api.cs` file with its own middleware group. Today all routes share one pipeline.
->
-> There are no fallback routes, redirect routes (`Route::redirect`), view routes (`Route::view`), or route-level rate limiting.
+> There are no fallback routes, redirect routes (`Route::redirect`), or view routes (`Route::view`). For rate limiting, see the [`throttle` middleware](middleware.md#throttling-requests).

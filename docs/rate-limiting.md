@@ -6,12 +6,13 @@
     - [Manually Incrementing Attempts](#manually-incrementing-attempts)
     - [Clearing Attempts](#clearing-attempts)
 - [Throttling Logins](#throttling-logins)
+- [Throttling Routes](#throttling-routes)
 
 <a name="introduction"></a>
 
 ## Introduction
 
-The `RateLimiter` facade is Laravel's rate limiter: it counts attempts per key within a time window. Only the attempts you record are counted, which is what a login form needs (count failures, clear them on success). For limiting every request to an endpoint, ASP.NET Core's rate limiting middleware can still be added in a provider.
+The `RateLimiter` facade is Laravel's rate limiter: it counts attempts per key within a time window. Only the attempts you record are counted, which is what a login form needs (count failures, clear them on success). To limit every request to a route, use the [`throttle` middleware](middleware.md#throttling-requests), which uses the same counters.
 
 <a name="cache-configuration"></a>
 
@@ -86,3 +87,18 @@ public async Task<IActionResult> Login(LoginRequest request)
 ```
 
 `Cache.Fake()` in a test also gives the rate limiter a fresh, empty store.
+
+<a name="throttling-routes"></a>
+
+## Throttling Routes
+
+The `throttle` middleware counts every request to a route, per user or IP address, and answers `429` over the limit:
+
+```csharp
+Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send).Middleware("throttle:6,1");
+
+RateLimiter.For("uploads", request => Limit.PerMinute(10).By(Auth.Id()));
+Route.Post<UploadController>("/uploads", c => c.Store).Middleware("throttle:uploads");
+```
+
+See [Throttling Requests](middleware.md#throttling-requests) for the parameters, named limiters, and the `api` limiter.

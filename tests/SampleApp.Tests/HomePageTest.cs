@@ -169,10 +169,40 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Api_routes_return_json_with_rate_limit_headers()
+    {
+        var author = await app.SignUp("api@example.com");
+        await author.Submit("/posts/create", "/posts", new() { ["Title"] = "From the API", ["Body"] = "Body" });
+
+        var guest = app.Browser();
+        var list = await guest.GetAsync("/api/posts");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal("60", list.Headers.GetValues("X-RateLimit-Limit").Single());
+        Assert.Equal("59", list.Headers.GetValues("X-RateLimit-Remaining").Single());
+        var json = System.Text.Json.JsonDocument.Parse(await list.Content.ReadAsStringAsync()).RootElement;
+        var first = json.GetProperty("items")[0];
+        Assert.Equal("From the API", first.GetProperty("title").GetString());
+
+        var show = await guest.GetStringAsync("/api/posts/" + first.GetProperty("id").GetInt64());
+        Assert.Contains("\"title\":\"From the API\"", show);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/posts/999999")).StatusCode);
+
+        // Other tests in this class expect no posts.
+        await ServiceScope.Run(app.Services, () => DB.Table("posts").Where("title", "From the API").Delete());
+    }
+
+    [Fact]
     public async Task Post_without_csrf_token_is_rejected()
     {
         var response = await app.Browser().PostAsync("/register", new FormUrlEncodedContent(Registration("csrf@example.com")));
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal((HttpStatusCode)419, response.StatusCode);
+        Assert.Equal("419 | Page Expired", await response.Content.ReadAsStringAsync());
+
+        var json = new HttpRequestMessage(HttpMethod.Post, "/register") { Content = new FormUrlEncodedContent(Registration("csrf@example.com")) };
+        json.Headers.Accept.ParseAdd("application/json");
+        var jsonResponse = await app.Browser().SendAsync(json);
+        Assert.Equal((HttpStatusCode)419, jsonResponse.StatusCode);
+        Assert.Contains("CSRF token mismatch.", await jsonResponse.Content.ReadAsStringAsync());
     }
 
     [Fact]

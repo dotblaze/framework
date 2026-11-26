@@ -30,7 +30,7 @@ public static class Live
 
     /// <summary>
     /// Middleware aliases that are not run again on live updates. Every other middleware of the page's route is
-    /// (persistent middleware); <c>guest</c> and <c>signed</c> are skipped by default.
+    /// (persistent middleware); <c>guest</c>, <c>signed</c>, <c>csrf</c>, and <c>trim-strings</c> are skipped by default.
     /// </summary>
     public static void SkipPersistentMiddleware(params string[] aliases) => Manager.Registry.NonPersistent.UnionWith(aliases);
 
@@ -54,7 +54,7 @@ internal sealed class LiveRegistry
     public Type? TypeOf(string name) => byName.GetValueOrDefault(name);
 
     /// <summary>Route middleware aliases not run again on live updates.</summary>
-    public HashSet<string> NonPersistent { get; } = new(StringComparer.Ordinal) { "guest", "signed" };
+    public HashSet<string> NonPersistent { get; } = new(StringComparer.Ordinal) { "guest", "signed", "csrf", "trim-strings" };
 
     public static string NameOf(Type type) => Naming.Snake(type.Name).Replace('_', '-');
 }

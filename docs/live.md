@@ -217,7 +217,7 @@ A component on these pages stops working as soon as the user's email is no longe
 - Any other refusal (a `403` from `role`) is answered with that status, and the browser fires a `live:error` event; the component keeps its state.
 - `.Can` checks fetch their models again by key and ask the [Gate](authorization.md) again; a refusal answers `403`.
 
-`guest` and `signed` are not run again (a signed link may already have expired). To skip another middleware, for example one that counts requests, call this in a provider's `Boot` method:
+`guest`, `signed` (a signed link may already have expired), `csrf` (updates check the token themselves), and `trim-strings` are not run again. `throttle` is, so live updates count toward the page's limit. To skip another middleware, for example one that counts requests, call this in a provider's `Boot` method:
 
 ```csharp
 Live.SkipPersistentMiddleware("throttle");

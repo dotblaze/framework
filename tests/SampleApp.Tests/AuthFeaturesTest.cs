@@ -38,6 +38,51 @@ public class EmailVerificationTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/posts")).StatusCode);
         Assert.Equal("/posts", (await browser.GetAsync("/verify-email")).Location());
     }
+
+    [Fact]
+    public async Task Resending_the_link_is_throttled_to_six_per_minute()
+    {
+        var browser = app.Browser();
+        await browser.Submit("/register", "/register", BlogApp.Registration("throttle@example.com"));
+        for (var i = 1; i <= 6; i++)
+        {
+            var sent = await browser.Submit("/verify-email", "/email/verification-notification", []);
+            Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
+            Assert.Equal((6 - i).ToString(), sent.Headers.GetValues("X-RateLimit-Remaining").Single());
+        }
+
+        var refused = await browser.Submit("/verify-email", "/email/verification-notification", []);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.InRange(int.Parse(refused.Headers.GetValues("Retry-After").Single()), 1, 60);
+        Assert.Equal("429 | Too Many Attempts.", await refused.Content.ReadAsStringAsync());
+
+        // Another user has their own count.
+        var other = app.Browser();
+        await other.Submit("/register", "/register", BlogApp.Registration("throttle-other@example.com"));
+        Assert.Equal(HttpStatusCode.Redirect, (await other.Submit("/verify-email", "/email/verification-notification", [])).StatusCode);
+    }
+
+    [Fact]
+    public async Task Form_input_is_trimmed_but_passwords_are_not()
+    {
+        var browser = app.Browser();
+        var registered = await browser.Submit("/register", "/register", new()
+        {
+            ["Name"] = "  Trimmed Name  ",
+            ["Email"] = "  trimmed@example.com ",
+            ["Password"] = " spaced password ",
+            ["PasswordConfirmation"] = " spaced password ",
+        });
+        Assert.Equal("/posts", registered.Location());   // the email passed validation after trimming
+
+        string name = "";
+        await ServiceScope.Run(app.Services, async () => name = (await Models.User.Where(u => u.Email == "trimmed@example.com").FirstOrFail()).Name);
+        Assert.Equal("Trimmed Name", name);
+
+        await browser.Submit("/", "/logout", []);
+        var login = await browser.Submit("/login", "/login", new() { ["Email"] = "trimmed@example.com", ["Password"] = " spaced password " });
+        Assert.Equal("/posts", login.Location());   // the password kept its spaces
+    }
 }
 
 [Collection("app")]
