@@ -3,14 +3,14 @@
     <Project Path="samples/SampleApp/SampleApp.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/Rakit.Database.MySql/Rakit.Database.MySql.csproj" />
-    <Project Path="src/Rakit.Database.Postgres/Rakit.Database.Postgres.csproj" />
-    <Project Path="src/Rakit.Database.SqlServer/Rakit.Database.SqlServer.csproj" />
-    <Project Path="src/Rakit.Storage.S3/Rakit.Storage.S3.csproj" />
-    <Project Path="src/Rakit/Rakit.csproj" />
+    <Project Path="src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
+    <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
+    <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
+    <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
+    <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Rakit.Tests/Rakit.Tests.csproj" />
+    <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
     <Project Path="tests/SampleApp.Tests/SampleApp.Tests.csproj" />
   </Folder>
 </Solution>

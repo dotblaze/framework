@@ -1,0 +1,16 @@
+{
+  "default": "local",
+  "disks": {
+    "local": { "driver": "local", "root": "storage/app/private" },
+    "public": { "driver": "local", "root": "storage/app/public", "url": "/storage" },
+    "s3": {
+      "driver": "s3",
+      "key": "${AWS_ACCESS_KEY_ID}",
+      "secret": "${AWS_SECRET_ACCESS_KEY}",
+      "region": "us-east-1",
+      "bucket": "${AWS_BUCKET}",
+      "endpoint": "${AWS_ENDPOINT}",
+      "use_path_style_endpoint": "false"
+    }
+  }
+}

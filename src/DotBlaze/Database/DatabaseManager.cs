@@ -1,0 +1,170 @@
+using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace DotBlaze;
+
+/// <summary>Application assembly: source for auto-discovery of models, migrations, listeners, and providers.</summary>
+public sealed record AppAssembly(Assembly Assembly)
+{
+    public IEnumerable<Type> Types(Type baseType) => Assembly.GetTypes()
+        .Where(t => t is { IsAbstract: false, IsClass: true } && baseType.IsAssignableFrom(t) || IsGenericSubclass(t, baseType));
+
+    static bool IsGenericSubclass(Type t, Type generic)
+    {
+        if (!generic.IsGenericTypeDefinition || t.IsAbstract || !t.IsClass) return false;
+        for (var b = t.BaseType; b is not null; b = b.BaseType)
+            if (b.IsGenericType && b.GetGenericTypeDefinition() == generic) return true;
+        return false;
+    }
+}
+
+/// <summary>Connection configuration from config/database.json. Singleton.</summary>
+public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, AppAssembly app)
+{
+    readonly ConcurrentDictionary<string, (DbContextOptions Options, IDatabaseDriver Driver)> connections = new();
+
+    public string Default => config["database:default"] ?? "sqlite";
+
+    /// <summary>Models per connection; this instance's identity is part of the EF model cache key.</summary>
+    internal ILookup<string, Type> Models { get; } = app.Types(typeof(Model<>))
+        .ToLookup(t => t.GetCustomAttribute<ConnectionAttribute>()?.Name ?? config["database:default"] ?? "sqlite");
+
+    internal (DbContextOptions Options, IDatabaseDriver Driver) Connection(string name) => connections.GetOrAdd(name, n =>
+    {
+        var section = config.GetSection($"database:connections:{n}");
+        if (!section.Exists() && n != "sqlite")
+            throw new InvalidOperationException($"Database connection '{n}' is not defined in config/database.json.");
+
+        var driver = DatabaseDrivers.Resolve(section["driver"] ?? n);
+        var builder = new DbContextOptionsBuilder<DotBlazeDbContext>();
+        driver.Configure(builder, section, env.ContentRootPath);
+        builder.ReplaceService<IModelCacheKeyFactory, DotBlazeModelCacheKeyFactory>();
+        return (builder.Options, driver);
+    });
+}
+
+/// <summary>DbContext per connection within one scope (request, job, command).</summary>
+public sealed class DatabaseManager(DatabaseConfig config) : IAsyncDisposable
+{
+    readonly Dictionary<string, DotBlazeDbContext> contexts = [];
+
+    public string DefaultConnection => config.Default;
+
+    public DotBlazeDbContext Context(string? connection = null)
+    {
+        connection ??= config.Default;
+        if (!contexts.TryGetValue(connection, out var context))
+        {
+            var (options, driver) = config.Connection(connection);
+            contexts[connection] = context = new DotBlazeDbContext(options, connection, driver, config);
+        }
+        return context;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var context in contexts.Values) await context.DisposeAsync();
+    }
+}
+
+public sealed class DotBlazeDbContext : DbContext
+{
+    internal DotBlazeDbContext(DbContextOptions options, string connection, IDatabaseDriver driver, DatabaseConfig config) : base(options)
+    {
+        ConnectionName = connection;
+        Driver = driver;
+        Config = config;
+    }
+
+    public string ConnectionName { get; }
+    internal IDatabaseDriver Driver { get; }
+    internal DatabaseConfig Config { get; }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        foreach (var type in Config.Models[ConnectionName]) ModelConventions.Register(builder, type);
+        // Framework internal tables (created through application migrations, see the create_jobs_table template).
+        builder.Entity<JobRecord>();
+        builder.Entity<FailedJobRecord>();
+        ModelConventions.Apply(builder);
+    }
+}
+
+internal sealed class DotBlazeModelCacheKeyFactory : IModelCacheKeyFactory
+{
+    public object Create(DbContext context, bool designTime) => context is DotBlazeDbContext r
+        ? (r.Config, r.ConnectionName, designTime)
+        : (context.GetType(), designTime);
+}
+
+internal static class ModelConventions
+{
+    public static void Register(ModelBuilder builder, Type type)
+    {
+        var entity = builder.Entity(type);
+        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var cast = prop.GetCustomAttribute<CastAttribute>()?.Type;
+            if (cast is null || !typeof(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter).IsAssignableFrom(cast)) continue;
+
+            // Must be configured here, before EF treats complex types as relations.
+            var property = entity.Property(prop.PropertyType, prop.Name)
+                .HasConversion(CreateConverter(cast));
+            if (cast.IsGenericType && cast.GetGenericTypeDefinition() == typeof(JsonCast<>))
+                property.Metadata.SetValueComparer((Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer)cast
+                    .GetProperty("Comparer", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!);
+        }
+
+        if (typeof(ISoftDeletes).IsAssignableFrom(type))
+        {
+            var p = Expression.Parameter(type, "m");
+            var filter = Expression.Lambda(Expression.Equal(
+                Expression.Property(p, nameof(ISoftDeletes.DeletedAt)), Expression.Constant(null, typeof(DateTime?))), p);
+            entity.HasQueryFilter(filter);
+        }
+    }
+
+    // EF's built-in converters (e.g. EnumToStringConverter<T>) only have constructors with optional parameters.
+    static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter CreateConverter(Type type)
+    {
+        var ctor = type.GetConstructors().FirstOrDefault(c => c.GetParameters().All(p => p.IsOptional))
+            ?? throw new InvalidOperationException($"Cast {type.Name} needs a constructor without required parameters.");
+        return (Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter)ctor.Invoke(ctor.GetParameters().Select(p => p.DefaultValue).ToArray());
+    }
+
+    /// <summary>Plural snake_case table names, snake_case columns, pivot "post_tag" with column "post_id".</summary>
+    public static void Apply(ModelBuilder builder)
+    {
+        foreach (var entity in builder.Model.GetEntityTypes())
+        {
+            if (entity.IsOwned()) continue;
+
+            if (entity.HasSharedClrType && entity.ClrType == typeof(Dictionary<string, object>))
+            {
+                var fks = entity.GetForeignKeys().ToList();
+                if (fks.Count == 2)
+                {
+                    entity.SetTableName(string.Join("_", fks.Select(fk => Naming.Singular(TableOf(fk.PrincipalEntityType))).Order(StringComparer.Ordinal)));
+                    foreach (var fk in fks)
+                        foreach (var prop in fk.Properties)
+                            prop.SetColumnName(Naming.Singular(TableOf(fk.PrincipalEntityType)) + "_id");
+                }
+                continue;
+            }
+
+            entity.SetTableName(TableOf(entity.ClrType));
+
+            foreach (var prop in entity.GetProperties())
+                if (prop.PropertyInfo?.GetCustomAttribute<System.ComponentModel.DataAnnotations.Schema.ColumnAttribute>()?.Name is null)
+                    prop.SetColumnName(Naming.Snake(prop.Name));
+        }
+    }
+
+    internal static string TableOf(IReadOnlyEntityType entity) => TableOf(entity.ClrType);
+
+    internal static string TableOf(Type type) =>
+        type.GetCustomAttribute<System.ComponentModel.DataAnnotations.Schema.TableAttribute>()?.Name
+        ?? Naming.Plural(Naming.Snake(type.Name));
+}

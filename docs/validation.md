@@ -1,0 +1,256 @@
+# Validation
+
+- [Introduction](#introduction)
+- [Validation Quickstart](#validation-quickstart)
+    - [Defining the Routes](#quickstart-defining-the-routes)
+    - [Writing the Form Request](#quickstart-writing-the-form-request)
+    - [Writing the Controller](#quickstart-writing-the-controller)
+    - [Displaying the Validation Errors](#displaying-the-validation-errors)
+    - [Repopulating Forms](#repopulating-forms)
+- [Form Request Validation](#form-request-validation)
+    - [Creating Form Requests](#creating-form-requests)
+    - [Authorizing Form Requests](#authorizing-form-requests)
+    - [Customizing the Error Messages](#customizing-the-error-messages)
+    - [Validation Error Response Format](#validation-error-response-format)
+- [Manually Adding Errors](#manually-adding-errors)
+- [Available Validation Rules](#available-validation-rules)
+- [Localization](#localization)
+
+<a name="introduction"></a>
+
+## Introduction
+
+DotBlaze validates incoming data with form requests, like Laravel's `FormRequest`. The rules themselves are written with [FluentValidation](https://docs.fluentvalidation.net), so instead of strings such as `'required|email'` you write `r.Field(x => x.Email).NotEmpty().EmailAddress()` and the compiler checks the property names.
+
+<a name="validation-quickstart"></a>
+
+## Validation Quickstart
+
+This walk-through follows the post form of the sample blog.
+
+<a name="quickstart-defining-the-routes"></a>
+
+### Defining the Routes
+
+```csharp
+Route.Middleware("auth").Group(() =>
+{
+    Route.Resource<PostController>("/posts", parameter: "post");
+});
+```
+
+<a name="quickstart-writing-the-form-request"></a>
+
+### Writing the Form Request
+
+```csharp
+using FluentValidation;
+
+namespace SampleApp.Requests;
+
+public class PostRequest : FormRequest<PostRequest>
+{
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+
+    public override void Rules(RuleSet<PostRequest> r)
+    {
+        r.Field(x => x.Title).NotEmpty().MaximumLength(255);
+        r.Field(x => x.Body).NotEmpty();
+    }
+}
+```
+
+<a name="quickstart-writing-the-controller"></a>
+
+### Writing the Controller
+
+Take the form request as an action parameter. DotBlaze validates it before the action runs, so inside the action the data is valid:
+
+```csharp
+public async Task<IActionResult> Store(PostRequest request)
+{
+    var post = new Post { UserId = (long)Auth.Id()! };
+    await post.Update(new { request.Title, request.Body });
+    return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post created.");
+}
+```
+
+When validation fails, the action is not called. Instead:
+
+- A normal browser request is redirected back to the previous page (the `Referer`, or `/`) with the errors and the old input flashed.
+- A request that [wants JSON](requests.md#content-negotiation) gets a `422 Unprocessable Entity` response (see [format](#validation-error-response-format)).
+
+<a name="displaying-the-validation-errors"></a>
+
+### Displaying the Validation Errors
+
+Views read the flashed errors with helpers from `DotBlazePage`:
+
+```html
+<input type="text" name="Title" value="@Old("Title", Model.Title)" />
+@if (Error("Title") is string error)
+{
+    <span class="text-sm text-red-600">@error</span>
+}
+```
+
+| Helper | Returns |
+|---|---|
+| `Error(field)` | The first message for the field, or `null`. |
+| `Errors(field)` | All messages for the field (an empty list when there are none). |
+| `HasErrors()` | `true` when any error was flashed. |
+
+```html
+@if (HasErrors())
+{
+    <div class="text-red-600">Please fix the errors below.</div>
+}
+
+@foreach (var message in Errors("Password"))
+{
+    <p>@message</p>
+}
+```
+
+Errors are keyed by property name. Lookups ignore case and underscores, so `Error("title")` and `Error("Title")` are the same.
+
+<a name="repopulating-forms"></a>
+
+### Repopulating Forms
+
+`Old(field, fallback)` returns the value the user submitted, or the fallback when there is none:
+
+```html
+<textarea name="Body">@(Old("Body") ?? Model.Body)</textarea>
+```
+
+Like Laravel, DotBlaze never flashes passwords: any field whose name contains `password` (for example `Password` and `PasswordConfirmation`), the CSRF token, and `_method` are left out of the old input.
+
+Errors and old input are flash data: they are removed at the end of the request that reads them. See [how long flash data lives](responses.md#how-long-flash-data-lives).
+
+<a name="form-request-validation"></a>
+
+## Form Request Validation
+
+<a name="creating-form-requests"></a>
+
+### Creating Form Requests
+
+A form request is a class that derives from `FormRequest<TSelf>`, passing its own type, and implements `Rules`. The sample app keeps them in `app/Http/Requests`:
+
+```csharp
+public class RegisterRequest : FormRequest<RegisterRequest>
+{
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string PasswordConfirmation { get; set; } = "";
+
+    public override void Rules(RuleSet<RegisterRequest> r)
+    {
+        r.Field(x => x.Name).NotEmpty().MaximumLength(255);
+        r.Field(x => x.Email).NotEmpty().EmailAddress().MaximumLength(255)
+            .MustAsync(async (email, _) => !await User.Where(u => u.Email == email).Exists())
+            .WithMessage("This email is already registered.");
+        r.Field(x => x.Password).NotEmpty().MinimumLength(8);
+        r.Field(x => x.PasswordConfirmation).Equal(x => x.Password).WithMessage("The passwords do not match.");
+    }
+}
+```
+
+`RuleSet<T>` is a FluentValidation `AbstractValidator<T>`; `Field(...)` is its `RuleFor(...)`. Add `using FluentValidation;` to get the rule methods. Asynchronous rules such as `MustAsync` are supported, which is how the example checks for a duplicate email in the database.
+
+The properties are filled by MVC model binding from the form, query string, and route values. Form field names must match the property names (case-insensitive): name the confirmation field `PasswordConfirmation`, not `password_confirmation`.
+
+<a name="authorizing-form-requests"></a>
+
+### Authorizing Form Requests
+
+Override `Authorize()` to decide whether the current user may make the request at all. Returning `false` stops the request with an empty `403 Forbidden` response before validation runs:
+
+```csharp
+public override bool Authorize() => Auth.Check();
+```
+
+`Authorize()` is synchronous and has no access to route models; for ownership checks against a bound model, check in the action as the sample's `PostController` does.
+
+<a name="customizing-the-error-messages"></a>
+
+### Customizing the Error Messages
+
+Use FluentValidation's `WithMessage` and `WithName`:
+
+```csharp
+r.Field(x => x.Title).NotEmpty().WithMessage("Every post needs a title.");
+r.Field(x => x.Body).NotEmpty().WithName("Content");   // "'Content' must not be empty."
+```
+
+<a name="validation-error-response-format"></a>
+
+### Validation Error Response Format
+
+For JSON requests, a failed validation returns `422` with the first message and every message per property:
+
+```json
+{
+  "message": "'Email' is not a valid email address.",
+  "errors": {
+    "Email": ["'Email' is not a valid email address."],
+    "Password": ["'Password' must not be empty."]
+  }
+}
+```
+
+Property names in `errors` are kept as declared (PascalCase).
+
+<a name="manually-adding-errors"></a>
+
+## Manually Adding Errors
+
+Some checks only make sense in the action, such as a failed login. Redirect back with `WithErrors` and `WithInput`, and the view helpers show them like any other validation error:
+
+```csharp
+public async Task<IActionResult> Login(LoginRequest request)
+{
+    if (await Auth.Attempt(new { request.Email, request.Password }, request.Remember))
+        return Intended("/posts");
+
+    return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
+}
+```
+
+<a name="available-validation-rules"></a>
+
+## Available Validation Rules
+
+Every FluentValidation validator is available, for example:
+
+| Laravel | DotBlaze (FluentValidation) |
+|---|---|
+| `required` | `.NotEmpty()` |
+| `email` | `.EmailAddress()` |
+| `min:8` (string) | `.MinimumLength(8)` |
+| `max:255` (string) | `.MaximumLength(255)` |
+| `between:1,10` | `.InclusiveBetween(1, 10)` |
+| `in:draft,published` | `.Must(v => new[] { "draft", "published" }.Contains(v))` |
+| `regex:/^\d+$/` | `.Matches(@"^\d+$")` |
+| `same:password` | `.Equal(x => x.Password)` |
+| `unique:users,email` | `.MustAsync(async (email, _) => !await User.Where(u => u.Email == email).Exists())` |
+
+Refer to the [FluentValidation documentation](https://docs.fluentvalidation.net/en/latest/built-in-validators.html) for the full list, conditions (`When`), and custom validators.
+
+<a name="localization"></a>
+
+## Localization
+
+The `locale` key in `config/app.json` sets the language of FluentValidation's built-in messages for the whole application when it starts:
+
+```json
+{
+  "name": "DotBlazeApp",
+  "locale": "id"
+}
+```
+
+Messages set with `WithMessage` are used as written.

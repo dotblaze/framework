@@ -1,0 +1,199 @@
+# Views
+
+- [Introduction](#introduction)
+- [Creating and Rendering Views](#creating-and-rendering-views)
+    - [View Locations](#view-locations)
+    - [Passing Data to Views](#passing-data-to-views)
+- [Layouts](#layouts)
+- [Partials](#partials)
+- [View Helpers](#view-helpers)
+    - [Razor Syntax for Generic Calls](#razor-syntax-for-generic-calls)
+- [Not Yet Available](#not-yet-available)
+
+<a name="introduction"></a>
+
+## Introduction
+
+DotBlaze uses Razor (`.cshtml`) views from ASP.NET Core MVC in place of Blade. Layouts, sections, and partials are standard Razor. DotBlaze adds a base page class, `DotBlazePage<TModel>`, with Blade-style helpers such as `@Route`, `@Csrf`, `@Method`, `@Old`, and `@Error`.
+
+<a name="creating-and-rendering-views"></a>
+
+## Creating and Rendering Views
+
+Return a view from a controller with `View()`:
+
+```csharp
+public class HomeController : BaseController
+{
+    public IActionResult Index() => View(model: Config.Get<string>("app.name"));
+}
+```
+
+```html
+@* resources/views/home/Index.cshtml *@
+@model string
+@{
+    ViewData["Title"] = "Home";
+}
+<h1 class="text-3xl font-bold">Welcome to @Model</h1>
+```
+
+Views are compiled with your application. After changing one, rebuild (or use `dotnet watch`).
+
+<a name="view-locations"></a>
+
+### View Locations
+
+Views live in `resources/views`. DotBlaze searches these locations, in order (`{1}` is the controller name without `Controller`, `{0}` the view name):
+
+```
+resources/views/{1}/{0}.cshtml       e.g. resources/views/post/Show.cshtml
+resources/views/{0}.cshtml           e.g. resources/views/_Field.cshtml
+resources/views/layouts/{0}.cshtml   e.g. resources/views/layouts/app.cshtml
+```
+
+`View()` without a name uses the action name, so `PostController.Show` renders `resources/views/post/Show.cshtml`. Pass a name to render another view of the same controller: `View("Login")`.
+
+The `_ViewImports.cshtml` file at the root of `resources/views` applies to every view below it and makes the DotBlaze helpers available:
+
+```html
+@* resources/views/_ViewImports.cshtml *@
+@using DotBlazeApp
+@using DotBlaze
+@inherits DotBlaze.DotBlazePage<TModel>
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+```
+
+<a name="passing-data-to-views"></a>
+
+### Passing Data to Views
+
+Pass a model to `View(...)` and declare its type with `@model`:
+
+```csharp
+public async Task<IActionResult> Show(Post post)
+{
+    await post.Load(p => p.User);
+    return View(post);
+}
+```
+
+```html
+@model Post
+<h1>@Model.Title</h1>
+<p>by @Model.User?.Name</p>
+```
+
+For small extra values, use `ViewData`, as the views do for the page title. Razor HTML-encodes `@` output by default.
+
+<a name="layouts"></a>
+
+## Layouts
+
+`_ViewStart.cshtml` sets the default layout for every view:
+
+```html
+@* resources/views/_ViewStart.cshtml *@
+@{
+    Layout = "app";
+}
+```
+
+The name `app` resolves to `resources/views/layouts/app.cshtml`, which renders the page with `@RenderBody()`:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"] · @(Config.Get<string>("app.name"))</title>
+    <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
+    <script defer src="~/build/alpine.js" asp-append-version="true"></script>
+</head>
+<body>
+    <nav>
+        @if (Auth.Check())
+        {
+            <span>@(Auth.User<User>()!.Name)</span>
+            <form method="post" action="@Route("logout")">
+                @Csrf()
+                <button type="submit">Log out</button>
+            </form>
+        }
+        else
+        {
+            <a href="@Route("login")">Log in</a>
+        }
+    </nav>
+    <main>
+        @RenderBody()
+    </main>
+</body>
+</html>
+```
+
+Razor sections (`@RenderSection` / `@section`) work as usual. The CSS and Alpine.js build is described in [frontend](frontend.md).
+
+<a name="partials"></a>
+
+## Partials
+
+Use the `<partial>` tag helper. A partial name without a folder is found in `resources/views`. The sample app renders form fields through `_Field.cshtml`, passing a tuple as the model:
+
+```html
+<partial name="_Field" model="@(("Email", "Email", "email", (string?)null))" />
+```
+
+```html
+@* resources/views/_Field.cshtml *@
+@model (string Name, string Label, string Type, string? Value)
+<label class="block">
+    <span class="text-sm font-medium">@Model.Label</span>
+    <input type="@Model.Type" name="@Model.Name"
+           value="@(Model.Type == "password" ? "" : Old(Model.Name) ?? Model.Value)" />
+    @if (Error(Model.Name) is string error)
+    {
+        <span class="text-sm text-red-600">@error</span>
+    }
+</label>
+```
+
+<a name="view-helpers"></a>
+
+## View Helpers
+
+`DotBlazePage<TModel>` adds these members to every view:
+
+| Helper | Description |
+|---|---|
+| `@Route(name, values)` | URL of a [named route](routing.md#named-routes). |
+| `@Csrf()` | Hidden CSRF token input. Required in every POST form with an `action` attribute; see [CSRF protection](csrf.md). |
+| `@Method("PUT")` | Hidden `_method` input for [method spoofing](routing.md#form-method-spoofing). |
+| `@Old(field, fallback)` | Flashed input after a failed validation, or the fallback. |
+| `@Error(field)` | First error message for a field, or `null`. |
+| `@Errors(field)` | All error messages for a field. |
+| `@HasErrors()` | `true` if any validation error was flashed. |
+
+Field names in `Old`, `Error`, and `Errors` ignore case and underscores, so `Error("first_name")` finds an error for `FirstName`. Facades work in views as well, for example `Auth.Check()`, `Auth.User<User>()`, and `Config.Get<string>("app.name")`. Flash values set with `.With(...)` are read with `TempData["key"]` (see [flash data](responses.md#flash-data)).
+
+<a name="razor-syntax-for-generic-calls"></a>
+
+### Razor Syntax for Generic Calls
+
+Razor treats `<` after an identifier as the start of an HTML tag. Wrap any generic method call in `@( ... )`:
+
+```html
+<title>@(Config.Get<string>("app.name"))</title>     @* works *@
+<title>@Config.Get<string>("app.name")</title>       @* does not compile *@
+```
+
+In plain C# code, such as an `@{ ... }` block or an `@if (...)` condition, generic calls need no extra parentheses. Markup inside a code block still needs them, as in `<span>@(Auth.User<User>()!.Name)</span>`.
+
+<a name="not-yet-available"></a>
+
+## Not Yet Available
+
+> [!NOTE]
+> - Blade-style components such as `<x-button variant="primary">` are not provided. Use partials, tag helpers, or view components from ASP.NET Core.
+> - Live Components (Livewire-style) are planned for Phases 8 and 9.
+> - `@Can(...)` checks depend on Gate and policies (Phase 7).

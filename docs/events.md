@@ -1,0 +1,178 @@
+# Events
+
+- [Introduction](#introduction)
+- [Defining Events](#defining-events)
+- [Defining Listeners](#defining-listeners)
+    - [Registering Listeners](#registering-listeners)
+    - [Closure Listeners](#closure-listeners)
+    - [Listening to Base Types and Interfaces](#listening-to-base-types-and-interfaces)
+- [Queued Event Listeners](#queued-event-listeners)
+- [Dispatching Events](#dispatching-events)
+- [Model Events](#model-events)
+- [Testing](#testing)
+- [Not Yet Available](#not-yet-available)
+
+<a name="introduction"></a>
+
+## Introduction
+
+Events let one part of the app announce that something happened ("an order shipped") without knowing who cares. Listeners react to it: send an email, update a report, clear a cache. An event can have many listeners, and listeners can run immediately or through the [queue](queues.md).
+
+<a name="defining-events"></a>
+
+## Defining Events
+
+An event is any class or record carrying the data listeners need. Implementing the empty `IEvent` marker is optional but makes intent clear:
+
+```csharp
+namespace App.Events;
+
+public sealed record OrderShipped(Order Order) : IEvent;
+```
+
+<a name="defining-listeners"></a>
+
+## Defining Listeners
+
+A listener extends `Listener<TEvent>` and implements `Handle`. Its constructor can take any service registered in dependency injection:
+
+```csharp
+namespace App.Listeners;
+
+public class SendShipmentNotification(ILogger<SendShipmentNotification> logger) : Listener<OrderShipped>
+{
+    public override Task Handle(OrderShipped e)
+    {
+        logger.LogInformation("Order {Id} shipped", e.Order.Id);
+        return Task.CompletedTask;
+    }
+}
+```
+
+<a name="registering-listeners"></a>
+
+### Registering Listeners
+
+There is nothing to register. Every `Listener<T>` class in the application assembly is discovered at startup, like Laravel's event discovery. A new listener instance is created for every event, in the current service scope.
+
+<a name="closure-listeners"></a>
+
+### Closure Listeners
+
+`Event.Listen` registers a closure, sync or async. Register closures once at startup, in a [service provider's](providers.md) `Boot` method:
+
+```csharp
+public class AppServiceProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Event.Listen<OrderShipped>(e => Log.Info("Order {Id} shipped", e.Order.Id));
+
+        Event.Listen<OrderShipped>(async e =>
+        {
+            await Http.Post("https://hooks.example.com/shipped", new { e.Order.Id });
+        });
+    }
+}
+```
+
+> [!NOTE]
+> Closure listeners are kept for the lifetime of the application and are never removed. Calling `Event.Listen` inside a request or job adds another listener every time.
+
+For each event type, class listeners run before closures. Listeners for the event's own type run before those for its base classes and interfaces.
+
+<a name="listening-to-base-types-and-interfaces"></a>
+
+### Listening to Base Types and Interfaces
+
+A listener for a base class or an interface also receives every event that derives from it or implements it. A listener for `IEvent` sees every event that uses the marker, including [model events](#model-events):
+
+```csharp
+public class AuditEverything : Listener<IEvent>
+{
+    public override Task Handle(IEvent e)
+    {
+        Log.Debug("Event {Type}", e.GetType().Name);
+        return Task.CompletedTask;
+    }
+}
+```
+
+<a name="queued-event-listeners"></a>
+
+## Queued Event Listeners
+
+Add `IShouldQueue` to a listener to run it through the queue instead of during the request:
+
+```csharp
+public class GenerateInvoicePdf : Listener<OrderShipped>, IShouldQueue
+{
+    public override async Task Handle(OrderShipped e)
+    {
+        // runs in the queue worker
+    }
+}
+```
+
+When the event is dispatched, DotBlaze pushes an internal `CallQueuedListener` job onto the default queue of the default connection. The event is serialized with the same rules as [job payloads](queues.md#models-in-job-payloads): models inside it are stored by id and fetched again when the listener runs, so the event's properties must be serializable to JSON. The worker then creates the listener with dependency injection and calls `Handle`.
+
+With the `sync` queue driver, queued listeners run immediately.
+
+<a name="dispatching-events"></a>
+
+## Dispatching Events
+
+Await `Event.Dispatch`:
+
+```csharp
+await Event.Dispatch(new OrderShipped(order));
+```
+
+Listeners run one after another, in the dispatching code's flow. An exception from a listener stops the remaining listeners and propagates to the caller.
+
+<a name="model-events"></a>
+
+## Model Events
+
+Models dispatch `Saving<T>`, `Saved<T>`, `Creating<T>`, `Created<T>`, `Updating<T>`, `Updated<T>`, `Deleting<T>`, and `Deleted<T>` through this same dispatcher, each with the model in its `Model` property. Listen to them like any other event:
+
+```csharp
+public class WelcomeNewUser : Listener<Created<User>>, IShouldQueue
+{
+    public override async Task Handle(Created<User> e)
+    {
+        await new SendWelcomeEmail { User = e.Model, Subject = "Welcome!" }.Dispatch();
+    }
+}
+```
+
+See [Model Events](models.md#events) for when each one fires.
+
+<a name="testing"></a>
+
+## Testing
+
+`Event.Fake()` records events without running any listener, including model events:
+
+```csharp
+var events = Event.Fake();
+
+var author = await Author.Create(new { Name = "A", Password = "x" });
+author.Name = "B";
+await author.Save();
+
+events.AssertDispatched<Created<Author>>(e => e.Model.Id == author.Id);
+events.AssertDispatched<Updated<Author>>(e => e.Model.Name == "B");
+events.AssertNotDispatched<Deleted<Author>>();
+```
+
+See [Fakes](mocking.md#event-fake).
+
+<a name="not-yet-available"></a>
+
+## Not Yet Available
+
+- **Observer classes** are not built; use one listener per [model event](#model-events).
+- **Wildcard listeners** (`Event::listen('order.*')`), event subscribers, and `ShouldDispatchAfterCommit` are not available. A listener for a shared base type or interface covers most wildcard uses.
+- Queued listeners cannot pick their own queue, connection, tries, or delay yet.
+- **`make:event`** and **`make:listener`** arrive with the `dotblaze` CLI in Phase 6.

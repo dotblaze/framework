@@ -7,19 +7,19 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Rakit/Rakit.csproj" />
+    <ProjectReference Include="../../src/DotBlaze/DotBlaze.csproj" />
     <!-- Driver packages so the same app runs on every database in CI. -->
-    <ProjectReference Include="../../src/Rakit.Database.Postgres/Rakit.Database.Postgres.csproj" />
-    <ProjectReference Include="../../src/Rakit.Database.MySql/Rakit.Database.MySql.csproj" />
-    <ProjectReference Include="../../src/Rakit.Database.SqlServer/Rakit.Database.SqlServer.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Using Include="Rakit" />
-    <Using Include="Rakit.Support" />
-    <Using Include="Rakit.Support.Functions" Static="true" />
-    <!-- Microsoft.AspNetCore.Routing also has a type named Route; the alias picks Rakit's facade. -->
-    <Using Include="Rakit.Route" Alias="Route" />
+    <Using Include="DotBlaze" />
+    <Using Include="DotBlaze.Support" />
+    <Using Include="DotBlaze.Support.Functions" Static="true" />
+    <!-- Microsoft.AspNetCore.Routing also has a type named Route; the alias picks DotBlaze's facade. -->
+    <Using Include="DotBlaze.Route" Alias="Route" />
   </ItemGroup>
 
   <ItemGroup>

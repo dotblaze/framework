@@ -1,0 +1,65 @@
+# Roadmap
+
+- [Introduction](#introduction)
+- [Versioning](#versioning)
+- [Phases](#phases)
+    - [Completed](#completed)
+    - [Planned](#planned)
+- [Other Known Gaps](#other-known-gaps)
+
+<a name="introduction"></a>
+
+## Introduction
+
+DotBlaze is built in **vertical slices**: Phase 2 built a small blog (`samples/SampleApp`) end to end with a minimal version of every module, so the API design was tested by a real application first. Each later phase completes one area of the framework.
+
+The documentation describes only what exists today. When a page mentions a feature that is planned but not built, it says so in a "Not Yet Available" note that names the phase below.
+
+<a name="versioning"></a>
+
+## Versioning
+
+The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **internally first**: the packages are not published to nuget.org, and breaking changes may happen in any release until the API is declared stable after Phase 10. See [Installation](installation.md) for how to build the packages locally.
+
+<a name="phases"></a>
+
+## Phases
+
+<a name="completed"></a>
+
+### Completed
+
+| Phase | Contents |
+|---|---|
+| 0 | Solution, CI, the `dotblaze-app` template, and `samples/SampleApp` (a blog). |
+| 1 | Core: bootstrap, `ServiceScope`, facades with `Fake()` (stored per async flow), providers, `Config`, `Log`, `Crypt`, `Hash`. Support helpers: `Str`, `Arr`, `Collection`. |
+| 2 | Vertical slice: `Route` + MVC controllers + view helpers + Tailwind/Alpine; minimal `Model<T>`; the `Schema` builder and `migrate`; `FormRequest`; basic auth (`Auth`, `auth`/`guest` middleware, login/register/logout written in the sample app). |
+| 3 | Full database layer: relationships, casts, appends, timestamps, soft deletes, model events, multiple connections, MySQL and SQL Server, `migrate:rollback`/`migrate:fresh`, `db:check`. |
+| 4 | Queues (built in-house): `sync` and `database` drivers, worker, retry/backoff, `failed_jobs`; `Event` and listeners, including queued listeners. |
+| 5 | The `Http` client and `Storage` (local, public, and S3 disks). |
+
+> [!NOTE]
+> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`).
+
+<a name="planned"></a>
+
+### Planned
+
+| Phase | Contents | Done when |
+|---|---|---|
+| 6 | The `dotblaze` CLI tool: `make:*` generators, `migrate`, `queue:*`, `route:list`, application-defined commands; `make:auth` extracted from the sample app's auth code. | Every generator produces code that compiles. |
+| 7 | Mail and Notifications (mail, database, broadcast over SignalR); advanced auth: `Gate` and policies, remember me, login rate limiting, password reset, email verification. | A queued `user.Notify()` reaches all three channels; password reset by email works end to end. |
+| 8 | Live components MVP (Livewire-style): click, model binding, rendering, signed snapshots. | A live counter and a live form with validation work. |
+| 9 | Advanced live components: events, lifecycle hooks, loading states, polling, uploads. | The sample app is fully interactive. |
+| 10 | Redis drivers (queue, cache), documentation. | Ready for internal projects. |
+
+<a name="other-known-gaps"></a>
+
+## Other Known Gaps
+
+These are not tied to a specific phase yet:
+
+- Model factories (seeders exist, factories do not).
+- `Str.Ulid()`.
+- A task scheduler (Laravel's `schedule:run`).
+- A `Cache` facade (arrives with the Redis work in Phase 10).

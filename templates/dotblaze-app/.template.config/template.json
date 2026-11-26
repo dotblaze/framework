@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DotBlaze",
+  "classifications": ["Web", "MVC", "DotBlaze"],
+  "identity": "DotBlaze.App",
+  "name": "DotBlaze Application",
+  "shortName": "dotblaze-app",
+  "sourceName": "DotBlazeApp",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" },
+  "sources": [{ "modifiers": [{ "exclude": ["bin/**", "obj/**", ".template.config/**", "node_modules/**", "wwwroot/build/**", "database/*.db", "storage/**", ".env"] }] }]
+}

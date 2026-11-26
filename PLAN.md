@@ -1,6 +1,6 @@
 # PLAN.md — Framework Web .NET Gaya Laravel
 
-> Nama: **Rakit** (dari "merakit"). Namespace: `Rakit.*`, CLI: `rakit`
+> Nama: **DotBlaze** (kobaran api: nyala yang cepat dan bertenaga — performa tinggi, cepat, bersemangat). Namespace: `DotBlaze.*`, CLI: `dotblaze`
 
 ## 1. Visi
 
@@ -25,7 +25,7 @@ dan komponen reaktif ala Livewire. Frontend default: Razor + Tailwind CSS + Alpi
 | Runtime | .NET 10 (LTS) |
 | HTTP, routing, middleware | ASP.NET Core MVC (controller) + endpoint routing |
 | ORM | EF Core 10 (Sqlite di paket inti; Npgsql, MySql.EntityFrameworkCore resmi Oracle, SqlServer di paket driver). Pomelo belum mendukung EF Core 10 |
-| Migration | Gaya Laravel: file ditulis manual dengan `Schema` builder Rakit; DDL dihasilkan lewat `MigrationBuilder` EF per provider |
+| Migration | Gaya Laravel: file ditulis manual dengan `Schema` builder DotBlaze; DDL dihasilkan lewat `MigrationBuilder` EF per provider |
 | View | Razor Views (`.cshtml`), View Components, Tag Helpers |
 | Validasi | FluentValidation |
 | Mail | MailKit |
@@ -39,19 +39,19 @@ dan komponen reaktif ala Livewire. Frontend default: Razor + Tailwind CSS + Alpi
 
 ```
 src/
-  Rakit/                 # paket inti "Rakit": satu project, modul dipisah per folder
+  DotBlaze/                 # paket inti "DotBlaze": satu project, modul dipisah per folder
     Support/             # Str, Arr, Collection<T> (helper murni, tanpa DI)
     Core/                # Application, ServiceScope, Facade, Provider, config loader
     Facades/             # Config, Log, Crypt, Hash, ... (modul berikutnya menambah folder sendiri:
                          #   Routing, Database, Queue, Notifications, Mail, Validation, Auth, Http,
                          #   Storage, View, Live, Testing)
-  Rakit.Database.Postgres/ Rakit.Database.MySql/ Rakit.Database.SqlServer/   # paket dependensi berat
-  Rakit.Storage.S3/  Rakit.Redis/
-  Rakit.Cli/             # dotnet tool "rakit" (make:*, migrate, queue:work, serve)
+  DotBlaze.Database.Postgres/ DotBlaze.Database.MySql/ DotBlaze.Database.SqlServer/   # paket dependensi berat
+  DotBlaze.Storage.S3/  DotBlaze.Redis/
+  DotBlaze.Cli/             # dotnet tool "dotblaze" (make:*, migrate, queue:work, serve)
 templates/
-  rakit-app/             # dotnet new template (starter kit)
+  dotblaze-app/             # dotnet new template (starter kit)
 tests/
-  Rakit.Tests/  SampleApp.Tests/
+  DotBlaze.Tests/  SampleApp.Tests/
 samples/
   SampleApp/
 ```
@@ -81,7 +81,7 @@ Program.cs
 ### 5.1 Bootstrap
 
 ```csharp
-var app = Rakit.Application.Create(args);
+var app = DotBlaze.Application.Create(args);
 app.Run();
 ```
 
@@ -123,16 +123,16 @@ Ada dua jenis:
 | Facade / Helper | Di atas (.NET) | Fake |
 |---|---|---|
 | `Route` | endpoint routing MVC (`MapControllerRoute`) | – |
-| `Http` | `IHttpClientFactory` + retry bawaan Rakit (tanpa Polly) | ✅ |
+| `Http` | `IHttpClientFactory` + retry bawaan DotBlaze (tanpa Polly) | ✅ |
 | `DB` | EF Core `DbContext`, `Database.SqlQuery` | – (pakai SQLite in-memory) |
 | `Storage` | abstraksi `IFilesystem`; driver local, S3 (AWSSDK, kompatibel MinIO) | ✅ |
-| `Auth` | cookie authentication ASP.NET Core | `ActingAs()` |
+| `Auth` | cookie authentication ASP.NET Core | `ActingAs()` (belum ada; bersama DotBlaze.Testing) |
 | `Hash` | PBKDF2-SHA256 (`Rfc2898DeriveBytes`, 600k iterasi default) | – |
 | `Gate` | `IAuthorizationService` + policy | ✅ |
-| `Queue` | `Rakit.Queue` (driver sync, database, redis) | ✅ |
-| `Event` | dispatcher in-process Rakit; listener bisa `IShouldQueue` | ✅ |
+| `Queue` | `DotBlaze.Queue` (driver sync, database, redis) | ✅ |
+| `Event` | dispatcher in-process DotBlaze; listener bisa `IShouldQueue` | ✅ |
 | `Mail` | MailKit | ✅ |
-| `Notification` | `Rakit.Notifications` | ✅ |
+| `Notification` | `DotBlaze.Notifications` | ✅ |
 | `Cache` | `IDistributedCache` (memory, Redis) | ✅ |
 | `Schema` | `MigrationBuilder` EF (untuk file migration) | – |
 | `Crypt` | ASP.NET Core Data Protection | – |
@@ -221,7 +221,8 @@ Listener di-discover otomatis dari `app/Listeners`. Model events (creating, crea
 var token = Crypt.Encrypt(new { userId = 1 });
 var data  = Crypt.Decrypt<Payload>(token);   // lempar DecryptException jika diubah
 ```
-Key dikelola Data Protection; di produksi disimpan ke database atau Redis agar konsisten antar server.
+Key dikelola Data Protection dan secara default disimpan di `storage/framework/keys` (override: `app.keys_path`),
+dengan application name tetap (`app.name`). Banyak server harus berbagi folder itu atau memakai key store lain (database/Redis).
 
 #### Config
 ```csharp
@@ -289,9 +290,9 @@ Route.Resource<PostController>("/posts");
 - `Route.Resource<PostController>("/posts")` → nama `posts.index` ... `posts.destroy`, parameter `{post}`.
 - Middleware route lewat alias: `auth`, `guest` bawaan; alias aplikasi `Route.AliasMiddleware<T>("admin")`.
 - Form HTML memakai `_method` (PUT/PATCH/DELETE) lewat `UseHttpMethodOverride`.
-- Template menambahkan `<Using Include="Rakit.Route" Alias="Route" />` karena `Microsoft.AspNetCore.Routing.Route`
+- Template menambahkan `<Using Include="DotBlaze.Route" Alias="Route" />` karena `Microsoft.AspNetCore.Routing.Route`
   juga ada di implicit usings.
-- Namespace controller di template `RakitApp.Controllers` (bukan `RakitApp.Http.Controllers`): namespace `Http`
+- Namespace controller di template `DotBlazeApp.Controllers` (bukan `DotBlazeApp.Http.Controllers`): namespace `Http`
   akan menutupi facade `Http` di dalam controller.
 
 ### 6.2 Database & Model (active record gaya Eloquent)
@@ -323,9 +324,9 @@ await user.Update(new { LastName = "Santoso" });
 await user.Delete();
 ```
 
-**Pemetaan Eloquent → Rakit**
+**Pemetaan Eloquent → DotBlaze**
 
-| Eloquent | Rakit |
+| Eloquent | DotBlaze |
 |---|---|
 | `getXAttribute` / `Attribute::get` | computed property |
 | `setXAttribute` / `Attribute::set` | setter property (keyword `field`, C# 14); jangan panggil facade di setter |
@@ -378,11 +379,11 @@ public class CreateUsersTable : Migration {
 }
 ```
 
-- `Schema` builder Rakit menerjemahkan ke `MigrationBuilder` EF, lalu SQL dihasilkan oleh
+- `Schema` builder DotBlaze menerjemahkan ke `MigrationBuilder` EF, lalu SQL dihasilkan oleh
   `IMigrationsSqlGenerator` provider aktif. Satu file migration berlaku untuk semua provider.
-- Tabel `migrations` (nama + batch) seperti Laravel; `rakit migrate`, `migrate:rollback`, `migrate:fresh`.
+- Tabel `migrations` (nama + batch) seperti Laravel; `dotblaze migrate`, `migrate:rollback`, `migrate:fresh`.
 - EF hanya dipakai untuk mapping dan query, bukan untuk membuat skema (`EnsureCreated`/EF Migrations tidak dipakai).
-- Karena skema dan model bisa tidak sinkron: `rakit db:check` membandingkan model EF dengan skema database.
+- Karena skema dan model bisa tidak sinkron: `dotblaze db:check` membandingkan model EF dengan skema database.
 
 **Risiko yang wajib diuji (fase 3):** lifetime `DbContext` lintas scope, model detached,
 relasi lazy vs eager, performa change tracking pada query besar (sediakan `AsNoTracking`),
@@ -408,9 +409,18 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
 - Driver: `sync`, `database` (fase awal), `redis` (fase 10).
 - Tabel `jobs` dan `failed_jobs` (migration ada di template). Job diklaim dengan `UPDATE` bersyarat
   (bukan `SELECT ... FOR UPDATE SKIP LOCKED`), jadi aman untuk banyak worker di semua provider termasuk SQLite.
-- Worker: `BackgroundService`, dijalankan via `rakit queue:work` atau bersama web app; graceful shutdown
+- Worker: `BackgroundService`, dijalankan via `dotblaze queue:work` atau bersama web app; graceful shutdown
   menunggu job yang sedang berjalan.
-- Retry, backoff, `queue:retry`, `queue:failed`, `queue:flush`. Timeout job belum ada (job yang macet tidak bisa dihentikan paksa di .NET).
+- Retry, backoff, `queue:retry`, `queue:failed`, `queue:flush`.
+- Timeout (`public override TimeSpan? Timeout`), gabungan cara .NET dan Laravel, karena .NET tidak bisa menghentikan paksa kode:
+  1. Saat batas waktu habis, `Cancellation` milik job dibatalkan (facade `Http` memakainya otomatis; EF/file/delay
+     harus diberi token). Percobaan dihitung gagal dengan `JobTimeoutException`, lalu retry atau `failed_jobs`.
+  2. Job yang mengabaikan token dan masih jalan setelah masa tenggang 10 detik: `queue:work` mencatat kegagalan lalu
+     keluar dengan exit code 1, dan process supervisor (systemd/Docker/Kubernetes) menyalakan worker baru, seperti Laravel.
+     Worker di dalam web app tidak bisa keluar: job langsung masuk `failed_jobs` (tidak di-retry agar tidak jalan dobel)
+     dan tetap berjalan di latar belakang.
+  3. Worker menolak start bila `Timeout` + masa tenggang ≥ `retry_after` koneksi queue (job yang masih jalan akan diambil lagi).
+- Ctrl+C pada `queue:work` menunggu job yang sedang jalan selesai.
 - Model di dalam job diserialisasi sebagai ID lalu di-fetch ulang (seperti `SerializesModels`).
 
 ### 6.4 Notification
@@ -434,7 +444,7 @@ await Notification.Send(users, new InvoicePaid(invoice));
 - Razor Views (`.cshtml`) lewat MVC sebagai pengganti Blade; layout, section, partial sudah tersedia.
   Controller mengembalikan `View(...)` seperti biasa.
 - Komponen gaya Blade via View Components / Tag Helpers: `<x-button variant="primary">`.
-- Base view `RakitPage<TModel>` (`@inherits` di `_ViewImports`) dengan helper `@Route("users.index")`, `@Csrf()`,
+- Base view `DotBlazePage<TModel>` (`@inherits` di `_ViewImports`) dengan helper `@Route("users.index")`, `@Csrf()`,
   `@Method("PUT")`, `@Old("name")`, `@Errors("name")`, `@Error("name")`. `@Csrf()` wajib di setiap form POST
   yang punya atribut `action` (seperti `@csrf` di Blade).
 - Aset: `npm run build` (Tailwind CLI + salin Alpine) ke `wwwroot/build`; layout memakai `asp-append-version`.
@@ -494,7 +504,7 @@ sebagai parameter generik). Flash data (errors, old input, `With()`) hidup tepat
 Keputusan: **tidak memakai ASP.NET Identity.** Inti auth ada di framework, sedangkan halaman
 dan controller-nya di-generate ke aplikasi sehingga sepenuhnya milik developer.
 
-**Inti (di `Rakit.Auth`)**
+**Inti (di `DotBlaze.Auth`)**
 - Facade `Auth` di atas cookie authentication bawaan ASP.NET Core:
   `Auth.Attempt()`, `Auth.Login(user)`, `Auth.User()`, `Auth.Id()`, `Auth.Check()`, `Auth.Logout()`.
 - Facade `Hash`: `Hash.Make()`, `Hash.Check()`, `Hash.NeedsRehash()` (PBKDF2-SHA256; `Hash.IsHashed()` dipakai cast `Hashed`).
@@ -510,7 +520,7 @@ if (await Auth.Attempt(new { request.Email, request.Password }, remember: true))
 return Back().WithErrors(new { Email = "Email atau password salah" });
 ```
 
-**Scaffolding: `rakit make:auth`** menghasilkan ke aplikasi:
+**Scaffolding: `dotblaze make:auth`** menghasilkan ke aplikasi:
 - Controller: login, register, logout, lupa password, reset password, verifikasi email.
 - View Razor + Tailwind + Alpine untuk semua halaman di atas, plus layout guest dan app.
 - Migration: users, password_reset_tokens.
@@ -519,29 +529,31 @@ return Back().WithErrors(new { Email = "Email atau password salah" });
 
 **Belakangan (paket terpisah, seperti Fortify dan Socialite):** 2FA, OAuth/login sosial, API token.
 
-### 6.9 CLI (`rakit`)
+### 6.9 CLI (`dotblaze`)
 
 ```
-rakit new MyApp
-rakit serve
-rakit make:controller UserController
-rakit make:model Post --migration
-rakit make:migration create_posts_table
-rakit make:job SendWelcomeEmail
-rakit make:notification InvoicePaid
-rakit make:live Counter
-rakit make:auth
-rakit migrate | migrate:rollback | migrate:fresh --seed
-rakit db:check
-rakit queue:work --queue=emails | queue:retry | queue:failed
-rakit route:list
+dotblaze new MyApp
+dotblaze serve
+dotblaze make:controller UserController
+dotblaze make:model Post --migration
+dotblaze make:migration create_posts_table
+dotblaze make:job SendWelcomeEmail
+dotblaze make:notification InvoicePaid
+dotblaze make:live Counter
+dotblaze make:auth
+dotblaze migrate | migrate:rollback | migrate:fresh --seed
+dotblaze db:check
+dotblaze queue:work --queue=emails | queue:retry | queue:failed
+dotblaze route:list
 ```
 Command kustom aplikasi di-discover otomatis dari `app/Console/Commands`.
 
 Sudah ada (Fase 2–5): command bawaan dijalankan lewat aplikasi itu sendiri, seperti artisan:
 `dotnet run -- migrate | migrate:rollback | migrate:reset | migrate:fresh | migrate:status | db:check |
-queue:work | queue:failed | queue:retry | queue:flush | route:list | list`.
-Fase 6: tool `rakit` meneruskan ke `dotnet run --`, ditambah generator `make:*` dan command aplikasi.
+db:seed | queue:work | queue:failed | queue:retry | queue:flush | route:list | list`.
+Seeder sudah ada: `Seeder` dengan `Run()` dan `Call<T>()`, `DatabaseSeeder` sebagai titik masuk,
+`db:seed [--class=Nama]`, dan `migrate`/`migrate:fresh --seed`. Model factory belum ada.
+Fase 6: tool `dotblaze` meneruskan ke `dotnet run --`, ditambah generator `make:*` dan command aplikasi.
 
 ### 6.10 Testing
 
@@ -551,6 +563,8 @@ await Post("/users", new { Name = "Ali" }).AssertRedirect("/users");
 Queue.AssertPushed<SendWelcomeEmail>();
 ```
 Fake untuk Queue, Mail, Notification, Event, Cache, Storage. Helper `ActingAs(user)` untuk test dengan user login.
+Sudah ada: fake Queue, Event, Log, Http, Storage. Belum ada: `ActingAs`, helper `Post(...).AssertRedirect`, dan fake yang
+mengalir ke request di WebApplicationFactory (paket DotBlaze.Testing).
 
 ## 7. Roadmap
 
@@ -559,13 +573,13 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 
 | Fase | Isi | Selesai jika |
 |---|---|---|
-| 0 ✅ | Solution, CI, template `rakit-app`, `samples/SampleApp` (blog) | `dotnet new rakit-app` jalan dan render halaman |
+| 0 ✅ | Solution, CI, template `dotblaze-app`, `samples/SampleApp` (blog) | `dotnet new dotblaze-app` jalan dan render halaman |
 | 1 ✅ | Core: bootstrap, ServiceScope, Facade + Fake (`AsyncLocal`), ServiceProvider, `Config`, `Log`, `Crypt`, `Hash`; Support: `Str`, `Arr`, `Collection` | Facade jalan di request, background service, CLI; test paralel dengan Fake hijau |
-| 2 ✅ | **Vertical slice:** `Route` + controller MVC + view helper + Tailwind/Alpine; `Model<T>` minimal (Find, Where, Create, Update, Delete, Fillable, Hidden, `Hashed`); `Schema` builder + `rakit migrate` (sqlite, pgsql); FormRequest; Auth dasar (`Auth`, middleware auth/guest, login/register/logout ditulis di sample app) | Di sample blog: register, login, CRUD post dengan error validasi + old input, kode sama di sqlite dan pgsql |
+| 2 ✅ | **Vertical slice:** `Route` + controller MVC + view helper + Tailwind/Alpine; `Model<T>` minimal (Find, Where, Create, Update, Delete, Fillable, Hidden, `Hashed`); `Schema` builder + `dotblaze migrate` (sqlite, pgsql); FormRequest; Auth dasar (`Auth`, middleware auth/guest, login/register/logout ditulis di sample app) | Di sample blog: register, login, CRUD post dengan error validasi + old input, kode sama di sqlite dan pgsql |
 | 3 ✅* | Database lengkap: relasi (HasOne, HasMany, BelongsTo, BelongsToMany), Cast, Appends, timestamps, soft delete, model events, multi-koneksi, mysql + sqlserver, `migrate:rollback/fresh`, `db:check` | Semua risiko di 6.2 punya test; migration sama jalan di 4 provider |
 | 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
 | 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
-| 6 | CLI `rakit`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
+| 6 | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
 | 7 | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
@@ -574,14 +588,20 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 \* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
 (job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push.
 
+## 7b. Dokumentasi
+
+Folder `docs/` berisi dokumentasi penggunaan dalam bahasa Inggris, satu file per topik seperti laravel/docs
+(`docs/documentation.md` = daftar isi, `docs/readme.md` = aturan penulisan). Setiap perubahan API wajib memperbarui
+halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available" dengan nomor fase.
+
 ## 8. Keputusan
 
-- Nama: **Rakit**, namespace `Rakit.*`, CLI `rakit`.
+- Nama: **DotBlaze**, namespace `DotBlaze.*`, CLI `dotblaze`.
 - View & HTTP: **MVC controller + Razor `.cshtml`** (bukan Minimal API / `.razor`).
 - Route: lambda generik `Route.Get<PostController>("/posts/{post}", c => c.Show)`, terpusat di `routes/*.cs`.
 - Model: active record penuh gaya Eloquent di atas EF Core, dengan custom attribute (accessor, mutator, cast).
   Relasi memakai navigation property.
-- Migration: **gaya Laravel, ditulis manual** dengan `Schema` builder Rakit; DDL via `MigrationBuilder` EF.
+- Migration: **gaya Laravel, ditulis manual** dengan `Schema` builder DotBlaze; DDL via `MigrationBuilder` EF.
   EF Migrations tidak dipakai.
 - Queue: **dibangun sendiri** (tidak membungkus Hangfire). Job memakai property publik, `Handle()` tanpa parameter.
 - Live Components: **HTTP saja**. SignalR hanya untuk channel `broadcast`.
@@ -589,10 +609,10 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 - Facade: Route, Http, DB, Schema, Storage, Auth, Hash, Gate, Queue, Event, Mail, Notification, Cache, Crypt, Config, Log.
   Helper statis: Str, Arr, Collection.
 - Fake facade disimpan di `AsyncLocal` agar aman untuk test paralel.
-- Distribusi NuGet: satu paket inti `Rakit` + paket terpisah hanya untuk dependensi berat
-  (`Rakit.Database.Postgres`, `Rakit.Database.MySql`, `Rakit.Database.SqlServer`, `Rakit.Storage.S3`, `Rakit.Redis`),
-  dimuat otomatis berdasarkan nama driver di config; namespace-nya `Rakit.Drivers` (bukan `Rakit.Storage.*`, yang akan menutupi facade `Storage`),
-  plus `Rakit.Cli` (dotnet tool) dan template `rakit-app`. Paket inti = satu project `src/Rakit`, modul dipisah per folder.
+- Distribusi NuGet: satu paket inti `DotBlaze` + paket terpisah hanya untuk dependensi berat
+  (`DotBlaze.Database.Postgres`, `DotBlaze.Database.MySql`, `DotBlaze.Database.SqlServer`, `DotBlaze.Storage.S3`, `DotBlaze.Redis`),
+  dimuat otomatis berdasarkan nama driver di config; namespace-nya `DotBlaze.Drivers` (bukan `DotBlaze.Storage.*`, yang akan menutupi facade `Storage`),
+  plus `DotBlaze.Cli` (dotnet tool) dan template `dotblaze-app`. Paket inti = satu project `src/DotBlaze`, modul dipisah per folder.
 - Target: **internal dulu**; dibuka ke publik setelah API stabil (setelah Fase 10). Breaking change bebas sebelum itu.
 - Roadmap: vertical slice dulu (Fase 2), lalu modul dilengkapi.
 

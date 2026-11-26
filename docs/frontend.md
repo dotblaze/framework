@@ -1,0 +1,105 @@
+# Frontend
+
+- [Introduction](#introduction)
+- [Building Assets](#building-assets)
+    - [Watching for Changes](#watching-for-changes)
+- [Tailwind CSS](#tailwind-css)
+- [Alpine.js](#alpinejs)
+- [Including Assets in Views](#including-assets-in-views)
+- [Adding Other JavaScript](#adding-other-javascript)
+
+<a name="introduction"></a>
+
+## Introduction
+
+DotBlaze renders HTML on the server with Razor views, DotBlaze's counterpart to Blade (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
+
+The build is intentionally small: there is no bundler. The Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`.
+
+> [!NOTE]
+> **Not Yet Available:** Livewire-style live components (server-rendered components that update over HTTP) are planned for Phases 8 and 9 of the [roadmap](roadmap.md).
+
+<a name="building-assets"></a>
+
+## Building Assets
+
+Install the npm dependencies once, then build:
+
+```shell
+npm install
+npm run build
+```
+
+The `build` script in `package.json` does two things:
+
+1. Compiles `resources/css/app.css` with the Tailwind CLI into a minified `wwwroot/build/app.css`.
+2. Copies `node_modules/alpinejs/dist/cdn.min.js` to `wwwroot/build/alpine.js`.
+
+`wwwroot/build` is ignored by git, so run the build after cloning a project and as part of every [deployment](deployment.md#building-frontend-assets).
+
+<a name="watching-for-changes"></a>
+
+### Watching for Changes
+
+While developing, `npm run dev` runs Tailwind in watch mode and rebuilds `app.css` whenever a view or the CSS file changes:
+
+```shell
+npm run dev
+```
+
+Run it in one terminal and `dotnet watch` in another. `npm run dev` only rebuilds the CSS; it does not copy Alpine, so run `npm run build` at least once first.
+
+<a name="tailwind-css"></a>
+
+## Tailwind CSS
+
+The template uses Tailwind CSS v4, configured in CSS rather than in a JavaScript config file. `resources/css/app.css` contains:
+
+```css
+@import "tailwindcss";
+@source "../views";
+```
+
+The `@source` line tells Tailwind to scan your Razor views for class names. If you use Tailwind classes elsewhere (for example in C# code that builds class strings), add another `@source` line for that directory. Your own CSS goes in the same file, below the import.
+
+<a name="alpinejs"></a>
+
+## Alpine.js
+
+Alpine.js is loaded on every page by the layout, so you can add behaviour directly in your markup. The template's welcome page uses it for a counter:
+
+```html
+<div x-data="{ count: 0 }" class="mt-6">
+    <button type="button" class="rounded bg-indigo-600 px-4 py-2 text-white" x-on:click="count++">
+        Alpine clicks: <span x-text="count">0</span>
+    </button>
+</div>
+```
+
+> [!WARNING]
+> Razor treats `@` as the start of C# code, so Alpine's `@click` shorthand must be escaped as `@@click` in a `.cshtml` file. The template uses the long form, `x-on:click`, which needs no escaping.
+
+<a name="including-assets-in-views"></a>
+
+## Including Assets in Views
+
+The layout at `resources/views/layouts/app.cshtml` includes both files:
+
+```html
+<link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
+<script defer src="~/build/alpine.js" asp-append-version="true"></script>
+```
+
+`asp-append-version="true"` is an ASP.NET Core tag helper that appends a hash of the file's contents to the URL (`app.css?v=...`). Browsers can cache the files for as long as you like, and a new build automatically produces a new URL, much like the versioned file names Laravel's Vite integration generates. The tag helpers are enabled in `_ViewImports.cshtml` with `@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers`.
+
+<a name="adding-other-javascript"></a>
+
+## Adding Other JavaScript
+
+Any file in `wwwroot` is served as a static file. To add a script of your own, place it in `wwwroot` (outside `build`, which is generated) and reference it from the layout:
+
+```html
+<script defer src="~/js/app.js" asp-append-version="true"></script>
+```
+
+If you need an npm package other than Alpine, either copy its prebuilt browser file in the `build` script the same way Alpine is copied, or introduce a bundler of your choice. DotBlaze does not depend on the build tool; it only serves what ends up in `wwwroot`.

@@ -1,0 +1,233 @@
+# File Storage
+
+- [Introduction](#introduction)
+- [Configuration](#configuration)
+    - [The Local Driver](#the-local-driver)
+    - [The Public Disk](#the-public-disk)
+    - [Amazon S3 and MinIO](#amazon-s3-and-minio)
+- [Obtaining Disk Instances](#obtaining-disk-instances)
+- [Retrieving Files](#retrieving-files)
+    - [File URLs](#file-urls)
+    - [Temporary URLs](#temporary-urls)
+- [Storing Files](#storing-files)
+    - [File Uploads](#file-uploads)
+- [Deleting Files](#deleting-files)
+- [Directories](#directories)
+- [Testing](#testing)
+
+<a name="introduction"></a>
+
+## Introduction
+
+The `Storage` facade gives one API for files on the local disk and on Amazon S3 (or an S3-compatible service such as MinIO), like Laravel's `Storage` facade. Disks are configured in `config/filesystems.json`.
+
+<a name="configuration"></a>
+
+## Configuration
+
+```json
+{
+  "default": "local",
+  "disks": {
+    "local": { "driver": "local", "root": "storage/app/private" },
+    "public": { "driver": "local", "root": "storage/app/public", "url": "/storage" },
+    "s3": {
+      "driver": "s3",
+      "key": "${AWS_ACCESS_KEY_ID}",
+      "secret": "${AWS_SECRET_ACCESS_KEY}",
+      "region": "us-east-1",
+      "bucket": "${AWS_BUCKET}",
+      "endpoint": "${AWS_ENDPOINT}",
+      "use_path_style_endpoint": "false"
+    }
+  }
+}
+```
+
+`default` names the disk used by the `Storage` facade's own methods (default `local`). `${NAME}` values are read from environment variables or `.env` (see [configuration](configuration.md)).
+
+<a name="the-local-driver"></a>
+
+### The Local Driver
+
+A `local` disk stores files under its `root`. Relative roots are resolved against the application's content root. If `local` or `public` is missing from the configuration, it still works with these defaults:
+
+| Disk | Default root | Default URL |
+|---|---|---|
+| `local` | `storage/app/private` | none (private) |
+| `public` | `storage/app/public` | `/storage` |
+
+Paths are always relative to the disk root. A path that would escape it, such as `../outside.txt` or `notes/../../secret`, throws an `UnauthorizedAccessException`.
+
+<a name="the-public-disk"></a>
+
+### The Public Disk
+
+Files on the `public` disk are meant to be publicly accessible. DotBlaze serves the `public` disk's root as static files at the disk's `url` (default `/storage`), so there is no `storage:link` step:
+
+```csharp
+await Storage.Disk("public").Put("avatars/1.jpg", bytes);
+
+Storage.Disk("public").Url("avatars/1.jpg");   // "/storage/avatars/1.jpg"
+```
+
+> [!NOTE]
+> The files are served only when the `public` disk uses the `local` driver and its `url` is a relative path such as `/storage`. An absolute `url` (for example a CDN) is not served by the application; it is only used to build URLs.
+
+<a name="amazon-s3-and-minio"></a>
+
+### Amazon S3 and MinIO
+
+The `s3` driver lives in a separate package. Install it in your application; DotBlaze loads it automatically when a disk uses `"driver": "s3"`:
+
+```shell
+dotnet add package DotBlaze.Storage.S3
+```
+
+Without the package, using an `s3` disk throws an `InvalidOperationException` that tells you which package to add.
+
+| Key | Description |
+|---|---|
+| `key`, `secret` | Access key ID and secret access key. |
+| `bucket` | Bucket name (required). An empty value, such as an unset `${AWS_BUCKET}`, throws `S3 disk needs a "bucket"`. |
+| `region` | Region, default `us-east-1`. |
+| `root` | Optional key prefix; every path on the disk is stored below it. |
+| `endpoint` | Custom endpoint for MinIO or another S3-compatible service. Leave empty for AWS. |
+| `use_path_style_endpoint` | `"true"` for path-style URLs (`endpoint/bucket/key`), which MinIO needs. Default `"false"`. |
+| `url` | Optional public base URL (for example a CDN) used by `Url()`. |
+
+A MinIO disk for local development:
+
+```json
+"minio": {
+  "driver": "s3",
+  "endpoint": "http://localhost:9000",
+  "key": "minioadmin",
+  "secret": "minioadmin",
+  "bucket": "dotblaze",
+  "use_path_style_endpoint": "true"
+}
+```
+
+<a name="obtaining-disk-instances"></a>
+
+## Obtaining Disk Instances
+
+The `Storage` facade's methods use the default disk. `Storage.Disk(name)` returns another disk as an `IFilesystem`:
+
+```csharp
+await Storage.Put("notes/a.txt", "hello");                 // default disk
+await Storage.Disk("s3").Put("avatars/1.jpg", stream);     // the s3 disk
+```
+
+Using a disk that is not configured throws an `InvalidOperationException`.
+
+<a name="retrieving-files"></a>
+
+## Retrieving Files
+
+```csharp
+string contents = await Storage.Get("notes/a.txt");          // UTF-8 text
+await using var stream = await Storage.ReadStream("notes/a.txt");
+
+bool exists = await Storage.Exists("notes/a.txt");
+long bytes = await Storage.Size("notes/a.txt");
+```
+
+<a name="file-urls"></a>
+
+### File URLs
+
+`Url(path)` returns the URL of a file:
+
+```csharp
+Storage.Disk("public").Url("avatars/1.jpg");   // "/storage/avatars/1.jpg"
+Storage.Disk("s3").Url("avatars/1.jpg");       // "https://{bucket}.s3.{region}.amazonaws.com/avatars/1.jpg"
+```
+
+For a `local` disk the `url` key is the base; a disk without one (such as `local`) is private and `Url()` throws an `InvalidOperationException`. For `s3`, the base is the `url` key if set, otherwise the endpoint (with the bucket in the path when path-style is on), otherwise the AWS bucket URL.
+
+<a name="temporary-urls"></a>
+
+### Temporary URLs
+
+`TemporaryUrl` creates a pre-signed URL that gives access to a private file until it expires. It is only supported by the `s3` driver; local disks throw a `NotSupportedException`:
+
+```csharp
+var url = Storage.Disk("s3").TemporaryUrl("invoices/9.pdf", TimeSpan.FromMinutes(5));
+```
+
+<a name="storing-files"></a>
+
+## Storing Files
+
+`Put` writes a string (as UTF-8), a byte array, or a stream, creating directories as needed and overwriting an existing file:
+
+```csharp
+await Storage.Put("notes/a.txt", "hello");
+await Storage.Put("exports/report.csv", stream);
+await Storage.Disk("public").Put("avatars/1.jpg", new byte[] { 1, 2, 3 });
+```
+
+> [!NOTE]
+> The byte-array overload is available on disks (`Storage.Disk(...)`), not on the `Storage` facade itself.
+
+<a name="file-uploads"></a>
+
+### File Uploads
+
+Uploaded files (`IFormFile`) have `Store` and `StoreAs` methods. `Store` generates a random 40-character file name and keeps the original extension only when it is short and alphanumeric, so a malicious client file name cannot influence the path. Both return the path relative to the disk:
+
+```csharp
+public async Task<IActionResult> UpdateAvatar()
+{
+    var path = await Request.File("avatar")!.Store("avatars", disk: "public");
+    // "avatars/Xb3k...40 chars...Q9.png"
+
+    return Back().With("avatar", Storage.Disk("public").Url(path));
+}
+```
+
+`StoreAs` uses the name you give it:
+
+```csharp
+var path = await file.StoreAs("avatars", $"{Auth.Id()}.png", disk: "public");   // "avatars/1.png"
+```
+
+Without `disk:`, the default disk is used. See [retrieving uploaded files](requests.md#files).
+
+<a name="deleting-files"></a>
+
+## Deleting Files
+
+```csharp
+await Storage.Delete("notes/a.txt");
+```
+
+<a name="directories"></a>
+
+## Directories
+
+`Files(directory)` lists the files directly inside a directory (not in subdirectories), as paths relative to the disk. A missing directory gives an empty list:
+
+```csharp
+IReadOnlyList<string> files = await Storage.Files("notes");   // ["notes/a.txt"]
+```
+
+<a name="testing"></a>
+
+## Testing
+
+`Storage.Fake(disk)` swaps a disk (the default disk when no name is given) for a fresh temporary directory, and returns a `FakeFilesystem` with assertions:
+
+```csharp
+var disk = Storage.Fake("public");
+
+IFormFile upload = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "avatar", "Me.PNG");
+var path = await upload.Store("avatars", disk: "public");
+
+disk.AssertExists(path);
+disk.AssertMissing("avatars/other.png");
+```
+
+Like the other fakes, it only affects the current test (async flow). A fake disk's `Url()` returns `/storage/...` paths. See [mocking](mocking.md).

@@ -1,0 +1,277 @@
+# Routing
+
+- [Basic Routing](#basic-routing)
+    - [The Default Route Files](#the-default-route-files)
+    - [Available Router Methods](#available-router-methods)
+    - [Resource Routes](#resource-routes)
+    - [Listing Your Routes](#listing-your-routes)
+- [Route Parameters](#route-parameters)
+- [Named Routes](#named-routes)
+- [Route Groups](#route-groups)
+    - [Middleware](#route-group-middleware)
+    - [Route Prefixes](#route-group-prefixes)
+    - [Route Name Prefixes](#route-group-name-prefixes)
+- [Route Model Binding](#route-model-binding)
+- [Form Method Spoofing](#form-method-spoofing)
+- [Not Yet Available](#not-yet-available)
+
+<a name="basic-routing"></a>
+
+## Basic Routing
+
+DotBlaze routes map a URL and an HTTP verb to an action on an MVC controller. Instead of a string such as Laravel's `[PostController::class, 'show']`, the action is a lambda that points at a method group, so a typo in the action name is a compile error:
+
+```csharp
+Route.Get<PostController>("/posts/{post}", c => c.Show);
+```
+
+The lambda is never executed against a real controller; DotBlaze only reads which method it names. Under the hood every route becomes an ASP.NET Core conventional MVC endpoint, so controllers are plain MVC controllers (see [controllers](controllers.md)).
+
+<a name="the-default-route-files"></a>
+
+### The Default Route Files
+
+Routes are defined in C# in `routes/web.cs`, a static class that is called while the application boots. The application template registers it from `app/Providers/RouteServiceProvider.cs`:
+
+```csharp
+// routes/web.cs
+using DotBlazeApp.Controllers;
+
+namespace DotBlazeApp.Routes;
+
+public static class Web
+{
+    public static void Map()
+    {
+        Route.Get<HomeController>("/", c => c.Index).Name("home");
+    }
+}
+```
+
+```csharp
+// app/Providers/RouteServiceProvider.cs
+using DotBlazeApp.Routes;
+
+namespace DotBlazeApp.Providers;
+
+public class RouteServiceProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Web.Map();
+    }
+}
+```
+
+Routes may be registered from the `Boot` method of any [service provider](providers.md). They are mapped to endpoints after every provider has booted.
+
+> [!NOTE]
+> `Microsoft.AspNetCore.Routing` also contains a type called `Route`. The application template adds `<Using Include="DotBlaze.Route" Alias="Route" />` to the project file so that `Route` always means DotBlaze's facade.
+
+<a name="available-router-methods"></a>
+
+### Available Router Methods
+
+```csharp
+Route.Get<TController>(pattern, c => c.Action);     // GET and HEAD
+Route.Post<TController>(pattern, c => c.Action);
+Route.Put<TController>(pattern, c => c.Action);
+Route.Patch<TController>(pattern, c => c.Action);
+Route.Delete<TController>(pattern, c => c.Action);
+```
+
+Each method returns a route definition you can chain `.Name(...)` and `.Middleware(...)` on:
+
+```csharp
+Route.Post<AuthController>("/logout", c => c.Logout).Name("logout").Middleware("auth");
+```
+
+The action may be synchronous or asynchronous. An `Async` suffix is dropped from the action name (`c => c.IndexAsync` maps to the `Index` action), and an `[ActionName]` attribute on the method is respected.
+
+<a name="resource-routes"></a>
+
+### Resource Routes
+
+`Route.Resource` registers the conventional CRUD routes for a controller in one call, like Laravel's `Route::resource`:
+
+```csharp
+Route.Resource<PostController>("/posts", parameter: "post");
+```
+
+| Verb | URI | Action | Route Name |
+|---|---|---|---|
+| GET | `/posts` | Index | `posts.index` |
+| GET | `/posts/create` | Create | `posts.create` |
+| POST | `/posts` | Store | `posts.store` |
+| GET | `/posts/{post}` | Show | `posts.show` |
+| GET | `/posts/{post}/edit` | Edit | `posts.edit` |
+| PUT | `/posts/{post}` | Update | `posts.update` |
+| PATCH | `/posts/{post}` | Update | (unnamed) |
+| DELETE | `/posts/{post}` | Destroy | `posts.destroy` |
+
+Only actions that exist as public methods on the controller are registered, so a controller without `Edit` simply has no edit route. The route name prefix is the last path segment (`/admin/users` gives `users.index`, ...). The `parameter` argument is optional: by default it is the singular form of the last segment (`/posts` → `{post}`, `/categories` → `{category}`).
+
+<a name="listing-your-routes"></a>
+
+### Listing Your Routes
+
+The `route:list` command prints every registered route with its verbs, URI, name, action, and middleware:
+
+```shell
+dotnet run -- route:list
+```
+
+<a name="route-parameters"></a>
+
+## Route Parameters
+
+Route patterns use the ASP.NET Core route template syntax. Segments in braces are route parameters and are passed to action parameters with the same name:
+
+```csharp
+Route.Get<UserController>("/users/{id}", c => c.Show);
+```
+
+```csharp
+public class UserController : BaseController
+{
+    public IActionResult Show(long id) => Content($"User {id}");
+}
+```
+
+Because the pattern is handed to ASP.NET Core unchanged, its constraints and optional parameters also work, for example `{id:int}` or `{page?}`.
+
+<a name="named-routes"></a>
+
+## Named Routes
+
+Name a route with `.Name(...)` and generate its URL with `Url.Route` in a controller or `@Route(...)` in a view:
+
+```csharp
+Route.Get<PostController>("/posts/{post}", c => c.Show).Name("posts.show");
+```
+
+```csharp
+// In a controller
+var url = Url.Route("posts.show", new { post = 1 });   // "/posts/1"
+
+return RedirectRoute("posts.show", new { post = post.Id });
+```
+
+```html
+<a href="@Route("posts.show", new { post = post.Id })">@post.Title</a>
+```
+
+`Url.Route` throws an `InvalidOperationException` when the route does not exist or a required parameter is missing, so a broken link fails loudly instead of rendering an empty `href`.
+
+<a name="route-groups"></a>
+
+## Route Groups
+
+Groups share middleware, a URI prefix, or a name prefix across many routes. Start a group with `Route.Middleware`, `Route.Prefix`, or `Route.Name`, chain the others, and finish with `.Group(...)`:
+
+```csharp
+Route.Middleware("auth").Prefix("/admin").Name("admin.").Group(() =>
+{
+    Route.Get<UserController>("/users", c => c.Index).Name("users.index");   // GET /admin/users, "admin.users.index"
+});
+```
+
+Groups can be nested; prefixes, name prefixes, and middleware of the outer group are applied first.
+
+There is also a shorthand that takes a prefix and middleware together:
+
+```csharp
+Route.Group("/admin", ["auth", "admin"], () =>
+{
+    Route.Resource<UserController>("/users");
+});
+```
+
+<a name="route-group-middleware"></a>
+
+### Middleware
+
+```csharp
+Route.Middleware("auth").Group(() =>
+{
+    Route.Post<AuthController>("/logout", c => c.Logout).Name("logout");
+    Route.Resource<PostController>("/posts", parameter: "post");
+});
+```
+
+Group middleware runs before middleware added to an individual route with `.Middleware(...)`. See [middleware](middleware.md) for the built-in `auth` and `guest` aliases and how to write your own.
+
+<a name="route-group-prefixes"></a>
+
+### Route Prefixes
+
+```csharp
+Route.Prefix("/admin").Group(() =>
+{
+    Route.Get<DashboardController>("/dashboard", c => c.Index);   // GET /admin/dashboard
+});
+```
+
+<a name="route-group-name-prefixes"></a>
+
+### Route Name Prefixes
+
+The name prefix is prepended as is, so include the trailing dot yourself:
+
+```csharp
+Route.Name("admin.").Group(() =>
+{
+    Route.Get<UserController>("/users", c => c.Index).Name("users");   // "admin.users"
+});
+```
+
+Resource route names get the prefix too (`admin.users.index`, ...).
+
+<a name="route-model-binding"></a>
+
+## Route Model Binding
+
+When an action parameter is a model (a class deriving from `Model<T>`), DotBlaze loads it by primary key from the route parameter with the same name. If no row matches, the response is a `404 Not Found`:
+
+```csharp
+Route.Get<PostController>("/posts/{post}", c => c.Show).Name("posts.show");
+```
+
+```csharp
+public async Task<IActionResult> Show(Post post)
+{
+    await post.Load(p => p.User);
+    return View(post);
+}
+```
+
+The parameter name must match the route parameter name (`{post}` → `Post post`). The value is always looked up by primary key (`FindOrFail`); binding by another column, such as Laravel's `{post:slug}`, is not supported. See [models](models.md) for defining models.
+
+<a name="form-method-spoofing"></a>
+
+## Form Method Spoofing
+
+HTML forms can only send `GET` and `POST`. To reach a `PUT`, `PATCH`, or `DELETE` route from a form, post a hidden `_method` field. The `@Method` view helper writes it for you:
+
+```html
+<form method="post" action="@Route("posts.update", new { post = Model.Id })">
+    @Csrf()
+    @Method("PUT")
+    ...
+</form>
+```
+
+The override is applied to `POST` requests with form content before routing, so the route above is matched as a `PUT`. Do not forget `@Csrf()`; see [CSRF protection](csrf.md).
+
+<a name="not-yet-available"></a>
+
+## Not Yet Available
+
+> [!NOTE]
+> The following are planned but not built yet:
+>
+> - Authorizing routes with `.Can("update", "post")` (Gate and policies, Phase 7).
+> - A separate `routes/api.cs` file with its own middleware group. Today all routes share one pipeline.
+> - `make:controller` and the standalone `dotblaze` CLI (Phase 6). Run built-in commands with `dotnet run -- <command>`.
+>
+> There are no fallback routes, redirect routes (`Route::redirect`), view routes (`Route::view`), or route-level rate limiting.

@@ -3,21 +3,21 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Rakit;
+using DotBlaze;
 
 namespace SampleApp.Tests;
 
 /// <summary>
-/// SampleApp on a fresh database. Driver: env RAKIT_TEST_DB (sqlite by default); connection settings
+/// SampleApp on a fresh database. Driver: env DOTBLAZE_TEST_DB (sqlite by default); connection settings
 /// for other drivers come from env vars such as database__connections__pgsql__host (see CI).
 /// </summary>
 public sealed class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    readonly string dir = Directory.CreateTempSubdirectory("rakit-sample-").FullName;
+    readonly string dir = Directory.CreateTempSubdirectory("dotblaze-sample-").FullName;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("database:default", Environment.GetEnvironmentVariable("RAKIT_TEST_DB") ?? "sqlite");
+        builder.UseSetting("database:default", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite");
         builder.UseSetting("database:connections:sqlite:database", Path.Combine(dir, "test.db"));
         builder.UseSetting("hashing:iterations", "1000");
         builder.UseSetting("queue:default", "sync");
@@ -111,6 +111,16 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Flash_data_expires_after_one_request_even_when_unread()
+    {
+        var browser = app.Browser();
+        await browser.Submit("/register", "/register", new() { ["Name"] = "Citra", ["Email"] = "bad" });
+
+        await browser.GetStringAsync("/");   // a page that never reads the errors or old input
+        Assert.DoesNotContain("value=\"Citra\"", await browser.GetStringAsync("/register"));
+    }
+
+    [Fact]
     public async Task Json_requests_get_422_with_errors()
     {
         var response = await app.Browser().Submit("/register", "/register", new() { ["Email"] = "x" }, json: true);
@@ -142,11 +152,11 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("Body text", form);
         Assert.Contains("must not be empty", form);
 
-        var created = await owner.Submit("/posts/create", "/posts", new() { ["Title"] = "Hello Rakit", ["Body"] = "First post." });
+        var created = await owner.Submit("/posts/create", "/posts", new() { ["Title"] = "Hello DotBlaze", ["Body"] = "First post." });
         var postUrl = created.Location();
         Assert.Matches(@"^/posts/\d+$", postUrl);
         var show = await owner.GetStringAsync(postUrl);
-        Assert.Contains("Hello Rakit", show);
+        Assert.Contains("Hello DotBlaze", show);
         Assert.Contains("Post created.", show);
         Assert.Contains("by Ali", show);
 
