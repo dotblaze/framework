@@ -15,6 +15,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/DotBlaze.Cli.Tests/DotBlaze.Cli.Tests.csproj" />
     <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
+    <Project Path="tests/DotBlaze.TestPackage/DotBlaze.TestPackage.csproj" />
     <Project Path="tests/SampleApp.Tests/SampleApp.Tests.csproj" />
   </Folder>
 </Solution>

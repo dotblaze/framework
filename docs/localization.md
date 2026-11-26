@@ -10,6 +10,7 @@
     - [Pluralization](#pluralization)
 - [Changing the Locale per Request](#changing-the-locale-per-request)
 - [Validation Messages](#validation-messages)
+- [Package Translations](#package-translations)
 
 <a name="introduction"></a>
 
@@ -152,3 +153,16 @@ Route.PushMiddlewareToGroup("web", "locale");
 ```csharp
 RuleFor(x => x.Title).NotEmpty().WithMessage(_ => __("Give your post a title."));
 ```
+
+<a name="package-translations"></a>
+
+## Package Translations
+
+A [package](packages.md) registers its translations under a namespace. You then use them with `::` in front of the key:
+
+```csharp
+Lang.Get("courier::messages.welcome", new { name = "Ada" });
+```
+
+To change a package's wording, put your own lines in `lang/vendor/courier`, using the same layout as `lang`, for example `lang/vendor/courier/id/messages.json`. Your lines take precedence over the package's lines, and any line you leave out still comes from the package.
+

@@ -126,7 +126,10 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
         var attributes = new ComponentAttributes(output.Attributes.Select(a => KeyValuePair.Create(a.Name, Value(a))));
 
         ((IViewContextAware)html).Contextualize(ViewContext);
-        var view = "components/" + name.Replace('.', '/');
+        // <x-courier::alert> is the package view "courier::components.alert" (resources/views/vendor/courier/components/alert.cshtml).
+        var view = name.IndexOf("::", StringComparison.Ordinal) is var at and > 0
+            ? $"{name[..at]}::components.{name[(at + 2)..]}"
+            : "components/" + name.Replace('.', '/');
         var rendered = await html.PartialAsync(view, new Component(attributes, content, slots));
         output.TagName = null;
         output.Attributes.Clear();

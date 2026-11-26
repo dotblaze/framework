@@ -246,7 +246,7 @@ internal static class Commands
 
     internal static Dictionary<string, Entry> Discover(AppAssembly app)
     {
-        var types = typeof(Command).Assembly.GetTypes().Concat(app.Assembly.GetTypes())
+        var types = typeof(Command).Assembly.GetTypes().Concat(app.Assemblies.SelectMany(a => a.GetTypes()))
             .Where(t => t is { IsAbstract: false, IsClass: true } && t.IsSubclassOf(typeof(Command)))
             .Distinct();
         var result = new Dictionary<string, Entry>();

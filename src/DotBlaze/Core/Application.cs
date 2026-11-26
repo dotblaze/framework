@@ -41,7 +41,7 @@ public sealed class Application
 
         var appAssembly = Assembly.Load(new AssemblyName(builder.Environment.ApplicationName));
         AddCore(builder.Services, builder.Configuration, appAssembly, root);
-        AddWeb(builder.Services, builder.Configuration);
+        AddWeb(builder.Services, builder.Configuration, new AppAssembly(appAssembly));
         builder.Services.AddSingleton(new RunMode(Console: command is not null));
 
         var providers = new AppAssembly(appAssembly).Types(typeof(Provider))
@@ -145,7 +145,7 @@ public sealed class Application
         }
     }
 
-    static void AddWeb(IServiceCollection services, IConfiguration config)
+    static void AddWeb(IServiceCollection services, IConfiguration config, AppAssembly app)
     {
         services.AddControllersWithViews(o =>
             {
@@ -155,7 +155,17 @@ public sealed class Application
                 o.Filters.Add<GateFilter>();
                 o.Filters.Add<FormRequestFilter>();
             })
-            .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions));
+            .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions))
+            .ConfigureApplicationPartManager(manager =>
+            {
+                // Controllers and compiled views (Razor class libraries) in DotBlaze packages.
+                foreach (var assembly in app.Assemblies.Skip(1))
+                {
+                    if (manager.ApplicationParts.Any(p => p is Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart a && a.Assembly == assembly)) continue;
+                    foreach (var part in Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartFactory.GetApplicationPartFactory(assembly).GetApplicationParts(assembly))
+                        manager.ApplicationParts.Add(part);
+                }
+            });
 
         services.Configure<RazorViewEngineOptions>(o =>
         {
@@ -163,6 +173,7 @@ public sealed class Application
             o.ViewLocationFormats.Add("/resources/views/{1}/{0}.cshtml");
             o.ViewLocationFormats.Add("/resources/views/{0}.cshtml");
             o.ViewLocationFormats.Add("/resources/views/layouts/{0}.cshtml");
+            o.ViewLocationExpanders.Add(new PackageViewLocationExpander());
         });
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>

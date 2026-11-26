@@ -38,6 +38,7 @@
     - [Mail](/docs/{{version}}/mail)
     - [Notifications](/docs/{{version}}/notifications)
     - [Processes](/docs/{{version}}/processes)
+    - [Package Development](/docs/{{version}}/packages)
     - [Queues](/docs/{{version}}/queues)
     - [Rate Limiting](/docs/{{version}}/rate-limiting)
     - [Task Scheduling](/docs/{{version}}/scheduling)
