@@ -138,20 +138,24 @@ The rules for these pages are in [docs/readme.md](readme.md). In short: one topi
 
 ## Releasing
 
-All packages share one version, set in `src/Directory.Build.props`. The template package (`templates/DotBlaze.Templates.csproj`) uses the same version. The `Release` workflow (`.github/workflows/release.yml`) does the following:
+All packages share one version, set in `src/Directory.Build.props`. The template package (`templates/DotBlaze.Templates.csproj`) uses the same version. The `Publish` workflow (`.github/workflows/publish.yml`) does the following:
 
 1. Runs the tests on SQLite.
 2. Packs every package (`.nupkg` with a `.snupkg` symbol package, Source Link, and XML docs) and the template.
 3. Creates a new application from the packed template and builds it against the packed DotBlaze.
 4. Uploads the packages as a build artifact.
+5. For a version tag only: publishes to nuget.org.
 
-Run it by hand (**Actions > Release > Run workflow**) to check the packages. A manual run gets a `0.1.0-ci.<run>` version and never publishes.
+Run it by hand (**Actions > Publish > Run workflow**) to check the packages. A manual run gets a `0.1.0-ci.<run>` version and never publishes.
+
+Publishing uses [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), not a stored API key. The nuget.org policy for the `DotBlaze` owner trusts the workflow file `publish.yml` in `dotblaze/framework`. On a tag, `NuGet/login` exchanges GitHub's OIDC token for an API key that is valid for one hour. Do not rename the workflow file, because the policy names it.
 
 To publish:
 
 1. Choose a license and set `PackageLicenseExpression` in `src/Directory.Build.props` and `templates/DotBlaze.Templates.csproj`. nuget.org shows packages without a license as "license not specified".
-2. Add a nuget.org API key as the repository secret `NUGET_API_KEY`, scoped to push the `DotBlaze*` packages. Optionally add required reviewers to the `nuget` environment, so that every publish waits for an approval.
-3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`. The version comes from the tag. New applications created from the template reference that same version.
+2. Add the repository secret `NUGET_USER`: the nuget.org profile name (not the email address) of a member of the `DotBlaze` owner.
+3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`. The version comes from the tag, and new applications created from the template reference that same version.
 
-A version on nuget.org cannot be replaced, only unlisted, so check the manual run's packages first. Without the secret, a tag builds and uploads the packages but does not publish them.
+A new policy can start out active for only 7 days. The first successful publish makes it permanent. If the window ends first, choose **Activate for 7 days** on nuget.org again.
 
+A version on nuget.org cannot be replaced, only unlisted, so check the manual run's packages first.

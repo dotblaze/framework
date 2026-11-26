@@ -60,7 +60,7 @@ After Phase 10, the remaining Laravel features were built:
 
 ### Planned
 
-- **Publishing to nuget.org.** Everything is prepared. A maintainer still has to choose a license, add the `NUGET_API_KEY` secret, and push a version tag; see [Releasing](contributions.md#releasing).
+- **Publishing to nuget.org.** Everything is prepared, using NuGet Trusted Publishing. A maintainer still has to choose a license, add the `NUGET_USER` secret, and push a version tag; see [Releasing](contributions.md#releasing).
 - **Declaring the API stable (`1.0`).** Use DotBlaze in internal projects first, then freeze the public API.
 
 <a name="known-gaps"></a>
