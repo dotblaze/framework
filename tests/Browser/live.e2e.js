@@ -12,7 +12,8 @@ const log = (...a) => console.log('✔', ...a);
 const stamp = Date.now();
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.on('pageerror', e => console.log('PAGE ERROR', e.message));
   page.on('pageerror', e => { if (!e.message.includes('signalR')) process.exitCode = 1; });
 
@@ -69,9 +70,15 @@ const stamp = Date.now();
   page.once('dialog', d => d.accept());
   await page.click(`article:has-text("From the browser ${stamp}") button:has-text("Delete")`);
   await page.waitForSelector('text=No posts match your search.'); log('delete with Alpine confirm');
+
+  // A second tab of the same user: the presence channel counts the user once, and a new post is broadcast to its list.
+  const tab = await context.newPage();
+  await tab.goto(base + '/posts');
+  await tab.waitForSelector('text=/^1 online$/'); log('presence channel');
   await page.goto(base + '/posts/create');
-  await page.fill('[name=Title]', 'Second'); await page.fill('[name=Body]', 'Body');
+  await page.fill('[name=Title]', 'Second ' + stamp); await page.fill('[name=Body]', 'Body');
   await page.click('main button[type=submit]'); await page.waitForURL(/\/posts\/\d+$/);
+  await tab.waitForSelector(`a:has-text("Second ${stamp}")`); log('broadcast refreshed another tab');
 
   await page.goto(base + '/notifications');
   await page.waitForSelector('[data-unread]:not([data-unread="0"])');

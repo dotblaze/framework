@@ -8,12 +8,13 @@
 - [Coding Style](#coding-style)
     - [Shortcuts](#shortcuts)
 - [Documentation](#documentation)
+- [Releasing](#releasing)
 
 <a name="introduction"></a>
 
 ## Introduction
 
-DotBlaze is developed for internal use first; the repository is the source of truth for the framework, the application template, the sample app, and this documentation. The design document is `PLAN.md` at the repository root. It explains the decisions behind the API and holds the [roadmap](roadmap.md).
+DotBlaze is developed for internal use first. The repository is the source of truth for the framework, the application template, the sample app, and this documentation. What is planned next is on the [roadmap](roadmap.md).
 
 <a name="repository-layout"></a>
 
@@ -21,19 +22,28 @@ DotBlaze is developed for internal use first; the repository is the source of tr
 
 ```
 src/
+  Directory.Build.props            # version and NuGet metadata shared by every package
   DotBlaze/                        # core package: one project, one folder per module
+  DotBlaze.Cli/                    # the `dotblaze` .NET tool
   DotBlaze.Database.Postgres/      # driver packages for heavy dependencies
   DotBlaze.Database.MySql/
   DotBlaze.Database.SqlServer/
   DotBlaze.Storage.S3/
+  DotBlaze.Redis/
+  DotBlaze.Testing/                # HTTP, database, and live component test helpers
+  DotBlaze.Tinker/                 # `dotblaze tinker` (brings Roslyn, so it is optional)
 templates/
   dotblaze-app/                    # the `dotnet new dotblaze-app` template
+  DotBlaze.Templates.csproj        # packs the template
 samples/
-  SampleApp/                    # a blog built with DotBlaze (register, login, CRUD posts)
+  SampleApp/                       # a blog built with DotBlaze
 tests/
   DotBlaze.Tests/                  # framework tests
-  SampleApp.Tests/              # end-to-end tests of the sample app
-docs/                           # this documentation
+  DotBlaze.TestPackage/            # a small package, for the package discovery tests
+  DotBlaze.Cli.Tests/              # CLI tests
+  SampleApp.Tests/                 # end-to-end tests of the sample app
+  Browser/                         # Playwright tests of the sample app in Chromium
+docs/                              # this documentation
 DotBlaze.slnx                      # solution file
 ```
 
@@ -99,7 +109,7 @@ If you change the template, make sure the smoke test still passes.
 
 ## Coding Style
 
-Follow the design principles in `PLAN.md`:
+Follow these design principles:
 
 - **Use what .NET already has and wrap it in a Laravel-style API.** DotBlaze does not rewrite routing, dependency injection, the ORM, or templating.
 - **Support both styles.** Every facade is a thin static front for a service in the container, so constructor injection always works as well.
@@ -122,4 +132,30 @@ When code takes a deliberate shortcut with a known limit, it is marked with a co
 
 ## Documentation
 
-The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Planned features get a short "Not Yet Available" note that names the roadmap phase. Prefer code samples taken from `samples/SampleApp` or the tests.
+The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Missing features get a short "Not Yet Available" note; larger gaps are listed on the [roadmap](roadmap.md#known-gaps). Prefer code samples taken from `samples/SampleApp` or the tests.
+
+<a name="releasing"></a>
+
+## Releasing
+
+All packages share one version, set in `src/Directory.Build.props`. The template package (`templates/DotBlaze.Templates.csproj`) uses the same version. The `Publish` workflow (`.github/workflows/publish.yml`) does the following:
+
+1. Runs the tests on SQLite.
+2. Packs every package (`.nupkg` with a `.snupkg` symbol package, Source Link, and XML docs) and the template.
+3. Creates a new application from the packed template and builds it against the packed DotBlaze.
+4. Uploads the packages as a build artifact.
+5. For a version tag only: publishes to nuget.org.
+
+Run it by hand (**Actions > Publish > Run workflow**) to check the packages. A manual run gets a `0.1.0-ci.<run>` version and never publishes.
+
+Publishing uses [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), not a stored API key. The nuget.org policy for the `DotBlaze` owner trusts the workflow file `publish.yml` in `dotblaze/framework`. On a tag, `NuGet/login` exchanges GitHub's OIDC token for an API key that is valid for one hour. Do not rename the workflow file, because the policy names it.
+
+To publish:
+
+1. Choose a license and set `PackageLicenseExpression` in `src/Directory.Build.props` and `templates/DotBlaze.Templates.csproj`. nuget.org shows packages without a license as "license not specified".
+2. Add the repository secret `NUGET_USER`: the nuget.org profile name (not the email address) of a member of the `DotBlaze` owner.
+3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`. The version comes from the tag, and new applications created from the template reference that same version.
+
+A new policy can start out active for only 7 days. The first successful publish makes it permanent. If the window ends first, choose **Activate for 7 days** on nuget.org again.
+
+A version on nuget.org cannot be replaced, only unlisted, so check the manual run's packages first.

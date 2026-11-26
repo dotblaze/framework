@@ -145,6 +145,8 @@ internal sealed class LiveState
     public Dictionary<string, string[]> Errors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, LiveChild> Children { get; set; } = [];
     public bool Lazy { get; set; }
+    /// <summary>The page route's persistent middleware and passed Can checks, run again on every update.</summary>
+    public System.Text.Json.Nodes.JsonObject? Route { get; set; }
     public List<LiveDispatch> Dispatches { get; } = [];
     public string? Redirect { get; set; }
     public bool SkipRender { get; set; }

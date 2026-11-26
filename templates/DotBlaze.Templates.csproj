@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packs templates/dotblaze-app as a template package: dotnet new install DotBlaze.Templates -->
+
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <PackageId>DotBlaze.Templates</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Title>DotBlaze templates</Title>
+    <Description>Project template for DotBlaze applications: dotnet new dotblaze-app (or dotblaze new).</Description>
+    <Authors>DotBlaze contributors</Authors>
+    <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
+    <!-- TODO before publishing: set PackageLicenseExpression, as in src/Directory.Build.props. -->
+    <PackageTags>dotblaze;template;dotnet-new;aspnetcore</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetFramework>net10.0</TargetFramework>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="dotblaze-app/**" Exclude="dotblaze-app/**/bin/**;dotblaze-app/**/obj/**;dotblaze-app/node_modules/**;dotblaze-app/wwwroot/build/**;dotblaze-app/database/*.db;dotblaze-app/storage/**;dotblaze-app/.env" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,46 @@
+@model User
+@{
+    ViewData["Title"] = __("Settings");
+}
+<h1 class="mb-6 text-2xl font-bold">@__("Settings")</h1>
+<section class="mb-6 rounded border bg-white p-6">
+    <h2 class="text-lg font-semibold">@__("Two-factor authentication")</h2>
+    @if (TwoFactor.Enabled(Model))
+    {
+        <p class="mt-1 text-sm text-green-700">@__("Two-factor authentication is on.")</p>
+        <p class="mt-4 text-sm text-gray-600">@__("Store these recovery codes somewhere safe. Each can be used once if you lose your device.")</p>
+        <ul class="mt-2 grid grid-cols-2 gap-1 rounded bg-gray-100 p-3 font-mono text-sm" data-recovery-codes>
+            @foreach (var code in TwoFactor.RecoveryCodes(Model)) { <li>@code</li> }
+        </ul>
+        <div class="mt-4 flex gap-2">
+            <form method="post" action="@Route("two-factor.recovery-codes")">@Csrf()<button type="submit" class="rounded border px-4 py-2 text-sm">@__("New recovery codes")</button></form>
+            <form method="post" action="@Route("two-factor.disable")">@Csrf()@Method("DELETE")<button type="submit" class="rounded border border-red-300 px-4 py-2 text-sm text-red-700">@__("Turn off")</button></form>
+        </div>
+    }
+    else if (TwoFactor.Pending(Model))
+    {
+        <p class="mt-1 text-sm text-gray-600">@__("Add this key to your authenticator app, then enter the code it shows.")</p>
+        <p class="mt-2 font-mono text-sm" data-secret>@TwoFactor.Secret(Model)</p>
+        <a href="@TwoFactor.QrCodeUrl(Model)" class="text-sm text-indigo-600">@__("Open in an authenticator app")</a>
+        <form method="post" action="@Route("two-factor.confirm")" class="mt-4 flex gap-2">
+            @Csrf()
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" class="rounded border p-2" placeholder="123456" />
+            <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">@__("Confirm")</button>
+        </form>
+        @if (Error("Code") is string error) { <p class="mt-2 text-sm text-red-600">@error</p> }
+    }
+    else
+    {
+        <p class="mt-1 text-sm text-gray-600">@__("Ask for a code from your phone at login, in addition to your password.")</p>
+        <form method="post" action="@Route("two-factor.enable")" class="mt-4">@Csrf()<button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">@__("Turn on")</button></form>
+    }
+</section>
+<x-card class="border-red-200" data-danger-zone>
+    <x-slot:title>@__("Delete account")</x-slot:title>
+    <p class="mt-1 text-sm text-gray-600">@__("Deleting your account also deletes your :count posts.", new { count = Model.Posts.Count })</p>
+    <form method="post" action="@Route("account.destroy")" class="mt-4" x-data x-on:submit="if (!confirm('@__("Are you sure?")')) $event.preventDefault()">
+        @Csrf()
+        @Method("DELETE")
+        <button type="submit" class="rounded bg-red-600 px-4 py-2 text-white">@__("Delete account")</button>
+    </form>
+</x-card>

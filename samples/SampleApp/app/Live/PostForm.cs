@@ -41,6 +41,7 @@ public class PostForm : LiveComponent<PostForm>
         if (Cover is not null) post.CoverPath = await Cover.Store("covers", "public");
         await post.Save();
         await user.Notify(new PostPublished { Post = post });
+        await Event.Dispatch(new Events.PostCreated(post));
 
         Flash("status", "Post created.");
         RedirectRoute("posts.show", new { post = post.Id });

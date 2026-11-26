@@ -74,8 +74,41 @@ internal sealed class FormRequestFilter(ITempDataDictionaryFactory tempDataFacto
 /// <summary>Route model binding: parameter <c>Post post</c> is filled from {post}; not found → 404.</summary>
 internal sealed class ModelBinderProvider : IModelBinderProvider
 {
-    public IModelBinder? GetBinder(ModelBinderProviderContext context) =>
-        ModelJson.IsModel(context.Metadata.ModelType) ? new RouteModelBinder() : null;
+    public IModelBinder? GetBinder(ModelBinderProviderContext context)
+    {
+        if (ModelJson.IsModel(context.Metadata.ModelType)) return new RouteModelBinder();
+        // Form requests read a JSON body too (like Laravel's input), and form fields or the query string otherwise.
+        if (IsFormRequest(context.Metadata.ModelType) && context.BindingInfo.BindingSource is null
+            && new Microsoft.AspNetCore.Mvc.ModelBinding.Binders.ComplexObjectModelBinderProvider().GetBinder(context) is { } fallback)
+            return new JsonOrFormBinder(fallback);
+        return null;
+    }
+
+    static bool IsFormRequest(Type type)
+    {
+        for (var b = type.BaseType; b is not null; b = b.BaseType)
+            if (b.IsGenericType && b.GetGenericTypeDefinition() == typeof(FormRequest<>)) return true;
+        return false;
+    }
+
+    sealed class JsonOrFormBinder(IModelBinder fallback) : IModelBinder
+    {
+        public async Task BindModelAsync(ModelBindingContext context)
+        {
+            var request = context.HttpContext.Request;
+            if (!request.HasJsonContentType()) { await fallback.BindModelAsync(context); return; }
+            try
+            {
+                var model = await System.Text.Json.JsonSerializer.DeserializeAsync(request.Body, context.ModelType, System.Text.Json.JsonSerializerOptions.Web);
+                context.Result = ModelBindingResult.Success(model ?? Activator.CreateInstance(context.ModelType));
+            }
+            catch (System.Text.Json.JsonException e)
+            {
+                context.ModelState.AddModelError(context.ModelName, "The request body is not valid JSON: " + e.Message);
+                context.Result = ModelBindingResult.Success(Activator.CreateInstance(context.ModelType));
+            }
+        }
+    }
 
     sealed class RouteModelBinder : IModelBinder
     {

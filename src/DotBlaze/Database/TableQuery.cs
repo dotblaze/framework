@@ -1,0 +1,483 @@
+using System.Collections;
+using System.Text;
+using System.Text.Json;
+
+namespace DotBlaze;
+
+/// <summary>A raw SQL fragment (<see cref="DB.Raw"/>): used as is, never quoted.</summary>
+public sealed record RawExpression(string Sql)
+{
+    public override string ToString() => Sql;
+}
+
+/// <summary>
+/// Query builder based on table and column names, like Laravel's <c>DB::table()</c>. Values are always sent as
+/// parameters; column names are quoted for the connection's database.
+/// </summary>
+public sealed class TableQuery
+{
+    static readonly HashSet<string> Operators = ["=", "!=", "<>", "<", ">", "<=", ">=", "like", "not like"];
+    const char Marker = '\u0001';   // a binding position inside a clause
+
+    readonly DatabaseConnection connection;
+    readonly string table;
+    readonly List<string> columns = [];
+    readonly List<string> joins = [];
+    readonly List<(string Boolean, string Sql, List<object?> Values)> wheres = [];
+    readonly List<string> groups = [];
+    readonly List<(string Boolean, string Sql, List<object?> Values)> havings = [];
+    readonly List<string> orders = [];
+    bool distinct;
+    int? limit, offset;
+
+    internal TableQuery(DatabaseConnection connection, string table)
+    {
+        this.connection = connection;
+        this.table = table;
+    }
+
+    string Q(string identifier) => connection.Quote(identifier);
+    string Column(object column) => column is RawExpression raw ? raw.Sql : Q(column.ToString()!);
+
+    // ---- select ----
+
+    /// <summary>Columns to select: "title", "posts.*", "title as heading", or <see cref="DB.Raw"/>.</summary>
+    public TableQuery Select(params object[] select) { columns.Clear(); columns.AddRange(select.Select(Column)); return this; }
+    public TableQuery AddSelect(params object[] select) { columns.AddRange(select.Select(Column)); return this; }
+    public TableQuery Distinct() { distinct = true; return this; }
+
+    // ---- joins ----
+
+    public TableQuery Join(string other, string first, string op, string second) => AddJoin("INNER JOIN", other, first, op, second);
+    public TableQuery LeftJoin(string other, string first, string op, string second) => AddJoin("LEFT JOIN", other, first, op, second);
+    public TableQuery RightJoin(string other, string first, string op, string second) => AddJoin("RIGHT JOIN", other, first, op, second);
+    public TableQuery CrossJoin(string other) { joins.Add($"CROSS JOIN {Q(other)}"); return this; }
+
+    TableQuery AddJoin(string type, string other, string first, string op, string second)
+    {
+        joins.Add($"{type} {Q(other)} ON {Q(first)} {CheckOperator(op)} {Q(second)}");
+        return this;
+    }
+
+    // ---- where ----
+
+    public TableQuery Where(string column, object? value) => Where(column, "=", value);
+    public TableQuery Where(string column, string op, object? value) => AddWhere("AND", column, op, value);
+    public TableQuery OrWhere(string column, object? value) => OrWhere(column, "=", value);
+    public TableQuery OrWhere(string column, string op, object? value) => AddWhere("OR", column, op, value);
+
+    /// <summary>A parenthesized group: <c>.Where(q => q.Where("a", 1).OrWhere("b", 2))</c>.</summary>
+    public TableQuery Where(Action<TableQuery> group) => AddGroup("AND", group);
+    public TableQuery OrWhere(Action<TableQuery> group) => AddGroup("OR", group);
+
+    public TableQuery WhereIn(string column, IEnumerable values) => AddIn("AND", column, values, not: false);
+    public TableQuery WhereNotIn(string column, IEnumerable values) => AddIn("AND", column, values, not: true);
+    public TableQuery OrWhereIn(string column, IEnumerable values) => AddIn("OR", column, values, not: false);
+    public TableQuery OrWhereNotIn(string column, IEnumerable values) => AddIn("OR", column, values, not: true);
+
+    public TableQuery WhereNull(string column) => Raw("AND", $"{Q(column)} IS NULL");
+    public TableQuery WhereNotNull(string column) => Raw("AND", $"{Q(column)} IS NOT NULL");
+    public TableQuery OrWhereNull(string column) => Raw("OR", $"{Q(column)} IS NULL");
+    public TableQuery OrWhereNotNull(string column) => Raw("OR", $"{Q(column)} IS NOT NULL");
+
+    public TableQuery WhereBetween(string column, object? from, object? to) => Raw("AND", $"{Q(column)} BETWEEN {Marker} AND {Marker}", from, to);
+    public TableQuery WhereNotBetween(string column, object? from, object? to) => Raw("AND", $"{Q(column)} NOT BETWEEN {Marker} AND {Marker}", from, to);
+
+    /// <summary>Compare two columns: <c>.WhereColumn("updated_at", ">", "created_at")</c>.</summary>
+    public TableQuery WhereColumn(string first, string op, string second) => Raw("AND", $"{Q(first)} {CheckOperator(op)} {Q(second)}");
+
+    /// <summary>Raw SQL with <c>?</c> placeholders: <c>.WhereRaw("price > ? * 2", 10)</c>.</summary>
+    public TableQuery WhereRaw(string sql, params object?[] bindings) => Raw("AND", sql.Replace('?', Marker), bindings);
+    public TableQuery OrWhereRaw(string sql, params object?[] bindings) => Raw("OR", sql.Replace('?', Marker), bindings);
+
+    TableQuery AddWhere(string boolean, string column, string op, object? value)
+    {
+        op = op.ToLowerInvariant();
+        if (value is null && op is "=") return Raw(boolean, $"{Q(column)} IS NULL");
+        if (value is null && op is "!=" or "<>") return Raw(boolean, $"{Q(column)} IS NOT NULL");
+        return Raw(boolean, $"{Q(column)} {CheckOperator(op).ToUpperInvariant()} {Marker}", value);
+    }
+
+    TableQuery AddIn(string boolean, string column, IEnumerable values, bool not)
+    {
+        var list = values.Cast<object?>().ToList();
+        if (list.Count == 0) return Raw(boolean, not ? "1 = 1" : "1 = 0");   // like Laravel: IN () matches nothing
+        return Raw(boolean, $"{Q(column)} {(not ? "NOT IN" : "IN")} ({string.Join(", ", list.Select(_ => Marker))})", [.. list]);
+    }
+
+    TableQuery AddGroup(string boolean, Action<TableQuery> build)
+    {
+        var nested = new TableQuery(connection, table);
+        build(nested);
+        if (nested.wheres.Count == 0) return this;
+        var (sql, values) = Conditions(nested.wheres);
+        wheres.Add((boolean, "(" + sql + ")", values));
+        return this;
+    }
+
+    TableQuery Raw(string boolean, string sql, params object?[] values)
+    {
+        wheres.Add((boolean, sql, [.. values]));
+        return this;
+    }
+
+    static string CheckOperator(string op) =>
+        Operators.Contains(op.ToLowerInvariant()) ? op : throw new ArgumentException($"Operator '{op}' is not allowed.", nameof(op));
+
+    // ---- grouping and ordering ----
+
+    public TableQuery GroupBy(params object[] by) { groups.AddRange(by.Select(Column)); return this; }
+
+    public TableQuery Having(object column, string op, object? value)
+    {
+        havings.Add(("AND", $"{Column(column)} {CheckOperator(op).ToUpperInvariant()} {Marker}", [value]));
+        return this;
+    }
+
+    public TableQuery HavingRaw(string sql, params object?[] bindings)
+    {
+        havings.Add(("AND", sql.Replace('?', Marker), [.. bindings]));
+        return this;
+    }
+
+    public TableQuery OrderBy(object column, bool descending = false)
+    {
+        orders.Add($"{Column(column)} {(descending ? "DESC" : "ASC")}");
+        return this;
+    }
+
+    public TableQuery OrderByDesc(object column) => OrderBy(column, descending: true);
+    public TableQuery Latest(string column = "created_at") => OrderBy(column, descending: true);
+    public TableQuery Oldest(string column = "created_at") => OrderBy(column);
+
+    public TableQuery InRandomOrder()
+    {
+        orders.Add(connection.Dialect switch { "mysql" => "RAND()", "sqlsrv" => "NEWID()", _ => "RANDOM()" });
+        return this;
+    }
+
+    public TableQuery Limit(int count) { limit = count; return this; }
+    public TableQuery Take(int count) => Limit(count);
+    public TableQuery Offset(int count) { offset = count; return this; }
+    public TableQuery Skip(int count) => Offset(count);
+    public TableQuery ForPage(int page, int perPage = 15) => Offset((Math.Max(1, page) - 1) * perPage).Limit(perPage);
+
+    // ---- reading ----
+
+    public async Task<List<Dictionary<string, object?>>> Get()
+    {
+        var (sql, bindings) = SelectSql();
+        var rows = new List<Dictionary<string, object?>>();
+        await connection.Read(sql, bindings, reader =>
+        {
+            var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+            rows.Add(row);
+            return true;
+        });
+        return rows;
+    }
+
+    /// <summary>Rows mapped to <typeparamref name="T"/> by column name (snake_case or PascalCase).</summary>
+    public async Task<List<T>> Get<T>() where T : new()
+    {
+        var (sql, bindings) = SelectSql();
+        return await connection.Select<T>(sql, bindings);
+    }
+
+    public async Task<Dictionary<string, object?>?> First() => (await Clone().Limit(1).Get()).FirstOrDefault();
+    public async Task<T?> First<T>() where T : class, new() => (await Clone().Limit(1).Get<T>()).FirstOrDefault();
+
+    public Task<Dictionary<string, object?>?> Find(object id, string column = "id") => Clone().Where(column, id).First();
+
+    /// <summary>One column of the first row.</summary>
+    public async Task<object?> Value(string column) => (await Clone().Select(column).Limit(1).Get()).FirstOrDefault()?.Values.First();
+
+    /// <summary>One column of every row.</summary>
+    public async Task<List<object?>> Pluck(string column) =>
+        [.. (await Clone().Select(column).Get()).Select(r => r.Values.First())];
+
+    /// <summary>One column of every row, keyed by another: <c>Pluck("title", "id")</c>.</summary>
+    public async Task<Dictionary<object, object?>> Pluck(string value, string key) =>
+        (await Clone().Select(value, key).Get()).ToDictionary(r => r.Values.ElementAt(1)!, r => r.Values.First());
+
+    public async Task<long> Count(string column = "*") => Convert.ToInt64(await Aggregate("COUNT", column) ?? 0);
+    public Task<object?> Max(string column) => Aggregate("MAX", column);
+    public Task<object?> Min(string column) => Aggregate("MIN", column);
+    public async Task<decimal> Sum(string column) => Convert.ToDecimal(await Aggregate("SUM", column) ?? 0m);
+    public async Task<decimal?> Avg(string column) => await Aggregate("AVG", column) is { } v ? Convert.ToDecimal(v) : null;
+    public async Task<bool> Exists() => await Clone().Limit(1).Get() is { Count: > 0 };
+    public async Task<bool> DoesntExist() => !await Exists();
+
+    async Task<object?> Aggregate(string function, string column)
+    {
+        var target = column == "*" ? "*" : Q(column);
+        // With grouping or DISTINCT the aggregate counts the result rows, like Laravel.
+        if (groups.Count > 0 || distinct)
+        {
+            var (inner, innerBindings) = Clone().ClearOrderAndPage().SelectSql();
+            return await connection.Scalar($"SELECT {function}({(column == "*" ? "*" : "t." + Q(column.Split('.').Last()))}) FROM ({inner}) t", innerBindings);
+        }
+        var copy = Clone().ClearOrderAndPage();
+        copy.columns.Clear();
+        copy.columns.Add($"{function}({target})");
+        var (sql, bindings) = copy.SelectSql();
+        return await connection.Scalar(sql, bindings);
+    }
+
+    /// <summary>
+    /// Process the rows in chunks of <paramref name="count"/>; return false from the callback to stop.
+    /// Needs an order (as in Laravel), so pages are stable. When the callback updates the rows, use <see cref="ChunkById"/>.
+    /// </summary>
+    public async Task<bool> Chunk(int count, Func<List<Dictionary<string, object?>>, Task<bool>> callback)
+    {
+        if (orders.Count == 0) throw new InvalidOperationException("Chunk needs an order: call OrderBy first.");
+        for (var page = 1; ; page++)
+        {
+            var rows = await Clone().ForPage(page, count).Get();
+            if (rows.Count == 0) return true;
+            if (!await callback(rows)) return false;
+            if (rows.Count < count) return true;
+        }
+    }
+
+    /// <summary>Chunks by the key column (<c>id &gt; last id</c>), safe when the callback updates or deletes the rows.</summary>
+    public async Task<bool> ChunkById(int count, Func<List<Dictionary<string, object?>>, Task<bool>> callback, string column = "id")
+    {
+        object? last = null;
+        while (true)
+        {
+            var query = Clone();
+            query.orders.Clear();
+            if (last is not null) query.Where(column, ">", last);
+            var rows = await query.OrderBy(column).Limit(count).Get();
+            if (rows.Count == 0) return true;
+            if (!await callback(rows)) return false;
+            if (rows.Count < count) return true;
+            last = rows[^1][column.Split('.').Last()];
+        }
+    }
+
+    public async Task<Paginator<Dictionary<string, object?>>> Paginate(int perPage = 15, int? page = null)
+    {
+        var current = Math.Max(1, page ?? Pages.CurrentFromRequest());
+        var total = (int)await Count();
+        var items = await Clone().ForPage(current, perPage).Get();
+        return new Paginator<Dictionary<string, object?>>(new(items), total, perPage, current);
+    }
+
+    public async Task<SimplePaginator<Dictionary<string, object?>>> SimplePaginate(int perPage = 15, int? page = null)
+    {
+        var current = Math.Max(1, page ?? Pages.CurrentFromRequest());
+        var items = await Clone().Offset((current - 1) * perPage).Limit(perPage + 1).Get();
+        return new SimplePaginator<Dictionary<string, object?>>(new(items.Take(perPage)), perPage, current, items.Count > perPage);
+    }
+
+    // ---- writing ----
+
+    /// <summary>Insert one row (an object or dictionary) or several (a list of them).</summary>
+    public Task<int> Insert(object values)
+    {
+        var rows = Rows(values);
+        var (sql, bindings) = InsertSql(rows);
+        return connection.Execute(sql, bindings);
+    }
+
+    /// <summary>Insert one row and return its auto-increment key.</summary>
+    public async Task<long> InsertGetId(object values, string sequence = "id")
+    {
+        var row = Naming.ToDictionary(values);
+        var columnList = string.Join(", ", row.Keys.Select(Q));
+        var placeholders = string.Join(", ", row.Keys.Select((_, i) => $"{{{i}}}"));
+        var sql = connection.Dialect switch
+        {
+            "sqlsrv" => $"INSERT INTO {Q(table)} ({columnList}) OUTPUT INSERTED.{Q(sequence)} VALUES ({placeholders})",
+            "mysql" => $"INSERT INTO {Q(table)} ({columnList}) VALUES ({placeholders}); SELECT LAST_INSERT_ID()",
+            _ => $"INSERT INTO {Q(table)} ({columnList}) VALUES ({placeholders}) RETURNING {Q(sequence)}",
+        };
+        return Convert.ToInt64(await connection.Scalar(sql, [.. row.Values]));
+    }
+
+    /// <summary>
+    /// Insert rows, or update the given columns of rows that already exist with the same <paramref name="uniqueBy"/>
+    /// values (which need a unique index). By default every column except the unique ones is updated.
+    /// </summary>
+    public Task<int> Upsert(object values, string[] uniqueBy, string[]? update = null)
+    {
+        var rows = Rows(values);
+        var cols = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        update ??= [.. cols.Where(c => !uniqueBy.Contains(c, StringComparer.OrdinalIgnoreCase))];
+        if (connection.Dialect == "sqlsrv")
+        {
+            var bindings = new List<object?>();
+            var valueRows = string.Join(", ", rows.Select(r => "(" + string.Join(", ", cols.Select(c => { bindings.Add(r.GetValueOrDefault(c)); return $"{{{bindings.Count - 1}}}"; })) + ")"));
+            var on = string.Join(" AND ", uniqueBy.Select(u => $"target.{Q(u)} = source.{Q(u)}"));
+            var set = string.Join(", ", update.Select(c => $"{Q(c)} = source.{Q(c)}"));
+            var sql = $"MERGE INTO {Q(table)} AS target USING (VALUES {valueRows}) AS source ({string.Join(", ", cols.Select(Q))}) ON {on}"
+                      + (update.Length > 0 ? $" WHEN MATCHED THEN UPDATE SET {set}" : "")
+                      + $" WHEN NOT MATCHED THEN INSERT ({string.Join(", ", cols.Select(Q))}) VALUES ({string.Join(", ", cols.Select(c => "source." + Q(c)))});";
+            return connection.Execute(sql, [.. bindings]);
+        }
+
+        var (insert, insertBindings) = InsertSql(rows);
+        var conflict = connection.Dialect == "mysql"
+            ? update.Length > 0 ? " ON DUPLICATE KEY UPDATE " + string.Join(", ", update.Select(c => $"{Q(c)} = VALUES({Q(c)})")) : ""
+            : $" ON CONFLICT ({string.Join(", ", uniqueBy.Select(Q))}) " +
+              (update.Length > 0 ? "DO UPDATE SET " + string.Join(", ", update.Select(c => $"{Q(c)} = excluded.{Q(c)}")) : "DO NOTHING");
+        if (connection.Dialect == "mysql" && update.Length == 0) insert = "INSERT IGNORE" + insert["INSERT".Length..];
+        return connection.Execute(insert + conflict, insertBindings);
+    }
+
+    public Task<int> Update(object values)
+    {
+        var data = Naming.ToDictionary(values);
+        var set = string.Join(", ", data.Keys.Select((k, i) => $"{Q(k)} = {{{i}}}"));
+        var (where, bindings) = WhereSql(data.Count);
+        return connection.Execute($"UPDATE {Q(table)} SET {set}{where}", [.. data.Values, .. bindings]);
+    }
+
+    /// <summary>Add to a numeric column (and optionally set other columns): <c>.Increment("votes", 5)</c>.</summary>
+    public Task<int> Increment(string column, decimal amount = 1, object? extra = null)
+    {
+        var data = extra is null ? new Dictionary<string, object?>() : Naming.ToDictionary(extra);
+        var set = string.Join("", data.Keys.Select((k, i) => $", {Q(k)} = {{{i + 1}}}"));
+        var (where, bindings) = WhereSql(data.Count + 1);
+        return connection.Execute($"UPDATE {Q(table)} SET {Q(column)} = {Q(column)} + {{0}}{set}{where}", [amount, .. data.Values, .. bindings]);
+    }
+
+    public Task<int> Decrement(string column, decimal amount = 1, object? extra = null) => Increment(column, -amount, extra);
+
+    public Task<int> Delete()
+    {
+        var (where, bindings) = WhereSql(0);
+        return connection.Execute($"DELETE FROM {Q(table)}{where}", bindings);
+    }
+
+    /// <summary>Delete every row (and reset the auto-increment where the database supports it).</summary>
+    public Task<int> Truncate() =>
+        connection.Execute(connection.Dialect == "sqlite" ? $"DELETE FROM {Q(table)}" : $"TRUNCATE TABLE {Q(table)}", []);
+
+    // ---- SQL ----
+
+    /// <summary>The SQL and bindings this query would run (bindings as {0}, {1}, ...).</summary>
+    public (string Sql, object?[] Bindings) ToSql() => SelectSql();
+
+    TableQuery Clone()
+    {
+        var copy = new TableQuery(connection, table) { distinct = distinct, limit = limit, offset = offset };
+        copy.columns.AddRange(columns);
+        copy.joins.AddRange(joins);
+        copy.wheres.AddRange(wheres);
+        copy.groups.AddRange(groups);
+        copy.havings.AddRange(havings);
+        copy.orders.AddRange(orders);
+        return copy;
+    }
+
+    TableQuery ClearOrderAndPage()
+    {
+        orders.Clear();
+        limit = offset = null;
+        return this;
+    }
+
+    (string Sql, object?[] Bindings) SelectSql()
+    {
+        var sb = new StringBuilder("SELECT ");
+        if (distinct) sb.Append("DISTINCT ");
+        sb.Append(columns.Count > 0 ? string.Join(", ", columns) : "*").Append(" FROM ").Append(Q(table));
+        foreach (var join in joins) sb.Append(' ').Append(join);
+
+        var bindings = new List<object?>();
+        if (wheres.Count > 0)
+        {
+            var (sql, values) = Conditions(wheres);
+            sb.Append(" WHERE ").Append(Number(sql, bindings, values));
+        }
+        if (groups.Count > 0) sb.Append(" GROUP BY ").Append(string.Join(", ", groups));
+        if (havings.Count > 0)
+        {
+            var (sql, values) = Conditions(havings);
+            sb.Append(" HAVING ").Append(Number(sql, bindings, values));
+        }
+
+        var page = limit is not null || offset is not null;
+        if (orders.Count > 0) sb.Append(" ORDER BY ").Append(string.Join(", ", orders));
+        else if (page && connection.Dialect == "sqlsrv") sb.Append(" ORDER BY (SELECT NULL)");
+
+        if (page)
+        {
+            if (connection.Dialect == "sqlsrv")
+            {
+                sb.Append($" OFFSET {offset ?? 0} ROWS");
+                if (limit is not null) sb.Append($" FETCH NEXT {limit} ROWS ONLY");
+            }
+            else
+            {
+                var noLimit = connection.Dialect switch { "mysql" => "18446744073709551615", "sqlite" => "-1", _ => "ALL" };
+                sb.Append($" LIMIT {(limit?.ToString() ?? noLimit)}");
+                if (offset is > 0) sb.Append($" OFFSET {offset}");
+            }
+        }
+        return (sb.ToString(), [.. bindings]);
+    }
+
+    (string Where, object?[] Bindings) WhereSql(int offset)
+    {
+        if (wheres.Count == 0) return ("", []);
+        var bindings = new List<object?>();
+        var (sql, values) = Conditions(wheres);
+        var numbered = Number(sql, bindings, values, offset);
+        return (" WHERE " + numbered, [.. bindings]);
+    }
+
+    static (string Sql, List<object?> Values) Conditions(List<(string Boolean, string Sql, List<object?> Values)> list)
+    {
+        var sb = new StringBuilder();
+        var values = new List<object?>();
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (i > 0) sb.Append(' ').Append(list[i].Boolean).Append(' ');
+            sb.Append(list[i].Sql);
+            values.AddRange(list[i].Values);
+        }
+        return (sb.ToString(), values);
+    }
+
+    // Replaces each marker with {n} and collects the values in order.
+    static string Number(string sql, List<object?> bindings, List<object?> values, int offset = 0)
+    {
+        var sb = new StringBuilder();
+        var next = 0;
+        foreach (var c in sql)
+        {
+            if (c != Marker) { sb.Append(c); continue; }
+            sb.Append('{').Append(offset + bindings.Count).Append('}');
+            bindings.Add(Plain(values[next++]));
+        }
+        return sb.ToString();
+    }
+
+    static object? Plain(object? value) => value is JsonElement json ? json.ToString() : value;
+
+    (string Sql, object?[] Bindings) InsertSql(List<Dictionary<string, object?>> rows)
+    {
+        var cols = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var bindings = new List<object?>();
+        var valueRows = rows.Select(r => "(" + string.Join(", ", cols.Select(c =>
+        {
+            bindings.Add(r.TryGetValue(c, out var v) ? v : null);
+            return $"{{{bindings.Count - 1}}}";
+        })) + ")");
+        return ($"INSERT INTO {Q(table)} ({string.Join(", ", cols.Select(Q))}) VALUES {string.Join(", ", valueRows)}", [.. bindings]);
+    }
+
+    static List<Dictionary<string, object?>> Rows(object values)
+    {
+        var rows = values is IEnumerable list and not string and not IDictionary
+            ? list.Cast<object>().Select(Naming.ToDictionary).ToList()
+            : [Naming.ToDictionary(values)];
+        if (rows.Count == 0) throw new ArgumentException("No rows to insert.", nameof(values));
+        return rows;
+    }
+}

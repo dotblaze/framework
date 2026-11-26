@@ -108,7 +108,8 @@ public class GeneratorTest
         using var app = new TempApp();
         string[][] commands =
         [
-            ["make:model", "Post", "--migration"],
+            ["make:model", "Post", "--migration", "--factory"],
+            ["make:factory", "Admin/AuditFactory", "--model=Post"],
             ["make:controller", "PostController", "--resource"],
             ["make:controller", "Admin/DashboardController"],
             ["make:controller", "PhotoController", "--resource"],
@@ -119,6 +120,7 @@ public class GeneratorTest
             ["make:request", "StorePostRequest"],
             ["make:seeder", "PostSeeder"],
             ["make:middleware", "EnsureAdmin"],
+            ["make:middleware", "EnsureRole", "--parameters"],
             ["make:provider", "BillingServiceProvider"],
             ["make:command", "SendEmailsCommand"],
             ["make:migration", "add_votes_to_posts_table"],

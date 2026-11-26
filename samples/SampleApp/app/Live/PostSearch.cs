@@ -25,6 +25,10 @@ public class PostSearch : LiveComponent
 
     public void GoToPage(int page) => Page = Math.Max(1, page);
 
+    /// <summary>Someone published a post (broadcast on the "posts" channel, forwarded by the layout): show it.</summary>
+    [On("post-created")]
+    public void Refresh() { }
+
     public async Task Delete(long id)
     {
         var post = await Post.FindOrFail(id);

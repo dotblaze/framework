@@ -30,7 +30,20 @@ public static class Auth
 
     /// <summary>Check credentials (e.g. new { Email, Password }) and log in if they match.</summary>
     public static Task<bool> Attempt(object credentials, bool remember = false) => Manager.Attempt(credentials, remember);
+
+    /// <summary>The user matching the credentials (with a correct password), without logging them in; null otherwise.</summary>
+    public static Task<IAuthenticatable?> Validate(object credentials) => Manager.Validate(credentials);
     public static Task Login(IAuthenticatable user, bool remember = false) => Manager.Login(user, remember);
+
+    /// <summary>Does <paramref name="password"/> match the logged-in user's password?</summary>
+    public static bool ValidatePassword(string password) =>
+        Manager.User is { } user && Hash.Check(password, user.GetAuthPassword());
+
+    /// <summary>
+    /// Record that the user just confirmed their password, so <c>password.confirm</c> routes let them through for
+    /// <c>auth.password_timeout</c> seconds (default 3 hours).
+    /// </summary>
+    public static Task PasswordConfirmed() => Session.Put(RequirePassword.SessionKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     public static Task Logout() => Manager.Logout();
     public static bool Check() => Manager.User is not null;
     public static bool Guest() => !Check();
@@ -64,7 +77,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     public IAuthenticatable? User => accessor.HttpContext?.Items[UserKey] as IAuthenticatable;
 
-    public async Task<bool> Attempt(object credentials, bool remember)
+    public async Task<IAuthenticatable?> Validate(object credentials)
     {
         var values = Naming.ToDictionary(credentials);
         var passwordKey = values.Keys.FirstOrDefault(k => k.Equals("password", StringComparison.OrdinalIgnoreCase))
@@ -76,16 +89,24 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         if (user is null)
         {
             Hash.Check(password, options.DummyHash.Value);
-            return false;
+            return null;
         }
-        if (!Hash.Check(password, user.GetAuthPassword())) return false;
+        if (!Hash.Check(password, user.GetAuthPassword())) return null;
 
+        return user;
+    }
+
+    public async Task<bool> Attempt(object credentials, bool remember)
+    {
+        if (await Validate(credentials) is not { } user) return false;
         await Login(user, remember);
         return true;
     }
 
     public async Task Login(IAuthenticatable user, bool remember)
     {
+        // A new session id on login, against session fixation (like Laravel).
+        if (Context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Regenerate();
         // The session cookie always ends with the browser session / auth.lifetime; "remember me" is a separate long-lived cookie.
         await SignIn(user);
         if (remember)
@@ -117,6 +138,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         await Context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         Context.Response.Cookies.Delete(RememberCookie);
         Context.Items.Remove(UserKey);
+        if (Context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
     }
 
     /// <summary>Middleware: load the user from the session cookie, or log in again from the "remember me" cookie.</summary>
@@ -131,9 +153,14 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
             return;
         }
 
-        if (context.Request.Cookies[RememberCookie] is not { Length: > 0 } cookie) return;
-        if (await FromRememberCookie(cookie) is { } remembered) await SignIn(remembered);
-        else context.Response.Cookies.Delete(RememberCookie);
+        if (context.Request.Cookies[RememberCookie] is { Length: > 0 } cookie)
+        {
+            if (await FromRememberCookie(cookie) is { } remembered) { await SignIn(remembered); return; }
+            context.Response.Cookies.Delete(RememberCookie);
+        }
+
+        // API clients: Authorization: Bearer {token} (models implementing IHasApiTokens).
+        if (await ApiTokens.Authenticate(context, options, userId => FindBy(null, userId)) is { } tokenUser) context.Items[UserKey] = tokenUser;
     }
 
     async Task<IAuthenticatable?> FromRememberCookie(string cookie)
@@ -164,6 +191,9 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     /// <summary>Find a user by column values (e.g. Email), for password reset and similar flows.</summary>
     internal Task<IAuthenticatable?> FindUser(Dictionary<string, object?> where) => FindBy(where);
+
+    /// <summary>Find a user by id (e.g. the user of a SignalR connection).</summary>
+    internal Task<IAuthenticatable?> FindUserById(object id) => FindBy(null, id);
 
     Task<IAuthenticatable?> FindBy(Dictionary<string, object?>? where, object? id = null)
     {
@@ -222,3 +252,35 @@ public sealed class RedirectIfAuthenticated(AuthOptions options) : IRouteMiddlew
         return Task.CompletedTask;
     }
 }
+
+/// <summary>
+/// Middleware "password.confirm": the user must have confirmed their password within <c>auth.password_timeout</c> seconds
+/// (default 10800). Otherwise they are sent to the <c>password.confirm</c> route (or the one given:
+/// <c>password.confirm:my.route</c>) and back afterwards; JSON requests get <c>423</c>. Use it after <c>auth</c>.
+/// </summary>
+public sealed class RequirePassword(IConfiguration config, ITempDataDictionaryFactory tempData) : IParameterizedRouteMiddleware
+{
+    internal const string SessionKey = "auth.password_confirmed_at";
+
+    public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+    {
+        var confirmedAt = await Session.Get<long>(SessionKey);
+        var timeout = config.GetValue("auth:password_timeout", 10800);
+        if (confirmedAt > 0 && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - confirmedAt < timeout) { await next(); return; }
+
+        if (context.Request.WantsJson())
+        {
+            context.Response.StatusCode = StatusCodes.Status423Locked;
+            await context.Response.WriteAsJsonAsync(new { message = "Password confirmation required." });
+            return;
+        }
+        if (HttpMethods.IsGet(context.Request.Method))
+        {
+            var data = tempData.GetTempData(context);
+            data[Flash.Intended] = context.Request.Path + context.Request.QueryString;
+            data.Save();
+        }
+        context.Response.Redirect(URL.Route(parameters.FirstOrDefault() ?? "password.confirm", absolute: false));
+    }
+}
+

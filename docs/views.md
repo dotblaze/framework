@@ -8,7 +8,9 @@
 - [Partials](#partials)
 - [View Helpers](#view-helpers)
     - [Razor Syntax for Generic Calls](#razor-syntax-for-generic-calls)
-- [Not Yet Available](#not-yet-available)
+- [Components](#components)
+    - [Slots](#slots)
+    - [Enabling Components](#enabling-components)
 
 <a name="introduction"></a>
 
@@ -190,10 +192,65 @@ Razor treats `<` after an identifier as the start of an HTML tag. Wrap any gener
 
 In plain C# code, such as an `@{ ... }` block or an `@if (...)` condition, generic calls need no extra parentheses. Markup inside a code block still needs them, as in `<span>@(Auth.User<User>()!.Name)</span>`.
 
-<a name="not-yet-available"></a>
+<a name="components"></a>
 
-## Not Yet Available
+## Components
 
-> [!NOTE]
-> - Blade-style components such as `<x-button variant="primary">` are not provided. Use partials, tag helpers, or view components from ASP.NET Core.
-> - For Livewire-style interactivity, see [Live Components](live.md).
+Components are Blade's `<x-...>` tags: reusable pieces of markup with attributes and slots. A component is a view in `resources/views/components`; `<x-alert>` renders `components/alert.cshtml`, and `<x-forms.input>` renders `components/forms/input.cshtml`. From the sample app's layout:
+
+```html
+<x-alert type="success" dismissible>@status</x-alert>
+```
+
+The component view's model is a `Component`, with the tag's `Attributes` and the content between the tags, its `Slot`:
+
+```html
+@model Component
+@{
+    var colors = Model.Attributes.Get("type", "success") == "error" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800";
+}
+<div attributes="@Model.Attributes.Except("type", "dismissible").Merge(new { @class = $"rounded p-3 {colors}", role = "alert" })">
+    <span>@Model.Slot</span>
+    @if (Model.Attributes.Has("dismissible")) { <button type="button" aria-label="Close">&times;</button> }
+</div>
+```
+
+`attributes="@..."` writes the component's attributes on that element, like Blade's `{{ $attributes }}`. `Merge` adds defaults for attributes the tag did not give and combines `class` (`<x-alert class="mt-4">` keeps both). `Get(name, fallback)`, `Has`, `Only`, and `Except` pick attributes. Attribute values are strings; use `@` expressions for dynamic values (`<x-alert type="@level">`). An attribute without a value (`dismissible`) is present with a `null` value.
+
+<a name="slots"></a>
+
+### Slots
+
+Besides the default slot, a component can take named slots:
+
+```html
+<x-card class="border-red-200">
+    <x-slot:title>Delete account</x-slot:title>
+    <p>Deleting your account also deletes your posts.</p>
+</x-card>
+```
+
+```html
+@model Component
+<section attributes="@Model.Attributes.Merge(new { @class = "rounded border bg-white p-6" })">
+    @if (Model.HasSlot("title")) { <h2 class="text-lg font-semibold">@Model["title"]</h2> }
+    @Model.Slot
+</section>
+```
+
+`<x-slot name="title">` works too. `Model.SlotIsEmpty` tells whether the default slot has content.
+
+<a name="enabling-components"></a>
+
+### Enabling Components
+
+Components are a tag helper; the application template enables it in `resources/views/_ViewImports.cshtml`:
+
+```html
+@addTagHelper *, DotBlaze
+```
+
+It also renders [live component tags](live.md#rendering-components) (`<live:counter />`). Because it looks at every element, Razor's rule for tag helpers applies to every tag: C# directly inside a tag (`<button @(disabled ? "disabled" : "")>`) is not allowed. Write it as an attribute value instead: `<button disabled="@disabled">` (as in plain Razor, `false` and `null` leave the attribute out and `true` writes `disabled="disabled"`). To exclude one element, prefix it with `!`: `<!button ...>`.
+
+For components with C# logic of their own, ASP.NET Core's view components (`<vc:name>`) and tag helpers are available as usual.
+

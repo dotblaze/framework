@@ -13,6 +13,10 @@ public class CreateUsersTable : Migration
             t.DateTime("email_verified_at").Nullable();
             t.String("password");
             t.RememberToken();
+            // Two-factor authentication (TwoFactor): the secret and recovery codes are stored encrypted.
+            t.Text("two_factor_secret").Nullable();
+            t.Text("two_factor_recovery_codes").Nullable();
+            t.DateTime("two_factor_confirmed_at").Nullable();
             t.Timestamps();
         });
 

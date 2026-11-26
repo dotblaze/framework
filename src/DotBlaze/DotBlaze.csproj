@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>DotBlaze</PackageId>
-    <Version>0.1.0</Version>
     <Description>Laravel-style web framework on top of ASP.NET Core.</Description>
   </PropertyGroup>
 
@@ -14,8 +13,11 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MailKit" Version="4.18.2" />
+    <PackageReference Include="Bogus" Version="35.6.5" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
+    <InternalsVisibleTo Include="DotBlaze.Testing" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
   </ItemGroup>
 
 </Project>

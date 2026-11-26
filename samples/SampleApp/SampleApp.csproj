@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
     <!-- Loaded only when a setting uses the redis driver (queue, cache, keys, broadcasting). -->
     <ProjectReference Include="../../src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +27,7 @@
 
   <ItemGroup>
     <Content Update="config/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="lang/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="package.json;package-lock.json;node_modules/**" />
   </ItemGroup>
 

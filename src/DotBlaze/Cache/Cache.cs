@@ -5,7 +5,7 @@ namespace DotBlaze;
 
 /// <summary>
 /// A cache store: raw values with an optional expiry, atomic counters, and locks.
-/// Built in: "memory" (per process). The "redis" store comes from DotBlaze.Redis.
+/// Built in: "memory" (per process) and "database". The "redis" store comes from DotBlaze.Redis.
 /// </summary>
 public interface ICacheStore
 {
@@ -182,10 +182,11 @@ public sealed class CacheManager
         ICacheStore store = driver switch
         {
             "memory" or "array" => new MemoryCacheStore(),
+            "database" => new DatabaseCacheStore(section["connection"], section["table"] ?? "cache", section["lock_table"] ?? "cache_locks", prefix),
             _ => services!.GetKeyedService<ICacheConnector>(driver)?.Connect(name, section, prefix)
                  ?? throw new InvalidOperationException(driver == "redis"
                      ? "The redis cache store requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
-                     : $"Unknown cache driver '{driver}' (options: memory, redis)."),
+                     : $"Unknown cache driver '{driver}' (options: memory, database, redis)."),
         };
         return new CacheRepository(store);
     }

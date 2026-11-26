@@ -36,11 +36,11 @@ dotblaze serve
 | `src/DotBlaze` | The framework (one package; modules per folder). |
 | `src/DotBlaze.Database.*`, `src/DotBlaze.Storage.S3`, `src/DotBlaze.Redis` | Driver packages, loaded when the configuration uses them. |
 | `src/DotBlaze.Cli` | The `dotblaze` tool. |
-| `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`). |
+| `src/DotBlaze.Testing`, `src/DotBlaze.Tinker` | Test helpers, and the `dotblaze tinker` console (optional packages). |
+| `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`), packed by `templates/DotBlaze.Templates.csproj`. |
 | `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
-| `tests/` | `DotBlaze.Tests`, `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
+| `tests/` | `DotBlaze.Tests` (with `DotBlaze.TestPackage`), `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
 | `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md), and a [comparison with Laravel](docs/compare-with-laravel.md)). |
-| `PLAN.md` | Design decisions and the roadmap (in Indonesian). |
 
 ## Tests
 

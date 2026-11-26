@@ -4,6 +4,7 @@
     - [The dotblaze Tool](#the-dotblaze-tool)
     - [Running Commands](#running-commands)
     - [Passing Options](#passing-options)
+- [Tinker (REPL)](#tinker)
 - [Available Commands](#available-commands)
     - [Database Commands](#database-commands)
     - [Queue Commands](#queue-commands)
@@ -15,6 +16,7 @@
     - [Reading Input](#reading-input)
     - [Writing Output](#writing-output)
     - [Long-Running Commands](#long-running-commands)
+    - [Calling Other Commands](#calling-other-commands)
 - [How Commands Run](#how-commands-run)
     - [Exit Codes](#exit-codes)
 - [Not Yet Available](#not-yet-available)
@@ -82,6 +84,55 @@ dotblaze queue:retry 12
 
 Unknown options, missing arguments, and extra arguments print the usage and exit with `1`.
 
+<a name="tinker"></a>
+
+## Tinker (REPL)
+
+Tinker is an interactive C# console with your application loaded, like `php artisan tinker`. You can use your models, facades, and services in it. It ships as a separate package, because it brings the C# compiler (Roslyn) with it:
+
+```bash
+dotnet add package DotBlaze.Tinker
+```
+
+```bash
+dotblaze tinker
+```
+
+```text
+> await Post.Query().Count()
+= 18
+> var user = await User.Find(1);
+> user.Email
+= "ada@example.com"
+> if (user is not null) {
+*   Console.WriteLine(user.Name);
+* }
+Ada
+> exit
+```
+
+How Tinker works:
+
+- An expression without a semicolon prints its value. Strings are shown quoted, and models and collections as JSON, with hidden attributes left out.
+- A statement or declaration ending in `;` prints nothing. Its variables, methods, classes, and `using` directives stay available for the rest of the session.
+- `await` works at the top level.
+- Code that is not finished yet, such as an open `{`, continues on the next line, shown as `*`.
+- An error prints the compiler message or the exception, and the session keeps its state.
+
+The namespaces `System`, `System.Linq`, `System.Collections.Generic`, `System.Threading.Tasks`, `System.Text`, and `DotBlaze` are imported, plus every namespace of your application and its [packages](packages.md). A type such as `Post` therefore needs no `using`.
+
+The code runs in one service scope for the whole session, like a command does. Saving models, sending mail, and dispatching jobs all happen for real, in the database the configuration points at.
+
+To run code without the prompt, pass it with `--execute`, or pipe it in. The exit code is 1 if the code failed:
+
+```bash
+dotblaze tinker --execute="await User.Query().Count()"
+```
+
+```bash
+echo 'await Cache.Forget("post-stats")' | dotblaze tinker
+```
+
 <a name="available-commands"></a>
 
 ## Available Commands
@@ -115,8 +166,37 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `queue:failed` | List failed jobs. |
 | `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
 | `queue:flush` | Delete all failed jobs. |
+| `queue:prune-batches` | Delete finished [batches](queues.md#job-batching) older than `--hours=24`; `--unfinished=72` also deletes unfinished ones older than that. |
 
 `queue:work` checks the queues in the order given and always drains the first one before moving to the next. Pressing Ctrl+C (`SIGINT`) or sending `SIGTERM` lets the current job finish before the worker stops. In production, run workers under a process supervisor; see [Deployment](deployment.md#running-queue-workers) and [Queues](queues.md).
+
+<a name="schedule-commands"></a>
+
+### Schedule Commands
+
+| Command | Description |
+|---|---|
+| `schedule:run` | Run the [scheduled tasks](scheduling.md) that are due. Call it every minute from cron. |
+| `schedule:work` | Run the scheduler every minute until stopped (instead of a cron entry). |
+| `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
+| `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
+
+<a name="auth-commands"></a>
+
+### Auth Commands
+
+| Command | Description |
+|---|---|
+| `tokens:prune-expired` | Delete [API tokens](api-tokens.md#token-expiration) that expired more than `--hours=24` ago. |
+
+<a name="maintenance-commands"></a>
+
+### Maintenance Commands
+
+| Command | Description |
+|---|---|
+| `down` | Put the application into [maintenance mode](configuration.md#maintenance-mode). Options: `--secret=`, `--with-secret`, `--retry=`, `--refresh=`, `--redirect=`, `--render=`, `--status=503`. |
+| `up` | Bring it back up. |
 
 <a name="route-commands"></a>
 
@@ -145,11 +225,12 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | Command | Creates | Options |
 |---|---|---|
 | `make:controller Name` | `app/Http/Controllers` | `--resource` (`-r`): the seven [resource actions](controllers.md); `--model=Post`: actions take a `Post` (inferred from `PostController` when `app/Models/Post.cs` exists). |
-| `make:model Name` | `app/Models` | `--migration` (`-m`): also a `create_<table>_table` migration. |
+| `make:factory Name` | `database/factories` | `--model=Post` (inferred from the name otherwise). |
+| `make:model Name` | `app/Models` | `--factory`: also a factory. `--migration` (`-m`): also a `create_<table>_table` migration. |
 | `make:migration name` | `database/migrations` | `--create=table`, `--table=table`. See [Migrations](migrations.md#generating-migrations). |
 | `make:seeder Name` | `database/seeders` | |
 | `make:request Name` | `app/Http/Requests` | |
-| `make:middleware Name` | `app/Http/Middleware` | |
+| `make:middleware Name` | `app/Http/Middleware` | `--parameters`: implements `IParameterizedRouteMiddleware` (`role:admin,editor`). |
 | `make:provider Name` | `app/Providers` | |
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |
@@ -255,6 +336,19 @@ foreach (var user in await User.All())
 }
 ```
 
+<a name="calling-other-commands"></a>
+
+### Calling Other Commands
+
+`Call(commandLine)` runs another command in-process, like Laravel's `$this->call()`, and returns its exit code; its output goes to this command's output:
+
+```csharp
+await Call("cache:clear redis");
+await Call("migrate --force");
+```
+
+The [scheduler](scheduling.md) runs `Schedule.Command(...)` tasks the same way.
+
 <a name="how-commands-run"></a>
 
 ## How Commands Run
@@ -285,4 +379,4 @@ The `dotblaze` tool returns the exit code of the command it forwarded.
 
 ## Not Yet Available
 
-There is no task scheduler (Laravel's `schedule:run`), no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.
+There are no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.

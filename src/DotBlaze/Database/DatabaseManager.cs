@@ -5,11 +5,71 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DotBlaze;
 
+/// <summary>
+/// Marks an assembly as a DotBlaze package: <c>[assembly: DotBlazePackage]</c>. An application that references it discovers
+/// its providers, migrations, models, commands, listeners, policies, and live components as if they were its own.
+/// </summary>
+[AttributeUsage(AttributeTargets.Assembly)]
+public sealed class DotBlazePackageAttribute : Attribute;
+
 /// <summary>Application assembly: source for auto-discovery of models, migrations, listeners, and providers.</summary>
 public sealed record AppAssembly(Assembly Assembly)
 {
-    public IEnumerable<Type> Types(Type baseType) => Assembly.GetTypes()
+    /// <summary>
+    /// The application assembly and the DotBlaze packages it references (assemblies marked
+    /// <see cref="DotBlazePackageAttribute"/>): providers, migrations, models, commands, listeners, and live components
+    /// are discovered in all of them.
+    /// </summary>
+    public IReadOnlyList<Assembly> Assemblies { get; } = [Assembly, .. Packages(Assembly)];
+
+    public IEnumerable<Type> Types(Type baseType) => Assemblies.SelectMany(a => a.GetTypes())
         .Where(t => t is { IsAbstract: false, IsClass: true } && baseType.IsAssignableFrom(t) || IsGenericSubclass(t, baseType));
+
+    static IEnumerable<Assembly> Packages(Assembly app)
+    {
+        var found = new List<Assembly>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { app.GetName().Name! };
+        var pending = new Queue<Assembly>([app]);
+        void Consider(AssemblyName reference)
+        {
+            if (!seen.Add(reference.Name!) || reference.Name is "DotBlaze" || IsFramework(reference.Name!)) return;
+            Assembly loaded;
+            try { loaded = Assembly.Load(reference); }
+            catch (Exception e) when (e is FileNotFoundException or FileLoadException or BadImageFormatException) { return; }
+            if (loaded.GetCustomAttribute<DotBlazePackageAttribute>() is null) return;
+            found.Add(loaded);
+            pending.Enqueue(loaded);
+        }
+
+        // The compiler only keeps references to assemblies whose types the app uses, so packages installed just for
+        // their providers or commands are found through the app's .deps.json (libraries that depend on DotBlaze).
+        foreach (var name in DependentsInDepsFile()) Consider(new AssemblyName(name));
+        while (pending.TryDequeue(out var assembly))
+            foreach (var reference in assembly.GetReferencedAssemblies()) Consider(reference);
+        return found;
+    }
+
+    static IEnumerable<string> DependentsInDepsFile()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in (AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))   // ';' on every OS
+        {
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                if (!json.RootElement.TryGetProperty("targets", out var targets)) continue;
+                foreach (var target in targets.EnumerateObject())
+                    foreach (var library in target.Value.EnumerateObject())
+                        if (library.Value.TryGetProperty("dependencies", out var dependencies) && dependencies.TryGetProperty("DotBlaze", out _))
+                            names.Add(library.Name.Split('/')[0]);
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
+        }
+        return names;
+    }
+
+    static bool IsFramework(string name) =>
+        name.StartsWith("System", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal) || name is "netstandard" or "mscorlib";
 
     static bool IsGenericSubclass(Type t, Type generic)
     {
@@ -89,6 +149,7 @@ public sealed class DotBlazeDbContext : DbContext
         builder.Entity<JobRecord>();
         builder.Entity<FailedJobRecord>();
         ModelConventions.Register(builder, typeof(DatabaseNotification));
+        ModelConventions.Register(builder, typeof(PersonalAccessToken));
         ModelConventions.Apply(builder);
     }
 }

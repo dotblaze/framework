@@ -27,6 +27,16 @@ public static class RateLimiter
 
     public static Task Clear(string key) => Store.Clear(key);
 
+    /// <summary>
+    /// Define a named limiter for the <c>throttle:name</c> middleware, like Laravel's <c>RateLimiter::for</c>:
+    /// <c>RateLimiter.For("uploads", request => Limit.PerMinute(10).By(Auth.Id()))</c>. The <c>api</c> limiter
+    /// (60 per minute per user or IP address) is defined by default.
+    /// </summary>
+    public static void For(string name, Func<HttpContext, Limit> callback) => Store.Limiters[name] = callback;
+
+    /// <summary>The named limiter, or null.</summary>
+    public static Func<HttpContext, Limit>? Limiter(string name) => Store.Limiters.GetValueOrDefault(name);
+
     /// <summary>Run <paramref name="callback"/> unless the limit is reached (then return false); counts the attempt.</summary>
     public static async Task<bool> Attempt(string key, int maxAttempts, Func<Task> callback, int decaySeconds = 60)
     {
@@ -40,6 +50,11 @@ public static class RateLimiter
 internal sealed class RateLimiterStore(IConfiguration config)
 {
     internal sealed record Entry(int Count, DateTimeOffset ResetAt);
+
+    public System.Collections.Concurrent.ConcurrentDictionary<string, Func<HttpContext, Limit>> Limiters { get; } = new()
+    {
+        ["api"] = _ => Limit.PerMinute(60),
+    };
 
     // Through the facade, so Cache.Fake() applies too.
     ICacheStore Store => Facade.Resolve<CacheManager>().Store(config["cache:limiter"] is { Length: > 0 } name ? name : null).Raw;

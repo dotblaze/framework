@@ -3,35 +3,48 @@
 - [Introduction](#introduction)
 - [Creating a Test Project](#creating-a-test-project)
 - [The Application Fixture](#the-application-fixture)
+    - [Changing Settings](#changing-settings)
 - [Writing Tests](#writing-tests)
     - [HTTP Tests](#http-tests)
     - [Testing Code Outside a Request](#testing-code-outside-a-request)
 - [Running Tests](#running-tests)
     - [Running Tests in Parallel](#running-tests-in-parallel)
     - [Testing Against Other Databases](#testing-against-other-databases)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
 ## Introduction
 
-DotBlaze apps are tested with standard .NET tools: [xUnit](https://xunit.net/) and ASP.NET Core's `WebApplicationFactory`, which boots the whole application in memory. On top of that, DotBlaze's facades have fakes (`Queue.Fake()`, `Event.Fake()`, ...) that record what your code did instead of doing it.
+The `DotBlaze.Testing` package is Laravel's testing layer for DotBlaze: it boots your whole application in memory (on ASP.NET Core's `WebApplicationFactory`), sends requests with `ActingAs` and fluent assertions such as `AssertRedirect` and `AssertSessionHasErrors`, checks the database with `AssertDatabaseHas`, and drives [live components](live.md#testing). The facades' fakes (`Mail.Fake()`, `Queue.Fake()`, ...) record what your code did instead of doing it, also inside the requests a test sends.
 
-The examples on these pages come from `tests/SampleApp.Tests`, the test suite of the sample blog in the DotBlaze repository.
+```csharp
+[Fact]
+public async Task Authors_can_publish_a_post()
+{
+    var user = await app.Run(() => User.Factory().Create());
+
+    var response = await app.Client().ActingAs(user).Post("/posts", new { Title = "Hello", Body = "World" });
+
+    response.AssertRedirect().AssertSessionHas("status", "Post created.");
+    await app.AssertDatabaseHas("posts", new { title = "Hello", user_id = user.Id });
+}
+```
+
+The examples on these pages come from `tests/SampleApp.Tests`, the test suite of the sample blog in the DotBlaze repository. The package works with any test framework; the examples use [xUnit](https://xunit.net/).
 
 <a name="creating-a-test-project"></a>
 
 ## Creating a Test Project
 
-Create an xUnit project next to the app and reference the app and `Microsoft.AspNetCore.Mvc.Testing`:
+Create an xUnit project next to the app, and reference the app and `DotBlaze.Testing`:
 
 ```shell
 dotnet new xunit -o tests/App.Tests
 dotnet add tests/App.Tests reference App.csproj
-dotnet add tests/App.Tests package Microsoft.AspNetCore.Mvc.Testing
+dotnet add tests/App.Tests package DotBlaze.Testing
 ```
 
-`WebApplicationFactory<Program>` needs to see the app's `Program` class. DotBlaze's `Program.cs` ends with a partial declaration for exactly this reason:
+`TestApp<Program>` needs to see the app's `Program` class. DotBlaze's `Program.cs` ends with a partial declaration for exactly this reason:
 
 ```csharp
 var app = DotBlaze.Application.Create(args);
@@ -44,55 +57,58 @@ public partial class Program;
 
 ## The Application Fixture
 
-The fixture boots the app once per test class, points it at a fresh SQLite database in a temporary directory, and migrates that database before the first test:
+`TestApp<Program>` is the application under test. Use it as a class fixture, so the app boots once per test class:
 
 ```csharp
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using DotBlaze;
+using DotBlaze.Testing;
 
-public sealed class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
+public class PostTest(TestApp<Program> app) : IClassFixture<TestApp<Program>>, IAsyncLifetime
 {
-    readonly string dir = Directory.CreateTempSubdirectory("dotblaze-sample-").FullName;
+    public Task InitializeAsync() => app.RefreshDatabase();   // before each test
+    public Task DisposeAsync() => Task.CompletedTask;
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        builder.UseSetting("database:default", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite");
-        builder.UseSetting("database:connections:sqlite:database", Path.Combine(dir, "test.db"));
-        builder.UseSetting("hashing:iterations", "1000");
-        builder.UseSetting("queue:default", "sync");
-    }
-
-    public Task InitializeAsync() =>
-        ServiceScope.Run(Services, () => ServiceScope.Current.GetRequiredService<Migrator>().Fresh());
-
-    Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
-
-    public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-}
-```
-
-- `UseSetting` overrides any value from `config/*.json` for the test run, using `:` between levels.
-- A lower `hashing:iterations` keeps password hashing fast in tests.
-- The `sync` queue driver runs jobs during the request, so their effects are visible right away.
-- `Browser()` returns a client that keeps cookies between requests and does not follow redirects, so tests can assert on them.
-
-Test classes receive the fixture through `IClassFixture<T>`:
-
-```csharp
-public class HomePageTest(BlogApp app) : IClassFixture<BlogApp>
-{
     [Fact]
-    public async Task Home_renders_layout_view_and_config()
-    {
-        var html = await app.Browser().GetStringAsync("/");
-
-        Assert.Contains("Welcome to SampleApp", html);
-        Assert.Contains("<title>Home · SampleApp</title>", html);
-    }
+    public async Task Home_page_loads() => (await app.Client().Get("/")).AssertOk().AssertSee("Welcome");
 }
 ```
+
+For tests it sets:
+
+| Setting | Value |
+|---|---|
+| Environment | `Testing` |
+| Database | A new SQLite file in a temporary directory, for each `TestApp` |
+| `mail.default` | `array`: nothing is sent; messages are kept in memory |
+| `queue.default` | `sync`: jobs run during the request |
+| `cache.default` | `memory` |
+| `hashing.iterations` | `1000`, so password hashing is fast |
+
+In the `Testing` environment, a request that throws answers `500` with the exception and stack trace in its body, so a failing assertion shows what went wrong.
+
+`RefreshDatabase()` drops every table and runs the migrations again, like Laravel's `RefreshDatabase` trait. Call it before each test (as above) for a clean database, or once in a derived fixture when the tests in a class may share data.
+
+<a name="changing-settings"></a>
+
+### Changing Settings
+
+Derive from `TestApp<Program>` and override `Settings`. Keys use `:` between levels and override `config/*.json`:
+
+```csharp
+public class BlogApp : TestApp<Program>, IAsyncLifetime
+{
+    protected override void Settings(IDictionary<string, string?> settings)
+    {
+        base.Settings(settings);
+        settings["database:default"] = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite";
+        settings["queue:default"] = "database";
+    }
+
+    public Task InitializeAsync() => RefreshDatabase();
+    Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
+}
+```
+
+`TestApp` is a `WebApplicationFactory<Program>`, so everything ASP.NET Core offers there (`ConfigureWebHost`, `WithWebHostBuilder`, `Services`, `CreateClient`) still works.
 
 <a name="writing-tests"></a>
 
@@ -108,25 +124,24 @@ Most tests send requests to the app and check the response, see [HTTP Tests](htt
 
 ### Testing Code Outside a Request
 
-Models, facades, jobs, and seeders need an active service scope. In a test, open one on the fixture's services with `ServiceScope.Run`:
+Models, facades, jobs, and seeders need an active service scope. `app.Run` provides one, and returns the closure's result:
 
 ```csharp
 [Fact]
 public async Task Latest_scope_orders_newest_first()
 {
-    await ServiceScope.Run(app.Services, async () =>
+    var titles = await app.Run(async () =>
     {
-        var user = await User.Create(new { Name = "Ali", Email = "scope@example.com", Password = "password123" });
-        await new Post { UserId = user.Id, Title = "First" }.Save();
-        await new Post { UserId = user.Id, Title = "Second" }.Save();
-
-        var titles = (await Post.Scope(Post.Latest).Get()).Pluck(p => p.Title);
-        Assert.Equal("Second", titles.First());
+        var user = await User.Factory().Create();
+        await Post.Factory().For(user).Sequence(new { Title = "First" }, new { Title = "Second" }).CreateMany(2);
+        return (await Post.Scope(Post.Latest).Get()).Pluck(p => p.Title);
     });
+
+    Assert.Equal("Second", titles.First());
 }
 ```
 
-See [Database Testing](database-testing.md) for more, and [Fakes](mocking.md) for replacing the queue, events, logging, HTTP client, and storage.
+See [Database Testing](database-testing.md) for factories and database assertions, and [Fakes](mocking.md) for replacing mail, notifications, the queue, events, logging, the HTTP client, storage, and the cache.
 
 <a name="running-tests"></a>
 
@@ -140,7 +155,7 @@ dotnet test
 
 ### Running Tests in Parallel
 
-xUnit runs test classes in parallel. With one temporary SQLite file per fixture, that is safe. Facade fakes are stored per async flow, so two tests faking the same facade at the same time do not see each other's records.
+xUnit runs test classes in parallel. Each `TestApp` has its own SQLite file, so that is safe. Facade fakes are stored per async flow, so two tests faking the same facade at the same time do not see each other's records.
 
 When test classes share one database server (see below), put them in a collection with parallelization turned off:
 
@@ -159,7 +174,7 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
 
 ### Testing Against Other Databases
 
-The fixture above reads the driver from the `DOTBLAZE_TEST_DB` environment variable. Connection settings for other drivers come from environment variables, which override `config/database.json`:
+The `BlogApp` fixture above reads the driver from the `DOTBLAZE_TEST_DB` environment variable. Connection settings come from environment variables, which override `config/database.json`:
 
 ```shell
 DOTBLAZE_TEST_DB=pgsql \
@@ -169,10 +184,4 @@ dotnet test
 ```
 
 > [!WARNING]
-> `Migrator.Fresh()` drops every table on the default connection. Point tests at a database that exists only for testing.
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-The Laravel-style testing helpers (`$this->actingAs($user)`, `$this->post(...)->assertRedirect(...)`, `RefreshDatabase`, `assertDatabaseHas`) are planned for a `DotBlaze.Testing` package but not built yet; no roadmap phase is assigned. Until then, use `WebApplicationFactory` and the helpers shown in [HTTP Tests](http-tests.md) and [Database Testing](database-testing.md).
+> `RefreshDatabase()` drops every table on the default connection. Point tests at a database that exists only for testing.

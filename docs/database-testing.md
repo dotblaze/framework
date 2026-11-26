@@ -6,68 +6,54 @@
 - [Running Seeders](#running-seeders)
 - [Available Assertions](#available-assertions)
 - [Running Queued Jobs](#running-queued-jobs)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
 ## Introduction
 
-Database tests run your migrations against a throwaway database, create the data each test needs, and check what ended up in the tables. DotBlaze has no special test base class for this yet; the `BlogApp` fixture from [Testing: Getting Started](testing.md#the-application-fixture) and `ServiceScope.Run` cover it.
+Database tests run your migrations against a throwaway database, create the data each test needs with [factories](models-factories.md), and check what ended up in the tables with `AssertDatabaseHas` and friends. All of it is on the [`TestApp` fixture](testing.md#the-application-fixture).
 
 <a name="resetting-the-database"></a>
 
 ## Resetting the Database
 
-The fixture gives each test class its own SQLite file in a new temporary directory, and runs `Migrator.Fresh()` before the first test of the class. `Fresh` drops every table and runs all migrations, like `migrate:fresh`:
+Each `TestApp` has its own SQLite file. `RefreshDatabase()` drops every table and runs all migrations, like Laravel's `RefreshDatabase` and `migrate:fresh`. Call it before each test for a clean database:
 
 ```csharp
-public sealed class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
+public class PostTest(TestApp<Program> app) : IClassFixture<TestApp<Program>>, IAsyncLifetime
 {
-    readonly string dir = Directory.CreateTempSubdirectory("dotblaze-sample-").FullName;
-
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        builder.UseSetting("database:default", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite");
-        builder.UseSetting("database:connections:sqlite:database", Path.Combine(dir, "test.db"));
-        // ...
-    }
-
-    public Task InitializeAsync() =>
-        ServiceScope.Run(Services, () => ServiceScope.Current.GetRequiredService<Migrator>().Fresh());
-
-    Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
+    public Task InitializeAsync() => app.RefreshDatabase();
+    public Task DisposeAsync() => Task.CompletedTask;
 }
 ```
 
-The database is shared by the tests in one class and is not reset between them. Write tests that do not depend on each other's rows, for example by using unique email addresses. When you need a clean database per test, call `Fresh()` again at the start of the test, or give the test its own fixture.
+When it is enough to start each test class with a fresh database, call it once in the fixture's own `InitializeAsync` instead, and write tests that do not depend on each other's rows.
 
-The `Migrator` service also has `Migrate()`, `Rollback(all: false)`, and `Status()`, which you can call the same way to test migrations themselves.
+The `Migrator` service also has `Migrate()`, `Rollback(all: false)`, and `Status()`, to test migrations themselves:
+
+```csharp
+await app.Run(() => ServiceScope.Current.GetRequiredService<Migrator>().Rollback(all: true));
+```
 
 <a name="creating-test-data"></a>
 
 ## Creating Test Data
 
-Open a service scope on the fixture's services and use your models as usual:
+`app.Run` runs code with the application's services, so models and factories work as in a request, and returns the result:
 
 ```csharp
 [Fact]
 public async Task Deleting_a_user_deletes_their_posts()
 {
-    await ServiceScope.Run(app.Services, async () =>
-    {
-        var user = await User.Create(new { Name = "Ali", Email = "cascade@example.com", Password = "password123" });
-        await new Post { UserId = user.Id, Title = "Hello", Body = "..." }.Save();
+    var user = await app.Run(() => User.Factory().Has(Post.Factory().Count(2)).Create());
 
-        await user.Delete();
+    await app.Run(() => user.Delete());
 
-        Assert.False(await Post.Where(p => p.UserId == user.Id).Exists());
-    });
+    await app.AssertDatabaseMissing("posts", new { user_id = user.Id });
 }
 ```
 
-Each `ServiceScope.Run` is its own scope, like a separate request: models loaded in one are not tracked in the next.
-
-Data created in a scope is visible to requests made afterwards with `app.Browser()`, since both use the same database.
+Each `app.Run` is its own scope, like a separate request: models loaded in one are not tracked in the next. Data created there is visible to requests the test sends afterwards, since both use the same database.
 
 <a name="running-seeders"></a>
 
@@ -76,15 +62,12 @@ Data created in a scope is visible to requests made afterwards with `app.Browser
 Resolve `SeederRunner` and call `Run`, with no argument for `DatabaseSeeder` or with a seeder's class name:
 
 ```csharp
-await ServiceScope.Run(app.Services, async () =>
+await app.Run(async () =>
 {
     var seeders = ServiceScope.Current.GetRequiredService<SeederRunner>();
 
-    await seeders.Run();   // DatabaseSeeder, which calls PostSeeder
-    Assert.Equal(12, await Post.Where(p => p.Title.StartsWith("Sample post")).Count());
-
+    await seeders.Run();               // DatabaseSeeder
     await seeders.Run("PostSeeder");   // one seeder by class name
-    Assert.Equal(24, await Post.Where(p => p.Title.StartsWith("Sample post")).Count());
 });
 ```
 
@@ -94,28 +77,30 @@ await ServiceScope.Run(app.Services, async () =>
 
 ## Available Assertions
 
-There are no `assertDatabaseHas`-style helpers yet. Query the table and use xUnit's assertions, through a model or the [query builder](queries.md):
+| Assertion | |
+|---|---|
+| `AssertDatabaseHas(table, conditions)` | A row matches all the column values: `new { email = "ali@example.com" }`. The failure message shows a few rows of the table. |
+| `AssertDatabaseMissing(table, conditions)` | No row matches. |
+| `AssertDatabaseCount(table, count)` | The table has exactly that many rows. |
+| `AssertDatabaseEmpty(table)` | The table has no rows. |
+| `AssertModelExists(model)` | The model's row exists (by its key). |
+| `AssertModelMissing(model)` | The model's row is gone (a soft-deleted row still exists). |
+| `AssertSoftDeleted(model)` | The row exists and has `DeletedAt` set. |
+| `AssertNotSoftDeleted(model)` | The row exists and is not soft deleted. |
+
+The table assertions take an optional connection name. Conditions use column names (`user_id`), since they query the table directly.
 
 ```csharp
-await ServiceScope.Run(app.Services, async () =>
-{
-    // Like assertDatabaseHas('users', ['email' => 'ali@example.com'])
-    Assert.True(await User.Where(u => u.Email == "ali@example.com").Exists());
-
-    // Like assertDatabaseMissing / assertDatabaseCount
-    Assert.False(await DB.Table("posts").Where("title", "Deleted").Exists());
-    Assert.Equal(2, await DB.Table("book_tag").Where("book_id", book.Id).Count());
-
-    // Like assertSoftDeleted
-    Assert.True((await Book.WithTrashed().FindOrFail(book.Id)).Trashed());
-});
+await app.AssertDatabaseHas("posts", new { title = "Hello", user_id = user.Id });
+await app.AssertDatabaseCount("users", 3);
+await app.AssertSoftDeleted(book);
 ```
 
 <a name="running-queued-jobs"></a>
 
 ## Running Queued Jobs
 
-The fixture uses the `sync` queue driver, so jobs run during the request. To test the `database` driver, set `queue:default` to `database` in the fixture (the `jobs` and `failed_jobs` migration must be part of your app) and process jobs with the `Worker` service (`RunNext` throws an `InvalidOperationException` on a connection whose driver is not `database`). `RunNext` processes one job from a queue in its own scope and returns `false` when the queue is empty:
+`TestApp` uses the `sync` queue driver, so jobs run during the request. To test the `database` driver, set `queue:default` to `database` in your fixture's [settings](testing.md#changing-settings) (the `jobs` and `failed_jobs` migration must be part of your app) and process jobs with the `Worker` service. `RunNext` processes one job from a queue in its own scope and returns `false` when the queue is empty:
 
 ```csharp
 var worker = app.Services.GetRequiredService<Worker>();
@@ -123,11 +108,4 @@ var worker = app.Services.GetRequiredService<Worker>();
 while (await worker.RunNext("default")) { }
 ```
 
-Jobs that fail permanently end up in `failed_jobs`, which you can check with `DB.Table("failed_jobs")`.
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-- **Model factories** are not built yet. Create records with `Model.Create` or a small helper method in your test project.
-- There is no `RefreshDatabase`/`DatabaseTransactions` trait and no database assertion helpers; these are planned for the `DotBlaze.Testing` package.
+Jobs that fail permanently end up in `failed_jobs`, which you can check with `AssertDatabaseHas("failed_jobs", ...)`. To check that a job was dispatched without running it, use [`Queue.Fake()`](mocking.md#queue-fake).

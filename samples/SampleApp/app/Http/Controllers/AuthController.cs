@@ -23,14 +23,23 @@ public class AuthController : BaseController
             return Back().WithErrors(new { Email = $"Too many login attempts. Please try again in {seconds} seconds." }).WithInput();
         }
 
-        if (await Auth.Attempt(new { request.Email, request.Password }, request.Remember))
+        var user = await Auth.Validate(new { request.Email, request.Password });
+        if (user is null)
         {
-            await RateLimiter.Clear(key);
-            return Intended(Home);
+            await RateLimiter.Hit(key);
+            return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
+        }
+        await RateLimiter.Clear(key);
+
+        // With two-factor authentication on, the password is not enough: ask for a code first.
+        if (user is ITwoFactorAuthenticatable twoFactor && TwoFactor.Enabled(twoFactor))
+        {
+            await TwoFactor.Challenge(twoFactor, request.Remember);
+            return RedirectRoute("two-factor.login");
         }
 
-        await RateLimiter.Hit(key);
-        return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
+        await Auth.Login(user, request.Remember);
+        return Intended(Home);
     }
 
     public IActionResult ShowRegister() => View("Register");

@@ -22,7 +22,7 @@ public abstract class Seeder
 }
 
 /// <summary>Finds and runs seeders from the application assembly.</summary>
-public sealed class SeederRunner(AppAssembly app)
+internal sealed class SeederRunner(AppAssembly app)
 {
     public const string Default = "DatabaseSeeder";
 

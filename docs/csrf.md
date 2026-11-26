@@ -18,14 +18,14 @@ Cross-site request forgery (CSRF) is an attack where another site makes a logged
 
 ## Preventing CSRF Requests
 
-DotBlaze validates a CSRF token on every `POST`, `PUT`, `PATCH`, and `DELETE` request handled by a controller. `GET`, `HEAD`, `OPTIONS`, and `TRACE` requests are not checked. A request without a valid token is rejected with `400 Bad Request` before your action runs.
+The `csrf` middleware, part of the `web` [middleware group](middleware.md#middleware-groups) that every route gets by default, validates a CSRF token on every `POST`, `PUT`, `PATCH`, and `DELETE` request. `GET`, `HEAD`, `OPTIONS`, and `TRACE` requests are not checked. A request without a valid token is rejected with `419 | Page Expired` (for JSON requests: `{ "message": "CSRF token mismatch." }`) before your action runs, like in Laravel.
 
 <a name="forms-with-an-action-attribute"></a>
 
 ### Forms With an `action` Attribute
 
 > [!WARNING]
-> Every form that posts and has an explicit `action` attribute **must** contain `@Csrf()`. Without it the form gets a `400 Bad Request` on submit.
+> Every form that posts and has an explicit `action` attribute **must** contain `@Csrf()`. Without it the form gets a `419 | Page Expired` on submit.
 
 `@Csrf()` renders a hidden `__RequestVerificationToken` input, like Blade's `@csrf`:
 
@@ -58,7 +58,13 @@ The ASP.NET Core form tag helper adds the token automatically, but only when the
 
 ### Excluding Actions From CSRF Protection
 
-Laravel excludes URIs in its middleware configuration. In DotBlaze, put ASP.NET Core's `[IgnoreAntiforgeryToken]` attribute on the action or controller, for example for a webhook that a third-party service posts to:
+Laravel excludes URIs in its middleware configuration. In DotBlaze, leave the middleware out of the route, for example for a webhook that a third-party service posts to:
+
+```csharp
+Route.Post<WebhookController>("/webhooks/stripe", c => c.Stripe).WithoutMiddleware("csrf");
+```
+
+ASP.NET Core's `[IgnoreAntiforgeryToken]` attribute on the action or controller works too:
 
 ```csharp
 using Microsoft.AspNetCore.Mvc;
@@ -70,8 +76,7 @@ public class WebhookController : BaseController
 }
 ```
 
-> [!NOTE]
-> DotBlaze has no separate `api` middleware group, so JSON endpoints are CSRF-checked too. Either send the token (see below) or exclude the action explicitly.
+Routes in the `api` group (`routes/api.cs`) are not CSRF-checked at all.
 
 <a name="javascript-requests"></a>
 
@@ -99,7 +104,7 @@ The browser must also send the antiforgery cookie, which it does automatically f
 
 ## How It Works
 
-- The check is a global MVC filter (`AutoValidateAntiforgeryTokenAttribute`), so it applies to all controller actions registered with `Route.*`.
-- It runs after [route middleware](middleware.md#the-request-pipeline): a guest posting to an `auth` route is redirected to login before the token is checked.
+- The check is the `csrf` route middleware (`ValidateCsrfToken`) in the `web` group, so it applies to every route registered with `Route.*` that is not in the `api` group.
+- It runs before the route's own [middleware](middleware.md#the-request-pipeline): a guest posting without a token to an `auth` route gets `419`, not a redirect to the login page.
 - The `_method` override is applied before the check, so a spoofed `DELETE` is validated like any other unsafe request.
 - Tokens are protected with ASP.NET Core Data Protection, the same key ring used by [encryption](encryption.md). The keys are persisted to `storage/framework/keys` by default. If your application runs on several servers, they must share that folder (or another key store) or tokens issued by one server are rejected by another.

@@ -41,7 +41,7 @@ public sealed class Application
 
         var appAssembly = Assembly.Load(new AssemblyName(builder.Environment.ApplicationName));
         AddCore(builder.Services, builder.Configuration, appAssembly, root);
-        AddWeb(builder.Services, builder.Configuration);
+        AddWeb(builder.Services, builder.Configuration, new AppAssembly(appAssembly));
         builder.Services.AddSingleton(new RunMode(Console: command is not null));
 
         var providers = new AppAssembly(appAssembly).Types(typeof(Provider))
@@ -62,6 +62,11 @@ public sealed class Application
         app.Services.GetRequiredService<RouteRegistry>().Map(app);
         app.MapHub<BroadcastHub>(app.Configuration["broadcasting:path"] ?? "/broadcasting");
         LiveEndpoints.Map(app);
+        app.MapGet("/_dotblaze/echo.js", (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Results.Bytes(EchoScript.Content, "text/javascript; charset=utf-8");
+        });
 
         return new Application(app, command);
     }
@@ -96,7 +101,20 @@ public sealed class Application
         services.AddSingleton<SeederRunner>();
 
         services.AddSingleton<IEventDispatcher, EventDispatcher>();
-        services.AddScoped<IQueue, QueueManager>();
+        services.AddScoped<QueueManager>();
+        services.AddScoped<IQueue>(sp => sp.GetRequiredService<QueueManager>());
+        services.AddScoped<IBus, BusDispatcher>();
+        services.AddScoped<BatchRepository>();
+        services.AddSingleton<ScheduleRegistry>();
+        services.AddSingleton<ScheduleRunner>();
+        services.AddSingleton<MaintenanceStore>();
+        services.AddSingleton<Translator>();
+        services.AddScoped<SessionManager>();
+        services.AddSingleton<ChannelRegistry>();
+        services.AddSingleton<PresenceStore>();
+        services.AddSingleton<ConnectionChannels>();
+        services.AddSingleton<Broadcaster>();
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 
@@ -118,21 +136,36 @@ public sealed class Application
         // Packages chosen by configuration (e.g. DotBlaze.Redis); registered last so their key store etc. win.
         Packages.Register(services, config);
 
+        // The app's locale is the default culture (jobs, commands); requests start with it too and may change it with
+        // Lang.SetLocale. FluentValidation follows the current UI culture, so its messages are translated with it.
         if (config["app:locale"] is { Length: > 0 } locale)
-            FluentValidation.ValidatorOptions.Global.LanguageManager.Culture = new CultureInfo(locale);
+        {
+            try { CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo(locale.Replace('_', '-')); }
+            catch (CultureNotFoundException) { }
+        }
     }
 
-    static void AddWeb(IServiceCollection services, IConfiguration config)
+    static void AddWeb(IServiceCollection services, IConfiguration config, AppAssembly app)
     {
         services.AddControllersWithViews(o =>
             {
                 o.ModelBinderProviders.Insert(0, new ModelBinderProvider());
+                o.Conventions.Add(new ControllerTypeConvention());
                 o.Filters.Add<FlashFilter>();
                 o.Filters.Add<GateFilter>();
                 o.Filters.Add<FormRequestFilter>();
-                o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
             })
-            .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions));
+            .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions))
+            .ConfigureApplicationPartManager(manager =>
+            {
+                // Controllers and compiled views (Razor class libraries) in DotBlaze packages.
+                foreach (var assembly in app.Assemblies.Skip(1))
+                {
+                    if (manager.ApplicationParts.Any(p => p is Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart a && a.Assembly == assembly)) continue;
+                    foreach (var part in Microsoft.AspNetCore.Mvc.ApplicationParts.ApplicationPartFactory.GetApplicationPartFactory(assembly).GetApplicationParts(assembly))
+                        manager.ApplicationParts.Add(part);
+                }
+            });
 
         services.Configure<RazorViewEngineOptions>(o =>
         {
@@ -140,6 +173,7 @@ public sealed class Application
             o.ViewLocationFormats.Add("/resources/views/{1}/{0}.cshtml");
             o.ViewLocationFormats.Add("/resources/views/{0}.cshtml");
             o.ViewLocationFormats.Add("/resources/views/layouts/{0}.cshtml");
+            o.ViewLocationExpanders.Add(new PackageViewLocationExpander());
         });
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
@@ -159,8 +193,10 @@ public sealed class Application
 
     static void UsePipeline(WebApplication app)
     {
+        // In tests (the Testing environment), a failing request shows the exception and stack trace in its body.
+        if (app.Environment.IsEnvironment("Testing")) app.UseDeveloperExceptionPage();
         // Outside Development, unhandled exceptions return a plain 500 page (details stay in the logs).
-        if (!app.Environment.IsDevelopment())
+        else if (!app.Environment.IsDevelopment())
             app.UseExceptionHandler(error => error.Run(context =>
             {
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;
@@ -180,7 +216,19 @@ public sealed class Application
 
         // HTML forms can only POST: <input name="_method" value="PUT"> overrides the method.
         app.UseHttpMethodOverride(new HttpMethodOverrideOptions { FormFieldName = "_method" });
-        app.Use((context, next) => ServiceScope.Use(context.RequestServices, () => next(context)));
+        app.Use((context, next) => ServiceScope.Use(context.RequestServices, () =>
+        {
+            Lang.SetLocale(context.RequestServices.GetRequiredService<Translator>().DefaultLocale);   // every request starts in the app's locale
+            return next(context);
+        }));
+        // The session is loaded lazily and saved before the response starts; save again if it changed after that.
+        app.Use(async (context, next) =>
+        {
+            await next(context);
+            await context.RequestServices.GetRequiredService<SessionManager>().Save();
+        });
+        // Maintenance mode (`dotblaze down`): after static files, so the 503 page can still load its assets.
+        app.Use((context, next) => MaintenanceMiddleware.Handle(context, () => next(context)));
         app.Use(async (context, next) =>
         {
             try { await next(context); }

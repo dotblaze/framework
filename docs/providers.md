@@ -126,3 +126,7 @@ There is nothing to register. Unlike Laravel's `bootstrap/providers.php`, DotBla
 ### Provider Order
 
 Providers run in alphabetical order of their full type name (namespace included). All `Register` calls happen first, then all `Boot` calls in the same order. In a new application, `AppServiceProvider` therefore boots before `RouteServiceProvider`. Routes are mapped to endpoints only after every provider has booted, so a route middleware alias may be defined in any provider, before or after the routes that use it.
+
+> [!NOTE]
+> Providers in installed [packages](packages.md) are discovered too. A package provider can give its configuration defaults with `MergeConfig(config, "courier", new { retries = 3 })` in `Register`. The application's own `config/courier.json` and environment variables still override those defaults.
+

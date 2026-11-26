@@ -73,7 +73,7 @@ public sealed class UserGate
 }
 
 /// <summary>Abilities and policies. Singleton; abilities are usually defined in a provider's Boot.</summary>
-public sealed class GateRegistry
+internal sealed class GateRegistry
 {
     readonly ConcurrentDictionary<string, Func<IAuthenticatable?, object?[], Task<bool>>> abilities = new(StringComparer.OrdinalIgnoreCase);
     ImmutableList<Func<IAuthenticatable?, string, bool?>> befores = [];
@@ -152,6 +152,12 @@ public sealed class GateRegistry
 /// <summary>Route authorization from <c>.Can("update", "post")</c>: runs after model binding, before the action.</summary>
 internal sealed record CanMetadata(string Ability, string[] Parameters, Type? ModelType);
 
+/// <summary>A route's <c>.Can(...)</c> check that passed, with its arguments (kept so live components can check it again).</summary>
+internal sealed record PassedCan(string Ability, object?[] Arguments)
+{
+    public const string ItemsKey = "dotblaze.can.passed";
+}
+
 internal sealed class GateFilter : IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -171,6 +177,9 @@ internal sealed class GateFilter : IAsyncActionFilter
                 context.Result = new ContentResult { StatusCode = StatusCodes.Status403Forbidden, Content = "403 | This action is unauthorized.", ContentType = "text/plain" };
                 return;
             }
+            if (context.HttpContext.Items[PassedCan.ItemsKey] is not List<PassedCan> passed)
+                context.HttpContext.Items[PassedCan.ItemsKey] = passed = [];
+            passed.Add(new(can.Ability, [.. args]));
         }
         await next();
     }

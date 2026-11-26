@@ -37,4 +37,10 @@ public class Collection<T>(IEnumerable<T> source) : IEnumerable<T>
 public static class Functions
 {
     public static Collection<T> Collect<T>(IEnumerable<T> items) => new(items);
+
+    /// <summary>Translate, like Laravel's <c>__()</c>: <c>__("Welcome back!")</c>, <c>__("messages.welcome", new { name })</c>. See <see cref="Lang"/>.</summary>
+    public static string __(string key, object? replace = null) => Lang.Get(key, replace);
+
+    /// <summary>Translate with a plural form for <paramref name="count"/>, like Laravel's <c>trans_choice()</c>.</summary>
+    public static string TransChoice(string key, long count, object? replace = null) => Lang.Choice(key, count, replace);
 }

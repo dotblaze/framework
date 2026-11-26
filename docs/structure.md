@@ -33,13 +33,15 @@ config/
   app.json  auth.json  broadcasting.json  cache.json  database.json  filesystems.json  mail.json  queue.json
 database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
+  factories/UserFactory.cs
   seeders/DatabaseSeeder.cs
+lang/
 resources/
   css/app.css
   views/_ViewImports.cshtml  views/_ViewStart.cshtml
   views/layouts/app.cshtml  views/home/Index.cshtml
 routes/
-  web.cs
+  web.cs  api.cs  console.cs  channels.cs
 .env.example  .gitignore  package.json  Program.cs  DotBlazeApp.csproj
 ```
 
@@ -66,9 +68,15 @@ The `config` directory contains one JSON file per area of the framework. The fil
 
 ### The Database Directory
 
-The `database` directory contains your [migrations](migrations.md) and [seeders](seeding.md). When you use SQLite, the database file (`database/app.db`) is created here as well; it is ignored by git.
+The `database` directory contains your [migrations](migrations.md), [model factories](models-factories.md), and [seeders](seeding.md). When you use SQLite, the database file (`database/app.db`) is created here as well; it is ignored by git.
 
-The template ships with two migrations: the `users` table, and the `jobs` and `failed_jobs` tables used by the database [queue](queues.md) driver.
+The template ships with its migrations: the `users` table, the `notifications` table, and the `jobs`, `failed_jobs`, and `job_batches` tables used by the database [queue](queues.md) driver.
+
+<a name="the-lang-directory"></a>
+
+### The Lang Directory
+
+The `lang` directory holds [translation strings](localization.md): `lang/id.json` for strings keyed by their default text, and `lang/id/*.json` for short keys. A new application has none until you add a language.
 
 <a name="the-resources-directory"></a>
 
@@ -88,7 +96,7 @@ The `resources` directory contains your Razor [views](views.md) and the uncompil
 
 ### The Routes Directory
 
-The `routes` directory contains your route definitions. Unlike Laravel, `routes/web.cs` is not a file loaded at runtime; it is a static class with a `Map()` method, compiled with the rest of the application and called by `RouteServiceProvider`:
+The `routes` directory contains your route definitions: `web.cs` for pages (the `web` middleware group), `api.cs` for JSON endpoints under `/api` (the `api` group), `console.cs` for [scheduled tasks](scheduling.md), and `channels.cs` for [broadcast channel](broadcasting.md#authorizing-channels) authorization. Unlike Laravel, `routes/web.cs` is not a file loaded at runtime; it is a static class with a `Map()` method, compiled with the rest of the application and called by `RouteServiceProvider`:
 
 ```csharp
 namespace DotBlazeApp.Routes;
@@ -145,7 +153,7 @@ Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF C
 
 ### The Providers Directory
 
-[Service providers](providers.md) register services and run startup code. The template contains `AppServiceProvider`, for your own registrations, and `RouteServiceProvider`, which maps `routes/web.cs`.
+[Service providers](providers.md) register services and run startup code. The template contains `AppServiceProvider`, for your own registrations, and `RouteServiceProvider`, which maps `routes/web.cs` and `routes/api.cs` registers the schedule in `routes/console.cs` and the broadcast channels in `routes/channels.cs`.
 
 <a name="directories-you-may-add"></a>
 

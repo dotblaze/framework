@@ -176,8 +176,18 @@ Models on the same connection share the scope's `DbContext`, so model saves insi
 
 `DB.Transaction` uses the default connection. For another connection use `DB.Connection("pgsql").Transaction(...)`.
 
+`DB.AfterCommit` runs code once the current transaction commits, and never if it rolls back (without a transaction, right away). [Events](events.md#dispatching-events-after-database-transactions) that implement `IShouldDispatchAfterCommit` use it:
+
+```csharp
+await DB.Transaction(async () =>
+{
+    await order.Save();
+    await DB.AfterCommit(() => Cache.Forget("orders.count"));
+});
+```
+
 > [!NOTE]
-> A job dispatched to the `database` queue inside a transaction on the same connection is inserted in that transaction, so it disappears when the transaction rolls back. There is no `afterCommit` option yet.
+> A job dispatched to the `database` queue inside a transaction on the same connection is inserted in that transaction, so it disappears when the transaction rolls back. For other connections, use [`AfterCommit()`](queues.md#jobs-and-database-transactions).
 
 <a name="checking-the-schema"></a>
 

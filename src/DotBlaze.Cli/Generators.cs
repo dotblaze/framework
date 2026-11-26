@@ -103,9 +103,10 @@ internal static partial class Generators
         ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
         ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
         ["make:listener"] = new("Create an event listener", "make:listener <Name> --event=<Event> [--queued]", ["event", "queued"], true, Listener),
-        ["make:middleware"] = new("Create a route middleware", "make:middleware <Name>", [], true, Middleware),
+        ["make:middleware"] = new("Create a route middleware (taking parameters with --parameters)", "make:middleware <Name> [--parameters]", ["parameters"], true, Middleware),
         ["make:migration"] = new("Create a migration", "make:migration <name> [--create=table] [--table=table]", ["create", "table"], true, Migration),
-        ["make:model"] = new("Create a model", "make:model <Name> [--migration]", ["migration"], true, Model),
+        ["make:model"] = new("Create a model (with --migration, --factory)", "make:model <Name> [--migration] [--factory]", ["migration", "factory"], true, Model),
+        ["make:factory"] = new("Create a model factory", "make:factory <Name> [--model=User]", ["model"], true, ModelFactory),
         ["make:provider"] = new("Create a service provider", "make:provider <Name>", [], true, Provider),
         ["make:request"] = new("Create a form request", "make:request <Name>", [], true, Request),
         ["make:seeder"] = new("Create a seeder", "make:seeder <Name>", [], true, Seeder),
@@ -386,7 +387,22 @@ internal static partial class Generators
     static bool Middleware(MakeContext c)
     {
         var (path, ns, name) = c.Target("app/Http/Middleware", "Middleware");
-        if (!c.Write(path, $$"""
+        var code = c.Flag("parameters")
+            ? $$"""
+            namespace {{ns}};
+
+            // Give it an alias in a provider's Boot: Route.AliasMiddleware<{{name}}>("name");
+            // Parameters come after the alias: .Middleware("name:a,b") → parameters = ["a", "b"].
+            public class {{name}} : IParameterizedRouteMiddleware
+            {
+                public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+                {
+                    await next();
+                }
+            }
+
+            """
+            : $$"""
             namespace {{ns}};
 
             // Give it an alias in a provider's Boot: Route.AliasMiddleware<{{name}}>("name");
@@ -398,7 +414,8 @@ internal static partial class Generators
                 }
             }
 
-            """)) return false;
+            """;
+        if (!c.Write(path, code)) return false;
         c.Output.WriteLine($"  Register an alias in a provider's Boot: Route.AliasMiddleware<{name}>(\"name\");");
         return true;
     }
@@ -476,9 +493,32 @@ internal static partial class Generators
             }
 
             """)) return false;
+        var force = c.Flag("force") ? new Dictionary<string, string?> { ["force"] = null } : [];
+        if (c.Flag("factory") && !ModelFactory(new MakeContext(c.Project, name + "Factory", new(force) { ["model"] = name }, c.Output, c.Error))) return false;
         if (!c.Flag("migration")) return true;
         var table = Naming.Plural(Naming.Snake(name));
-        return Migration(new MakeContext(c.Project, $"create_{table}_table", c.Flag("force") ? new() { ["force"] = null } : [], c.Output, c.Error));
+        return Migration(new MakeContext(c.Project, $"create_{table}_table", force, c.Output, c.Error));
+    }
+
+    static bool ModelFactory(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("database/factories", "Database.Factories");
+        var model = c.Option("model") is { Length: > 0 } m ? m : Regex.Replace(name, "Factory$", "");
+        return c.Write(path, $$"""
+            using {{c.Root}}.Models;
+
+            namespace {{ns}};
+
+            // await {{model}}.Factory().Create();  await {{model}}.Factory().CreateMany(10);
+            public class {{name}} : Factory<{{model}}>
+            {
+                public override {{model}} Definition() => new()
+                {
+                    // Name = Faker.Name.FullName(),
+                };
+            }
+
+            """);
     }
 
     static bool Provider(MakeContext c)

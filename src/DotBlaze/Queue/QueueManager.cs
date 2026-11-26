@@ -61,8 +61,19 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
 {
     public string DefaultConnection => config["queue:default"] ?? "sync";
 
-    public Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null) =>
-        Driver(connection).Push(JobSerializer.Serialize(job), queue ?? DefaultQueue(connection), delay);
+    public Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null)
+    {
+        async Task Send()
+        {
+            // A unique job that is already waiting or running is not pushed again.
+            if (job is IShouldBeUnique && job.Meta.UniqueKey is null && !await JobRunner.AcquireUniqueLock(job)) return;
+            job.Meta.Locale ??= Lang.Locale;
+            await Driver(connection).Push(JobSerializer.Serialize(job), queue ?? DefaultQueue(connection), delay);
+        }
+
+        var afterCommit = job.Meta.AfterCommit ?? (job.AfterCommit || config.GetValue($"queue:connections:{connection ?? DefaultConnection}:after_commit", false));
+        return afterCommit ? DB.AfterCommit(Send) : Send();
+    }
 
     public string DefaultQueue(string? connection) =>
         config[$"queue:connections:{connection ?? DefaultConnection}:queue"] ?? "default";
@@ -116,12 +127,20 @@ internal sealed class SyncQueue : IQueueDriver
     // Goes through serialization too, so payload errors show up during development.
     public async Task Push(string payload, string queue, TimeSpan? delay)
     {
-        var job = JobSerializer.Restore(JobSerializer.Read(payload), attempts: 1);
-        try { await job.Handle(); }
+        var envelope = JobSerializer.Read(payload);
+        var job = JobSerializer.Restore(envelope, attempts: 1);
+        try
+        {
+            await JobRunner.Execute(job);
+            await JobRunner.Succeeded(job);
+        }
+        catch (JobReleasedException) { }   // there is no queue to put it back on
         catch (Exception e)
         {
             await job.Failed(e);
-            throw;
+            await JobRunner.FailedForGood(job, envelope.Uuid, e);
+            // A failing batch job is recorded in its batch; the batch's other jobs still run.
+            if (job.Meta.BatchId is null || job.Meta.BatchCallback) throw;
         }
     }
 }
@@ -209,6 +228,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
     // Replaceable so tests can observe the exit without ending the test process.
     internal Action<int> Exit { get; set; } = Environment.Exit;
 
+    /// <summary>Process jobs from <paramref name="queues"/> (in priority order) until <paramref name="stop"/> fires.</summary>
+    /// <param name="queues">Queue names, highest priority first.</param>
+    /// <param name="connection">The queue connection; null for <c>queue.default</c>.</param>
+    /// <param name="sleep">How long to wait when every queue is empty.</param>
+    /// <param name="stop">Stops the worker after the current job.</param>
+    /// <param name="stopWhenEmpty">Return once the queues are empty (<c>queue:work --stop-when-empty</c>).</param>
     /// <param name="exitOnStuckJob">
     /// True for `queue:work`: when a job ignores its timeout, mark it failed and end the process so a supervisor
     /// restarts a clean worker. False for the in-app worker, which cannot exit: it logs and moves on while the stuck job keeps running.
@@ -276,6 +301,9 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         {
             envelope = JobSerializer.Read(record.Payload);
             job = JobSerializer.Restore(envelope, record.Attempts);
+            // Released too often, or its worker died on the last attempt: do not run it again.
+            if (record.Attempts > envelope.MaxTries)
+                throw new MaxAttemptsExceededException(envelope.DisplayName, envelope.MaxTries);
             log.LogInformation("Processing {Job} #{Id} (attempt {Attempt})", envelope.DisplayName, record.Id, record.Attempts);
 
             // Not linked to the worker's stop token: Ctrl+C lets the current job finish, like Laravel.
@@ -284,7 +312,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
             job.Cancellation = cancellation.Token;
             Job.SetCurrentCancellation(cancellation.Token);
 
-            var handle = job.Handle();
+            var handle = JobRunner.Execute(job);
             if (job.Timeout is { } limit && await Task.WhenAny(handle, Task.Delay(limit + TimeoutGrace)) != handle)
             {
                 stuck = true;
@@ -296,6 +324,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
                 throw new JobTimeoutException(envelope.DisplayName, t, ignoredCancellation: false);
             }
             await driver.Delete(record);
+            await JobRunner.Succeeded(job);
+        }
+        catch (JobReleasedException released)
+        {
+            log.LogInformation("Job #{Id} released back onto the queue for {Delay} seconds", record.Id, released.DelaySeconds);
+            await driver.Release(record, released.DelaySeconds);
         }
         catch (Exception e)
         {
@@ -318,7 +352,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
     async Task HandleFailure(IWorkableQueue driver, string connection, ReservedJob record, JobSerializer.Envelope? envelope, Job? job, Exception e, bool retry)
     {
         var maxTries = envelope?.MaxTries ?? 1;
-        if (retry && record.Attempts < maxTries)
+        if (retry && record.Attempts < maxTries && e is not MaxAttemptsExceededException)
         {
             var backoff = envelope!.Backoff[Math.Min(record.Attempts - 1, envelope.Backoff.Length - 1)];
             log.LogWarning(e, "Job #{Id} failed, retrying in {Delay} seconds", record.Id, backoff);
@@ -327,15 +361,20 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         }
 
         log.LogError(e, "Job #{Id} failed permanently after {Attempts} attempts", record.Id, record.Attempts);
-        await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Add(connection, record, envelope?.Uuid ?? Guid.NewGuid().ToString(), e);
+        var uuid = envelope?.Uuid ?? Guid.NewGuid().ToString();
+        await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Add(connection, record, uuid, e);
         await driver.Delete(record);
         if (job is not null)
         {
             try { await job.Failed(e); }
             catch (Exception callback) { log.LogError(callback, "Failed() on job #{Id} threw an exception", record.Id); }
+            await JobRunner.FailedForGood(job, uuid, e);
         }
     }
 }
+
+/// <summary>The job has been attempted more often than its <see cref="Job.Tries"/> (e.g. released too often).</summary>
+public sealed class MaxAttemptsExceededException(string job, int tries) : Exception($"{job} has been attempted too many times (tries: {tries}).");
 
 /// <summary>The job ran longer than its <see cref="Job.Timeout"/>.</summary>
 public sealed class JobTimeoutException(string job, TimeSpan timeout, bool ignoredCancellation) : Exception(

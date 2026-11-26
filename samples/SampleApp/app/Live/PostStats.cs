@@ -10,9 +10,13 @@ public class PostStats : LiveComponent
 
     public override async Task Mount()
     {
-        Posts = await Post.Query().Count();
-        Authors = (await Post.Query().Pluck(p => p.UserId)).Distinct().Count();
+        // Cached for an hour; routes/console.cs also clears it every hour.
+        var counts = await Cache.Remember("post-stats", TimeSpan.FromHours(1), async () =>
+            new PostCounts(await Post.Query().Count(), (await Post.Query().Pluck(p => p.UserId)).Distinct().Count()));
+        (Posts, Authors) = (counts.Posts, counts.Authors);
     }
+
+    public sealed record PostCounts(int Posts, int Authors);
 
     public override string Placeholder() => "<p class=\"mt-6 text-sm text-gray-400\">Loading stats&hellip;</p>";
 }

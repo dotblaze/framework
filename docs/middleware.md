@@ -6,10 +6,20 @@
     - [Redirect If Authenticated (`guest`)](#redirect-if-authenticated)
     - [Ensure Email Is Verified (`verified`)](#ensure-email-is-verified)
     - [Validate Signature (`signed`)](#validate-signature)
+    - [Validate CSRF Token (`csrf`)](#validate-csrf-token)
+    - [Trim Strings (`trim-strings`)](#trim-strings)
+    - [Throttling Requests (`throttle`)](#throttling-requests)
+    - [Cache Headers (`cache.headers`)](#cache-headers)
+    - [Confirm Password (`password.confirm`)](#confirm-password)
+    - [Token Abilities (`abilities`, `ability`)](#token-abilities)
+    - [Laravel Middleware Without an Alias](#laravel-middleware-without-an-alias)
 - [Defining Middleware](#defining-middleware)
+    - [Middleware Parameters](#middleware-parameters)
 - [Registering Middleware](#registering-middleware)
     - [Middleware Aliases](#middleware-aliases)
     - [Assigning Middleware to Routes](#assigning-middleware-to-routes)
+    - [Middleware Groups](#middleware-groups)
+    - [Excluding Middleware](#excluding-middleware)
     - [Global Middleware](#global-middleware)
 - [The Request Pipeline](#the-request-pipeline)
 - [Not Yet Available](#not-yet-available)
@@ -24,7 +34,7 @@ Route middleware inspects or filters requests before they reach a controller, fo
 
 ## Built-in Middleware
 
-Four aliases are available out of the box.
+These aliases are available out of the box. `csrf` and `trim-strings` are already on every route through the [`web` group](#middleware-groups).
 
 <a name="authenticate"></a>
 
@@ -60,6 +70,99 @@ Four aliases are available out of the box.
   "lifetime": 120
 }
 ```
+
+<a name="validate-csrf-token"></a>
+
+### Validate CSRF Token (`csrf`)
+
+In the `web` group. A `POST`, `PUT`, `PATCH`, or `DELETE` request without a valid CSRF token gets `419 | Page Expired` (JSON: `{ "message": "CSRF token mismatch." }`). See [CSRF protection](csrf.md).
+
+<a name="trim-strings"></a>
+
+### Trim Strings (`trim-strings`)
+
+In the `web` and `api` groups. Removes leading and trailing whitespace from query string values, form fields, and string values in a JSON body before model binding, so `"  ali@example.com "` is validated and saved as `"ali@example.com"`. Fields named `password`, `password_confirmation`, and `current_password` (also as `Password`, `PasswordConfirmation`, `user[current_password]`, ...) are left alone. Add more in a provider's `Boot` method:
+
+```csharp
+TrimStrings.Except("Signature", "api_secret");
+```
+
+Laravel's `ConvertEmptyStringsToNull` has no alias because ASP.NET Core model binding already does it: an empty field bound to a `string?` property is `null`.
+
+<a name="throttling-requests"></a>
+
+### Throttling Requests (`throttle`)
+
+`throttle` limits how often a user (or, for guests, an IP address) may call a route. The parameters are the number of requests and the window in minutes:
+
+```csharp
+Route.Post<EmailVerificationController>("/email/verification-notification", c => c.Send)
+    .Name("verification.send").Middleware("throttle:6,1");   // 6 per minute
+```
+
+Over the limit, the response is `429 | Too Many Attempts.` (JSON: `{ "message": "Too Many Attempts." }`) with a `Retry-After` header in seconds. Every response through `throttle` carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+
+Like Laravel, every `throttle:max,minutes` route shares one count per user. Give a route its own count with a third parameter, a key prefix: `throttle:10,1,uploads`.
+
+For anything more, define a **named limiter** with `RateLimiter.For` in a provider's `Boot` method and use its name:
+
+```csharp
+RateLimiter.For("uploads", request =>
+    Auth.User<User>() is { IsPremium: true } ? Limit.None() : Limit.PerMinute(10).By(Auth.Id()));
+
+Route.Post<UploadController>("/uploads", c => c.Store).Middleware("throttle:uploads");
+```
+
+| Method | |
+|---|---|
+| `Limit.PerSecond(max, seconds = 1)`, `PerMinute(max)`, `PerMinutes(minutes, max)`, `PerHour(max)`, `PerDay(max)` | The window. |
+| `.By(key)` | What to count per. Default: the user's id, or the IP address for guests. `By("everyone")` makes one count for all. |
+| `Limit.None()` | No limit for this request. |
+| `.WithResponse(context => ...)` | Write your own `429` response. |
+
+The `api` limiter (60 requests per minute per user or IP address) is defined out of the box and used by the `api` group; call `RateLimiter.For("api", ...)` to change it. Counts are kept by the [`RateLimiter`](rate-limiting.md) in the cache, so with the `redis` cache store they are shared by every server.
+
+<a name="cache-headers"></a>
+
+### Cache Headers (`cache.headers`)
+
+`cache.headers` sets `Cache-Control` on successful `GET` and `HEAD` responses, with directives separated by semicolons like Laravel's. With `etag`, it also adds an `ETag` computed from the body, and answers `304 Not Modified` (without a body) when the browser sends the same tag in `If-None-Match`:
+
+```csharp
+Route.Get<Api.PostController>("/posts/{post}", c => c.Show).Middleware("cache.headers:public;max_age=60;etag");
+```
+
+The directives are `public`, `private`, `no_cache`, `no_store`, `must_revalidate`, `immutable`, `max_age=N`, and `s_maxage=N`.
+
+<a name="confirm-password"></a>
+
+### Confirm Password (`password.confirm`)
+
+Asks the logged-in user for their password again unless they confirmed it recently. See [Password Confirmation](authentication.md#password-confirmation).
+
+<a name="token-abilities"></a>
+
+### Token Abilities (`abilities`, `ability`)
+
+For [API tokens](api-tokens.md#protecting-routes): `abilities:posts:create,posts:delete` requires every ability, `ability:posts:delete,admin` any of them. Requests with the login cookie pass.
+
+<a name="laravel-middleware-without-an-alias"></a>
+
+### Laravel Middleware Without an Alias
+
+Several of Laravel's default middleware are covered by ASP.NET Core or by DotBlaze itself:
+
+| Laravel | In DotBlaze |
+|---|---|
+| `EncryptCookies`, `AddQueuedCookiesToResponse` | The login, remember-me, flash data, and CSRF cookies are protected with Data Protection. Encrypt your own cookie values with [`Crypt`](encryption.md). |
+| `StartSession`, `ShareErrorsFromSession` | The [session](session.md) is started for every request, lazily; flash data and validation errors use `TempData` and are available in every view, see [responses](responses.md). |
+| `ConvertEmptyStringsToNull` | Model binding (see above). |
+| `SubstituteBindings` | [Route model binding](routing.md#route-model-binding). |
+| `ValidatePostSize` | Kestrel's request body limit (30 MB by default, `Kestrel:Limits:MaxRequestBodySize`). |
+| `TrustProxies` | ASP.NET Core's `UseForwardedHeaders`, in a provider. |
+| `HandleCors` | ASP.NET Core's `AddCors`/`UseCors`, in a provider. |
+| `PreventRequestsDuringMaintenance` | Built in: [maintenance mode](configuration.md#maintenance-mode) (`dotblaze down`) runs before routing for every request. |
+| `Authorize` (`can:update,post`) | `.Can("update", "post")` on the route, see [authorization](authorization.md#via-middleware). |
 
 <a name="defining-middleware"></a>
 
@@ -103,6 +206,38 @@ public sealed class LogRequests(ILogger<LogRequests> logger) : IRouteMiddleware
 }
 ```
 
+<a name="middleware-parameters"></a>
+
+### Middleware Parameters
+
+Like Laravel's `role:editor`, a middleware can take parameters after its alias. Implement `IParameterizedRouteMiddleware` (or run `dotblaze make:middleware EnsureRole --parameters`); the text after the colon is split on commas and passed as `parameters`:
+
+```csharp
+public sealed class EnsureRole : IParameterizedRouteMiddleware
+{
+    public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
+    {
+        // Assumes the User model has a Role property.
+        if (!parameters.Contains(Auth.User<User>()?.Role))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        await next();
+    }
+}
+```
+
+```csharp
+Route.AliasMiddleware<EnsureRole>("role");
+
+Route.Get<ReportController>("/reports", c => c.Index).Middleware("auth", "role:admin,editor");   // ["admin", "editor"]
+Route.Middleware("auth", "role:admin").Group(() => { ... });
+```
+
+Spaces around the values are trimmed. Used without a colon (`"role"`), the middleware receives an empty array. Passing parameters to a middleware that does not implement `IParameterizedRouteMiddleware` throws an `InvalidOperationException` when the application starts, like an unknown alias.
+
 <a name="registering-middleware"></a>
 
 ## Registering Middleware
@@ -142,6 +277,41 @@ Route.Middleware("auth").Group(() =>
 
 Middleware runs in the order listed, outer group first, then the route's own `.Middleware(...)`.
 
+<a name="middleware-groups"></a>
+
+### Middleware Groups
+
+A group is a name for several middleware, used like an alias. Two are built in:
+
+| Group | Middleware | Used by |
+|---|---|---|
+| `web` | `trim-strings`, `csrf` | Every route, unless it names `web` or `api` |
+| `api` | `trim-strings`, `throttle:api` | Routes that name it, normally those in `routes/api.cs` |
+
+Group middleware runs first, in the group's order, then the route's own. A middleware listed twice (by a group and a route) runs once. Change the groups or define your own in a provider's `Boot` method:
+
+```csharp
+Route.PushMiddlewareToGroup("web", "locale");          // add at the end
+Route.PrependMiddlewareToGroup("api", "force-json");   // add at the start
+Route.MiddlewareGroup("admin", "auth", "verified", "role:admin");
+
+Route.Middleware("admin").Prefix("admin").Group(() => { ... });
+```
+
+`dotblaze route:list` shows each route's groups and middleware.
+
+<a name="excluding-middleware"></a>
+
+### Excluding Middleware
+
+`WithoutMiddleware` leaves out middleware a route would get from its groups, by alias:
+
+```csharp
+Route.Post<WebhookController>("/webhooks/stripe", c => c.Stripe).WithoutMiddleware("csrf");
+
+Route.WithoutMiddleware("trim-strings").Group(() => { ... });
+```
+
 <a name="global-middleware"></a>
 
 ### Global Middleware
@@ -170,17 +340,15 @@ For reference, this is the order in which DotBlaze handles a request:
 3. HTTP method override from the `_method` form field (see [method spoofing](routing.md#form-method-spoofing)).
 4. A handler that turns a missing [bound model](routing.md#route-model-binding) into a `404`.
 5. Routing, authentication (the `.dotblaze.auth` cookie), and loading the current user.
-6. Route middleware (`auth`, `guest`, `verified`, `signed`, your aliases).
-7. MVC: model binding, then filters, including the [CSRF check](csrf.md) and [form request validation](validation.md#form-request-validation), then your controller action.
+6. Route middleware: the route's groups (`web`: `trim-strings`, `csrf`; or `api`), then its own (`auth`, `verified`, `throttle`, your aliases).
+7. MVC: model binding, then filters, including [form request validation](validation.md#form-request-validation) and `.Can` checks, then your controller action.
 
-Because route middleware runs before MVC filters, a guest posting to a route protected by `auth` is redirected to the login page before the CSRF token or form request is checked.
+Because `csrf` is in the `web` group, it runs before `auth`: a guest posting without a token gets `419`, like in Laravel.
 
 <a name="not-yet-available"></a>
 
 ## Not Yet Available
 
 > [!NOTE]
-> - Middleware parameters, such as Laravel's `throttle:60,1` or `role:admin`, are not supported. An alias is a plain name.
-> - There are no `web` and `api` middleware groups; CSRF protection applies to every controller action (see [CSRF protection](csrf.md)).
 > - There is no `can:update,post` middleware alias; use `.Can("update", "post")` on the route instead (see [authorization](authorization.md#via-middleware)), which runs after model binding.
-> - There is no `throttle` middleware; see [rate limiting](rate-limiting.md) for the `RateLimiter` facade.
+> - Global middleware has no DotBlaze API; add it to a group, or use `app.Use(...)` as shown above.

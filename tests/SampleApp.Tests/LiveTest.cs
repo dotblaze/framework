@@ -1,3 +1,4 @@
+using DotBlaze;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -62,10 +63,11 @@ public sealed class LiveDriver
         if (response.IsSuccessStatusCode)
         {
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Snapshot = json.GetProperty("snapshot").GetString()!;
+            Effects = json.GetProperty("effects");
+            if (!json.TryGetProperty("snapshot", out var snapshot)) return response;   // the page's middleware redirected
+            Snapshot = snapshot.GetString()!;
             Checksum = json.GetProperty("checksum").GetString()!;
             Html = json.GetProperty("html").GetString() ?? Html;
-            Effects = json.GetProperty("effects");
         }
         return response;
     }
@@ -76,6 +78,8 @@ public sealed class LiveDriver
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new(contentType);
         form.Add(file, "files", name);
+        form.Add(new StringContent(Snapshot), "snapshot");
+        form.Add(new StringContent(Checksum), "checksum");
         var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = form };
         request.Headers.Add("RequestVerificationToken", token);
         var response = await browser.SendAsync(request);
@@ -128,6 +132,50 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
 
         var noToken = await app.Browser().PostAsJsonAsync("/_live/update", new { snapshot = counter.Snapshot, checksum = counter.Checksum });
         Assert.Equal((HttpStatusCode)419, noToken.StatusCode);
+    }
+
+    [Fact]
+    public async Task Updates_run_the_page_routes_middleware_again()
+    {
+        var author = await app.SignUp("live-persistent@example.com");
+        var form = await LiveDriver.Find(author, "/posts/create", "post-form");
+        Assert.Equal(["locale", "auth", "verified"], form.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));   // "locale" comes from the web group
+
+        await form.Set(new { Title = "Still verified" });
+        Assert.Contains("Still verified", form.Html);
+
+        // The email address is no longer verified: "verified" sends the browser to the notice, like a page load would.
+        await ServiceScope.Run(app.Services, () => DB.Table("users").Where("email", "live-persistent@example.com").Update(new { email_verified_at = (DateTime?)null }));
+        var before = form.Snapshot;
+        var refused = await form.Set(new { Title = "Not any more" });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal("/verify-email", form.Effects.GetProperty("redirect").GetString());
+        Assert.Equal(before, form.Snapshot);   // no new state
+
+        // Uploads run the same checks: they need the component's snapshot, and the page's middleware.
+        var token = WebUtility.HtmlDecode(Regex.Match(await author.GetStringAsync("/"), "<meta name=\"live-token\" content=\"([^\"]+)\"").Groups[1].Value);
+        async Task<HttpResponseMessage> Upload(bool withSnapshot)
+        {
+            var body = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "files", "a.png" } };
+            if (withSnapshot) { body.Add(new StringContent(form.Snapshot), "snapshot"); body.Add(new StringContent(form.Checksum), "checksum"); }
+            var request = new HttpRequestMessage(HttpMethod.Post, "/_live/upload") { Content = body };
+            request.Headers.Add("RequestVerificationToken", token);
+            return await author.SendAsync(request);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(withSnapshot: false)).StatusCode);
+        var refusedUpload = await Upload(withSnapshot: true);
+        Assert.Equal(HttpStatusCode.OK, refusedUpload.StatusCode);
+        Assert.Contains("\"redirect\":\"/verify-email\"", await refusedUpload.Content.ReadAsStringAsync());
+
+        // The home page only has the web group: of it, only the sample's "locale" middleware is checked again.
+        var counter = await LiveDriver.Find(author, "/", "counter-group");
+        Assert.Equal(["locale"], counter.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));
+
+        // After logging out, the CSRF token (bound to the user) is refused before anything else.
+        var guestCounter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
+        await author.Submit("/", "/logout", []);
+        Assert.Equal((HttpStatusCode)419, (await form.Call("$refresh")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guestCounter.Call("$refresh")).StatusCode);
     }
 
     [Fact]

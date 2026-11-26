@@ -52,6 +52,7 @@ public static class Route
     public static RouteGroupBuilder Prefix(string prefix) => new RouteGroupBuilder().Prefix(prefix);
     public static RouteGroupBuilder Middleware(params string[] middleware) => new RouteGroupBuilder().Middleware(middleware);
     public static RouteGroupBuilder Name(string namePrefix) => new RouteGroupBuilder().Name(namePrefix);
+    public static RouteGroupBuilder WithoutMiddleware(params string[] aliases) => new RouteGroupBuilder().WithoutMiddleware(aliases);
 
     public static void Group(string prefix, string[] middleware, Action routes) =>
         new RouteGroupBuilder().Prefix(prefix).Middleware(middleware).Group(routes);
@@ -59,6 +60,18 @@ public static class Route
     /// <summary>Register a route middleware alias, e.g. <c>Route.AliasMiddleware&lt;EnsureAdmin&gt;("admin")</c>.</summary>
     public static void AliasMiddleware<TMiddleware>(string name) where TMiddleware : IRouteMiddleware =>
         Registry.Aliases[name] = typeof(TMiddleware);
+
+    /// <summary>
+    /// Define (or replace) a middleware group, used like an alias: <c>.Middleware("admin-area")</c>.
+    /// Built in: <c>web</c> (trim-strings, csrf), the default for every route, and <c>api</c> (trim-strings, throttle:api).
+    /// </summary>
+    public static void MiddlewareGroup(string name, params string[] middleware) => Registry.MiddlewareGroups[name] = [.. middleware];
+
+    /// <summary>Add middleware to the end of a group, e.g. <c>Route.PushMiddlewareToGroup("web", "locale")</c>.</summary>
+    public static void PushMiddlewareToGroup(string group, params string[] middleware) => Registry.Group(group).AddRange(middleware);
+
+    /// <summary>Add middleware to the start of a group.</summary>
+    public static void PrependMiddlewareToGroup(string group, params string[] middleware) => Registry.Group(group).InsertRange(0, middleware);
 
     static MethodInfo ActionOf<TController>(Func<TController, Delegate> action)
     {
@@ -74,6 +87,18 @@ public interface IRouteMiddleware
     Task Handle(HttpContext context, Func<Task> next);
 }
 
+/// <summary>
+/// Route middleware that takes parameters after its alias, like Laravel's <c>role:admin,editor</c>:
+/// the text after the colon is split on commas and passed as <c>parameters</c>.
+/// Without parameters (<c>"role"</c>) it receives an empty array.
+/// </summary>
+public interface IParameterizedRouteMiddleware : IRouteMiddleware
+{
+    Task Handle(HttpContext context, Func<Task> next, string[] parameters);
+
+    Task IRouteMiddleware.Handle(HttpContext context, Func<Task> next) => Handle(context, next, []);
+}
+
 public sealed class RouteDefinition
 {
     public required string[] Methods { get; init; }
@@ -83,9 +108,17 @@ public sealed class RouteDefinition
     public required string NamePrefix { get; init; }
     internal string? RouteName { get; private set; }
     internal List<string> MiddlewareNames { get; init; } = [];
+    internal List<string> ExcludedMiddleware { get; init; } = [];
+
+    /// <summary>Every route is in the <c>web</c> group unless it is in <c>web</c> or <c>api</c> explicitly.</summary>
+    internal List<string> EffectiveMiddlewareNames =>
+        MiddlewareNames.Contains("web") || MiddlewareNames.Contains("api") ? MiddlewareNames : ["web", .. MiddlewareNames];
 
     public RouteDefinition Name(string name) { RouteName = NamePrefix + name; return this; }
     public RouteDefinition Middleware(params string[] names) { MiddlewareNames.AddRange(names); return this; }
+
+    /// <summary>Leave out middleware this route would get from its groups, by alias: <c>.WithoutMiddleware("csrf")</c>.</summary>
+    public RouteDefinition WithoutMiddleware(params string[] aliases) { ExcludedMiddleware.AddRange(aliases); return this; }
     internal List<CanMetadata> Abilities { get; } = [];
 
     /// <summary>
@@ -99,14 +132,15 @@ public sealed class RouteDefinition
 
     public override string ToString() =>
         $"{string.Join("|", Methods),-10} {Pattern,-30} {RouteName ?? "",-20} {Controller.Name}.{Action.Name}" +
-        (MiddlewareNames.Count > 0 ? $"  [{string.Join(", ", MiddlewareNames)}]" : "") +
+        $"  [{string.Join(", ", EffectiveMiddlewareNames)}]" +
+        (ExcludedMiddleware.Count > 0 ? $" without [{string.Join(", ", ExcludedMiddleware)}]" : "") +
         string.Concat(Abilities.Select(a => $"  can:{a.Ability}"));
 }
 
 public sealed class RouteGroupBuilder
 {
     string prefix = "", namePrefix = "";
-    readonly List<string> middleware = [];
+    readonly List<string> middleware = [], without = [];
 
     public RouteGroupBuilder Prefix(string value)
     {
@@ -115,28 +149,45 @@ public sealed class RouteGroupBuilder
     }
     public RouteGroupBuilder Middleware(params string[] names) { middleware.AddRange(names); return this; }
     public RouteGroupBuilder Name(string value) { namePrefix += value; return this; }
+    /// <summary>Leave out middleware the group's routes would get, by alias: <c>Route.WithoutMiddleware("csrf").Group(...)</c>.</summary>
+    public RouteGroupBuilder WithoutMiddleware(params string[] aliases) { without.AddRange(aliases); return this; }
 
     public void Group(Action routes)
     {
         var registry = Facade.Resolve<RouteRegistry>();
-        registry.Groups.Push((prefix, middleware.ToArray(), namePrefix));
+        registry.Groups.Push((prefix, middleware.ToArray(), namePrefix, without.ToArray()));
         try { routes(); }
         finally { registry.Groups.Pop(); }
     }
 }
 
 /// <summary>The application's routes. Singleton; mapped to MVC endpoints after all providers Boot.</summary>
-public sealed class RouteRegistry
+internal sealed class RouteRegistry
 {
     internal List<RouteDefinition> Routes { get; } = [];
-    internal Stack<(string Prefix, string[] Middleware, string NamePrefix)> Groups { get; } = new();
+    internal Stack<(string Prefix, string[] Middleware, string NamePrefix, string[] Without)> Groups { get; } = new();
     internal Dictionary<string, Type> Aliases { get; } = new()
     {
         ["auth"] = typeof(Authenticate),
         ["guest"] = typeof(RedirectIfAuthenticated),
         ["verified"] = typeof(EnsureEmailIsVerified),
         ["signed"] = typeof(ValidateSignature),
+        ["csrf"] = typeof(ValidateCsrfToken),
+        ["trim-strings"] = typeof(TrimStrings),
+        ["throttle"] = typeof(ThrottleRequests),
+        ["cache.headers"] = typeof(SetCacheHeaders),
+        ["password.confirm"] = typeof(RequirePassword),
+        ["abilities"] = typeof(CheckAbilities),
+        ["ability"] = typeof(CheckForAnyAbility),
     };
+    internal Dictionary<string, List<string>> MiddlewareGroups { get; } = new()
+    {
+        ["web"] = ["trim-strings", "csrf"],
+        ["api"] = ["trim-strings", "throttle:api"],
+    };
+
+    internal List<string> Group(string name) =>
+        MiddlewareGroups.TryGetValue(name, out var group) ? group : throw new InvalidOperationException($"Unknown middleware group: {name}.");
 
     public IReadOnlyList<RouteDefinition> All => Routes;
 
@@ -152,6 +203,7 @@ public sealed class RouteRegistry
             Action = action,
             NamePrefix = string.Concat(groups.Select(g => g.NamePrefix)),
             MiddlewareNames = groups.SelectMany(g => g.Middleware).ToList(),
+            ExcludedMiddleware = groups.SelectMany(g => g.Without).ToList(),
         };
         Routes.Add(route);
         return route;
@@ -162,15 +214,14 @@ public sealed class RouteRegistry
         for (var i = 0; i < Routes.Count; i++)
         {
             var route = Routes[i];
-            var unknown = route.MiddlewareNames.Where(m => !Aliases.ContainsKey(m)).ToList();
-            if (unknown.Count > 0) throw new InvalidOperationException($"Unknown route middleware: {string.Join(", ", unknown)} ({route.Pattern}).");
+            var middleware = ResolveMiddleware(route.EffectiveMiddlewareNames, route.Pattern, route.ExcludedMiddleware);
 
             var controller = route.Controller.Name.EndsWith("Controller") ? route.Controller.Name[..^"Controller".Length] : route.Controller.Name;
             var action = route.Action.GetCustomAttribute<ActionNameAttribute>()?.Name
                          ?? (route.Action.Name.EndsWith("Async") ? route.Action.Name[..^"Async".Length] : route.Action.Name);
-            var middleware = route.MiddlewareNames.Select(m => Aliases[m]).ToArray();
 
-            endpoints.MapControllerRoute(route.RouteName ?? $"__dotblaze_{i}", route.Pattern.TrimStart('/'), new { controller, action })
+            var defaults = new RouteValueDictionary { ["controller"] = controller, ["action"] = action, [ControllerTypeConvention.Key] = route.Controller.FullName };
+            endpoints.MapControllerRoute(route.RouteName ?? $"__dotblaze_{i}", route.Pattern.TrimStart('/'), defaults)
                 .Add(b =>
                 {
                     b.Metadata.Add(new HttpMethodMetadata(route.Methods));
@@ -179,23 +230,78 @@ public sealed class RouteRegistry
                 });
         }
     }
+
+    /// <summary>
+    /// Turns <c>"name"</c> / <c>"name:a,b"</c> entries into middleware types and parameters, expanding groups;
+    /// <paramref name="without"/> aliases are left out, and repeated entries run once. Unknown aliases throw.
+    /// </summary>
+    internal RouteMiddlewareEntry[] ResolveMiddleware(IEnumerable<string> names, string pattern, IEnumerable<string>? without = null)
+    {
+        var excluded = new HashSet<string>(without ?? [], StringComparer.Ordinal);
+        var entries = new List<RouteMiddlewareEntry>();
+        Expand(names, []);
+        return [.. entries.DistinctBy(e => e.Name).Where(e => !excluded.Contains(e.Alias))];
+
+        void Expand(IEnumerable<string> list, HashSet<string> expanding)
+        {
+            foreach (var raw in list)
+            {
+                var name = raw.Trim();
+                var colon = name.IndexOf(':');
+                var alias = (colon < 0 ? name : name[..colon]).Trim();
+                var parameters = colon < 0 ? [] : name[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries);
+                if (colon < 0 && MiddlewareGroups.TryGetValue(alias, out var group))
+                {
+                    if (!expanding.Add(alias)) throw new InvalidOperationException($"Middleware group '{alias}' contains itself ({pattern}).");
+                    Expand(group, expanding);
+                    expanding.Remove(alias);
+                    continue;
+                }
+                if (!Aliases.TryGetValue(alias, out var type))
+                    throw new InvalidOperationException($"Unknown route middleware: {alias} ({pattern}).");
+                if (parameters.Length > 0 && !typeof(IParameterizedRouteMiddleware).IsAssignableFrom(type))
+                    throw new InvalidOperationException(
+                        $"Route middleware '{alias}' ({type.Name}) does not take parameters, but '{name}' passes some ({pattern}). Implement IParameterizedRouteMiddleware to accept them.");
+                entries.Add(new(name, alias, type, parameters));
+            }
+        }
+    }
 }
 
-internal sealed record RouteMiddlewareMetadata(Type[] Middleware);
+/// <summary>
+/// Gives every controller action a route value with the controller's full type name, so a route maps to exactly its
+/// controller even when two controllers share a name (<c>PostController</c> and <c>Api.PostController</c>).
+/// </summary>
+internal sealed class ControllerTypeConvention : Microsoft.AspNetCore.Mvc.ApplicationModels.IControllerModelConvention
+{
+    public const string Key = "dotblaze_controller";
+
+    public void Apply(Microsoft.AspNetCore.Mvc.ApplicationModels.ControllerModel controller) =>
+        controller.RouteValues[Key] = controller.ControllerType.FullName;
+}
+
+internal sealed record RouteMiddlewareEntry(string Name, string Alias, Type Type, string[] Parameters);
+
+internal sealed record RouteMiddlewareMetadata(RouteMiddlewareEntry[] Middleware);
 
 internal static class RouteMiddlewarePipeline
 {
     public static Task Run(HttpContext context, Func<Task> next)
     {
         var metadata = context.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>();
-        if (metadata is null) return next();
+        return metadata is null ? next() : Run(context, metadata.Middleware, next);
+    }
 
+    public static Task Run(HttpContext context, IEnumerable<RouteMiddlewareEntry> entries, Func<Task> next)
+    {
         Func<Task> pipeline = next;
-        foreach (var type in metadata.Middleware.Reverse())
+        foreach (var entry in entries.Reverse())
         {
             var inner = pipeline;
-            var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, type);
-            pipeline = () => middleware.Handle(context, inner);
+            var middleware = (IRouteMiddleware)ActivatorUtilities.CreateInstance(context.RequestServices, entry.Type);
+            pipeline = middleware is IParameterizedRouteMiddleware parameterized
+                ? () => parameterized.Handle(context, inner, entry.Parameters)
+                : () => middleware.Handle(context, inner);
         }
         return pipeline();
     }

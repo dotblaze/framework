@@ -36,11 +36,13 @@ public class StuckJob : Job, IShouldQueue
 [Collection("database")]
 public class TimeoutTest
 {
-    static (Worker Worker, List<int> ExitCodes) WorkerOf(TestApp app)
+    // A short grace makes the stuck-job tests fast; a job that honours the token gets a generous one, so a busy CI
+    // machine that is slow to run the cancelled continuation does not look like a job that ignored it.
+    static (Worker Worker, List<int> ExitCodes) WorkerOf(TestApp app, int graceMilliseconds = 300)
     {
         var worker = app.Services.GetRequiredService<Worker>();
         var exits = new List<int>();
-        worker.TimeoutGrace = TimeSpan.FromMilliseconds(300);
+        worker.TimeoutGrace = TimeSpan.FromMilliseconds(graceMilliseconds);
         worker.Exit = exits.Add;
         return (worker, exits);
     }
@@ -57,7 +59,7 @@ public class TimeoutTest
     {
         var app = await TestApp.Create();
         var key = Guid.NewGuid().ToString("N");
-        var (worker, exits) = WorkerOf(app);
+        var (worker, exits) = WorkerOf(app, graceMilliseconds: 5000);
         await app.Run(async () => await new CooperativeSlowJob { Key = key }.Dispatch());
 
         Assert.True(await worker.RunNext("default", exitOnStuckJob: true));

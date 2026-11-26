@@ -28,6 +28,12 @@ public static class Live
     public static Task<IHtmlContent> Render(string name, object? parameters = null, string? key = null, bool lazy = false) =>
         Manager.RenderTag(Manager.Registry.TypeOf(name) ?? throw new InvalidOperationException($"Unknown live component '{name}'."), parameters, key, lazy);
 
+    /// <summary>
+    /// Middleware aliases that are not run again on live updates. Every other middleware of the page's route is
+    /// (persistent middleware); <c>guest</c>, <c>signed</c>, <c>csrf</c>, and <c>trim-strings</c> are skipped by default.
+    /// </summary>
+    public static void SkipPersistentMiddleware(params string[] aliases) => Manager.Registry.NonPersistent.UnionWith(aliases);
+
     /// <summary>The CSRF token, styles, and script (morphdom + live.js). Put it in the layout's &lt;head&gt;, before Alpine.</summary>
     public static IHtmlContent Scripts() => Manager.Scripts();
 }
@@ -46,6 +52,9 @@ internal sealed class LiveRegistry
     }
 
     public Type? TypeOf(string name) => byName.GetValueOrDefault(name);
+
+    /// <summary>Route middleware aliases not run again on live updates.</summary>
+    public HashSet<string> NonPersistent { get; } = new(StringComparer.Ordinal) { "guest", "signed", "csrf", "trim-strings" };
 
     public static string NameOf(Type type) => Naming.Snake(type.Name).Replace('_', '-');
 }
@@ -91,7 +100,7 @@ internal sealed class LiveType
 internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls);
 internal sealed record LiveCall(string Method, List<JsonElement>? Params);
 
-internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
+internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
 {
     public LiveRegistry Registry => registry;
     readonly IDataProtector signer = protection.CreateProtector("DotBlaze.Live.Snapshot");
@@ -120,6 +129,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
         var component = Create(type);
         component.State.Id = Str.Random(20);
+        component.State.Route = RouteInfo();
         foreach (var (name, value) in Naming.ToDictionary(parameters))
         {
             var prop = LiveType.Of(type).Property(name) ?? throw new ArgumentException($"{type.Name} has no public property '{name}'.");
@@ -147,9 +157,16 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     // ---- updates ----
 
-    public async Task<object> Update(LiveRequest request)
+    public async Task<IResult> Update(LiveRequest request)
     {
-        var (component, type) = Restore(request.Snapshot, request.Checksum);
+        var root = Verify(request.Snapshot, request.Checksum);
+        if (root["memo"]?["route"] is JsonObject route)
+        {
+            if (await CheckRoute(route) is { } refused) return refused;
+            accessor.HttpContext!.Items[RouteKey] = route;   // children rendered by this update keep it
+        }
+
+        var (component, type) = Restore(root);
         await component.Boot();
         await component.Hydrate();
 
@@ -173,7 +190,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         component.State.TempData?.Save();
 
         var (snapshot, checksum) = Snapshot(component);
-        return new
+        return Results.Json(new
         {
             html = html is null ? null : WithRootAttributes(component, html, out _, includeSnapshot: false),
             snapshot,
@@ -183,8 +200,131 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
                 redirect = component.State.Redirect,
                 dispatches = component.State.Dispatches.Select(d => new { name = d.Name, data = d.Data, to = d.To }),
             },
-        };
+        });
     }
+
+    // ---- persistent middleware ----
+
+    const string RouteKey = "dotblaze.live.route";
+
+    /// <summary>
+    /// What a component must check again on updates: the page route's middleware (except <see cref="LiveRegistry.NonPersistent"/>)
+    /// and its passed <c>.Can(...)</c> checks, with the page's path and route values. Null when there is nothing to check.
+    /// </summary>
+    internal JsonObject? RouteInfo()
+    {
+        var http = accessor.HttpContext;
+        if (http is null) return null;
+        if (http.Items.TryGetValue(RouteKey, out var cached)) return (JsonObject?)cached;
+
+        var middleware = http.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>()?.Middleware
+            .Where(m => !registry.NonPersistent.Contains(m.Alias)).Select(m => m.Name).ToArray() ?? [];
+        var can = http.Items[PassedCan.ItemsKey] as List<PassedCan> ?? [];
+        JsonObject? info = null;
+        if (middleware.Length > 0 || can.Count > 0)
+        {
+            info = new JsonObject
+            {
+                ["path"] = http.Request.Path.Value,
+                ["query"] = http.Request.QueryString.Value,
+                ["values"] = JsonSerializer.SerializeToNode(http.Request.RouteValues.ToDictionary(v => v.Key, v => v.Value?.ToString())),
+                ["middleware"] = JsonSerializer.SerializeToNode(middleware),
+                ["can"] = new JsonArray([.. can.Select(c => (JsonNode)new JsonObject
+                {
+                    ["ability"] = c.Ability,
+                    ["args"] = new JsonArray([.. c.Arguments.Select(SerializeArgument)]),
+                })]),
+            };
+        }
+        http.Items[RouteKey] = info;
+        return info;
+    }
+
+    /// <summary>Runs the stored middleware as if the page were requested again, then the Can checks. Null when allowed.</summary>
+    /// <summary>Uploads belong to a component: verify its snapshot and run its page's checks. Null when allowed.</summary>
+    internal async Task<IResult?> AuthorizeUpload(string? snapshot, string? checksum)
+    {
+        if (string.IsNullOrEmpty(snapshot) || string.IsNullOrEmpty(checksum))
+            return Results.Json(new { message = "Uploads need the component's snapshot." }, statusCode: StatusCodes.Status400BadRequest);
+        JsonNode root;
+        try { root = Verify(snapshot, checksum); }
+        catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
+        return root["memo"]?["route"] is JsonObject route ? await CheckRoute(route) : null;
+    }
+
+    internal async Task<IResult?> CheckRoute(JsonObject route)
+    {
+        var http = accessor.HttpContext!;
+        var path = route["path"]?.GetValue<string>() ?? "/";
+        var names = route["middleware"].Deserialize<string[]>() ?? [];
+        if (names.Length > 0)
+        {
+            var entries = routes.ResolveMiddleware(names, path);
+            var request = http.Request;
+            var (method, requestPath, query, accept, requestedWith, values) =
+                (request.Method, request.Path, request.QueryString, request.Headers.Accept, request.Headers.XRequestedWith, request.RouteValues);
+            var body = http.Response.Body;
+            using var buffer = new MemoryStream();
+            var reached = false;
+            try
+            {
+                // The middleware sees the page request (GET, its path and route values, wanting HTML), so e.g. "auth"
+                // remembers the page as the intended URL and redirects to the login page.
+                request.Method = HttpMethods.Get;
+                request.Path = path;
+                request.QueryString = new QueryString(route["query"]?.GetValue<string>() is { Length: > 0 } q ? q : null);
+                request.Headers.Accept = "text/html";
+                request.Headers.Remove("X-Requested-With");
+                request.RouteValues = new Microsoft.AspNetCore.Routing.RouteValueDictionary(route["values"].Deserialize<Dictionary<string, string?>>() ?? []);
+                http.Response.Body = buffer;
+                await RouteMiddlewarePipeline.Run(http, entries, () => { reached = true; return Task.CompletedTask; });
+            }
+            finally
+            {
+                (request.Method, request.Path, request.QueryString, request.RouteValues) = (method, requestPath, query, values);
+                request.Headers.Accept = accept;
+                if (requestedWith.Count > 0) request.Headers.XRequestedWith = requestedWith;
+                http.Response.Body = body;
+            }
+
+            if (!reached)
+            {
+                var status = http.Response.StatusCode;
+                var location = http.Response.Headers.Location.ToString();
+                if (status is >= 300 and < 400 && location.Length > 0)
+                {
+                    http.Response.Headers.Remove("Location");
+                    return Results.Json(new { effects = new { redirect = location } }, statusCode: StatusCodes.Status200OK);
+                }
+                return Results.Content(Encoding.UTF8.GetString(buffer.ToArray()), http.Response.ContentType,
+                    statusCode: status == StatusCodes.Status200OK ? StatusCodes.Status403Forbidden : status);
+            }
+        }
+
+        foreach (var can in route["can"]?.AsArray() ?? [])
+        {
+            var args = can!["args"]!.AsArray().Select(DeserializeArgument).ToArray();
+            if (!await Gate.Allows(can["ability"]!.GetValue<string>(), args))
+                return Results.Json(new { message = "This action is unauthorized." }, statusCode: StatusCodes.Status403Forbidden);
+        }
+        return null;
+    }
+
+    static JsonNode SerializeArgument(object? argument) => argument switch
+    {
+        null => new JsonObject { ["null"] = true },
+        Type type => new JsonObject { ["class"] = TypeName(type) },
+        _ => new JsonObject { ["type"] = TypeName(argument.GetType()), ["value"] = JsonSerializer.SerializeToNode(argument, argument.GetType(), LiveJson.Options) },
+    };
+
+    static object? DeserializeArgument(JsonNode? node)
+    {
+        if (node?["class"] is { } type) return Type.GetType(type.GetValue<string>(), throwOnError: true);
+        if (node?["type"] is { } valueType) return node["value"].Deserialize(Type.GetType(valueType.GetValue<string>(), throwOnError: true)!, LiveJson.Options);
+        return null;
+    }
+
+    static string TypeName(Type type) => $"{type.FullName}, {type.Assembly.GetName().Name}";
 
     async Task ApplyUpdate(LiveComponent component, LiveType type, string name, JsonElement value)
     {
@@ -280,11 +420,14 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             ["listeners"] = JsonSerializer.SerializeToNode(type.Listeners.Keys.ToArray()),
             ["lazy"] = component.State.Lazy,
         };
+        if (component.State.Route is { } route) memo["route"] = route.DeepClone();
         var snapshot = new JsonObject { ["data"] = data, ["memo"] = memo }.ToJsonString();
         return (snapshot, signer.Protect(Digest(snapshot)));
     }
 
-    (LiveComponent Component, LiveType Type) Restore(string snapshot, string checksum)
+    static JsonNode Parse(string snapshot) => JsonNode.Parse(snapshot)!;
+
+    internal JsonNode Verify(string snapshot, string checksum)
     {
         try
         {
@@ -292,8 +435,11 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
                 throw new LiveException("The component snapshot has been tampered with.", StatusCodes.Status403Forbidden);
         }
         catch (CryptographicException) { throw new LiveException("The component snapshot has been tampered with.", StatusCodes.Status403Forbidden); }
+        return Parse(snapshot);
+    }
 
-        var root = JsonNode.Parse(snapshot)!;
+    (LiveComponent Component, LiveType Type) Restore(JsonNode root)
+    {
         var memo = root["memo"]!;
         var componentType = registry.TypeOf(memo["name"]!.GetValue<string>()) ?? throw new LiveException("Unknown component.", StatusCodes.Status404NotFound);
         var component = Create(componentType);
@@ -301,6 +447,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         component.State.Errors = new(memo["errors"].Deserialize<Dictionary<string, string[]>>() ?? [], StringComparer.OrdinalIgnoreCase);
         component.State.Children = memo["children"].Deserialize<Dictionary<string, LiveChild>>() ?? [];
         component.State.Lazy = memo["lazy"]?.GetValue<bool>() ?? false;
+        component.State.Route = memo["route"]?.DeepClone().AsObject();
 
         var type = LiveType.Of(componentType);
         var data = root["data"]!.AsObject();
@@ -402,15 +549,16 @@ internal static class LiveEndpoints
             catch (JsonException) { request = null; }
             if (request is null) return Results.BadRequest(new { message = "Invalid live request." });
 
-            try { return Results.Json(await live.Update(request)); }
+            try { return await live.Update(request); }
             catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
         });
 
-        app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads) =>
+        app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads, LiveManager live) =>
         {
             if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
             if (!context.Request.HasFormContentType) return Results.BadRequest(new { message = "Expected multipart form data." });
             var form = await context.Request.ReadFormAsync();
+            if (await live.AuthorizeUpload(form["snapshot"], form["checksum"]) is { } refused) return refused;
             if (form.Files.Count == 0) return Results.BadRequest(new { message = "No file uploaded." });
             if (form.Files.Any(f => f.Length > uploads.MaxBytes))
                 return Results.Json(new { message = $"The file may not be larger than {uploads.MaxBytes / 1024} kilobytes." }, statusCode: 413);

@@ -17,6 +17,7 @@ public class PostController : BaseController
         var post = new Post { UserId = (long)Auth.Id()! };
         await post.Update(new { request.Title, request.Body });
         await Auth.User<User>()!.Notify(new PostPublished { Post = post });
+        await Event.Dispatch(new Events.PostCreated(post));
         return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post created.");
     }
 

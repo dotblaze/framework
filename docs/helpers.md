@@ -19,7 +19,7 @@ The helpers live in the `DotBlaze.Support` namespace, which the template imports
 
 ## Available Methods
 
-**Strings:** [Str.Slug](#method-str-slug), [Str.Limit](#method-str-limit), [Str.Random](#method-str-random), [Str.Uuid](#method-str-uuid), [Str.Of](#fluent-strings)
+**Strings:** [Str.Slug](#method-str-slug), [Str.Limit](#method-str-limit), [Str.Random](#method-str-random), [Str.Uuid](#method-str-uuid), [Str.OrderedUuid](#method-str-ordered-uuid), [Str.Ulid](#method-str-ulid), [Str.Of](#fluent-strings)
 
 **Arrays:** [Arr.Get](#method-arr-get), [Arr.Set](#method-arr-set), [Arr.Only](#method-arr-only), [Arr.Dot](#method-arr-dot), [Arr.Undot](#method-arr-undot), [Arr.Wrap](#method-arr-wrap)
 
@@ -74,8 +74,27 @@ Generates a random (version 4) UUID string:
 var id = Str.Uuid();   // "e3c2b7a0-..."
 ```
 
-> [!NOTE]
-> **Not Yet Available:** `Str.Ulid()` is not implemented yet.
+`Str.IsUuid(value)` checks the format.
+
+<a name="method-str-ordered-uuid"></a>
+
+#### `Str.OrderedUuid()`
+
+Generates a time-ordered (version 7) UUID, so ids created later sort after earlier ones; database indexes like that better than random UUIDs:
+
+```csharp
+var id = Str.OrderedUuid();   // "019a7c3e-..."
+```
+
+<a name="method-str-ulid"></a>
+
+#### `Str.Ulid()`
+
+Generates a [ULID](https://github.com/ulid/spec): 26 characters, time-ordered (milliseconds) with 80 random bits, and shorter than a UUID. Ids created in the same millisecond by one process keep increasing. `Str.IsUlid(value)` checks the format:
+
+```csharp
+var id = Str.Ulid();   // "01JDZ3W6N8Q4XK7Y2R5T9V0BCE"
+```
 
 <a name="fluent-strings"></a>
 

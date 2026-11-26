@@ -15,6 +15,7 @@
     - [Supervising the Worker](#supervising-the-worker)
     - [Job Timeouts and retry_after](#job-timeouts-and-retry-after)
     - [Running the Worker Inside the Web Application](#running-the-worker-inside-the-web-application)
+- [Running the Scheduler](#running-the-scheduler)
 - [Running on Multiple Servers](#running-on-multiple-servers)
 
 <a name="introduction"></a>
@@ -67,6 +68,8 @@ DotBlaze looks for `config/` and `.env` in the **content root**, which for a pub
 The `.env` file is not part of the publish output. In production, either create a `.env` file in the application folder on the server, or (preferably) provide the values as real environment variables, which always take precedence over `.env`. Any config key can also be overridden directly, for example `database__connections__pgsql__host=db.internal`. See [Configuration](configuration.md#environment-configuration).
 
 `ASPNETCORE_ENVIRONMENT` defaults to `Production` when it is not set, so production servers need nothing special. Never set it to `Development` in production: that enables the detailed exception page.
+
+Put the application into [maintenance mode](configuration.md#maintenance-mode) while you deploy, if a migration or a restart would disturb visitors: `dotblaze down --retry=60` before, `dotblaze up` after.
 
 <a name="running-migrations"></a>
 
@@ -276,6 +279,37 @@ For small applications you may run a worker inside the web process instead of a 
 ```
 
 The in-app worker cannot exit when a job ignores its timeout. Instead, that job goes straight to `failed_jobs` without a retry (so it never runs twice at once) and keeps running in the background. For workloads with long or unreliable jobs, prefer a supervised `queue:work` process.
+
+<a name="running-the-scheduler"></a>
+
+## Running the Scheduler
+
+[Scheduled tasks](scheduling.md) need `schedule:run` every minute. With cron:
+
+```shell
+# crontab -u www-data -e
+* * * * * cd /var/www/blog && /usr/bin/dotnet Blog.dll schedule:run >> /dev/null 2>&1
+```
+
+Or run `schedule:work` as a service, next to the queue workers:
+
+```ini
+# /etc/systemd/system/blog-scheduler.service
+[Unit]
+Description=Blog scheduler
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/blog
+ExecStart=/usr/bin/dotnet /var/www/blog/Blog.dll schedule:work
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Restart it after each deployment, like the workers. On several servers, either run the scheduler on one of them, or use `OnOneServer()` on the tasks with a shared `redis` cache.
 
 <a name="running-on-multiple-servers"></a>
 

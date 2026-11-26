@@ -96,7 +96,7 @@ The keys are stored under the key `dotblaze:data-protection-keys` (after the con
 
 ### Broadcasting Backplane
 
-[Broadcast notifications](notifications.md#broadcast-notifications) go to browsers through SignalR connections held by the web process. With a backplane, a notification sent by any process (another web server, or `queue:work`) reaches them. In `config/broadcasting.json`:
+[Broadcast events](broadcasting.md) and [notifications](notifications.md#broadcast-notifications) go to browsers through SignalR connections held by the web process. With a backplane, an event sent by any process (another web server, or `queue:work`) reaches them. Presence channel members are kept in the default cache store, so set that to `redis` as well. In `config/broadcasting.json`:
 
 ```json
 {

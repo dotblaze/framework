@@ -15,6 +15,17 @@ public static class Web
 
             Route.Get<NotificationController>("/notifications", c => c.Index).Name("notifications.index");
             Route.Post<NotificationController>("/notifications/read", c => c.MarkAllRead).Name("notifications.read");
+
+            // Sensitive: the password is asked again (at most every 3 hours).
+            Route.Get<AccountController>("/settings", c => c.Show).Name("settings").Middleware("password.confirm");
+            Route.Delete<AccountController>("/settings/account", c => c.Destroy).Name("account.destroy").Middleware("password.confirm");
+            Route.Middleware("password.confirm").Group(() =>
+            {
+                Route.Post<TwoFactorController>("/settings/two-factor", c => c.Enable).Name("two-factor.enable");
+                Route.Post<TwoFactorController>("/settings/two-factor/confirm", c => c.Confirm).Name("two-factor.confirm");
+                Route.Post<TwoFactorController>("/settings/two-factor/recovery-codes", c => c.RecoveryCodes).Name("two-factor.recovery-codes");
+                Route.Delete<TwoFactorController>("/settings/two-factor", c => c.Disable).Name("two-factor.disable");
+            });
         });
     }
 }

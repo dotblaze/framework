@@ -12,6 +12,7 @@
     - [Calling Actions](#calling-actions)
     - [Magic Actions](#magic-actions)
     - [Security](#action-security)
+    - [Persistent Middleware](#persistent-middleware)
 - [Data Binding (`live:model`)](#data-binding)
 - [Forms and Validation](#forms-and-validation)
     - [Real-Time Validation](#real-time-validation)
@@ -88,6 +89,14 @@ The view must have **one root element**; DotBlaze adds its attributes to it.
 <a name="rendering-components"></a>
 
 ## Rendering Components
+
+```html
+<live:counter />
+<live:counter step="2" key="first" />
+<live:post-stats lazy />
+```
+
+The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key` and `lazy`. The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.cshtml`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
 
 ```html
 @(await Live.Render<Counter>())
@@ -199,6 +208,34 @@ Arguments are JavaScript expressions evaluated in the browser (`$event` is the D
 
 Treat every action like a controller action: anyone can call it with any arguments. Authorize inside the action (`Gate.Authorize`, see [authorization](authorization.md)); an `AuthorizationException` answers `403`, a missing model `404`. Only public methods declared on your component are callable: lifecycle hooks, `Updating*`/`Updated*` hooks, and the base class's members (`Redirect`, `Dispatch`, ...) are not. Each request must carry the CSRF token, and a snapshot that was changed in the browser is refused with `403`.
 
+<a name="persistent-middleware"></a>
+
+### Persistent Middleware
+
+Updates are sent to `/_live/update`, not to the page's route, yet they still pass the page's checks: when a component is rendered, the route's [middleware](middleware.md) (with its [parameters](middleware.md#middleware-parameters)) and its passed [`.Can(...)`](authorization.md#via-middleware) checks are stored in the signed snapshot, and every update runs them again before the component is restored. Like Livewire's persistent middleware, but every alias is persistent by default.
+
+```csharp
+Route.Get<ReportController>("/reports", c => c.Index).Middleware("auth", "verified", "role:admin");
+Route.Get<PostController>("/posts/{post}/edit", c => c.Edit).Can("update", "post");
+```
+
+A component on these pages stops working as soon as the user's email is no longer verified, the `admin` role is taken away, or the post's policy no longer allows `update`:
+
+- The middleware runs as if the page itself were requested again: a `GET` of the page's path, with its query string and route values, asking for HTML. A middleware that **redirects** (as `verified` does, or `auth` for a guest) makes the browser go there, the same as [`Redirect`](#redirecting) from an action.
+- Any other refusal (a `403` from `role`) is answered with that status, and the browser fires a `live:error` event; the component keeps its state.
+- `.Can` checks fetch their models again by key and ask the [Gate](authorization.md) again; a refusal answers `403`.
+
+`guest`, `signed` (a signed link may already have expired), `csrf` (updates check the token themselves), and `trim-strings` are not run again. `throttle` is, so live updates count toward the page's limit. To skip another middleware, for example one that counts requests, call this in a provider's `Boot` method:
+
+```csharp
+Live.SkipPersistentMiddleware("throttle");
+```
+
+Components rendered during an update (new children) keep the checks of the page they are on. A component rendered outside a route (in a mail view, for example) has nothing to check. A logged-out user does not reach these checks at all: the CSRF token belongs to the login, so the update is refused with `419` and the browser offers to reload the page.
+
+> [!NOTE]
+> These checks guard the page, not each action. Keep authorizing actions that change data (`Gate.Authorize`), since an action may need more than the page did.
+
 <a name="data-binding"></a>
 
 ## Data Binding (`live:model`)
@@ -295,7 +332,7 @@ public async Task Save()
 <span live:loading live:target="Cover">Uploading…</span>
 ```
 
-When a file is chosen it is uploaded at once to `/_live/upload` and kept in `storage/app/live-tmp`; the property holds a signed, expiring reference (24 hours) to it. `Name`, `Size`, `ContentType`, `Extension`, `IsImage`, and `OpenRead()` describe it; `Store(directory, disk)` and `StoreAs(directory, name, disk)` move it to a [disk](filesystem.md). The browser's file name is not trusted: `Store` keeps only a short alphanumeric extension. Uploads larger than `live.upload_max_kb` (default 12288) are refused with `413`, and the browser fires a `live:upload-error` window event.
+When a file is chosen it is uploaded at once to `/_live/upload` and kept in `storage/app/live-tmp`; the property holds a signed, expiring reference (24 hours) to it. `Name`, `Size`, `ContentType`, `Extension`, `IsImage`, and `OpenRead()` describe it; `Store(directory, disk)` and `StoreAs(directory, name, disk)` move it to a [disk](filesystem.md). The browser's file name is not trusted: `Store` keeps only a short alphanumeric extension. Uploads larger than `live.upload_max_kb` (default 12288) are refused with `413`, and the browser fires a `live:upload-error` window event. An upload carries its component's signed snapshot, and passes the page's [persistent middleware](#persistent-middleware) like any update; an upload without one is refused.
 
 <a name="lifecycle-hooks"></a>
 
@@ -463,4 +500,16 @@ A request runs through the normal pipeline, so `Auth`, the database, and every f
 
 ## Testing
 
-`SampleApp.Tests/LiveTest.cs` shows how to test components over HTTP with a small driver that does what live.js does: read a component's snapshot from a page, post updates and calls to `/_live/update`, and check the returned HTML and effects. `tests/Browser/live.e2e.js` runs the sample in Chromium with Playwright (job `browser` in CI).
+`DotBlaze.Testing` drives a component over HTTP the way live.js does, like Livewire's `Livewire::test`: it reads the component's snapshot from a page, sends updates and calls to `/_live/update`, and checks the returned state, HTML, errors, and effects:
+
+```csharp
+var counter = await app.Client().Live("/", "counter");
+await counter.Call("Increment");
+counter.AssertSet("Count", 1).AssertSee("1");
+
+var form = await app.Client().ActingAs(user).Live("/posts/create", "post-form");
+await form.Set(new { Title = "" });
+form.AssertHasErrors("Title");
+```
+
+See [Testing Live Components](http-tests.md#testing-live-components) for every method. To test the JavaScript side too, run the app in a real browser; `tests/Browser/live.e2e.js` does that for the sample with Playwright (job `browser` in CI).

@@ -84,6 +84,30 @@ public class CacheTest
     }
 
     [Fact]
+    public async Task Database_store()
+    {
+        var app = await TestApp.Create(new() { ["cache:default"] = "database", ["cache:stores:database:driver"] = "database", ["cache:prefix"] = "test:" });
+        await app.Run(Exercise);
+        // Concurrent increments stay exact.
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => app.Run(() => Cache.Increment("parallel"))));
+        Assert.Equal(10, await app.Run(() => Cache.Get<long>("parallel")));
+        Assert.Equal(1, await app.Run(() => DB.Table("cache").Where("key", "test:parallel").Count()));
+    }
+
+    [Fact]
+    public void Ulids_are_sortable_and_unique()
+    {
+        var ids = Enumerable.Range(0, 1000).Select(_ => Support.Str.Ulid()).ToList();
+        Assert.All(ids, id => Assert.True(Support.Str.IsUlid(id)));
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        Assert.Equal(ids, ids.Order(StringComparer.Ordinal));   // increasing, even within one millisecond
+        Assert.False(Support.Str.IsUlid("not-a-ulid"));
+        Assert.True(Support.Str.IsUuid(Support.Str.OrderedUuid()));
+        var past = Support.UlidGenerator.Next(DateTimeOffset.FromUnixTimeMilliseconds(0));
+        Assert.StartsWith("0000000000", past);
+    }
+
+    [Fact]
     public async Task Redis_store()
     {
         if (RedisTestSettings.Host is null) return;

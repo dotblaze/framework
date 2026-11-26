@@ -1,0 +1,14 @@
+{
+  "Posts": "Tulisan",
+  "Settings": "Pengaturan",
+  "Log in": "Masuk",
+  "Log out": "Keluar",
+  "Register": "Daftar",
+  "Welcome to :app": "Selamat datang di :app",
+  "A small blog built with DotBlaze.": "Blog kecil yang dibuat dengan DotBlaze.",
+  "Read the posts": "Baca tulisan",
+  "Delete account": "Hapus akun",
+  "Deleting your account also deletes your :count posts.": "Menghapus akun juga menghapus :count tulisan Anda.",
+  "Are you sure?": "Anda yakin?",
+  "Your account has been deleted.": "Akun Anda telah dihapus."
+}

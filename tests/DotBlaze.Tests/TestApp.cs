@@ -52,6 +52,13 @@ public sealed class TestApp
     }
 
     public Task Run(Func<Task> work) => ServiceScope.Run(Services, work);
+
+    public async Task<T> Run<T>(Func<Task<T>> work)
+    {
+        T result = default!;
+        await ServiceScope.Run(Services, async () => result = await work());
+        return result;
+    }
 }
 
 /// <summary>Tests that share one database server run one at a time.</summary>
@@ -108,6 +115,7 @@ public class Tag : Model<Tag>
 }
 
 /// <summary>No [Fillable]/[Guarded]: mass assignment must be refused.</summary>
+[ObservedBy(typeof(LockedObserver))]
 public class Locked : Model<Locked>
 {
     public long Id { get; set; }
@@ -198,10 +206,44 @@ public class CreateJobsTable : Migration
             t.Text("exception");
             t.DateTime("failed_at");
         });
+
+        Schema.Create("job_batches", t =>
+        {
+            t.String("id", 36);
+            t.String("name");
+            t.Integer("total_jobs");
+            t.Integer("pending_jobs");
+            t.Integer("failed_jobs");
+            t.Text("failed_job_ids");
+            t.Text("options");
+            t.BigInteger("cancelled_at").Nullable();
+            t.BigInteger("created_at");
+            t.BigInteger("finished_at").Nullable();
+            t.Primary("id");
+        });
+
+        Schema.Create("cache", t =>
+        {
+            t.String("key");
+            t.Text("value");
+            t.BigInteger("expiration").Index();
+            t.Primary("key");
+        });
+
+        Schema.Create("cache_locks", t =>
+        {
+            t.String("key");
+            t.String("owner");
+            t.BigInteger("expiration").Index();
+            t.Primary("key");
+        });
     }
 
     public override void Down()
     {
+        Schema.DropIfExists("cache_locks");
+        Schema.DropIfExists("cache");
+        Schema.DropIfExists("job_batches");
         Schema.DropIfExists("failed_jobs");
         Schema.DropIfExists("jobs");
     }

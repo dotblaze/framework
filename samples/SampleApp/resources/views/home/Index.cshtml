@@ -2,8 +2,8 @@
 @{
     ViewData["Title"] = "Home";
 }
-<h1 class="text-3xl font-bold">Welcome to @Model</h1>
-<p class="mt-2 text-gray-600">A small blog built with DotBlaze.</p>
-<a href="@Route("posts.index")" class="mt-6 inline-block rounded bg-indigo-600 px-4 py-2 text-white">Read the posts</a>
-@(await Live.Render<PostStats>(lazy: true))
-@(await Live.Render<CounterGroup>())
+<h1 class="text-3xl font-bold">@__("Welcome to :app", new { app = Model })</h1>
+<p class="mt-2 text-gray-600">@__("A small blog built with DotBlaze.")</p>
+<a href="@Route("posts.index")" class="mt-6 inline-block rounded bg-indigo-600 px-4 py-2 text-white">@__("Read the posts")</a>
+<live:post-stats lazy />
+<live:counter-group title="Counters" />
