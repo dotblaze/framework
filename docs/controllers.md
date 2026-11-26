@@ -7,7 +7,6 @@
 - [Resource Controllers](#resource-controllers)
 - [Action Parameters](#action-parameters)
 - [Dependency Injection](#dependency-injection)
-- [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
 
@@ -57,6 +56,7 @@ A controller with the seven conventional actions can be registered with a single
 ```csharp
 using Microsoft.AspNetCore.Mvc;
 using SampleApp.Models;
+using SampleApp.Notifications;
 using SampleApp.Requests;
 
 namespace SampleApp.Controllers;
@@ -72,6 +72,7 @@ public class PostController : BaseController
     {
         var post = new Post { UserId = (long)Auth.Id()! };
         await post.Update(new { request.Title, request.Body });
+        await Auth.User<User>()!.Notify(new PostPublished { Post = post });
         return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post created.");
     }
 
@@ -81,25 +82,25 @@ public class PostController : BaseController
         return View(post);
     }
 
-    public IActionResult Edit(Post post) => Owns(post) ? View(post) : Forbid();
+    public async Task<IActionResult> Edit(Post post)
+    {
+        await Authorize("update", post);   // PostPolicy.Update; 403 otherwise
+        return View(post);
+    }
 
     public async Task<IActionResult> Update(Post post, PostRequest request)
     {
-        if (!Owns(post)) return Forbid();
+        await Authorize("update", post);
         await post.Update(new { request.Title, request.Body });
         return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post updated.");
     }
 
     public async Task<IActionResult> Destroy(Post post)
     {
-        if (!Owns(post)) return Forbid();
+        await Authorize("delete", post);
         await post.Delete();
         return RedirectRoute("posts.index").With("status", "Post deleted.");
     }
-
-    static bool Owns(Post post) => Equals(Auth.Id(), post.UserId);
-
-    new IActionResult Forbid() => StatusCode(StatusCodes.Status403Forbidden);
 }
 ```
 
@@ -110,8 +111,7 @@ Route.Middleware("auth").Group(() =>
 });
 ```
 
-> [!NOTE]
-> MVC's own `Forbid()` issues an authentication challenge, which for cookie authentication becomes a redirect. The sample shadows it to return a plain `403`. Until Gate and policies arrive in Phase 7, ownership checks like `Owns` are written inline.
+`Authorize("update", post)` checks the `PostPolicy` with the [Gate](authorization.md#via-controller-helpers) and ends the request with `403` when it is denied (Laravel's `$this->authorize()`). Prefer it to MVC's own `Forbid()`, which issues an authentication challenge that cookie authentication turns into a redirect.
 
 <a name="action-parameters"></a>
 
@@ -142,10 +142,3 @@ public class ReportController(ILogger<ReportController> logger) : BaseController
 ```
 
 Most framework services are also reachable through [facades](facades.md) (`Auth`, `Config`, `Storage`, `Http`, ...), which need no injection.
-
-<a name="not-yet-available"></a>
-
-## Not Yet Available
-
-> [!NOTE]
-> - Authorizing actions with `Gate` / policies (Laravel's `$this->authorize(...)`) is planned for Phase 7.

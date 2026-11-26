@@ -181,4 +181,4 @@ The same rules apply as for the built-in fakes: call it in the test method, and 
 
 ## Not Yet Available
 
-Fakes for Mail, Notification, and Cache will arrive with those features (Mail and Notification in Phase 7; Cache with Redis in Phase 10).
+A fake for Cache will arrive with the Cache facade and Redis in Phase 10.

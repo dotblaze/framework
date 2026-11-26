@@ -161,7 +161,9 @@ return RedirectRoute("posts.show", new { post = post.Id });
 <a href="@Route("posts.show", new { post = post.Id })">@post.Title</a>
 ```
 
-`Url.Route` throws an `InvalidOperationException` when the route does not exist or a required parameter is missing, so a broken link fails loudly instead of rendering an empty `href`.
+`Url.Route` throws an `InvalidOperationException` when the route does not exist or a required parameter is missing, so a broken link fails loudly instead of rendering an empty `href`. For absolute URLs outside a request (queued mail) and signed URLs, use the [`URL` facade](urls.md).
+
+To authorize a route with the Gate after model binding, add `.Can(...)`: `Route.Get<PostController>("/posts/{post}/edit", c => c.Edit).Can("update", "post")`. See [authorization](authorization.md#via-middleware).
 
 <a name="route-groups"></a>
 
@@ -270,7 +272,6 @@ The override is applied to `POST` requests with form content before routing, so 
 > [!NOTE]
 > The following are planned but not built yet:
 >
-> - Authorizing routes with `.Can("update", "post")` (Gate and policies, Phase 7).
 > - A separate `routes/api.cs` file with its own middleware group. Today all routes share one pipeline.
 >
 > There are no fallback routes, redirect routes (`Route::redirect`), view routes (`Route::view`), or route-level rate limiting.

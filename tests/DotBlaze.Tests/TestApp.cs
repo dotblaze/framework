@@ -19,7 +19,7 @@ public sealed class TestApp
 
     public static string Driver => Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite";
 
-    public static async Task<TestApp> Create(Dictionary<string, string?>? settings = null)
+    public static async Task<TestApp> Create(Dictionary<string, string?>? settings = null, Action<IServiceCollection>? configure = null)
     {
         var dir = Directory.CreateTempSubdirectory("dotblaze-test-").FullName;
         var values = new Dictionary<string, string?>
@@ -31,6 +31,10 @@ public sealed class TestApp
             ["queue:default"] = "database",
             ["queue:connections:database:driver"] = "database",
             ["queue:connections:sync:driver"] = "sync",
+            ["app:name"] = "TestApp",
+            ["app:url"] = "https://example.test",
+            ["mail:default"] = "array",
+            ["mail:from:address"] = "hello@example.test",
         };
         foreach (var (k, v) in settings ?? []) values[k] = v;
 
@@ -40,6 +44,7 @@ public sealed class TestApp
         services.AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = dir, ApplicationName = "DotBlaze.Tests", EnvironmentName = "Development" });
         services.AddLogging();
         Application.AddCore(services, config, typeof(TestApp).Assembly, dir);
+        configure?.Invoke(services);
 
         var app = new TestApp(services.BuildServiceProvider());
         await app.Run(() => ServiceScope.Current.GetRequiredService<Migrator>().Fresh());

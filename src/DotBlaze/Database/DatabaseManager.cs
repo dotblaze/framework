@@ -88,6 +88,7 @@ public sealed class DotBlazeDbContext : DbContext
         // Framework internal tables (created through application migrations, see the create_jobs_table template).
         builder.Entity<JobRecord>();
         builder.Entity<FailedJobRecord>();
+        ModelConventions.Register(builder, typeof(DatabaseNotification));
         ModelConventions.Apply(builder);
     }
 }

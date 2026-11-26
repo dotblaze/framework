@@ -4,6 +4,8 @@
 - [Built-in Middleware](#built-in-middleware)
     - [Authenticate (`auth`)](#authenticate)
     - [Redirect If Authenticated (`guest`)](#redirect-if-authenticated)
+    - [Ensure Email Is Verified (`verified`)](#ensure-email-is-verified)
+    - [Validate Signature (`signed`)](#validate-signature)
 - [Defining Middleware](#defining-middleware)
 - [Registering Middleware](#registering-middleware)
     - [Middleware Aliases](#middleware-aliases)
@@ -22,7 +24,7 @@ Route middleware inspects or filters requests before they reach a controller, fo
 
 ## Built-in Middleware
 
-Two aliases are available out of the box.
+Four aliases are available out of the box.
 
 <a name="authenticate"></a>
 
@@ -38,6 +40,18 @@ Two aliases are available out of the box.
 ### Redirect If Authenticated (`guest`)
 
 `guest` is for pages such as login and register. An authenticated user is redirected to the `home` key in `config/auth.json` (default `/`).
+
+<a name="ensure-email-is-verified"></a>
+
+### Ensure Email Is Verified (`verified`)
+
+`verified` goes after `auth`. A user whose model implements `IMustVerifyEmail` and has not verified the email address is redirected to the `verification.notice` route; JSON requests get `403`. See [email verification](verification.md).
+
+<a name="validate-signature"></a>
+
+### Validate Signature (`signed`)
+
+`signed` returns `403` unless the URL carries a valid, unexpired signature from [`URL.SignedRoute`](urls.md#signed-urls).
 
 ```json
 {
@@ -156,7 +170,7 @@ For reference, this is the order in which DotBlaze handles a request:
 3. HTTP method override from the `_method` form field (see [method spoofing](routing.md#form-method-spoofing)).
 4. A handler that turns a missing [bound model](routing.md#route-model-binding) into a `404`.
 5. Routing, authentication (the `.dotblaze.auth` cookie), and loading the current user.
-6. Route middleware (`auth`, `guest`, your aliases).
+6. Route middleware (`auth`, `guest`, `verified`, `signed`, your aliases).
 7. MVC: model binding, then filters, including the [CSRF check](csrf.md) and [form request validation](validation.md#form-request-validation), then your controller action.
 
 Because route middleware runs before MVC filters, a guest posting to a route protected by `auth` is redirected to the login page before the CSRF token or form request is checked.
@@ -168,5 +182,5 @@ Because route middleware runs before MVC filters, a guest posting to a route pro
 > [!NOTE]
 > - Middleware parameters, such as Laravel's `throttle:60,1` or `role:admin`, are not supported. An alias is a plain name.
 > - There are no `web` and `api` middleware groups; CSRF protection applies to every controller action (see [CSRF protection](csrf.md)).
-> - Authorization middleware (`can:update,post`) depends on Gate and policies, planned for Phase 7.
-> - Login rate limiting is planned for Phase 7.
+> - There is no `can:update,post` middleware alias; use `.Can("update", "post")` on the route instead (see [authorization](authorization.md#via-middleware)), which runs after model binding.
+> - There is no `throttle` middleware; see [rate limiting](rate-limiting.md) for the `RateLimiter` facade.

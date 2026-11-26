@@ -7,7 +7,13 @@ on:
 jobs:
   sqlite:
     runs-on: ubuntu-latest
+    services:
+      # SMTP server with an HTTP API, for the SMTP mail transport test.
+      mailpit:
+        image: axllent/mailpit
+        ports: ["1025:1025", "8025:8025"]
     env:
+      DOTBLAZE_TEST_SMTP_HOST: 127.0.0.1
       DOTBLAZE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
@@ -44,6 +50,9 @@ jobs:
         run: |
           dotblaze make:auth
           dotblaze make:model Post --migration
+          dotblaze make:policy PostPolicy
+          dotblaze make:notification PostPublished
+          dotblaze make:mail WelcomeMail
           dotnet build
           dotblaze migrate
           dotblaze db:check

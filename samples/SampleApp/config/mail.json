@@ -1,0 +1,16 @@
+{
+  "default": "log",
+  "mailers": {
+    "smtp": {
+      "transport": "smtp",
+      "host": "${MAIL_HOST}",
+      "port": 1025,
+      "username": "${MAIL_USERNAME}",
+      "password": "${MAIL_PASSWORD}",
+      "encryption": ""
+    },
+    "log": { "transport": "log" },
+    "array": { "transport": "array" }
+  },
+  "from": { "address": "hello@example.com", "name": "SampleApp" }
+}

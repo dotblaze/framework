@@ -38,9 +38,10 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 | 4 | Queues (built in-house): `sync` and `database` drivers, worker, retry/backoff, `failed_jobs`; `Event` and listeners, including queued listeners. |
 | 5 | The `Http` client and `Storage` (local, public, and S3 disks). |
 | 6 | The `dotblaze` CLI tool (`new`, `serve`, `make:*` generators including `make:auth`, forwarding to the application); application-defined commands with Laravel-style signatures. |
+| 7 | [Mail](mail.md) (MailKit: smtp, log, array) and [Notifications](notifications.md) (mail, database, broadcast over SignalR, queued per channel); [Gate and policies](authorization.md); remember-me tokens; [login rate limiting](rate-limiting.md); [password reset](passwords.md); [email verification](verification.md); [signed URLs](urls.md). |
 
 > [!NOTE]
-> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`).
+> Phases 3 and 5 are verified locally only on SQLite and the local disk. PostgreSQL, MySQL, SQL Server, and S3 (MinIO) are exercised by the CI workflow (the `databases` job and the MinIO step in `.github/workflows/ci.yml`). Likewise, the SMTP transport from Phase 7 is tested against Mailpit in CI only.
 
 <a name="planned"></a>
 
@@ -48,7 +49,6 @@ The current version of every DotBlaze package is `0.1.0`. DotBlaze is used **int
 
 | Phase | Contents | Done when |
 |---|---|---|
-| 7 | Mail and Notifications (mail, database, broadcast over SignalR); advanced auth: `Gate` and policies, remember me, login rate limiting, password reset, email verification. | A queued `user.Notify()` reaches all three channels; password reset by email works end to end. |
 | 8 | Live components MVP (Livewire-style): click, model binding, rendering, signed snapshots. | A live counter and a live form with validation work. |
 | 9 | Advanced live components: events, lifecycle hooks, loading states, polling, uploads. | The sample app is fully interactive. |
 | 10 | Redis drivers (queue, cache), documentation. | Ready for internal projects. |
@@ -63,3 +63,4 @@ These are not tied to a specific phase yet:
 - `Str.Ulid()`.
 - A task scheduler (Laravel's `schedule:run`).
 - A `Cache` facade (arrives with the Redis work in Phase 10).
+- A SignalR backplane, so broadcast notifications sent from a separate `queue:work` process reach browsers (with Redis, Phase 10).

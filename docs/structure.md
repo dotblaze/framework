@@ -139,7 +139,7 @@ Controllers are ordinary ASP.NET Core MVC controllers. Extending DotBlaze's `Bas
 
 ### The Models Directory
 
-Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF Core. The template includes a `User` model that implements `IAuthenticatable` for [authentication](authentication.md). See [Models](models.md).
+Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF Core. The template includes a `User` model that implements `IAuthenticatable` for [authentication](authentication.md), plus `INotifiable`, `ICanResetPassword`, and `IMustVerifyEmail` for [notifications](notifications.md), [password reset](passwords.md), and [email verification](verification.md). See [Models](models.md).
 
 <a name="the-providers-directory"></a>
 
@@ -157,11 +157,12 @@ The template creates only what a new application needs. As your application grow
 - `app/Http/Middleware` for route middleware.
 - `app/Jobs` for [queued jobs](queues.md).
 - `app/Events` and `app/Listeners` for [events](events.md).
+- `app/Mail` for [mailables](mail.md), `app/Notifications` for [notifications](notifications.md), and `app/Policies` for [policies](authorization.md#creating-policies).
 
 > [!NOTE]
 > The `make:*` [generators](console.md#generating-code) create these classes for you, like `php artisan make:controller`. Console commands go in `app/Commands`.
 >
-> **Not Yet Available:** folders for mail, notifications (Phase 7), and live components (Phases 8–9) will come with those features.
+> **Not Yet Available:** a folder for live components (Phases 8–9) will come with that feature.
 
 <a name="namespaces"></a>
 

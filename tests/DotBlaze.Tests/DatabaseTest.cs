@@ -39,10 +39,10 @@ public class DatabaseTest
             Assert.Empty(await migrator.Migrate());
 
             var rolledBack = await migrator.Rollback();
-            Assert.Equal(["2026_01_01_000001_create_jobs_table", "2026_01_01_000000_create_test_tables"], rolledBack);
+            Assert.Equal(["2026_01_01_000002_create_members_and_notifications_tables", "2026_01_01_000001_create_jobs_table", "2026_01_01_000000_create_test_tables"], rolledBack);
             Assert.All(await migrator.Status(), s => Assert.Null(s.Batch));
 
-            Assert.Equal(2, (await migrator.Migrate()).Count);
+            Assert.Equal(3, (await migrator.Migrate()).Count);
         });
     }
 

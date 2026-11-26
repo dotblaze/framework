@@ -15,6 +15,8 @@
                 @if (Auth.Check())
                 {
                     <a href="@Route("posts.index")">Posts</a>
+                    <a href="@Route("notifications.index")" x-data="{ unread: @(await Auth.User<User>()!.UnreadNotifications().Count()) }"
+                       x-on:notification.window="unread++">Notifications <span x-show="unread > 0" x-text="unread" class="rounded-full bg-indigo-600 px-2 text-xs text-white"></span></a>
                     <span class="text-gray-500">@(Auth.User<User>()!.Name)</span>
                     <form method="post" action="@Route("logout")">
                         @Csrf()
@@ -39,5 +41,15 @@
         }
         @RenderBody()
     </main>
+    @if (Auth.Check())
+    {
+        @* Broadcast notifications: SignalR connects to /broadcasting with the login cookie; each one becomes a "notification" window event. *@
+        <script src="~/build/signalr.js" asp-append-version="true"></script>
+        <script>
+            const connection = new signalR.HubConnectionBuilder().withUrl("/broadcasting").withAutomaticReconnect().build();
+            connection.on("notification", n => window.dispatchEvent(new CustomEvent("notification", { detail: n })));
+            connection.start();
+        </script>
+    }
 </body>
 </html>

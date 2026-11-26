@@ -93,11 +93,14 @@ internal static partial class Generators
 {
     public static readonly Dictionary<string, Generator> All = new()
     {
-        ["make:auth"] = new("Login, registration, and logout (controller, requests, views, routes)", "make:auth [--force]", [], false, Auth),
+        ["make:auth"] = new("Login, registration, password reset, and email verification (controllers, requests, views, routes)", "make:auth [--force]", [], false, Auth),
         ["make:command"] = new("Create a console command", "make:command <Name> [--command=app:name]", ["command"], true, Command),
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
         ["make:event"] = new("Create an event", "make:event <Name>", [], true, Event),
         ["make:job"] = new("Create a job (queued unless --sync)", "make:job <Name> [--sync]", ["sync"], true, Job),
+        ["make:mail"] = new("Create a mailable (queued with --queued)", "make:mail <Name> [--queued]", ["queued"], true, Mail),
+        ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
+        ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
         ["make:listener"] = new("Create an event listener", "make:listener <Name> --event=<Event> [--queued]", ["event", "queued"], true, Listener),
         ["make:middleware"] = new("Create a route middleware", "make:middleware <Name>", [], true, Middleware),
         ["make:migration"] = new("Create a migration", "make:migration <name> [--create=table] [--table=table]", ["create", "table"], true, Migration),
@@ -263,6 +266,79 @@ internal static partial class Generators
 
             """);
     }
+
+    static bool Mail(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Mail", "Mail");
+        return c.Write(path, $$"""
+            namespace {{ns}};
+
+            // Send it with: await Mail.To(user).Send(new {{name}} { ... });
+            // Public settable properties are its data (models are stored by id when it is queued).
+            public class {{name}} : Mailable{{(c.Flag("queued") ? ", IShouldQueue" : "")}}
+            {
+                public override MailMessage Build() => new MailMessage()
+                    .Subject("{{Humanize(name)}}")
+                    .Line("The introduction to the email.")
+                    .Action("Get started", "/")
+                    .Line("Thank you for using our application!");
+            }
+
+            """);
+    }
+
+    static bool Notification(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Notifications", "Notifications");
+        return c.Write(path, $$"""
+            namespace {{ns}};
+
+            // Send it with: await user.Notify(new {{name}} { ... });
+            // Public settable properties are its data (models are stored by id when it is queued).
+            public class {{name}} : Notification{{(c.Flag("sync") ? "" : ", IShouldQueue")}}
+            {
+                public override string[] Via(object notifiable) => ["mail", "database"];
+
+                public override MailMessage ToMail(object notifiable) => new MailMessage()
+                    .Line("The introduction to the notification.")
+                    .Action("Notification Action", URL.To("/"))
+                    .Line("Thank you for using our application!");
+
+                public override object ToArray(object notifiable) => new { };
+            }
+
+            """);
+    }
+
+    static bool Policy(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Policies", "Policies");
+        var model = c.Option("model") ?? Regex.Replace(name, "Policy$", "");
+        var variable = char.ToLowerInvariant(model[0]) + model[1..];
+        return c.Write(path, $$"""
+            using {{c.Root}}.Models;
+
+            namespace {{ns}};
+
+            // Found automatically for {{model}}: Gate.Allows("update", {{variable}}), Authorize("update", {{variable}}) in a controller,
+            // .Can("update", "{{variable}}") on a route, or await Can("update", Model) in a view.
+            public class {{name}} : Policy<{{model}}>
+            {
+                public bool ViewAny(User? user) => true;
+
+                public bool View(User? user, {{model}} {{variable}}) => true;
+
+                public bool Create(User user) => true;
+
+                public bool Update(User user, {{model}} {{variable}}) => false;
+
+                public bool Delete(User user, {{model}} {{variable}}) => false;
+            }
+
+            """);
+    }
+
+    static string Humanize(string name) => Regex.Replace(name, "(?<=[a-z0-9])([A-Z])", " $1");
 
     static bool Middleware(MakeContext c)
     {
@@ -456,6 +532,8 @@ internal static partial class Generators
         else c.Output.WriteLine("  Call AuthRoutes.Map() where you register your routes.");
 
         c.Output.WriteLine("""
+              Require a verified email on routes with the "verified" middleware: Route.Middleware("auth", "verified").Group(...).
+              Reset and verification links are emailed: configure config/mail.json and app.url.
               Add the links to your layout, for example:
                 @if (Auth.Check()) { <form method="post" action="@Route("logout")">@Csrf()<button>Log out</button></form> }
                 else { <a href="@Route("login")">Log in</a> <a href="@Route("register")">Register</a> }

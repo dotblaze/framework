@@ -39,5 +39,9 @@ public abstract class DotBlazePage<TModel> : RazorPage<TModel>
     /// <summary>First error message for a field, or null.</summary>
     public string? Error(string field) => Errors(field).FirstOrDefault();
 
+    /// <summary>Gate check for the current user: <c>@if (await Can("update", post)) { ... }</c>.</summary>
+    public Task<bool> Can(string ability, params object?[] arguments) => Gate.Allows(ability, arguments);
+    public Task<bool> Cannot(string ability, params object?[] arguments) => Gate.Denies(ability, arguments);
+
     public bool HasErrors() => Flash.Errors(TempData, consume: true).Count > 0;
 }

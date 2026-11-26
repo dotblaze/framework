@@ -86,10 +86,21 @@ public sealed class RouteDefinition
 
     public RouteDefinition Name(string name) { RouteName = NamePrefix + name; return this; }
     public RouteDefinition Middleware(params string[] names) { MiddlewareNames.AddRange(names); return this; }
+    internal List<CanMetadata> Abilities { get; } = [];
+
+    /// <summary>
+    /// Authorize with the Gate before the action runs, passing the named action parameters (after model binding):
+    /// <c>.Can("update", "post")</c>. Unauthorized → 403.
+    /// </summary>
+    public RouteDefinition Can(string ability, params string[] parameters) { Abilities.Add(new(ability, parameters, null)); return this; }
+
+    /// <summary>Authorize an ability that takes a model type, e.g. <c>.Can&lt;Post&gt;("create")</c> → PostPolicy.Create(user).</summary>
+    public RouteDefinition Can<TModel>(string ability) { Abilities.Add(new(ability, [], typeof(TModel))); return this; }
 
     public override string ToString() =>
         $"{string.Join("|", Methods),-10} {Pattern,-30} {RouteName ?? "",-20} {Controller.Name}.{Action.Name}" +
-        (MiddlewareNames.Count > 0 ? $"  [{string.Join(", ", MiddlewareNames)}]" : "");
+        (MiddlewareNames.Count > 0 ? $"  [{string.Join(", ", MiddlewareNames)}]" : "") +
+        string.Concat(Abilities.Select(a => $"  can:{a.Ability}"));
 }
 
 public sealed class RouteGroupBuilder
@@ -123,6 +134,8 @@ public sealed class RouteRegistry
     {
         ["auth"] = typeof(Authenticate),
         ["guest"] = typeof(RedirectIfAuthenticated),
+        ["verified"] = typeof(EnsureEmailIsVerified),
+        ["signed"] = typeof(ValidateSignature),
     };
 
     public IReadOnlyList<RouteDefinition> All => Routes;
@@ -162,6 +175,7 @@ public sealed class RouteRegistry
                 {
                     b.Metadata.Add(new HttpMethodMetadata(route.Methods));
                     if (middleware.Length > 0) b.Metadata.Add(new RouteMiddlewareMetadata(middleware));
+                    foreach (var can in route.Abilities) b.Metadata.Add(can);
                 });
         }
     }

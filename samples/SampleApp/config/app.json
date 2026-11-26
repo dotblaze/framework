@@ -1,4 +1,5 @@
 {
   "name": "SampleApp",
+  "url": "${APP_URL}",
   "locale": "en"
 }

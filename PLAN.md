@@ -128,14 +128,17 @@ Ada dua jenis:
 | `Storage` | abstraksi `IFilesystem`; driver local, S3 (AWSSDK, kompatibel MinIO) | ✅ |
 | `Auth` | cookie authentication ASP.NET Core | `ActingAs()` (belum ada; bersama DotBlaze.Testing) |
 | `Hash` | PBKDF2-SHA256 (`Rfc2898DeriveBytes`, 600k iterasi default) | – |
-| `Gate` | `IAuthorizationService` + policy | ✅ |
+| `Gate` | registry DotBlaze sendiri (closure + `Policy<T>`), async | – (uji dengan `Gate.ForUser(user)`) |
 | `Queue` | `DotBlaze.Queue` (driver sync, database, redis) | ✅ |
 | `Event` | dispatcher in-process DotBlaze; listener bisa `IShouldQueue` | ✅ |
-| `Mail` | MailKit | ✅ |
+| `Mail` | MailKit (transport smtp, log, array) | ✅ |
 | `Notification` | `DotBlaze.Notifications` | ✅ |
 | `Cache` | `IDistributedCache` (memory, Redis) | ✅ |
 | `Schema` | `MigrationBuilder` EF (untuk file migration) | – |
 | `Crypt` | ASP.NET Core Data Protection | – |
+| `URL` | route registry DotBlaze + Data Protection (signed URL) | – |
+| `RateLimiter` | `IDistributedCache` (memory default) | – |
+| `Password` | tabel `password_reset_tokens` + notification `ResetPassword` | – |
 | `Config` | `IConfiguration` (`config/*.json` + env) | `Config.Set()` |
 | `Log` | `ILogger` (Serilog opsional) | ✅ |
 | `Str` | helper statis | – |
@@ -426,18 +429,29 @@ await new SendWelcomeEmail { User = user }.Dispatch().OnQueue("emails").Delay(Ti
 ### 6.4 Notification
 
 ```csharp
-public class InvoicePaid(Invoice invoice) : Notification, IShouldQueue {
+public class InvoicePaid : Notification, IShouldQueue {
+    public required Invoice Invoice { get; init; }      // property publik (bukan primary constructor) agar bisa di-queue
     public override string[] Via(object notifiable) => ["mail", "database", "broadcast"];
-    public MailMessage ToMail(object n) => new MailMessage().Subject("Invoice dibayar").Line("...");
-    public object ToDatabase(object n) => new { invoice.Id, invoice.Amount };
+    public override MailMessage ToMail(object n) => new MailMessage().Subject("Invoice dibayar").Line("...");
+    public override object ToArray(object n) => new { Invoice.Id, Invoice.Amount };
 }
 
-await user.Notify(new InvoicePaid(invoice));
-await Notification.Send(users, new InvoicePaid(invoice));
+await user.Notify(new InvoicePaid { Invoice = invoice });
+await Notification.Send(users, new InvoicePaid { Invoice = invoice });
 ```
 
-- Channel: `mail`, `database`, `broadcast` (SignalR); channel kustom via interface `INotificationChannel`.
-- Notification yang `IShouldQueue` otomatis lewat queue.
+- Channel: `mail`, `database`, `broadcast` (SignalR); channel kustom via `INotificationChannel` + `services.AddNotificationChannel<T>("sms")` (keyed service).
+- Notification yang `IShouldQueue` otomatis lewat queue: satu job per notifiable per channel (seperti Laravel), id notification sama.
+- `Notification` adalah base class sekaligus facade (static `Send`, `SendNow`, `Route`, `Fake`), karena C# tidak bisa punya dua tipe bernama sama.
+- Penerima: model yang `INotifiable` (`RouteNotificationFor(channel)` default: property `Email`, model itu sendiri, grup SignalR `"{Type}.{id}"`).
+- Database: tabel `notifications` (id uuid string, type, notifiable_type, notifiable_id string, data JSON, read_at); `user.Notifications()`,
+  `UnreadNotifications()`, `MarkNotificationsAsRead()`, model `DatabaseNotification` (didaftarkan framework di setiap DbContext).
+- Broadcast: hub `BroadcastHub` di `/broadcasting`; user login otomatis masuk grupnya. Batasan: dikirim dari proses `queue:work` terpisah
+  tidak sampai ke browser (koneksi ada di proses web); perlu backplane Redis (Fase 10). Sampai itu: worker di dalam web app atau `SendNow`.
+
+Mail (Fase 7 ✅): `Mailable` dengan `Build()` → `MailMessage` (baris + tombol dengan template HTML bawaan, view Razor tanpa layout, atau HTML/teks),
+`Mail.To(user).Send(...)`, `Queue`, `Later`; mailable `IShouldQueue` selalu di-queue (job `SendQueuedMailable`). Transport `smtp` (MailKit),
+`log`, `array`, atau kustom via `AddMailTransport<T>(name)`. Subject default dari nama kelas.
 
 ### 6.5 View
 
@@ -510,8 +524,14 @@ dan controller-nya di-generate ke aplikasi sehingga sepenuhnya milik developer.
 - Facade `Hash`: `Hash.Make()`, `Hash.Check()`, `Hash.NeedsRehash()` (PBKDF2-SHA256; `Hash.IsHashed()` dipakai cast `Hashed`).
 - User adalah `Model<User>` biasa yang mengimplementasikan `IAuthenticatable`.
 - Middleware `auth` dan `guest`; `Redirect.Intended()` setelah login.
-- Remember me (token di tabel users), rate limiting login (ASP.NET Core rate limiter).
+- Remember me (token di tabel users), rate limiting login (facade `RateLimiter` di atas `IDistributedCache`, bukan middleware
+  ASP.NET Core: hanya kegagalan yang dihitung dan dihapus saat login berhasil, seperti Breeze).
 - Token reset password (tabel `password_reset_tokens`) dan verifikasi email (signed URL).
+- Fase 7 ✅: cookie login selalu session; "remember me" = cookie `.dotblaze.remember` terenkripsi (id | remember_token | sidik jari hash password),
+  400 hari; token diganti saat logout dan saat reset password. Default interface method (`HasVerifiedEmail`, `SendEmailVerificationNotification`,
+  `SetRememberToken`, ...) juga tersedia sebagai extension method karena C# tidak mengekspos DIM pada tipe kelas.
+  Middleware baru: `verified`, `signed`. `Gate` + `Policy<TModel>` (auto-discover), `Authorize()` di controller, `.Can()` di route
+  (setelah model binding, lewat MVC filter), `await Can()` di view; `AuthorizationException` → 403.
 - Guard bisa diperluas: `web` (cookie) sekarang, `api` (token) belakangan.
 
 ```csharp
@@ -557,8 +577,8 @@ Fase 6 ✅: tool `dotblaze` (`src/DotBlaze.Cli`, tanpa referensi ke framework) m
 command lain diteruskan ke `dotnet run --project <app> -- <args>`. Generator: controller (`--resource`, `--model`), model (`-m`),
 migration (create/table dari nama), seeder, request, middleware, provider, job (`--sync`), event, listener (`--event`, `--queued`),
 command, auth. `make:auth` menyalin file auth SampleApp (embedded resource) sehingga stub-nya ikut teruji oleh SampleApp.Tests;
-versi sekarang hanya login/register/logout (lupa password, verifikasi email menunggu Mail di Fase 7).
-`make:notification` dan `make:live` menyusul bersama fiturnya.
+Fase 7 ✅: `make:auth` juga menyalin lupa/reset password dan verifikasi email (controller, request, view); generator baru `make:mail`
+(`--queued`), `make:notification` (`--sync`), `make:policy` (`--model`). `make:live` menyusul bersama fiturnya (Fase 8).
 
 ### 6.10 Testing
 
@@ -568,8 +588,8 @@ await Post("/users", new { Name = "Ali" }).AssertRedirect("/users");
 Queue.AssertPushed<SendWelcomeEmail>();
 ```
 Fake untuk Queue, Mail, Notification, Event, Cache, Storage. Helper `ActingAs(user)` untuk test dengan user login.
-Sudah ada: fake Queue, Event, Log, Http, Storage. Belum ada: `ActingAs`, helper `Post(...).AssertRedirect`, dan fake yang
-mengalir ke request di WebApplicationFactory (paket DotBlaze.Testing).
+Sudah ada: fake Queue, Event, Log, Http, Storage, Mail, Notification; transport mail `array` untuk test end-to-end (mengikuti link di email).
+Belum ada: `ActingAs`, helper `Post(...).AssertRedirect`, dan fake yang mengalir ke request di WebApplicationFactory (paket DotBlaze.Testing).
 
 ## 7. Roadmap
 
@@ -585,13 +605,14 @@ agar desain API teruji oleh aplikasi nyata, baru setelah itu tiap modul dilengka
 | 4 ✅ | Queue (dibangun sendiri): sync + database driver, worker, retry/backoff, `failed_jobs`; `Event` + listener (termasuk queued) | Job dan queued listener dieksekusi 2 worker paralel tanpa dobel; retry dan failed teruji |
 | 5 ✅* | `Http` client dan `Storage` (local, public, S3) | Upload file ke S3/MinIO dan panggil API eksternal dengan Fake di test |
 | 6 ✅ | CLI `dotblaze`: make:*, migrate, queue:*, route:list, command kustom; `make:auth` diekstrak dari kode auth sample app | Semua generator menghasilkan kode yang compile |
-| 7 | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
+| 7 ✅* | Mail + Notification (mail, database, broadcast via SignalR); Auth lanjutan: `Gate` + policy, remember me, rate limit login, reset password, verifikasi email | `user.Notify()` lewat queue terkirim ke 3 channel; reset password via email jalan end-to-end |
 | 8 | Live Components MVP: click, model, render, snapshot ber-checksum | Counter + form live dengan validasi jalan |
 | 9 | Live lanjutan: event, lifecycle, loading, polling, upload | Sample app interaktif penuh |
 | 10 | Redis driver (queue, cache), dokumentasi | Siap dipakai proyek internal |
 
 \* Fase 3 dan 5: lokal hanya diuji di SQLite dan disk lokal. pgsql, mysql, sqlsrv, dan S3 (MinIO) diuji di CI
-(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push.
+(job `databases` dan langkah MinIO); belum pernah dijalankan sampai repo di-push. Fase 7: transport SMTP hanya diuji di CI (service Mailpit);
+acceptance (queue database → worker → mail array + tabel notifications + klien SignalR) diuji di `SampleApp.Tests` (`QueuedNotificationTest`).
 
 ## 7b. Dokumentasi
 
@@ -610,6 +631,9 @@ halaman terkait; fitur yang belum ada ditulis sebagai catatan "Not Yet Available
   EF Migrations tidak dipakai.
 - Queue: **dibangun sendiri** (tidak membungkus Hangfire). Job memakai property publik, `Handle()` tanpa parameter.
 - Live Components: **HTTP saja**. SignalR hanya untuk channel `broadcast`.
+- Gate: registry sendiri (async, closure + policy), bukan `IAuthorizationService`; tidak ada `Gate.Fake()` (Laravel juga tidak), uji dengan `Gate.ForUser`.
+- URL absolut di luar request (mail/notification di queue) memakai config `app.url`; facade bernama `URL` agar tidak bentrok dengan `Controller.Url`.
+  Signed URL ditandatangani dengan Data Protection atas path + query (bukan host).
 - Auth: gaya Laravel Breeze di atas cookie auth ASP.NET Core, tanpa ASP.NET Identity.
 - Facade: Route, Http, DB, Schema, Storage, Auth, Hash, Gate, Queue, Event, Mail, Notification, Cache, Crypt, Config, Log.
   Helper statis: Str, Arr, Collection.

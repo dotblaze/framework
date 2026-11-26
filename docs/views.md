@@ -173,6 +173,7 @@ Use the `<partial>` tag helper. A partial name without a folder is found in `res
 | `@Error(field)` | First error message for a field, or `null`. |
 | `@Errors(field)` | All error messages for a field. |
 | `@HasErrors()` | `true` if any validation error was flashed. |
+| `await Can(ability, args)`, `await Cannot(...)` | [Gate](authorization.md#via-razor-templates) check for the current user: `@if (await Can("update", Model)) { ... }`. |
 
 Field names in `Old`, `Error`, and `Errors` ignore case and underscores, so `Error("first_name")` finds an error for `FirstName`. Facades work in views as well, for example `Auth.Check()`, `Auth.User<User>()`, and `Config.Get<string>("app.name")`. Flash values set with `.With(...)` are read with `TempData["key"]` (see [flash data](responses.md#flash-data)).
 
@@ -196,4 +197,3 @@ In plain C# code, such as an `@{ ... }` block or an `@if (...)` condition, gener
 > [!NOTE]
 > - Blade-style components such as `<x-button variant="primary">` are not provided. Use partials, tag helpers, or view components from ASP.NET Core.
 > - Live Components (Livewire-style) are planned for Phases 8 and 9.
-> - `@Can(...)` checks depend on Gate and policies (Phase 7).

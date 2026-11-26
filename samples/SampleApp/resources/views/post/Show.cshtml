@@ -7,7 +7,7 @@
     <p class="text-sm text-gray-500">by @Model.User?.Name</p>
     <div class="mt-4 whitespace-pre-line">@Model.Body</div>
 </article>
-@if (Equals(Auth.Id(), Model.UserId))
+@if (await Can("update", Model))
 {
     <div class="mt-4 flex gap-4">
         <a href="@Route("posts.edit", new { post = Model.Id })" class="text-indigo-600">Edit</a>

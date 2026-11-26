@@ -19,6 +19,7 @@
     - [Requests](/docs/{{version}}/requests)
     - [Responses](/docs/{{version}}/responses)
     - [Views](/docs/{{version}}/views)
+    - [URL Generation](/docs/{{version}}/urls)
     - [Validation](/docs/{{version}}/validation)
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper
@@ -28,11 +29,17 @@
     - [File Storage](/docs/{{version}}/filesystem)
     - [Helpers](/docs/{{version}}/helpers)
     - [HTTP Client](/docs/{{version}}/http-client)
+    - [Mail](/docs/{{version}}/mail)
+    - [Notifications](/docs/{{version}}/notifications)
     - [Queues](/docs/{{version}}/queues)
+    - [Rate Limiting](/docs/{{version}}/rate-limiting)
 - ## Security
     - [Authentication](/docs/{{version}}/authentication)
+    - [Authorization](/docs/{{version}}/authorization)
+    - [Email Verification](/docs/{{version}}/verification)
     - [Encryption](/docs/{{version}}/encryption)
     - [Hashing](/docs/{{version}}/hashing)
+    - [Password Reset](/docs/{{version}}/passwords)
 - ## Database
     - [Getting Started](/docs/{{version}}/database)
     - [Query Builder](/docs/{{version}}/queries)

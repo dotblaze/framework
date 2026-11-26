@@ -146,8 +146,11 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |
 | `make:listener Name` | `app/Listeners` | `--event=Name` (required), `--queued`. |
+| `make:mail Name` | `app/Mail` | `--queued`: implements `IShouldQueue`. See [Mail](mail.md). |
+| `make:notification Name` | `app/Notifications` | `--sync`: not queued. See [Notifications](notifications.md). |
+| `make:policy Name` | `app/Policies` | `--model=Post`: the model (inferred from `PostPolicy`). See [Authorization](authorization.md). |
 | `make:command Name` | `app/Commands` | `--command=app:name`: the command name; by default `SendEmailsCommand` becomes `app:send-emails`. |
-| `make:auth` | Login, registration, and logout | See below. |
+| `make:auth` | Login, registration, password reset, email verification | See below. |
 
 Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade.
 
@@ -155,12 +158,14 @@ Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Contr
 
 ### Authentication Scaffolding
 
-`dotblaze make:auth` adds the login, registration, and logout code from the sample blog, which is covered by its tests:
+`dotblaze make:auth` adds the authentication code from the sample blog, which is covered by its tests: login (with "remember me" and [login throttling](rate-limiting.md#throttling-logins)), registration, logout, [password reset](passwords.md), and [email verification](verification.md):
 
-- `app/Http/Controllers/AuthController.cs`
-- `app/Http/Requests/LoginRequest.cs` and `RegisterRequest.cs`
-- `resources/views/auth/Login.cshtml`, `Register.cshtml`, and the `_Field.cshtml` partial
+- `app/Http/Controllers/AuthController.cs`, `PasswordResetController.cs`, and `EmailVerificationController.cs`
+- `app/Http/Requests/LoginRequest.cs`, `RegisterRequest.cs`, `ForgotPasswordRequest.cs`, and `ResetPasswordRequest.cs`
+- `resources/views/auth/Login.cshtml`, `Register.cshtml`, `ForgotPassword.cshtml`, `ResetPassword.cshtml`, `VerifyEmail.cshtml`, and the `_Field.cshtml` partial
 - `routes/auth.cs`, whose `AuthRoutes.Map()` is added after `Web.Map()` in `RouteServiceProvider`
+
+The template's `User` model and migrations already have what these need (`RememberToken`, `EmailVerifiedAt`, the `password_reset_tokens` table). Reset and verification links are emailed, so configure [mail](mail.md#configuration) and `APP_URL`.
 
 If any of these files already exists, nothing is written unless you pass `--force`. Your layout is not changed; the command prints the snippet for the login, register, and logout links. After logging in, users go to `/` (the `Home` constant in `AuthController`). See [Authentication](authentication.md).
 
