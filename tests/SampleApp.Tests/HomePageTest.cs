@@ -13,24 +13,18 @@ namespace SampleApp.Tests;
 /// SampleApp on a fresh database. Driver: env DOTBLAZE_TEST_DB (sqlite by default); connection settings
 /// for other drivers come from env vars such as database__connections__pgsql__host (see CI).
 /// </summary>
-public class BlogApp : WebApplicationFactory<Program>, IAsyncLifetime
+public class BlogApp : DotBlaze.Testing.TestApp<Program>, IAsyncLifetime
 {
-    readonly string dir = Directory.CreateTempSubdirectory("dotblaze-sample-").FullName;
-
     protected virtual string QueueConnection => "sync";
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    protected override void Settings(IDictionary<string, string?> settings)
     {
-        builder.UseSetting("database:default", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite");
-        builder.UseSetting("database:connections:sqlite:database", Path.Combine(dir, "test.db"));
-        builder.UseSetting("hashing:iterations", "1000");
-        builder.UseSetting("queue:default", QueueConnection);
-        builder.UseSetting("mail:default", "array");
-        builder.UseSetting("app:url", "http://localhost");
+        base.Settings(settings);
+        settings["database:default"] = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_DB") ?? "sqlite";
+        settings["queue:default"] = QueueConnection;
     }
 
-    public Task InitializeAsync() =>
-        ServiceScope.Run(Services, () => ServiceScope.Current.GetRequiredService<Migrator>().Fresh());
+    public Task InitializeAsync() => RefreshDatabase();
 
     Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
 

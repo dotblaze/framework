@@ -34,7 +34,7 @@ Fakes are stored per async flow (`AsyncLocal`), not globally. That is what makes
 
 - Call `Fake()` **in the test method itself**, or inside the `ServiceScope.Run` closure that runs the code under test. A fake installed inside a separate `async` helper method disappears when that helper returns.
 - The fake applies to everything the test awaits afterwards, including models, jobs run inline, and listeners.
-- Fakes do **not** reach requests served by `WebApplicationFactory`, which run on their own flow. See [Fakes and HTTP Tests](http-tests.md#fakes-and-http-tests).
+- With [`TestApp`](testing.md#the-application-fixture), fakes also reach the requests the test sends, see [Fakes and HTTP Tests](http-tests.md#fakes-and-http-tests). (A plain `WebApplicationFactory` runs requests on their own flow; set its server's `PreserveExecutionContext` to `true` to get the same.)
 
 ```csharp
 [Fact]

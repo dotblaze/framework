@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\samples\SampleApp\SampleApp.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Testing\DotBlaze.Testing.csproj" />
   </ItemGroup>
 
 </Project>

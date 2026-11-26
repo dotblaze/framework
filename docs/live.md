@@ -492,4 +492,16 @@ A request runs through the normal pipeline, so `Auth`, the database, and every f
 
 ## Testing
 
-`SampleApp.Tests/LiveTest.cs` shows how to test components over HTTP with a small driver that does what live.js does: read a component's snapshot from a page, post updates and calls to `/_live/update`, and check the returned HTML and effects. `tests/Browser/live.e2e.js` runs the sample in Chromium with Playwright (job `browser` in CI).
+`DotBlaze.Testing` drives a component over HTTP the way live.js does, like Livewire's `Livewire::test`: it reads the component's snapshot from a page, sends updates and calls to `/_live/update`, and checks the returned state, HTML, errors, and effects:
+
+```csharp
+var counter = await app.Client().Live("/", "counter");
+await counter.Call("Increment");
+counter.AssertSet("Count", 1).AssertSee("1");
+
+var form = await app.Client().ActingAs(user).Live("/posts/create", "post-form");
+await form.Set(new { Title = "" });
+form.AssertHasErrors("Title");
+```
+
+See [Testing Live Components](http-tests.md#testing-live-components) for every method. To test the JavaScript side too, run the app in a real browser; `tests/Browser/live.e2e.js` does that for the sample with Playwright (job `browser` in CI).

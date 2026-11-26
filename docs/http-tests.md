@@ -2,194 +2,237 @@
 
 - [Introduction](#introduction)
 - [Making Requests](#making-requests)
-    - [Submitting Forms and CSRF Tokens](#submitting-forms)
-    - [Spoofing PUT and DELETE](#spoofing-put-and-delete)
+    - [Forms and CSRF Tokens](#forms-and-csrf-tokens)
     - [JSON Requests](#json-requests)
-- [Response Assertions](#response-assertions)
-    - [Redirects](#redirects)
-    - [Validation Errors and Old Input](#validation-errors-and-old-input)
+    - [File Uploads](#file-uploads)
+    - [Following Redirects](#following-redirects)
 - [Authentication](#authentication)
+- [Response Assertions](#response-assertions)
+    - [Status](#status-assertions)
+    - [Redirects](#redirects)
+    - [Content](#content-assertions)
+    - [JSON](#json-assertions)
+    - [Validation Errors, Flash Data, and Old Input](#validation-errors)
+    - [Headers and Cookies](#headers-and-cookies)
 - [Fakes and HTTP Tests](#fakes-and-http-tests)
-- [Not Yet Available](#not-yet-available)
+- [Testing Live Components](#testing-live-components)
 
 <a name="introduction"></a>
 
 ## Introduction
 
-HTTP tests send real requests to your application, running in memory through `WebApplicationFactory`, and check the responses. Every route, middleware, controller, validation rule, and view runs exactly as in production. Set up the `BlogApp` fixture from [Testing: Getting Started](testing.md#the-application-fixture) first.
-
-<a name="making-requests"></a>
-
-## Making Requests
-
-`app.Browser()` returns an `HttpClient` for the in-memory app. It keeps cookies (so a session or login carries over between requests) and does not follow redirects:
+HTTP tests send real requests to your application, running in memory, and check the responses. Every route, middleware, controller, validation rule, and view runs exactly as in production. Set up a [`TestApp` fixture](testing.md#the-application-fixture) first.
 
 ```csharp
 [Fact]
 public async Task Guests_are_redirected_to_login()
 {
-    var response = await app.Browser().GetAsync("/posts/create");
+    var response = await app.Client().Get("/posts/create");
 
-    Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    Assert.Equal("/login", response.Location());
+    response.AssertRedirect("/login");
 }
 ```
 
-Each call to `Browser()` is a new visitor with an empty cookie jar.
+<a name="making-requests"></a>
 
-<a name="submitting-forms"></a>
+## Making Requests
 
-### Submitting Forms and CSRF Tokens
-
-DotBlaze validates an anti-forgery (CSRF) token on every `POST`, `PUT`, `PATCH`, and `DELETE`, so a bare `PostAsync` gets `419`:
+`app.Client()` is a new browser: it keeps its own cookies between requests (so a login carries over) and does not follow redirects, so tests can assert on them. Requests return a `TestResponse`:
 
 ```csharp
-var response = await app.Browser().PostAsync("/register", new FormUrlEncodedContent(fields));
-Assert.Equal((HttpStatusCode)419, response.StatusCode);   // 419 | Page Expired
+var client = app.Client();
+
+await client.Get("/posts");
+await client.Post("/posts", new { Title = "Hello", Body = "World" });
+await client.Put($"/posts/{id}", new { Title = "Changed" });
+await client.Patch($"/posts/{id}", new { Title = "Changed" });
+await client.Delete($"/posts/{id}");
 ```
 
-Submit forms like a browser does instead: load the page with the form, take the token from its hidden `__RequestVerificationToken` field, and post it with the fields. This extension method does that, and also sends the form page as `Referer` so `Back()` redirects work:
+Send extra headers with `WithHeader(name, value)` or `WithHeaders(...)`. `client.Http` is the underlying `HttpClient`, for anything not wrapped.
+
+<a name="forms-and-csrf-tokens"></a>
+
+### Forms and CSRF Tokens
+
+`Post`, `Put`, `Patch`, and `Delete` send their data as form fields (an anonymous object or a dictionary), like an HTML form. The client adds a valid [CSRF token](csrf.md) to every one of them, so you never handle tokens. To test the `419` a request without a token gets:
 
 ```csharp
-using System.Text.RegularExpressions;
-
-public static class BrowserExtensions
-{
-    /// <summary>GET the page with the form (for its CSRF token and as Referer), then POST the fields.</summary>
-    public static async Task<HttpResponseMessage> Submit(this HttpClient client, string formPage, string action, Dictionary<string, string> fields, bool json = false)
-    {
-        var html = await client.GetStringAsync(formPage);
-        var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
-        Assert.False(string.IsNullOrEmpty(token), $"No CSRF token on {formPage}");
-
-        var request = new HttpRequestMessage(HttpMethod.Post, action)
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["__RequestVerificationToken"] = token }),
-        };
-        request.Headers.Referrer = new Uri(client.BaseAddress!, formPage);
-        if (json) request.Headers.Accept.ParseAdd("application/json");
-        return await client.SendAsync(request);
-    }
-
-    public static string Location(this HttpResponseMessage response) => response.Headers.Location!.OriginalString;
-}
-```
-
-```csharp
-var browser = app.Browser();
-var created = await browser.Submit("/posts/create", "/posts", new() { ["Title"] = "Hello DotBlaze", ["Body"] = "First post." });
-
-Assert.Matches(@"^/posts/\d+$", created.Location());
-```
-
-The anti-forgery token is tied to the client's cookies, so get the token and submit with the same client.
-
-<a name="spoofing-put-and-delete"></a>
-
-### Spoofing PUT and DELETE
-
-HTML forms can only `POST`; a `_method` field overrides the method, and it works the same way in tests:
-
-```csharp
-var updated = await owner.Submit(postUrl + "/edit", postUrl, new() { ["_method"] = "PUT", ["Title"] = "Hello again", ["Body"] = "Edited." });
-var deleted = await owner.Submit(postUrl, postUrl, new() { ["_method"] = "DELETE" });
+(await app.Client().WithoutCsrfToken().Post("/posts", new { Title = "x" })).AssertStatus(419);
 ```
 
 <a name="json-requests"></a>
 
 ### JSON Requests
 
-When the request accepts JSON, validation failures return `422 Unprocessable Entity` with an `errors` object instead of a redirect:
+`GetJson`, `PostJson`, `PutJson`, `PatchJson`, and `DeleteJson` send a JSON body and `Accept: application/json`, like an API client or a `fetch` call. DotBlaze then answers validation errors with `422` and JSON instead of a redirect:
 
 ```csharp
-var response = await app.Browser().Submit("/register", "/register", new() { ["Email"] = "x" }, json: true);
+var response = await app.Client().ActingAs(user).PostJson("/posts", new { Title = "" });
 
-Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-Assert.Contains("\"errors\"", await response.Content.ReadAsStringAsync());
+response.AssertUnprocessable().AssertJsonValidationErrors("Title", "Body");
 ```
 
-<a name="response-assertions"></a>
+`AcceptJson()` sends `Accept: application/json` with every request of the client.
 
-## Response Assertions
+<a name="file-uploads"></a>
 
-Use the normal `HttpResponseMessage` API with xUnit's assertions:
+### File Uploads
 
 ```csharp
-Assert.Equal(HttpStatusCode.Forbidden, (await stranger.GetAsync(postUrl + "/edit")).StatusCode);
-Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(postUrl)).StatusCode);
-
-var html = await owner.GetStringAsync(postUrl);
-Assert.Contains("Hello DotBlaze", html);
+await client.Upload("/avatar", new { Caption = "Me" }, ("Avatar", "me.png", File.ReadAllBytes("me.png")));
 ```
 
-`GetStringAsync` throws when the status is not successful, which makes failures obvious.
+<a name="following-redirects"></a>
 
-<a name="redirects"></a>
+### Following Redirects
 
-### Redirects
-
-Because `Browser()` does not follow redirects, a redirect is a `302` response whose `Location` header you can check. Follow it yourself to see the next page, including flashed messages:
+`FollowingRedirects()` makes the client follow redirects (with `GET`), so the response is the final page. It applies to every later request of that client:
 
 ```csharp
-var created = await owner.Submit("/posts/create", "/posts", new() { ["Title"] = "Hello DotBlaze", ["Body"] = "First post." });
-var show = await owner.GetStringAsync(created.Location());
-
-Assert.Contains("Post created.", show);
-```
-
-<a name="validation-errors-and-old-input"></a>
-
-### Validation Errors and Old Input
-
-A failed form validation redirects back to the form, with the errors and old input flashed for one request:
-
-```csharp
-var browser = app.Browser();
-var response = await browser.Submit("/register", "/register", new()
-{
-    ["Name"] = "Ali", ["Email"] = "not-an-email", ["Password"] = "short", ["PasswordConfirmation"] = "other",
-});
-Assert.Equal("/register", response.Location());
-
-var html = await browser.GetStringAsync("/register");
-Assert.Contains("value=\"Ali\"", html);
-Assert.DoesNotContain("value=\"short\"", html);   // passwords are never flashed
-Assert.Contains("The passwords do not match.", html);
+(await app.Client().ActingAs(user).FollowingRedirects().Post("/posts", data)).AssertOk().AssertSee("Post created.");
 ```
 
 <a name="authentication"></a>
 
 ## Authentication
 
-There is no `ActingAs` helper yet. Log in the way a user does, by submitting the register or login form with the client you then keep using; the authentication cookie stays in that client:
+`ActingAs(user)` logs the client in as a saved user before its next request, like Laravel's `actingAs`. The login is a real login cookie, so every middleware and `Auth.User()` see that user:
 
 ```csharp
-var owner = app.Browser();
-var registered = await owner.Submit("/register", "/register", new()
-{
-    ["Name"] = "Ali",
-    ["Email"] = "owner@example.com",
-    ["Password"] = "password123",
-    ["PasswordConfirmation"] = "password123",
-});
-Assert.Equal("/posts", registered.Location());
+var user = await app.Run(() => User.Factory().Create());
 
-Assert.Contains("No posts yet", await owner.GetStringAsync("/posts"));
+(await app.Client().ActingAs(user).Get("/posts/create")).AssertOk();
+
+var unverified = await app.Run(() => User.Factory<UserFactory>().Unverified().Create());
+(await app.Client().ActingAs(unverified).Get("/posts")).AssertRedirectToRoute("verification.notice");
 ```
 
-The fixture's database lives for the whole test class, so use a different email address in every test.
+<a name="response-assertions"></a>
+
+## Response Assertions
+
+Every assertion returns the response, so they chain, and throws an `AssertionFailedException` with a readable message when it fails. `Status`, `Body`, `Location`, `Json()`, `Json<T>()`, and `Response` (the `HttpResponseMessage`) are available for your own checks; `Dump()` prints the response.
+
+<a name="status-assertions"></a>
+
+### Status
+
+`AssertStatus(code)`, `AssertOk()`, `AssertCreated()`, `AssertNoContent()`, `AssertBadRequest()`, `AssertUnauthorized()`, `AssertForbidden()`, `AssertNotFound()`, `AssertMethodNotAllowed()`, `AssertUnprocessable()`, `AssertTooManyRequests()`, `AssertSuccessful()` (2xx), `AssertServerError()` (5xx).
+
+<a name="redirects"></a>
+
+### Redirects
+
+```csharp
+response.AssertRedirect();                                    // any redirect
+response.AssertRedirect("/posts/5");                          // path and query (an absolute URL is compared by path)
+response.AssertRedirectToRoute("posts.show", new { post = 5 });
+response.AssertRedirectContains("/posts/");
+```
+
+<a name="content-assertions"></a>
+
+### Content
+
+```csharp
+response.AssertSee("Ali's post");          // HTML-encoded like Razor output: matches "Ali&#x27;s post"
+response.AssertSee("<h1>", escape: false);
+response.AssertDontSee("Draft");
+response.AssertSeeText("Welcome back");    // the text without tags
+response.AssertDontSeeText("Error");
+response.AssertSeeInOrder("First", "Second", "Third");
+```
+
+<a name="json-assertions"></a>
+
+### JSON
+
+```csharp
+var response = await app.Client().GetJson("/api/posts");
+
+response.AssertOk()
+    .AssertJson(new { currentPage = 1 })                // a subset: other properties may exist
+    .AssertJsonPath("items.0.title", "Hello")          // dotted path, array indexes as numbers
+    .AssertJsonCount(1, "items")
+    .AssertJsonMissingPath("items.0.password");
+```
+
+Property names are compared case-insensitively, and `AssertJson` serializes the expected object with camelCase names, like DotBlaze's responses.
+
+<a name="validation-errors"></a>
+
+### Validation Errors, Flash Data, and Old Input
+
+A form that fails validation redirects back with the errors and the old input in the flash data, which the response can read:
+
+```csharp
+(await client.Post("/posts", new { Title = "", Body = "Kept" }))
+    .AssertRedirect()
+    .AssertSessionHasErrors("Title")      // or AssertInvalid("Title")
+    .AssertValid("Body")
+    .AssertOldInput("Body", "Kept");
+
+(await client.Post("/posts", new { Title = "Ok", Body = "Ok" }))
+    .AssertSessionHasNoErrors()
+    .AssertSessionHas("status", "Post created.");   // a value flashed with .With("status", ...)
+```
+
+`AssertInvalid` and `AssertValid` also read the `errors` of a `422` JSON response; `Errors()` returns the messages by field, and `Session` all flash data.
+
+<a name="headers-and-cookies"></a>
+
+### Headers and Cookies
+
+`AssertHeader(name, value?)`, `AssertHeaderMissing(name)`, `AssertCookie(name)`, `AssertCookieMissing(name)`:
+
+```csharp
+(await app.Client().GetJson("/api/posts")).AssertHeader("X-RateLimit-Limit", "60");
+```
 
 <a name="fakes-and-http-tests"></a>
 
 ## Fakes and HTTP Tests
 
-> [!WARNING]
-> Facade fakes set in a test method (`Queue.Fake()`, `Event.Fake()`, `Http.Fake()`, ...) do **not** apply to requests served by `WebApplicationFactory` today. Fakes are stored per async flow, and the in-memory server handles each request on its own flow. The request sees the real queue, events, and HTTP client.
+A [fake](mocking.md) made in the test also applies inside the requests the test sends, because `TestApp` runs requests in the test's execution context:
 
-In HTTP tests, check the effects instead: with the `sync` queue driver jobs have already run when the response arrives, and the database can be inspected as shown in [Database Testing](database-testing.md). Use fakes for code you call directly inside `ServiceScope.Run`, see [Fakes](mocking.md).
+```csharp
+[Fact]
+public async Task Publishing_notifies_the_author()
+{
+    var notifications = Notification.Fake();
+    var user = await app.Run(() => User.Factory().Create());
 
-<a name="not-yet-available"></a>
+    await app.Client().ActingAs(user).Post("/posts", new { Title = "Hello", Body = "World" });
 
-## Not Yet Available
+    notifications.AssertSentTo<PostPublished>(user);
+}
+```
 
-Laravel's fluent testing API (`$this->get('/')->assertOk()`, `$this->post(...)->assertRedirect(...)`, `actingAs`, `assertSessionHasErrors`) is planned for a `DotBlaze.Testing` package but not built yet.
+<a name="testing-live-components"></a>
+
+## Testing Live Components
+
+`client.Live(page, name)` reads a [live component](live.md) from a page and drives it like the browser does:
+
+```csharp
+var form = await app.Client().ActingAs(user).Live("/posts/create", "post-form");
+
+await form.Call("Save");
+form.AssertHasErrors("Title", "Body");
+
+await form.Set(new { Title = "Live", Body = "Written in a test" });
+await form.Call("Save");
+form.AssertHasNoErrors().AssertRedirect();
+```
+
+| Member | |
+|---|---|
+| `Call(method, args...)` | Call an action, like `live:click`. |
+| `Set(new { ... })` | Set properties, like `live:model`, and re-render. |
+| `Send(updates, calls...)` | Both in one request. |
+| `Upload(fileName, bytes, contentType)` | Upload a file; returns the token to `Set` on a `LiveFile` property. |
+| `AssertSet(property, value)`, `AssertSee(text)`, `AssertDontSee(text)` | State and rendered HTML. |
+| `AssertHasErrors(fields...)`, `AssertHasNoErrors()` | Validation errors. |
+| `AssertRedirect(uri?)`, `AssertDispatched(event)`, `AssertStatus(code)` | Effects of the last update. |
+| `Data`, `Html`, `Effects`, `Status` | The raw state, HTML, and effects. |

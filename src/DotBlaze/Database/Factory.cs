@@ -96,7 +96,17 @@ public abstract class Factory<TModel> : ModelFactory where TModel : Model<TModel
     public Factory<TModel> For<TParent>(TParent parent, Expression<Func<TModel, TParent?>> navigation) where TParent : Model<TParent>, new() =>
         ForModel(parent, (PropertyInfo)((MemberExpression)navigation.Body).Member);
 
-    Factory<TModel> ForModel(object parent, PropertyInfo property) => With(f => f.states.Add((m, _) => property.SetValue(m, parent)));
+    // A saved parent from another scope must be attached as it is, or EF would insert it again with the child.
+    Factory<TModel> ForModel<TParent>(TParent parent, PropertyInfo property) where TParent : Model<TParent>, new() => With(f =>
+    {
+        f.states.Add((m, _) => property.SetValue(m, parent));
+        f.beforeCreating.Add(m =>
+        {
+            var entry = Model<TParent>.Db.Entry(parent);
+            if (entry.State == EntityState.Detached && entry.IsKeySet) entry.State = EntityState.Unchanged;
+            return Task.CompletedTask;
+        });
+    });
 
     /// <summary>
     /// Has many children, created after the model on its collection navigation of <typeparamref name="TChild"/>.
