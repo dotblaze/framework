@@ -33,6 +33,12 @@ public abstract class Command
     /// <summary>True when a boolean option was passed (e.g. <c>--force</c>).</summary>
     protected bool Flag(string name) => options.GetValueOrDefault(name) is { } v && v != "false";
 
+    /// <summary>Run another command, like Laravel's <c>$this->call()</c>: <c>await Call("cache:clear redis")</c>. Returns its exit code.</summary>
+    protected Task<int> Call(string commandLine) => Commands.Call(ServiceScope.Current, Commands.Split(commandLine), output, error, Stopping);
+
+    /// <summary>The command's output writer.</summary>
+    protected TextWriter Out => output;
+
     protected internal void Line(string text = "") => output.WriteLine(text);
     protected void Info(string text) => output.WriteLine(text);
     protected void Error(string text) => error.WriteLine(text);
@@ -154,6 +160,19 @@ internal static class Commands
         output ??= System.Console.Out;
         error ??= System.Console.Error;
 
+        using var stop = new CancellationTokenSource();
+        ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
+        System.Console.CancelKeyPress += onCancel;
+        // systemd and Docker stop processes with SIGTERM: let long-running commands finish their current work, like Ctrl+C.
+        using var sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(
+            System.Runtime.InteropServices.PosixSignal.SIGTERM, context => { context.Cancel = true; stop.Cancel(); });
+        try { return await Call(services, args, output, error, stop.Token); }
+        finally { System.Console.CancelKeyPress -= onCancel; }
+    }
+
+    /// <summary>Run a command in-process (from code, the scheduler, or another command). Each run gets its own service scope.</summary>
+    internal static async Task<int> Call(IServiceProvider services, string[] args, TextWriter output, TextWriter error, CancellationToken stopping)
+    {
         var all = Discover(services.GetRequiredService<AppAssembly>());
         if (args[0] is "list")
         {
@@ -189,24 +208,38 @@ internal static class Commands
             return 1;
         }
 
-        using var stop = new CancellationTokenSource();
-        ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
-        System.Console.CancelKeyPress += onCancel;
-        // systemd and Docker stop processes with SIGTERM: let long-running commands finish their current work, like Ctrl+C.
-        using var sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(
-            System.Runtime.InteropServices.PosixSignal.SIGTERM, context => { context.Cancel = true; stop.Cancel(); });
-        try
+        var code = 0;
+        await ServiceScope.Run(services, async () =>
         {
-            var code = 0;
-            await ServiceScope.Run(services, async () =>
+            var command = (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
+            command.Bind(arguments, options, output, error, stopping);
+            code = await command.Handle();
+        });
+        return code;
+    }
+
+    /// <summary>Split a command line into arguments, honouring "double" and 'single' quotes.</summary>
+    internal static string[] Split(string commandLine)
+    {
+        var parts = new List<string>();
+        var current = new System.Text.StringBuilder();
+        char? quote = null;
+        var any = false;
+        foreach (var c in commandLine)
+        {
+            if (quote is not null)
             {
-                var command = (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
-                command.Bind(arguments, options, output, error, stop.Token);
-                code = await command.Handle();
-            });
-            return code;
+                if (c == quote) quote = null; else current.Append(c);
+            }
+            else if (c is '"' or '\'') { quote = c; any = true; }
+            else if (char.IsWhiteSpace(c))
+            {
+                if (current.Length > 0 || any) { parts.Add(current.ToString()); current.Clear(); any = false; }
+            }
+            else current.Append(c);
         }
-        finally { System.Console.CancelKeyPress -= onCancel; }
+        if (current.Length > 0 || any) parts.Add(current.ToString());
+        return [.. parts];
     }
 
     internal sealed record Entry(Type Type, CommandSignature Signature, string Description);

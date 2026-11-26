@@ -40,7 +40,7 @@ resources/
   views/_ViewImports.cshtml  views/_ViewStart.cshtml
   views/layouts/app.cshtml  views/home/Index.cshtml
 routes/
-  web.cs  api.cs
+  web.cs  api.cs  console.cs
 .env.example  .gitignore  package.json  Program.cs  DotBlazeApp.csproj
 ```
 
@@ -89,7 +89,7 @@ The `resources` directory contains your Razor [views](views.md) and the uncompil
 
 ### The Routes Directory
 
-The `routes` directory contains your route definitions: `web.cs` for pages (the `web` middleware group) and `api.cs` for JSON endpoints under `/api` (the `api` group). Unlike Laravel, `routes/web.cs` is not a file loaded at runtime; it is a static class with a `Map()` method, compiled with the rest of the application and called by `RouteServiceProvider`:
+The `routes` directory contains your route definitions: `web.cs` for pages (the `web` middleware group), `api.cs` for JSON endpoints under `/api` (the `api` group), and `console.cs` for [scheduled tasks](scheduling.md). Unlike Laravel, `routes/web.cs` is not a file loaded at runtime; it is a static class with a `Map()` method, compiled with the rest of the application and called by `RouteServiceProvider`:
 
 ```csharp
 namespace DotBlazeApp.Routes;
@@ -146,7 +146,7 @@ Models extend `Model<T>`, DotBlaze's Eloquent-style active record on top of EF C
 
 ### The Providers Directory
 
-[Service providers](providers.md) register services and run startup code. The template contains `AppServiceProvider`, for your own registrations, and `RouteServiceProvider`, which maps `routes/web.cs` and `routes/api.cs`.
+[Service providers](providers.md) register services and run startup code. The template contains `AppServiceProvider`, for your own registrations, and `RouteServiceProvider`, which maps `routes/web.cs` and `routes/api.cs` and registers the schedule in `routes/console.cs`.
 
 <a name="directories-you-may-add"></a>
 

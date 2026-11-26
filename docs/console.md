@@ -15,6 +15,7 @@
     - [Reading Input](#reading-input)
     - [Writing Output](#writing-output)
     - [Long-Running Commands](#long-running-commands)
+    - [Calling Other Commands](#calling-other-commands)
 - [How Commands Run](#how-commands-run)
     - [Exit Codes](#exit-codes)
 - [Not Yet Available](#not-yet-available)
@@ -115,8 +116,20 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `queue:failed` | List failed jobs. |
 | `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
 | `queue:flush` | Delete all failed jobs. |
+| `queue:prune-batches` | Delete finished [batches](queues.md#job-batching) older than `--hours=24`; `--unfinished=72` also deletes unfinished ones older than that. |
 
 `queue:work` checks the queues in the order given and always drains the first one before moving to the next. Pressing Ctrl+C (`SIGINT`) or sending `SIGTERM` lets the current job finish before the worker stops. In production, run workers under a process supervisor; see [Deployment](deployment.md#running-queue-workers) and [Queues](queues.md).
+
+<a name="schedule-commands"></a>
+
+### Schedule Commands
+
+| Command | Description |
+|---|---|
+| `schedule:run` | Run the [scheduled tasks](scheduling.md) that are due. Call it every minute from cron. |
+| `schedule:work` | Run the scheduler every minute until stopped (instead of a cron entry). |
+| `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
+| `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
 
 <a name="route-commands"></a>
 
@@ -256,6 +269,19 @@ foreach (var user in await User.All())
 }
 ```
 
+<a name="calling-other-commands"></a>
+
+### Calling Other Commands
+
+`Call(commandLine)` runs another command in-process, like Laravel's `$this->call()`, and returns its exit code; its output goes to this command's output:
+
+```csharp
+await Call("cache:clear redis");
+await Call("migrate --force");
+```
+
+The [scheduler](scheduling.md) runs `Schedule.Command(...)` tasks the same way.
+
 <a name="how-commands-run"></a>
 
 ## How Commands Run
@@ -286,4 +312,4 @@ The `dotblaze` tool returns the exit code of the command it forwarded.
 
 ## Not Yet Available
 
-There is no task scheduler (Laravel's `schedule:run`), no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.
+There is no interactive shell like Tinker, and no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.

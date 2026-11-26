@@ -100,6 +100,8 @@ public sealed class Application
         services.AddScoped<IQueue>(sp => sp.GetRequiredService<QueueManager>());
         services.AddScoped<IBus, BusDispatcher>();
         services.AddScoped<BatchRepository>();
+        services.AddSingleton<ScheduleRegistry>();
+        services.AddSingleton<ScheduleRunner>();
         services.AddSingleton<Worker>();
         services.AddSingleton<StorageManager>();
 

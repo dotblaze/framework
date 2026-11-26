@@ -8,5 +8,6 @@ public class RouteServiceProvider : Provider
     {
         Web.Map();
         Api.Map();
+        ConsoleRoutes.Map();
     }
 }
