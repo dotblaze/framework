@@ -313,7 +313,7 @@ Route.Get<AccountController>("/settings", c => c.Show).Name("settings").Middlewa
 Route.Delete<AccountController>("/settings/account", c => c.Destroy).Name("account.destroy").Middleware("password.confirm");
 ```
 
-`dotblaze make:auth` adds the confirmation screen (`ConfirmablePasswordController` and `auth/ConfirmPassword.cshtml`) and its routes. The controller checks the password with `Auth.ValidatePassword` and records the confirmation in the session with `Auth.PasswordConfirmed()`:
+`dotblaze make:auth` adds the confirmation screen (`ConfirmablePasswordController` and `auth/ConfirmPassword.blade.html`) and its routes. The controller checks the password with `Auth.ValidatePassword` and records the confirmation in the session with `Auth.PasswordConfirmed()`:
 
 ```csharp
 public async Task<IActionResult> Store([FromForm] string? password)

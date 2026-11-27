@@ -145,7 +145,7 @@ Razor sections (`@RenderSection` / `@section`) work as usual. The CSS and Alpine
 
 ## Partials
 
-Use the `<partial>` tag helper. A partial name without a folder is found in `resources/views`. The sample app renders form fields through `_Field.cshtml`, passing a tuple as the model:
+Use the `<partial>` tag helper (in a Blade view, [`@include`](blade.md#including-subviews)). A partial name without a folder is found in `resources/views`. For example, a `_Field` partial for form fields, with a tuple as its model:
 
 ```html
 <partial name="_Field" model="@(("Email", "Email", "email", (string?)null))" />
@@ -201,13 +201,13 @@ In plain C# code, such as an `@{ ... }` block or an `@if (...)` condition, gener
 
 ## Components
 
-Components are Blade's `<x-...>` tags: reusable pieces of markup with attributes and slots. A component is a view in `resources/views/components`; `<x-alert>` renders `components/alert.cshtml`, and `<x-forms.input>` renders `components/forms/input.cshtml`. From the sample app's layout:
+Components are Blade's `<x-...>` tags: reusable pieces of markup with attributes and slots. A component is a view in `resources/views/components`; `<x-alert>` renders `components/alert` (`alert.blade.html` or `alert.cshtml`), and `<x-forms.input>` renders `components/forms/input`. For example:
 
 ```html
 <x-alert type="success" dismissible>@status</x-alert>
 ```
 
-The component view's model is a `Component`, with the tag's `Attributes` and the content between the tags, its `Slot`:
+The component view's model is a `Component`, with the tag's `Attributes` and the content between the tags, its `Slot`. In Razor (the sample app's `components/alert.blade.html` is the [Blade](blade.md#components) version):
 
 ```html
 @model Component

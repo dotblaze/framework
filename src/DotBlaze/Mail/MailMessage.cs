@@ -64,7 +64,7 @@ public sealed class MailMessage
     /// <summary>Show the button in red (e.g. for a failed payment).</summary>
     public MailMessage Error() { IsError = true; return this; }
 
-    /// <summary>Render a Razor view (e.g. "mail/welcome" → resources/views/mail/welcome.cshtml) as the HTML body.</summary>
+    /// <summary>Render a view (e.g. "mail/welcome" → resources/views/mail/welcome.blade.html or .cshtml) as the HTML body.</summary>
     public MailMessage View(string name, object? model = null) { ViewName = name; ViewModel = model; return this; }
     public MailMessage Html(string html) { HtmlBody = html; return this; }
     public MailMessage Text(string text) { TextBody = text; return this; }

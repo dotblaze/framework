@@ -1,8 +1,0 @@
-@model NotificationBell
-<a href="@Route("notifications.index")" live:poll.15s data-unread="@Model.Unread">
-    Notifications
-    @if (Model.Unread > 0)
-    {
-        <span class="rounded-full bg-indigo-600 px-2 text-xs text-white">@Model.Unread</span>
-    }
-</a>

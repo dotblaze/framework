@@ -252,7 +252,7 @@ Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Contr
 
 - `app/Http/Controllers/AuthController.cs`, `PasswordResetController.cs`, and `EmailVerificationController.cs`
 - `app/Http/Requests/LoginRequest.cs`, `RegisterRequest.cs`, `ForgotPasswordRequest.cs`, and `ResetPasswordRequest.cs`
-- `resources/views/auth/Login.cshtml`, `Register.cshtml`, `ForgotPassword.cshtml`, `ResetPassword.cshtml`, `VerifyEmail.cshtml`, and the `_Field.cshtml` partial
+- `resources/views/auth/Login.blade.html`, `Register.blade.html`, `ForgotPassword.blade.html`, `ResetPassword.blade.html`, `VerifyEmail.blade.html`, `ConfirmPassword.blade.html`, `TwoFactorChallenge.blade.html`, and the `_Field.blade.html` partial ([Blade views](blade.md))
 - `routes/auth.cs`, whose `AuthRoutes.Map()` is added after `Web.Map()` in `RouteServiceProvider`
 
 The template's `User` model and migrations already have what these need (`RememberToken`, `EmailVerifiedAt`, the `password_reset_tokens` table). Reset and verification links are emailed, so configure [mail](mail.md#configuration) and `APP_URL`.

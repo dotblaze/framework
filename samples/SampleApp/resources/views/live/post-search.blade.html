@@ -1,0 +1,34 @@
+@model PostSearch
+<div>
+    <div class="mb-4 flex items-center gap-3">
+        <input type="search" live:model.live.debounce.300ms="Search" placeholder="Search posts&hellip;" class="w-full rounded border p-2" />
+        <span live:loading class="text-sm text-gray-500">Searching&hellip;</span>
+    </div>
+    <div live:loading.class="opacity-50" live:target="Search,GoToPage">
+        @forelse (var post in Model.Results.Items)
+            <article class="mb-4 rounded bg-white p-4 shadow-sm">
+                <div class="flex items-start justify-between">
+                    <a href="{{ Route('posts.show', new { post = post.Id }) }}" class="text-lg font-semibold">{{ post.Title }}</a>
+                    @can('delete', post)
+                        <button type="button" live:click="Delete({{ post.Id }})" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()"
+                                class="text-sm text-red-600">Delete</button>
+                    @endcan
+                </div>
+                <p class="text-sm text-gray-500">by {{ post.User?.Name }}</p>
+                <p class="mt-2">{{ post.Excerpt }}</p>
+            </article>
+        @empty
+            <p class="text-gray-500">{{ Model.Search == "" ? "No posts yet." : "No posts match your search." }}</p>
+        @endforelse
+    </div>
+    <div class="mt-6 flex justify-between text-sm">
+        @if (!Model.Results.OnFirstPage)
+            <button type="button" live:click="GoToPage({{ Model.Page - 1 }})">&larr; Newer</button>
+        @else
+            <span></span>
+        @endif
+        @if (Model.Results.HasMorePages)
+            <button type="button" live:click="GoToPage({{ Model.Page + 1 }})">Older &rarr;</button>
+        @endif
+    </div>
+</div>

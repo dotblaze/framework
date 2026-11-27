@@ -2,13 +2,12 @@
 <section class="mt-8 rounded bg-gray-100 p-4">
     <div class="mb-3 flex items-center justify-between gap-4">
         <input type="text" live:model.live="Title" class="rounded border px-2 py-1" />
-        <button type="button" live:click="Add" class="text-sm text-indigo-600" disabled="@(Model.Counters >= 5)">Add counter</button>
+        <button type="button" live:click="Add" class="text-sm text-indigo-600" @disabled(Model.Counters >= 5)>Add counter</button>
     </div>
-    <h2 class="mb-3 font-semibold" data-title>@Model.Title</h2>
+    <h2 class="mb-3 font-semibold" data-title>{{ Model.Title }}</h2>
     <div class="space-y-2">
         @for (var i = 1; i <= Model.Counters; i++)
-        {
-            @(await Live.Render<Counter>(new { Step = i }, key: "counter-" + i))
-        }
+            {{ await Live.Render<Counter>(new { Step = i }, key: "counter-" + i) }}
+        @endfor
     </div>
 </section>

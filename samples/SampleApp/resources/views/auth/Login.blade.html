@@ -1,0 +1,27 @@
+@extends('layouts.app')
+
+@section('title', 'Log in')
+
+@section('content')
+    <h1 class="mb-6 text-2xl font-bold">Log in</h1>
+    <form method="post" action="{{ Route('login') }}" class="space-y-4">
+        @csrf
+        @include('_Field', ("Email", "Email", "email", (string?)null))
+        @include('_Field', ("Password", "Password", "password", (string?)null))
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="Remember" value="true" /> Remember me</label>
+        <div class="flex items-center justify-between">
+            <a href="{{ Route('password.request') }}" class="text-sm text-indigo-600">Forgot your password?</a>
+            <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
+        </div>
+    </form>
+    @if (Socialite.Configured("github") || Socialite.Configured("google"))
+        <div class="mt-6 flex gap-2 border-t pt-6 text-sm">
+            @if (Socialite.Configured("github"))
+                <a href="{{ Route('socialite.redirect', new { provider = "github" }) }}" class="rounded border px-4 py-2">Log in with GitHub</a>
+            @endif
+            @if (Socialite.Configured("google"))
+                <a href="{{ Route('socialite.redirect', new { provider = "google" }) }}" class="rounded border px-4 py-2">Log in with Google</a>
+            @endif
+        </div>
+    @endif
+@endsection

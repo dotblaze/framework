@@ -23,7 +23,9 @@ public sealed class TempApp : IDisposable
         var csproj = Path.Combine(Dir, "Blog.csproj");
         var framework = Path.Combine(repo, "src", "DotBlaze", "DotBlaze.csproj");
         File.WriteAllText(csproj, File.ReadAllText(csproj)
-            .Replace("<PackageReference Include=\"DotBlaze\" Version=\"0.1.0\" />", $"<ProjectReference Include=\"{framework}\" />"));
+            .Replace("<PackageReference Include=\"DotBlaze\" Version=\"0.1.0\" />", $"<ProjectReference Include=\"{framework}\" />")
+            // The package imports build/DotBlaze.targets (Blade views); a project reference does not.
+            .Replace("</Project>", $"  <Import Project=\"{Path.Combine(repo, "src", "DotBlaze", "build", "DotBlaze.targets")}\" />\n</Project>"));
     }
 
     public async Task<(int Code, string Output)> Cli(params string[] args)
@@ -96,7 +98,7 @@ public class GeneratorTest
     {
         using var app = new TempApp();
         Directory.CreateDirectory(Path.Combine(app.Dir, "resources", "views", "auth"));
-        File.WriteAllText(Path.Combine(app.Dir, "resources", "views", "auth", "Login.cshtml"), "mine");
+        File.WriteAllText(Path.Combine(app.Dir, "resources", "views", "auth", "Login.blade.html"), "mine");
         Assert.Equal(1, (await app.Cli("make:auth")).Code);
         Assert.False(File.Exists(Path.Combine(app.Dir, "app", "Http", "Controllers", "AuthController.cs")));
     }
@@ -148,7 +150,7 @@ public class GeneratorTest
         Assert.Contains(".Subject(\"Order Shipped\")", app.Read("app/Mail/OrderShipped.cs"));
         Assert.DoesNotContain("IShouldQueue", app.Read("app/Notifications/Welcome.cs"));
         Assert.Contains("Policy<Post>", app.Read("app/Policies/Admin/PhotoPolicy.cs"));
-        Assert.Contains("@model SearchUsers", app.Read("resources/views/live/search-users.cshtml"));
+        Assert.Contains("@model SearchUsers", app.Read("resources/views/live/search-users.blade.html"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(app.Read("resources/views/_ViewImports.cshtml"), "@using Blog.LiveComponents"));
 
         var build = await Dotnet(app.Dir, "build");
