@@ -17,6 +17,10 @@
     <Project Path="src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
     <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
+  <Folder Name="/templates/" />
+  <Folder Name="/templates/dotblaze-app/">
+    <Project Path="templates/dotblaze-app/DotBlazeApp.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DotBlaze.Cli.Tests/DotBlaze.Cli.Tests.csproj" />
     <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
