@@ -13,7 +13,10 @@ public abstract class DotBlazePage<TModel> : RazorPage<TModel>
 {
     /// <summary>URL of a named route.</summary>
     public string Route(string name, object? values = null) =>
-        Context.RequestServices.GetRequiredService<IUrlHelperFactory>().GetUrlHelper(ViewContext).Route(name, values);
+        Context.GetEndpoint() is null
+            // No matched route (an error page for an unknown URL): MVC's URL helper needs one, DotBlaze's generator does not.
+            ? Context.RequestServices.GetRequiredService<UrlGenerator>().Route(name, values, absolute: false)
+            : Context.RequestServices.GetRequiredService<IUrlHelperFactory>().GetUrlHelper(ViewContext).Route(name, values)!;
 
     /// <summary>
     /// Hidden CSRF token input, like Blade's @csrf. Required in every POST form with an explicit action

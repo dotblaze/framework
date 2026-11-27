@@ -22,6 +22,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
+| [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')` | `Crypt.Encrypt("text")` |
 | [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |

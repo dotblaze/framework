@@ -76,11 +76,11 @@ Otherwise `Run` starts the web server and begins handling requests.
 
 Every HTTP request passes through this pipeline, in order:
 
-1. **Exception handler** (outside `Development` only), which turns an unhandled exception into a plain-text `500 | Server Error`. See [Deployment](deployment.md#error-page).
+1. **Developer exception page**, in debug mode only (`Development` and `Testing` by default), which shows the stack trace of an unhandled exception.
 2. **Static files** from `wwwroot`, and files on the `public` disk at its `url` (default `/storage`).
 3. **Method override**: a form field named `_method` turns a `POST` into `PUT`, `PATCH`, or `DELETE`, like Laravel's `@method`.
 4. **Service scope**: the request's services become the active scope for facades (see [below](#the-service-scope)).
-5. **Model not found**: a `ModelNotFoundException` (for example from route model binding) becomes a `404` response.
+5. **Exception handler**: reports exceptions and renders error responses. `Abort(...)` and `ModelNotFoundException` (for example from route model binding) give their status page, `AuthorizationException` a `403`, and anything else a `500` page outside debug mode. See [Error Handling](errors.md).
 6. **Routing**, which selects the endpoint.
 7. **Authentication**: the auth cookie is read and the current user is loaded, so `Auth.User<T>()` works.
 8. **Authorization**.

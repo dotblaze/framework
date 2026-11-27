@@ -10,5 +10,9 @@
   "Delete account": "Hapus akun",
   "Deleting your account also deletes your :count posts.": "Menghapus akun juga menghapus :count tulisan Anda.",
   "Are you sure?": "Anda yakin?",
-  "Your account has been deleted.": "Akun Anda telah dihapus."
+  "Your account has been deleted.": "Akun Anda telah dihapus.",
+  "Not Found": "Tidak Ditemukan",
+  "Page not found": "Halaman tidak ditemukan",
+  "Sorry, we could not find the page you are looking for.": "Maaf, halaman yang Anda cari tidak ditemukan.",
+  "Go home": "Ke beranda"
 }

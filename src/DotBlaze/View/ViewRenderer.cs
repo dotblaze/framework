@@ -16,6 +16,14 @@ public interface IViewRenderer
 
 internal sealed class ViewRenderer(IRazorViewEngine engine, ITempDataProvider tempData, IHttpContextAccessor accessor) : IViewRenderer
 {
+    /// <summary>Is there a view with this name (e.g. <c>errors/404</c>)?</summary>
+    internal bool Exists(string view)
+    {
+        var http = accessor.HttpContext ?? new DefaultHttpContext { RequestServices = ServiceScope.Current };
+        var action = new ActionContext(http, http.GetRouteData() ?? new RouteData(), new ActionDescriptor());
+        return engine.FindView(action, view, isMainPage: false).Success;
+    }
+
     public async Task<string> Render(string view, object? model = null)
     {
         // Outside a request (queue worker), a blank context with the current scope's services.

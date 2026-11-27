@@ -281,7 +281,7 @@ internal sealed class ScheduleRegistry
 }
 
 /// <summary>Runs the events that are due. Used by <c>schedule:run</c>, <c>schedule:work</c>, and tests.</summary>
-internal sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry registry, IHostEnvironment environment, IConfiguration config, ILogger<ScheduleRunner> log)
+internal sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry registry, IHostEnvironment environment, IConfiguration config)
 {
     /// <summary>Run every event due in the minute of <paramref name="now"/>. Returns the events that ran.</summary>
     public async Task<List<ScheduledEvent>> RunDue(DateTimeOffset now, TextWriter? output = null, CancellationToken stopping = default)
@@ -338,7 +338,7 @@ internal sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry
             catch (Exception ex)
             {
                 // One failing task must not stop the others.
-                log.LogError(ex, "Scheduled task [{Task}] failed", label);
+                await services.GetRequiredService<ExceptionHandler>().Report(ex, (logger, level) => logger.Log(level, ex, "Scheduled task [{Task}] failed", label));
                 output.WriteLine($"  Failed [{label}]: {ex.Message}");
             }
             finally

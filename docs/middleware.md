@@ -75,7 +75,7 @@ These aliases are available out of the box. `csrf` and `trim-strings` are alread
 
 ### Validate CSRF Token (`csrf`)
 
-In the `web` group. A `POST`, `PUT`, `PATCH`, or `DELETE` request without a valid CSRF token gets `419 | Page Expired` (JSON: `{ "message": "CSRF token mismatch." }`). See [CSRF protection](csrf.md).
+In the `web` group. A `POST`, `PUT`, `PATCH`, or `DELETE` request without a valid CSRF token gets the `419 | Page Expired` [error page](errors.md#custom-http-error-pages) (JSON: `{ "message": "CSRF token mismatch." }`). See [CSRF protection](csrf.md).
 
 <a name="trim-strings"></a>
 
@@ -100,7 +100,7 @@ Route.Post<EmailVerificationController>("/email/verification-notification", c =>
     .Name("verification.send").Middleware("throttle:6,1");   // 6 per minute
 ```
 
-Over the limit, the response is `429 | Too Many Attempts.` (JSON: `{ "message": "Too Many Attempts." }`) with a `Retry-After` header in seconds. Every response through `throttle` carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+Over the limit, the response is the `429 | Too Many Requests` [error page](errors.md#custom-http-error-pages) (JSON: `{ "message": "Too Many Attempts." }`) with a `Retry-After` header in seconds. Every response through `throttle` carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
 
 Like Laravel, every `throttle:max,minutes` route shares one count per user. Give a route its own count with a third parameter, a key prefix: `throttle:10,1,uploads`.
 
@@ -335,10 +335,10 @@ public override void Boot(WebApplication app)
 
 For reference, this is the order in which DotBlaze handles a request:
 
-1. Exception handler (plain-text `500 | Server Error`, outside the `Development` environment only).
+1. The developer exception page, in debug mode only (see [error handling](errors.md#configuration)).
 2. Static files from `wwwroot`, then files of the `public` disk at its relative `url`, `/storage` by default (see [file storage](filesystem.md#the-public-disk)).
 3. HTTP method override from the `_method` form field (see [method spoofing](routing.md#form-method-spoofing)).
-4. A handler that turns a missing [bound model](routing.md#route-model-binding) into a `404`.
+4. The [exception handler](errors.md): a missing [bound model](routing.md#route-model-binding) becomes a `404`, `Abort(...)` its status, and other exceptions a `500` page outside debug mode.
 5. Routing, authentication (the `.dotblaze.auth` cookie), and loading the current user.
 6. Route middleware: the route's groups (`web`: `trim-strings`, `csrf`; or `api`), then its own (`auth`, `verified`, `throttle`, your aliases).
 7. MVC: model binding, then filters, including [form request validation](validation.md#form-request-validation) and `.Can` checks, then your controller action.

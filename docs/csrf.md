@@ -18,7 +18,7 @@ Cross-site request forgery (CSRF) is an attack where another site makes a logged
 
 ## Preventing CSRF Requests
 
-The `csrf` middleware, part of the `web` [middleware group](middleware.md#middleware-groups) that every route gets by default, validates a CSRF token on every `POST`, `PUT`, `PATCH`, and `DELETE` request. `GET`, `HEAD`, `OPTIONS`, and `TRACE` requests are not checked. A request without a valid token is rejected with `419 | Page Expired` (for JSON requests: `{ "message": "CSRF token mismatch." }`) before your action runs, like in Laravel.
+The `csrf` middleware, part of the `web` [middleware group](middleware.md#middleware-groups) that every route gets by default, validates a CSRF token on every `POST`, `PUT`, `PATCH`, and `DELETE` request. `GET`, `HEAD`, `OPTIONS`, and `TRACE` requests are not checked. A request without a valid token is rejected with the `419 | Page Expired` error page, which you can replace with a `resources/views/errors/419` view (see [Error Handling](errors.md#custom-http-error-pages)) (for JSON requests: `{ "message": "CSRF token mismatch." }`) before your action runs, like in Laravel.
 
 <a name="forms-with-an-action-attribute"></a>
 

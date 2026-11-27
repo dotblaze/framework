@@ -120,7 +120,7 @@ The environment name comes from ASP.NET Core's `ASPNETCORE_ENVIRONMENT` (or `DOT
 export ASPNETCORE_ENVIRONMENT=Development
 ```
 
-In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze enables the exception handler instead (see [Deployment](deployment.md#error-page)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
+In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze shows an error page without details instead; the `debug` option in `config/app.json` overrides this (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
 
 <a name="accessing-configuration-values"></a>
 

@@ -26,9 +26,7 @@ public sealed class ValidateCsrfToken(IAntiforgery antiforgery) : IRouteMiddlewa
             return;
         }
 
-        context.Response.StatusCode = 419;
-        if (context.Request.WantsJson()) await context.Response.WriteAsJsonAsync(new { message = "CSRF token mismatch." });
-        else await context.Response.WriteAsync("419 | Page Expired");
+        await ExceptionHandler.WriteError(context, new HttpException(419, "CSRF token mismatch."));
     }
 }
 
@@ -145,8 +143,7 @@ public sealed class ThrottleRequests : IParameterizedRouteMiddleware
             context.Response.Headers["X-RateLimit-Remaining"] = "0";
             context.Response.Headers["X-RateLimit-Reset"] = DateTimeOffset.UtcNow.AddSeconds(retryAfter).ToUnixTimeSeconds().ToString();
             if (limit.Response is { } custom) { await custom(context); return; }
-            if (context.Request.WantsJson()) await context.Response.WriteAsJsonAsync(new { message = "Too Many Attempts." });
-            else await context.Response.WriteAsync("429 | Too Many Attempts.");
+            await ExceptionHandler.WriteError(context, new HttpException(429, "Too Many Attempts."));
             return;
         }
 

@@ -62,7 +62,7 @@ catch (Exception e)
 }
 ```
 
-Unhandled exceptions in requests and jobs are logged by ASP.NET Core and the queue worker; you do not need to log them yourself.
+Unhandled exceptions in requests, jobs, and scheduled tasks are logged for you. To send them elsewhere as well, change their level, or leave some out, see [Error Handling](errors.md).
 
 <a name="channels"></a>
 
