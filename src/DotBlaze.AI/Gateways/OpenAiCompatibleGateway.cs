@@ -97,6 +97,7 @@ public sealed class OpenAiCompatibleGateway(IHttpClientFactory http) : IAiGatewa
             var reasoning = new StringBuilder();
             foreach (var content in message.Contents)
             {
+                if (ProviderTools.IsMetadata(content)) continue;
                 if (content is FunctionCallContent call)
                 {
                     if (message.Role != ChatRole.Assistant) throw new ArgumentException("Function calls belong to assistant messages.");

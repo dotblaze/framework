@@ -31,7 +31,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
                 if (message.Role != ChatRole.Assistant && message.Role != ChatRole.User && message.Role != ChatRole.Tool)
                     throw new NotSupportedException($"Unsupported chat role '{message.Role}'.");
                 AddMessage(contents, message.Role == ChatRole.Assistant ? "model" : "user", "parts",
-                    new JsonArray(message.Contents.Select(c => Part(c, calls)).ToArray()));
+                    new JsonArray(message.Contents.Where(c => !ProviderTools.IsMetadata(c)).Select(c => Part(c, calls)).ToArray()));
             }
             var body = new JsonObject { ["contents"] = contents };
             var system = SystemText(messages, options);
@@ -53,13 +53,17 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
             if (generation.Count > 0) body["generationConfig"] = generation;
             if (options.Tools?.Count > 0)
             {
-                body["tools"] = new JsonArray(new JsonObject
+                var tools = new JsonArray();
+                var functions = options.Tools.OfType<AIFunctionDeclaration>().ToArray();
+                if (functions.Length > 0) tools.Add(new JsonObject
                 {
-                    ["functionDeclarations"] = new JsonArray(Functions(options).Select(t => (JsonNode)new JsonObject
+                    ["functionDeclarations"] = new JsonArray(functions.Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["parametersJsonSchema"] = Node(t.JsonSchema),
                     }).ToArray()),
                 });
+                foreach (var tool in options.Tools.Where(t => t is not AIFunctionDeclaration)) tools.Add(ProviderTools.Gemini(tool));
+                body["tools"] = tools;
                 var mode = options.ToolMode switch
                 {
                     NoneChatToolMode => new JsonObject { ["mode"] = "NONE" },
@@ -67,7 +71,9 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
                     RequiredChatToolMode => new JsonObject { ["mode"] = "ANY" },
                     _ => new JsonObject { ["mode"] = "AUTO" },
                 };
-                body["toolConfig"] = new JsonObject { ["functionCallingConfig"] = mode };
+                if (functions.Length > 0) body["toolConfig"] = new JsonObject { ["functionCallingConfig"] = mode };
+                else if (options.ToolMode is NoneChatToolMode or RequiredChatToolMode)
+                    throw new NotSupportedException("Gemini tool choice applies to function tools, not hosted tools.");
             }
             var model = options.ModelId!;
             if (model.StartsWith("models/", StringComparison.Ordinal)) model = model["models/".Length..];
@@ -80,6 +86,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
 
         static JsonNode Part(AIContent content, IReadOnlyDictionary<string, FunctionCallContent> calls)
         {
+            if (ProviderTools.Replay(content, "gemini") is { } hosted) return hosted;
             JsonObject part;
             switch (content)
             {
@@ -163,14 +170,35 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
             return candidate;
         }
 
-        static List<AIContent> Contents(JsonElement candidate) =>
-            candidate.TryGetProperty("content", out var content) && content.TryGetProperty("parts", out var parts)
-                ? parts.EnumerateArray().Select(Content).ToList() : [];
+        static List<AIContent> Contents(JsonElement candidate, ref string? codeCallId)
+        {
+            var result = new List<AIContent>();
+            if (candidate.TryGetProperty("content", out var content) && content.TryGetProperty("parts", out var parts))
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.TryGetProperty("executableCode", out _))
+                    {
+                        codeCallId = Guid.NewGuid().ToString("N");
+                        result.Add(ProviderTools.Content("gemini", "code_execution", codeCallId, part));
+                    }
+                    else if (part.TryGetProperty("codeExecutionResult", out _))
+                    {
+                        if (codeCallId is null) throw new JsonException("Gemini returned a code result without its call.");
+                        result.Add(ProviderTools.Content("gemini", "code_execution", codeCallId, part, result: true));
+                        codeCallId = null;
+                    }
+                    else result.Add(Content(part));
+                }
+            if (candidate.TryGetProperty("groundingMetadata", out var grounding))
+                result.Add(ProviderTools.Citations(grounding));
+            return result;
+        }
 
         protected override ChatResponse ParseResponse(JsonElement response)
         {
             var candidate = Candidate(response) ?? throw new JsonException("Gemini returned no candidate.");
-            var contents = Contents(candidate);
+            string? codeCallId = null;
+            var contents = Contents(candidate, ref codeCallId);
             return new(new ChatMessage(ChatRole.Assistant, contents) { MessageId = String(response, "responseId") ?? Guid.NewGuid().ToString("N") })
             {
                 ResponseId = String(response, "responseId"), ModelId = String(response, "modelVersion"),
@@ -186,6 +214,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
             string? responseId = null, model = null, reason = null;
             UsageDetails? usage = null;
             var calledTools = false;
+            string? codeCallId = null;
             await foreach (var data in Events(stream, cancellationToken))
             {
                 responseId = String(data, "responseId") ?? responseId;
@@ -193,7 +222,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
                 var candidate = Candidate(data);
                 if (candidate is { } value)
                 {
-                    var contents = Contents(value);
+                    var contents = Contents(value, ref codeCallId);
                     calledTools |= contents.OfType<FunctionCallContent>().Any();
                     reason = String(value, "finishReason") ?? reason;
                     if (contents.Count > 0) yield return Update(contents, messageId, responseId, model);

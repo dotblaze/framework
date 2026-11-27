@@ -15,53 +15,70 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
     public async Task<AiResult<T>> Generate<T>(AiRequest<T> request, string? model, CancellationToken cancellationToken)
     {
         var driver = config["driver"] ?? name;
-        if (driver is not ("openai" or "openai-compatible" or "cohere") || (driver == "cohere" && request.Operation != "reranking")
+        if (driver is not ("openai" or "openai-compatible" or "cohere" or "gemini") || (driver == "cohere" && request.Operation != "reranking")
             || (driver == "openai" && request.Operation == "reranking"))
             throw new NotSupportedException($"Provider '{name}' does not support {request.Operation}; register a keyed IAiGenerator or select another provider.");
-        model ??= config[$"models:{request.Operation}"] ?? (driver switch
-        {
-            "openai" => request.Operation switch
-            {
-                "images" => "gpt-image-1",
-                "audio" => "gpt-4o-mini-tts",
-                "transcription" => "whisper-1",
-                "embeddings" => "text-embedding-3-small",
-                _ => null,
-            },
-            "cohere" => "rerank-v3.5",
-            _ => null,
-        });
+        model ??= config[$"models:{request.Operation}"] ?? DefaultModel(driver, request);
         if (request.Operation is not ("files" or "vector_stores") && string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException($"Configure ai:providers:{name}:models:{request.Operation}.");
 
         using var http = factory.CreateClient("DotBlaze.AI");
-        using var message = Request(request, model);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(http.Timeout);
+        cancellationToken = deadline.Token;
+        using var message = driver == "gemini" ? GeminiGeneration.Request(request, model!) : Request(request, model);
         message.RequestUri = new Uri(AiHttp.Endpoint(config, driver), message.RequestUri!);
         var key = config["key"] ?? (driver switch
         {
             "openai" => Environment.GetEnvironmentVariable("OPENAI_API_KEY"),
             "cohere" => Environment.GetEnvironmentVariable("COHERE_API_KEY"),
+            "gemini" => Environment.GetEnvironmentVariable("GEMINI_API_KEY"),
             _ => null,
         });
         if (driver != "openai-compatible" && string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException($"Configure ai:providers:{name}:key.");
-        if (!string.IsNullOrWhiteSpace(key)) message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            if (driver == "gemini") message.Headers.Add("x-goog-api-key", key);
+            else message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        }
+        AiHttp.Headers(message, config);
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
-        if (request is GenerateSpeech or DownloadAiFile)
+        if (driver != "gemini" && request is GenerateSpeech or DownloadAiFile)
             return new((T)(object)await response.Content.ReadAsByteArrayAsync(cancellationToken), name, model);
         using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         var root = document.RootElement;
-        var value = Parse(request, root);
-        return new((T)value, name, root.TryGetProperty("model", out var actual) ? actual.GetString() : model, Usage(root));
+        AiHttp.ThrowError(root);
+        var value = driver == "gemini" ? GeminiGeneration.Parse(request, root) : Parse(request, root);
+        return new((T)value, name, root.TryGetProperty("model", out var actual) ? actual.GetString() : model,
+            driver == "gemini" ? GeminiGeneration.Usage(root) : Usage(root));
     }
+
+    internal static string? DefaultModel(string driver, AiRequest request) => (driver, request.Operation) switch
+    {
+        ("openai", "images") => "gpt-image-1",
+        ("openai", "audio") => "gpt-4o-mini-tts",
+        ("openai", "transcription") => request is TranscribeSpeakers ? "gpt-4o-transcribe-diarize" : "whisper-1",
+        ("openai", "embeddings") => "text-embedding-3-small",
+        ("cohere", "reranking") => "rerank-v3.5",
+        ("gemini", "images") => "gemini-2.5-flash-image",
+        ("gemini", "audio") => "gemini-2.5-flash-preview-tts",
+        ("gemini", "transcription") => "gemini-2.5-flash",
+        ("gemini", "embeddings") => "gemini-embedding-2",
+        _ => null,
+    };
 
     static HttpRequestMessage Request(AiRequest request, string? model) => request switch
     {
+        GenerateImages r when r.Attachments.Count > 0 => ImageEdit(r, model),
         GenerateImages r => Post("images/generations", new { model, prompt = r.Prompt, n = r.Count, size = r.Size, quality = r.Quality }),
         GenerateSpeech r => Post("audio/speech", new { model, input = r.Text, voice = r.Voice, response_format = r.Format, instructions = r.Instructions }),
         TranscribeAudio r => Multipart("audio/transcriptions", r.Data, r.Filename,
             new() { ["model"] = model, ["language"] = r.Language, ["response_format"] = "json" }),
+        TranscribeSpeakers r => Multipart("audio/transcriptions", r.Data, r.Filename,
+            new() { ["model"] = model, ["language"] = r.Language, ["response_format"] = "diarized_json", ["chunking_strategy"] = "auto" }),
+        GenerateEmbeddings { ContentInputs: not null } => throw new NotSupportedException("Multimodal embeddings require the Gemini driver or a custom generator."),
         GenerateEmbeddings r => Post("embeddings", new { model, input = r.Inputs, dimensions = r.Dimensions, encoding_format = "float" }),
         RerankDocuments r => Post("rerank", new { model, query = r.Query, documents = r.Documents, top_n = r.Top }),
         UploadAiFile r => Multipart("files", r.Data, r.Filename, new() { ["purpose"] = r.Purpose }),
@@ -71,13 +88,33 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         CreateVectorStore r => Post("vector_stores", new { name = r.Name, file_ids = r.FileIds }),
         GetVectorStore r => new(HttpMethod.Get, "vector_stores/" + Id(r.Id)),
         DeleteVectorStore r => new(HttpMethod.Delete, "vector_stores/" + Id(r.Id)),
-        AddVectorStoreFile r => Post("vector_stores/" + Id(r.StoreId) + "/files", new { file_id = r.FileId }),
+        AddVectorStoreFile r => Post("vector_stores/" + Id(r.StoreId) + "/files", new { file_id = r.FileId, attributes = r.Attributes }),
         RemoveVectorStoreFile r => new(HttpMethod.Delete, "vector_stores/" + Id(r.StoreId) + "/files/" + Id(r.FileId)),
-        SearchVectorStore r => Post("vector_stores/" + Id(r.StoreId) + "/search", new { query = r.Query, max_num_results = r.Limit }),
+        SearchVectorStore r => Post("vector_stores/" + Id(r.StoreId) + "/search", new { query = r.Query, max_num_results = r.Limit, filters = r.Filter?.ToProviderFilter() }),
         _ => throw new NotSupportedException($"Unknown AI request: {request.GetType().Name}."),
     };
 
     static HttpRequestMessage Post(string path, object body) => new(HttpMethod.Post, path) { Content = JsonContent.Create(body, options: json) };
+
+    static HttpRequestMessage ImageEdit(GenerateImages request, string? model)
+    {
+        var content = new MultipartFormDataContent
+        {
+            { new StringContent(model!), "model" },
+            { new StringContent(request.Prompt), "prompt" },
+            { new StringContent(request.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), "n" },
+            { new StringContent(request.Size), "size" },
+        };
+        if (request.Quality is not null) content.Add(new StringContent(request.Quality), "quality");
+        foreach (var image in request.Attachments)
+        {
+            var bytes = new ByteArrayContent(image.Data.ToArray());
+            bytes.Headers.ContentType = new MediaTypeHeaderValue(image.MediaType);
+            var extension = image.MediaType switch { "image/jpeg" => ".jpg", "image/webp" => ".webp", _ => ".png" };
+            content.Add(bytes, "image[]", Path.GetFileName(image.Name ?? "image" + extension));
+        }
+        return new(HttpMethod.Post, "images/edits") { Content = content };
+    }
 
     static HttpRequestMessage Multipart(string path, byte[] bytes, string filename, Dictionary<string, string?> fields)
     {
@@ -101,6 +138,7 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
                 ? new GeneratedImage(Convert.FromBase64String(b64.GetString()!))
                 : new GeneratedImage(Url: item.GetProperty("url").GetString())).ToList(),
         TranscribeAudio => root.GetProperty("text").GetString() ?? throw new JsonException("Missing transcription text."),
+        TranscribeSpeakers => Transcript(root),
         GenerateEmbeddings r => Embeddings(root, r),
         RerankDocuments r => Rankings(root, r),
         UploadAiFile or GetAiFile => new AiFile(root.GetProperty("id").GetString()!, root.GetProperty("filename").GetString()!,
@@ -131,6 +169,16 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
             vectors.Add(vector);
         }
         return vectors;
+    }
+
+    static DiarizedTranscript Transcript(JsonElement root)
+    {
+        var transcript = root.Deserialize<DiarizedTranscript>(Agent.Json) ?? throw new JsonException("Missing diarized transcript.");
+        foreach (var segment in transcript.Segments)
+            if (string.IsNullOrWhiteSpace(segment.Speaker) || !double.IsFinite(segment.Start) || !double.IsFinite(segment.End)
+                || segment.Start < 0 || segment.End < segment.Start)
+                throw new JsonException("Invalid transcript segment.");
+        return transcript;
     }
 
     static IReadOnlyList<RankedDocument> Rankings(JsonElement root, RerankDocuments request)

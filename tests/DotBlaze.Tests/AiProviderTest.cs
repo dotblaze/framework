@@ -10,19 +10,21 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DotBlaze.Tests;
 
-public class AiProviderTest
+public partial class AiProviderTest
 {
-    sealed record Request(string Method, Uri Uri, string Body, string? ContentType, string? Authorization);
+    sealed record Request(string Method, Uri Uri, string Body, string? ContentType, string? Authorization, Dictionary<string, string> Headers);
 
     sealed class HttpStub(Func<Request, HttpResponseMessage> respond) : HttpMessageHandler, IHttpClientFactory
     {
         public List<Request> Requests { get; } = [];
-        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(100);
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { Timeout = Timeout };
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var saved = new Request(request.Method.Method, request.RequestUri!, request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken),
-                request.Content?.Headers.ContentType?.ToString(), request.Headers.Authorization?.ToString());
+                request.Content?.Headers.ContentType?.ToString(), request.Headers.Authorization?.ToString(),
+                request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase));
             Requests.Add(saved);
             return respond(saved);
         }
@@ -37,6 +39,7 @@ public class AiProviderTest
         ["ai:providers:local:driver"] = "openai-compatible",
         ["ai:providers:local:url"] = "https://local.test/v1",
         ["ai:providers:local:key"] = "test-key",
+        ["ai:providers:local:headers:X-Tenant"] = "team-a",
         ["ai:providers:local:models:text"] = "primary-model",
         ["ai:providers:local:models:images"] = "image-model",
         ["ai:providers:local:models:audio"] = "speech-model",

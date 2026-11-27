@@ -88,11 +88,7 @@ internal abstract class HttpChatClient : IChatClient
         try
         {
             request.RequestUri = new Uri(endpoint, request.RequestUri!);
-            foreach (var header in configuration.GetSection("headers").GetChildren())
-            {
-                request.Headers.Remove(header.Key);
-                request.Headers.Add(header.Key, header.Value);
-            }
+            AiHttp.Headers(request, configuration);
             return request;
         }
         catch { request.Dispose(); throw; }
@@ -168,6 +164,15 @@ internal abstract class HttpChatClient : IChatClient
 
 internal static class AiHttp
 {
+    internal static void Headers(HttpRequestMessage request, IConfigurationSection config)
+    {
+        foreach (var header in config.GetSection("headers").GetChildren())
+        {
+            request.Headers.Remove(header.Key);
+            request.Headers.Add(header.Key, header.Value);
+        }
+    }
+
     internal static Uri Endpoint(IConfigurationSection config, string driver)
     {
         var url = config["url"] ?? driver switch

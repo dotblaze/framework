@@ -12,22 +12,25 @@ public class QueuedAgent : Job, IShouldQueue
     public string? BroadcastChannel { get; init; }
     public string? Instructions { get; init; }
     public List<Microsoft.Extensions.AI.ChatMessage> Messages { get; init; } = [];
+    public List<Microsoft.Extensions.AI.AIContent> Attachments { get; init; } = [];
+    public int? ContextLimit { get; init; }
 
     public override async Task Handle()
     {
         var agent = Ai.MakeAgent(Type.GetType(AgentType, throwOnError: true)!);
         if (Instructions is not null) agent.WithInstructions(Instructions);
+        if (ContextLimit is { } limit) agent.WithContextLimit(limit);
         if (Messages.Count > 0) agent.WithMessages(Messages);
         if (ConversationId is not null)
             agent.Continue(ConversationId, Owner ?? throw new InvalidOperationException("Continuing a conversation requires its owner."));
         else if (Owner is not null) agent.ForUser(Owner);
         if (BroadcastChannel is null)
         {
-            var response = await agent.Prompt(Prompt, Options, cancellationToken: Cancellation);
+            var response = await agent.Prompt(Prompt, Options, cancellationToken: Cancellation, attachments: Attachments);
             await Event.Dispatch(new AgentCompleted(agent.GetType().FullName!, response));
             return;
         }
-        await foreach (var update in agent.Stream(Prompt, Options, cancellationToken: Cancellation))
+        await foreach (var update in agent.Stream(Prompt, Options, cancellationToken: Cancellation, attachments: Attachments))
             await Broadcast.Send(new AgentStreamBroadcast(BroadcastChannel, "ai.update", update));
         await Broadcast.Send(new AgentStreamBroadcast(BroadcastChannel, "ai.completed", new { agent.ConversationId }));
     }

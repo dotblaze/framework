@@ -25,6 +25,8 @@
     - Multi-provider agents, database conversations, structured output, .NET/MCP tools, and streaming.
     - Images, speech/transcription, embeddings, Cohere reranking, chat-based classification, files, and vector stores.
     - Queue/broadcast integration, transient-error failover, usage events, and strict testing fakes.
+    - Prompt/queue attachments, bounded conversation context, owner-scoped pagination/deletion, agent middleware, and Vercel/AG-UI output streams.
+    - Provider-hosted search/code tools, image edits, speaker transcripts, cached/multimodal embeddings, Gemini media, metadata-filtered retrieval, and `make:agent`/`make:tool`.
     - See the [provider matrix](ai-sdk.md#providers) for built-in connections and .NET adapter support.
 
 <a name="known-gaps"></a>

@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +21,25 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
             cancellationToken.ThrowIfCancellationRequested();
             var choice = choices[i];
             var started = Stopwatch.GetTimestamp();
+            CacheRepository? cache = null;
+            string? cacheKey = null;
+            if (request is GenerateEmbeddings { CacheDuration: not null } embedding)
+            {
+                cache = services.GetRequiredService<CacheManager>().Store(embedding.CacheStore);
+                var section = Section(choice.Provider);
+                var driver = section["driver"] ?? choice.Provider;
+                cacheKey = "ai:embeddings:" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    choice.Provider,
+                    Model = choice.Model ?? section["models:embeddings"] ?? HttpAiGenerator.DefaultModel(driver, request),
+                    Configuration = section.AsEnumerable().OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
+                    Key = section["key"] ?? Environment.GetEnvironmentVariable(driver.ToUpperInvariant() + "_API_KEY"),
+                    embedding.Inputs, embedding.ContentInputs, embedding.Dimensions,
+                }, Agent.Json)));
+                var cached = await cache.Get<AiResult<T>>(cacheKey);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (cached is not null) return cached with { Usage = null, Cached = true };
+            }
             AiResult<T> result;
             try
             {
@@ -30,7 +51,13 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
             catch (Exception e) when (request.Operation is not ("files" or "vector_stores")
                 && i < choices.Count - 1 && Transient(e, cancellationToken)) { continue; }
             Record(choice.Provider, request.Operation, result.Model, result.Usage, started);
-            return result with { Provider = choice.Provider };
+            result = result with { Provider = choice.Provider };
+            if (cache is not null && request is GenerateEmbeddings cachedRequest)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await cache.Put(cacheKey!, result, cachedRequest.CacheDuration);
+            }
+            return result;
         }
     }
 

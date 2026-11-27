@@ -14,9 +14,14 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     IReadOnlyList<AITool>? toolOverride;
     string? instructionOverride;
     string? owner;
+    int? contextLimit;
     public virtual string Instructions { get; init; } = "";
     public virtual IEnumerable<AITool> Tools() => tools;
     public virtual int MaxToolSteps => 10;
+    /// <summary>Limit prior user turns sent to the model, retaining complete tool exchanges. Null retains all turns.</summary>
+    public virtual int? MaxConversationTurns => null;
+    /// <summary>Outer middleware, in declaration order, surrounding the complete tool loop. Wrappers own their inner client.</summary>
+    public virtual IEnumerable<Func<IChatClient, IChatClient>> Middleware() => [];
     public string? ConversationId { get; private set; }
     IConversationStore Conversations => conversations ?? Facade.Resolve<IConversationStore>();
     IAi Service => ai is AiFake ? ai : AiFakes.Find(AiFakes.AgentKey(GetType())) ?? ai ?? Facade.Resolve<IAi>();
@@ -24,6 +29,13 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     public Agent WithInstructions(string instructions) { instructionOverride = instructions; return this; }
 
     public Agent WithTools(IEnumerable<AITool> available) { toolOverride = available.ToList(); return this; }
+
+    public Agent WithContextLimit(int maxTurns)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxTurns, 1);
+        contextLimit = maxTurns;
+        return this;
+    }
 
     public Agent UsingTools(params AITool[] available)
     {
@@ -61,13 +73,15 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     public Agent ContinueOrStart(string? conversationId, string asUser) =>
         conversationId is null ? ForUser(asUser) : Continue(conversationId, asUser);
 
-    public PendingDispatch Queue(string prompt, string? provider = null, string? model = null, AiOptions? options = null) =>
-        Queued(prompt, AiOptions.Resolve(options, provider, model), null).Dispatch();
+    public PendingDispatch Queue(string prompt, string? provider = null, string? model = null, AiOptions? options = null,
+        IEnumerable<AIContent>? attachments = null) =>
+        Queued(prompt, AiOptions.Resolve(options, provider, model), null, attachments).Dispatch();
 
-    public PendingDispatch BroadcastOnQueue(string prompt, Channel channel, string? provider = null, string? model = null, AiOptions? options = null) =>
-        Queued(prompt, AiOptions.Resolve(options, provider, model), channel.FullName).Dispatch();
+    public PendingDispatch BroadcastOnQueue(string prompt, Channel channel, string? provider = null, string? model = null, AiOptions? options = null,
+        IEnumerable<AIContent>? attachments = null) =>
+        Queued(prompt, AiOptions.Resolve(options, provider, model), channel.FullName, attachments).Dispatch();
 
-    QueuedAgent Queued(string prompt, AiOptions options, string? channel)
+    QueuedAgent Queued(string prompt, AiOptions options, string? channel, IEnumerable<AIContent>? attachments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         if (tools.Count > 0 || toolOverride is not null)
@@ -77,22 +91,24 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             AgentType = GetType().AssemblyQualifiedName!, Prompt = prompt, Options = options,
             Owner = owner, ConversationId = ConversationId, BroadcastChannel = channel,
             Instructions = instructionOverride ?? Instructions, Messages = [.. history],
+            Attachments = AttachmentContents(attachments), ContextLimit = contextLimit,
         };
     }
 
     public Task<AgentResponse> Prompt(string prompt, AiOptions? options = null, ChatOptions? chatOptions = null,
-        CancellationToken cancellationToken = default, string? provider = null, string? model = null) =>
-        PromptCore(prompt, AiOptions.Resolve(options, provider, model), chatOptions, null, cancellationToken);
+        CancellationToken cancellationToken = default, string? provider = null, string? model = null, IEnumerable<AIContent>? attachments = null) =>
+        PromptCore(prompt, AiOptions.Resolve(options, provider, model), chatOptions, null, cancellationToken, attachments);
 
     async Task<AgentResponse> PromptCore(string prompt, AiOptions? options, ChatOptions? chatOptions,
-        Action<ChatResponse>? validate, CancellationToken cancellationToken)
+        Action<ChatResponse>? validate, CancellationToken cancellationToken, IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options));
-            var (messages, stored, start) = await Messages(prompt, cancellationToken);
+            var content = AttachmentContents(attachments);
+            (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options) { Attachments = content });
+            var (messages, stored, start) = await Messages(prompt, content, cancellationToken);
             using var client = Client(options);
             var response = await client.GetResponseAsync(messages, Options(chatOptions), cancellationToken);
             validate?.Invoke(response);
@@ -103,7 +119,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     }
 
     public async Task<StructuredAgentResponse<T>> Structured<T>(string prompt, AiOptions? options = null, ChatOptions? chatOptions = null,
-        CancellationToken cancellationToken = default, string? provider = null, string? model = null)
+        CancellationToken cancellationToken = default, string? provider = null, string? model = null, IEnumerable<AIContent>? attachments = null)
     {
         var settings = chatOptions?.Clone() ?? new();
         settings.ResponseFormat = ChatResponseFormat.ForJsonSchema<T>(Json);
@@ -113,7 +129,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             value = JsonSerializer.Deserialize<T>(result.Text, Json)
                 ?? throw new JsonException("The model returned null instead of structured output.");
             System.ComponentModel.DataAnnotations.Validator.ValidateObject(value, new ValidationContext(value), validateAllProperties: true);
-        }, cancellationToken);
+        }, cancellationToken, attachments);
         return new(value!, response);
     }
 
@@ -144,15 +160,17 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> Stream(string prompt, AiOptions? options = null, ChatOptions? chatOptions = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default, string? provider = null, string? model = null)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default, string? provider = null, string? model = null,
+        IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         await gate.WaitAsync(cancellationToken);
         try
         {
             options = AiOptions.Resolve(options, provider, model);
-            (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options));
-            var (messages, stored, start) = await Messages(prompt, cancellationToken);
+            var content = AttachmentContents(attachments);
+            (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options) { Attachments = content });
+            var (messages, stored, start) = await Messages(prompt, content, cancellationToken);
             using var client = Client(options);
             List<ChatResponseUpdate> updates = [];
             await foreach (var update in client.GetStreamingResponseAsync(messages, Options(chatOptions), cancellationToken))
@@ -166,11 +184,20 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         finally { gate.Release(); }
     }
 
-    FunctionInvokingChatClient Client(AiOptions? options) => new(Service.Chat(options))
+    IChatClient Client(AiOptions? options)
     {
-        MaximumIterationsPerRequest = MaxToolSteps,
-        AllowConcurrentInvocation = false,
-    };
+        IChatClient client = new FunctionInvokingChatClient(Service.Chat(options))
+        {
+            MaximumIterationsPerRequest = MaxToolSteps,
+            AllowConcurrentInvocation = false,
+        };
+        try
+        {
+            foreach (var middleware in Middleware().Reverse()) client = middleware(client);
+            return client;
+        }
+        catch { client.Dispose(); throw; }
+    }
 
     ChatOptions Options(ChatOptions? original)
     {
@@ -179,16 +206,32 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         return options;
     }
 
-    async Task<(List<ChatMessage> Messages, StoredConversation? Stored, int Start)> Messages(string prompt, CancellationToken token)
+    async Task<(List<ChatMessage> Messages, StoredConversation? Stored, int Start)> Messages(string prompt, List<AIContent> attachments, CancellationToken token)
     {
-        var stored = ConversationId is { } id ? await Conversations.Load(id, owner!, Identity, token) : null;
+        var limit = contextLimit ?? MaxConversationTurns;
+        if (limit is < 1) throw new InvalidOperationException("MaxConversationTurns must be positive.");
+        var stored = ConversationId is { } id ? limit is { } maxTurns
+            ? await Conversations.LoadRecent(id, owner!, Identity, maxTurns, token)
+            : await Conversations.Load(id, owner!, Identity, token) : null;
         List<ChatMessage> messages = [];
         var instructions = instructionOverride ?? Instructions;
         if (!string.IsNullOrWhiteSpace(instructions)) messages.Add(new(ChatRole.System, instructions));
-        messages.AddRange(stored?.Messages ?? history);
+        messages.AddRange(Context(stored?.Messages ?? history, limit));
         var start = messages.Count;
-        messages.Add(new(ChatRole.User, prompt));
+        messages.Add(new(ChatRole.User, [new TextContent(prompt), .. attachments]));
         return (messages, stored, start);
+    }
+
+    internal static IReadOnlyList<ChatMessage> Context(IReadOnlyList<ChatMessage> previous, int? limit)
+    {
+        var startAt = 0;
+        if (limit is { } turns)
+        {
+            var starts = previous.Select((message, index) => (message, index)).Where(p => p.message.Role == ChatRole.User).ToArray();
+            if (starts.Length > turns) startAt = starts[^turns].index;
+        }
+        // Cut only at user-turn boundaries; never separate a tool result from its call.
+        return previous.Where((message, index) => index >= startAt || message.Role == ChatRole.System || message.Role == new ChatRole("developer")).ToList();
     }
 
     async Task Remember(StoredConversation? stored, IReadOnlyList<ChatMessage> turn, CancellationToken token)
@@ -198,6 +241,13 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     }
 
     string Identity => GetType().FullName!;
+    internal static List<AIContent> AttachmentContents(IEnumerable<AIContent>? attachments)
+    {
+        var contents = attachments?.ToList() ?? [];
+        if (contents.Any(content => content is not (DataContent or UriContent or HostedFileContent)))
+            throw new ArgumentException("Attachments must be inline data, a URI, or a hosted file.", nameof(attachments));
+        return contents;
+    }
     internal static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web)
     {
         RespectRequiredConstructorParameters = true,

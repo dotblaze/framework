@@ -37,6 +37,14 @@ public sealed class TempApp : IDisposable
 
     public string Read(string path) => File.ReadAllText(Path.Combine(Dir, path));
 
+    public void ReferenceAi()
+    {
+        var project = Path.Combine(Dir, "Blog.csproj");
+        var ai = Path.Combine(RepoRoot(), "src", "DotBlaze.AI", "DotBlaze.AI.csproj");
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>",
+            $"<ItemGroup><ProjectReference Include=\"{ai}\" /></ItemGroup></Project>"));
+    }
+
     static string RepoRoot([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     public void Dispose()
@@ -125,8 +133,12 @@ public class GeneratorTest
     public async Task Generated_code_compiles_and_app_commands_run()
     {
         using var app = new TempApp();
+        app.ReferenceAi();
         string[][] commands =
         [
+            ["make:agent", "SupportAgent"],
+            ["make:agent", "Sales/Coach"],
+            ["make:tool", "WeatherTool"],
             ["make:model", "Post", "--migration", "--factory"],
             ["make:factory", "Admin/AuditFactory", "--model=Post"],
             ["make:controller", "PostController", "--resource"],
@@ -160,6 +172,11 @@ public class GeneratorTest
             Assert.True(code == 0, $"{string.Join(' ', command)}: {output}");
         }
         Assert.Contains("AuthRoutes.Map();", app.Read("app/Providers/RouteServiceProvider.cs"));
+        Assert.Contains("Agent<SupportAgent>", app.Read("app/Ai/Agents/SupportAgent.cs"));
+        Assert.Contains("namespace Blog.Ai.Agents.Sales;", app.Read("app/Ai/Agents/Sales/Coach.cs"));
+        Assert.Contains("[Description(", app.Read("app/Ai/Tools/WeatherTool.cs"));
+        Assert.Equal(1, (await app.Cli("make:agent", "SupportAgent")).Code);
+        Assert.Equal(1, (await app.Cli("make:tool", "../Unsafe")).Code);
         Assert.Contains("const string Home = \"/\";", app.Read("app/Http/Controllers/AuthController.cs"));
         Assert.Contains("const string Home = \"/\";", app.Read("app/Http/Controllers/EmailVerificationController.cs"));
         Assert.Contains("Name(\"password.reset\")", app.Read("routes/auth.cs"));

@@ -28,19 +28,20 @@ public sealed record Store : AiResult<AiVectorStore>
     public string Status => Value.Status;
     public bool Ready => Status == "completed";
     public Task<bool> Delete(CancellationToken cancellationToken = default) => Stores.Delete(Id, Provider, cancellationToken);
-    public async Task<VectorStoreFile> Add(string fileId, CancellationToken cancellationToken = default) =>
-        (await Ai.Generate(new AddVectorStoreFile(Id, fileId), new(Provider), cancellationToken)).Value;
-    public async Task<VectorStoreFile> Add(PendingFile file, CancellationToken cancellationToken = default) =>
-        await Add((await file.Put(Provider, cancellationToken)).Id, cancellationToken);
-    public Task<VectorStoreFile> Add(FileReference file, CancellationToken cancellationToken = default) => Add(file.Id, cancellationToken);
+    public async Task<VectorStoreFile> Add(string fileId, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object>? attributes = null) =>
+        (await Ai.Generate(new AddVectorStoreFile(Id, fileId) { Attributes = attributes }, new(Provider), cancellationToken)).Value;
+    public async Task<VectorStoreFile> Add(PendingFile file, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object>? attributes = null) =>
+        await Add((await file.Put(Provider, cancellationToken)).Id, cancellationToken, attributes);
+    public Task<VectorStoreFile> Add(FileReference file, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object>? attributes = null) =>
+        Add(file.Id, cancellationToken, attributes);
     public async Task<bool> Remove(string fileId, bool deleteFile = false, CancellationToken cancellationToken = default)
     {
         var removed = (await Ai.Generate(new RemoveVectorStoreFile(Id, fileId), new(Provider), cancellationToken)).Value;
         if (removed && deleteFile) await Files.Document.FromId(fileId).Delete(Provider, cancellationToken);
         return removed;
     }
-    public async Task<IReadOnlyList<VectorSearchResult>> Search(string query, int limit = 10, CancellationToken cancellationToken = default) =>
-        (await Ai.Generate(new SearchVectorStore(Id, query, limit), new(Provider), cancellationToken)).Value;
+    public async Task<IReadOnlyList<VectorSearchResult>> Search(string query, int limit = 10, CancellationToken cancellationToken = default, VectorSearchFilter? filter = null) =>
+        (await Ai.Generate(new SearchVectorStore(Id, query, limit) { Filter = filter }, new(Provider), cancellationToken)).Value;
 
     public void AssertAdded(string fileId) => AiFakes.AssertGenerated<AddVectorStoreFile>("vector_stores", r => r.StoreId == Id && r.FileId == fileId);
     public void AssertNotAdded(string fileId) => AiFakes.AssertNotGenerated<AddVectorStoreFile>("vector_stores", r => r.StoreId == Id && r.FileId == fileId);

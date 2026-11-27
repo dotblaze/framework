@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.AI;
 
 namespace DotBlaze.ArtificialIntelligence;
 
@@ -46,6 +47,7 @@ public sealed class PendingImage(string prompt) : PendingGeneration<PendingImage
     public PendingImage Size(string size) { request = request with { Size = size }; return this; }
     public PendingImage Quality(string quality) { request = request with { Quality = quality }; return this; }
     public PendingImage Count(int count) { request = request with { Count = count }; return this; }
+    public PendingImage Attachments(params DataContent[] images) { request = request with { Attachments = [.. images] }; return this; }
 
     public Task<ImageResponse> Generate(string? provider = null, string? model = null, CancellationToken cancellationToken = default) =>
         Generate(new AiOptions(provider, model), cancellationToken);
@@ -101,18 +103,28 @@ public sealed class PendingTranscription : PendingGeneration<PendingTranscriptio
 {
     readonly BinarySource source;
     string? language;
+    bool diarize;
     internal PendingTranscription(BinarySource source) => this.source = source;
     public PendingTranscription Language(string value) { language = value; return this; }
+    public PendingTranscription Diarize() { diarize = true; return this; }
     public Task<TranscriptionResponse> Generate(string? provider = null, string? model = null, CancellationToken cancellationToken = default) =>
         Generate(new AiOptions(provider, model), cancellationToken);
     public Task<TranscriptionResponse> Generate(AiOptions options, CancellationToken cancellationToken = default) =>
-        Run(async token => new TranscriptionResponse(await Ai.Generate(
-            new TranscribeAudio(await source.Read(token), source.Filename, language), options, token)), cancellationToken);
+        Run(async token =>
+        {
+            var bytes = await source.Read(token);
+            if (!diarize) return new TranscriptionResponse(await Ai.Generate(new TranscribeAudio(bytes, source.Filename, language), options, token));
+            var result = await Ai.Generate(new TranscribeSpeakers(bytes, source.Filename, language), options, token);
+            return new TranscriptionResponse(new(result.Value.Text, result.Provider, result.Model, result.Usage)) { Segments = result.Value.Segments };
+        }, cancellationToken);
 }
 
 public static class Embeddings
 {
     public static PendingEmbeddings For(IEnumerable<string> inputs) => new(inputs.ToArray());
+    public static PendingEmbeddings ForContent(params AIContent[] contents) => ForContents([contents]);
+    public static PendingEmbeddings ForContents(IEnumerable<IEnumerable<AIContent>> inputs) =>
+        new(new GenerateEmbeddings([]) { ContentInputs = inputs.Select(parts => (IReadOnlyList<AIContent>)parts.ToArray()).ToArray() });
     public static AiFake Fake(params IReadOnlyList<float[]>[] responses)
     {
         var fake = AiFakes.Install("embeddings");
@@ -124,10 +136,17 @@ public static class Embeddings
     public static void AssertNothingGenerated() => AssertNotGenerated();
 }
 
-public sealed class PendingEmbeddings(IReadOnlyList<string> inputs) : PendingGeneration<PendingEmbeddings>
+public sealed class PendingEmbeddings : PendingGeneration<PendingEmbeddings>
 {
-    GenerateEmbeddings request = new(inputs);
+    GenerateEmbeddings request;
+    public PendingEmbeddings(IReadOnlyList<string> inputs) => request = new(inputs);
+    internal PendingEmbeddings(GenerateEmbeddings request) => this.request = request;
     public PendingEmbeddings Dimensions(int dimensions) { request = request with { Dimensions = dimensions }; return this; }
+    public PendingEmbeddings Cache(TimeSpan duration, string? store = null)
+    {
+        request = request with { CacheDuration = duration, CacheStore = store };
+        return this;
+    }
     public Task<EmbeddingsResponse> Generate(string? provider = null, string? model = null, CancellationToken cancellationToken = default) =>
         Generate(new AiOptions(provider, model), cancellationToken);
     public Task<EmbeddingsResponse> Generate(AiOptions options, CancellationToken cancellationToken = default) =>

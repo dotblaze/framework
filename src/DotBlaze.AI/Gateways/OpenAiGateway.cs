@@ -47,11 +47,7 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             }
             if (options.Tools?.Count > 0)
             {
-                body["tools"] = new JsonArray(Functions(options).Select(t => (JsonNode)new JsonObject
-                {
-                    ["type"] = "function", ["name"] = t.Name, ["description"] = t.Description,
-                    ["parameters"] = Node(t.JsonSchema), ["strict"] = false,
-                }).ToArray());
+                body["tools"] = new JsonArray(options.Tools.Select(t => (JsonNode)ProviderTools.OpenAi(t)).ToArray());
                 body["tool_choice"] = options.ToolMode switch
                 {
                     NoneChatToolMode => JsonValue.Create("none"),
@@ -92,6 +88,13 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             }
             foreach (var content in message.Contents)
             {
+                if (ProviderTools.IsMetadata(content)) continue;
+                if (ProviderTools.Replay(content, "openai") is { } hosted)
+                {
+                    Flush();
+                    input.Add(hosted);
+                    continue;
+                }
                 switch (content)
                 {
                     case FunctionCallContent call:
@@ -202,14 +205,16 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                     var parts = item.GetProperty("content");
                     for (var index = 0; index < parts.GetArrayLength(); index++)
                     {
-                        if (sentText?.Contains((id, index)) == true) continue;
                         var part = parts[index];
-                        contents.Add(new TextContent(String(part, "type") switch
+                        var text = String(part, "type") switch
                         {
                             "output_text" => part.GetProperty("text").GetString(),
                             "refusal" => part.GetProperty("refusal").GetString(),
                             _ => throw new NotSupportedException("Unsupported OpenAI Responses message content."),
-                        }));
+                        };
+                        if (sentText?.Contains((id, index)) != true) contents.Add(new TextContent(text));
+                        if (part.TryGetProperty("annotations", out var annotations) && annotations.GetArrayLength() > 0)
+                            contents.Add(ProviderTools.Citations(annotations));
                     }
                     break;
                 case "function_call":
@@ -227,6 +232,11 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                     {
                         ProtectedData = String(item, "encrypted_content"), AdditionalProperties = new() { [ReasoningId] = id },
                     });
+                    break;
+                case "web_search_call":
+                case "file_search_call":
+                case "code_interpreter_call":
+                    contents.Add(ProviderTools.Content("openai", item.GetProperty("type").GetString()!, id, item));
                     break;
                 default:
                     throw new NotSupportedException($"Unsupported OpenAI Responses output item '{String(item, "type")}'.");
@@ -302,6 +312,10 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                     case "response.function_call_arguments.done":
                         break;
                     default:
+                        if (String(data, "type") is { } eventType && (eventType.StartsWith("response.web_search_call.", StringComparison.Ordinal)
+                            || eventType.StartsWith("response.file_search_call.", StringComparison.Ordinal)
+                            || eventType.StartsWith("response.code_interpreter_call.", StringComparison.Ordinal)))
+                            break;
                         throw new NotSupportedException($"Unsupported OpenAI Responses stream event '{String(data, "type")}'.");
                 }
             }

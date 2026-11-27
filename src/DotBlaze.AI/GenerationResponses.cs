@@ -7,7 +7,8 @@ public sealed record ImageResponse : AiResult<IReadOnlyList<GeneratedImage>>
     public ImageResponse(AiResult<IReadOnlyList<GeneratedImage>> response) : base(response.Value, response.Provider, response.Model, response.Usage) { }
     public IReadOnlyList<GeneratedImage> Images => Value;
     public GeneratedImage FirstImage() => Images.First();
-    public Task<string> Store(string? disk = null) => StoreAs(Guid.NewGuid().ToString("N") + ".png", disk);
+    public Task<string> Store(string? disk = null) => StoreAs(Guid.NewGuid().ToString("N")
+        + (FirstImage().MediaType switch { "image/jpeg" => ".jpg", "image/webp" => ".webp", _ => ".png" }), disk);
     public async Task<string> StoreAs(string path, string? disk = null)
     {
         var bytes = FirstImage().Data ?? throw new NotSupportedException("This provider returned an image URL. Download it explicitly before storing it.");
@@ -31,6 +32,7 @@ public sealed record AudioResponse : AiResult<byte[]>
 
 public sealed record TranscriptionResponse : AiResult<string>
 {
+    public IReadOnlyList<TranscriptSegment> Segments { get; init; } = [];
     public TranscriptionResponse(AiResult<string> response) : base(response.Value, response.Provider, response.Model, response.Usage) { }
     public string Text => Value;
     public override string ToString() => Text;
@@ -38,7 +40,7 @@ public sealed record TranscriptionResponse : AiResult<string>
 
 public sealed record EmbeddingsResponse : AiResult<IReadOnlyList<float[]>>
 {
-    public EmbeddingsResponse(AiResult<IReadOnlyList<float[]>> response) : base(response.Value, response.Provider, response.Model, response.Usage) { }
+    public EmbeddingsResponse(AiResult<IReadOnlyList<float[]>> response) : base(response.Value, response.Provider, response.Model, response.Usage) => Cached = response.Cached;
     public IReadOnlyList<float[]> Embeddings => Value;
 }
 

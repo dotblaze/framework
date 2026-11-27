@@ -279,6 +279,8 @@ Generators never overwrite an existing file unless you pass `--force` (`-f`).
 | `make:request Name` | `app/Http/Requests` | |
 | `make:middleware Name` | `app/Http/Middleware` | `--parameters`: implements `IParameterizedRouteMiddleware` (`role:admin,editor`). |
 | `make:provider Name` | `app/Providers` | |
+| `make:agent Name` | `app/Ai/Agents` | Named agent; requires the optional [AI SDK](ai-sdk.md) package. |
+| `make:tool Name` | `app/Ai/Tools` | Described function handler for registration with `AIFunctionFactory.Create`. |
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |
 | `make:listener Name` | `app/Listeners` | `--event=Name` (required), `--queued`. |

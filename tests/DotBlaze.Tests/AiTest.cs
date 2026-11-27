@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DotBlaze.Tests;
 
 [Collection("database")]
-public class AiTest
+public partial class AiTest
 {
     static Task<TestApp> App(Action<IServiceCollection>? configure = null, Dictionary<string, string?>? settings = null) => TestApp.Create(settings, configure: services =>
     {

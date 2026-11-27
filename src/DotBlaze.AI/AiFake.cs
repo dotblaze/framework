@@ -5,7 +5,10 @@ namespace DotBlaze.ArtificialIntelligence;
 
 public sealed record AiCall(string Operation, object Input, AiOptions? Options);
 public sealed record AiChatInput(IReadOnlyList<ChatMessage> Messages, ChatOptions? Options);
-public sealed record AgentPrompt(string Prompt, Type Agent, AiOptions? Options);
+public sealed record AgentPrompt(string Prompt, Type Agent, AiOptions? Options)
+{
+    public IReadOnlyList<AIContent> Attachments { get; init; } = [];
+}
 
 /// <summary>Strict, async-flow-local through Ai.Fake(). Unscripted requests fail instead of reaching a provider.</summary>
 public sealed class AiFake : IAi

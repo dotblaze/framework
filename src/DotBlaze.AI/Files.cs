@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.AI;
 
 namespace DotBlaze.ArtificialIntelligence;
 
@@ -72,6 +73,8 @@ public sealed class PendingFile
     internal PendingFile(BinarySource source) { this.source = source; filename = source.Filename; }
     public PendingFile As(string name) { filename = name; return this; }
     public PendingFile Purpose(string value) { purpose = value; return this; }
+    public async Task<DataContent> ToContent(string mediaType, CancellationToken cancellationToken = default) =>
+        new(await source.Read(cancellationToken), mediaType) { Name = filename };
     public async Task<StoredFile> Put(string? provider = null, CancellationToken cancellationToken = default) =>
         new(await Ai.Generate(new UploadAiFile(await source.Read(cancellationToken), filename, purpose), new(provider), cancellationToken));
 }
@@ -79,6 +82,7 @@ public sealed class PendingFile
 public sealed class FileReference(string id)
 {
     public string Id { get; } = id;
+    public HostedFileContent ToContent(string mediaType) => new(Id) { MediaType = mediaType };
     public async Task<StoredFile> Get(string? provider = null, CancellationToken cancellationToken = default) =>
         new(await Ai.Generate(new GetAiFile(Id), new(provider), cancellationToken));
     public async Task<byte[]> Download(string? provider = null, CancellationToken cancellationToken = default) =>

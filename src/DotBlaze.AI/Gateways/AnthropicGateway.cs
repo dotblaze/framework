@@ -28,13 +28,16 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                 if (message.Role != ChatRole.Assistant && message.Role != ChatRole.User && message.Role != ChatRole.Tool)
                     throw new NotSupportedException($"Unsupported chat role '{message.Role}'.");
                 AddMessage(history, message.Role == ChatRole.Assistant ? "assistant" : "user", "content",
-                    new JsonArray(message.Contents.Select(Block).ToArray()));
+                    new JsonArray(message.Contents.Where(c => !ProviderTools.IsMetadata(c)).Select(Block).ToArray()));
             }
             var body = new JsonObject
             {
                 ["model"] = options.ModelId, ["messages"] = history,
                 ["max_tokens"] = options.MaxOutputTokens ?? 4096, ["stream"] = stream,
             };
+            var container = messages.Select(m => m.AdditionalProperties?.TryGetValue("dotblaze.anthropic.container", out var value) == true ? value : null)
+                .LastOrDefault(value => value is not null);
+            if (container is not null) body["container"] = Node(container);
             var system = SystemText(messages, options);
             if (system.Count > 0) body["system"] = string.Join("\n", system.Select(p => p!["text"]!.GetValue<string>()));
             if (options.Temperature is { } temperature) body["temperature"] = temperature;
@@ -43,10 +46,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             if (options.StopSequences?.Count > 0) body["stop_sequences"] = Node(options.StopSequences);
             if (options.Tools?.Count > 0)
             {
-                body["tools"] = new JsonArray(Functions(options).Select(t => (JsonNode)new JsonObject
-                {
-                    ["name"] = t.Name, ["description"] = t.Description, ["input_schema"] = Node(t.JsonSchema),
-                }).ToArray());
+                body["tools"] = new JsonArray(options.Tools.Select(t => (JsonNode)ProviderTools.Anthropic(t)).ToArray());
                 var choice = options.ToolMode switch
                 {
                     NoneChatToolMode => new JsonObject { ["type"] = "none" },
@@ -72,7 +72,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             return request;
         }
 
-        static JsonNode Block(AIContent content) => content switch
+        static JsonNode Block(AIContent content) => ProviderTools.Replay(content, "anthropic") ?? content switch
         {
             TextContent t => new JsonObject { ["type"] = "text", ["text"] = t.Text },
             FunctionCallContent f => new JsonObject { ["type"] = "tool_use", ["id"] = f.CallId, ["name"] = f.Name, ["input"] = Node(f.Arguments ?? new Dictionary<string, object?>()) },
@@ -96,7 +96,12 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
         protected override ChatResponse ParseResponse(JsonElement response)
         {
             var contents = response.GetProperty("content").EnumerateArray().Select(Content).ToList();
-            return new(new ChatMessage(ChatRole.Assistant, contents) { MessageId = String(response, "id") })
+            return new(new ChatMessage(ChatRole.Assistant, contents)
+            {
+                MessageId = String(response, "id"),
+                AdditionalProperties = response.TryGetProperty("container", out var container) && container.ValueKind == JsonValueKind.Object
+                    ? new() { ["dotblaze.anthropic.container"] = container.GetProperty("id").GetString() } : null,
+            })
             {
                 ResponseId = String(response, "id"), ModelId = String(response, "model"),
                 FinishReason = Finish(response.GetProperty("stop_reason").GetString()),
@@ -107,9 +112,12 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
 
         static AIContent Content(JsonElement block) => block.GetProperty("type").GetString() switch
         {
-            "text" => new TextContent(block.GetProperty("text").GetString()),
+            "text" => ProviderTools.Text(block.GetProperty("text").GetString(), block),
             "tool_use" => new FunctionCallContent(block.GetProperty("id").GetString()!, block.GetProperty("name").GetString()!, Arguments(block.GetProperty("input"))),
             "thinking" => new TextReasoningContent(block.GetProperty("thinking").GetString()) { ProtectedData = block.GetProperty("signature").GetString() },
+            "server_tool_use" => ProviderTools.Content("anthropic", block.GetProperty("name").GetString()!, block.GetProperty("id").GetString()!, block),
+            "web_search_tool_result" or "code_execution_tool_result" or "bash_code_execution_tool_result" or "text_editor_code_execution_tool_result" =>
+                ProviderTools.Content("anthropic", block.GetProperty("type").GetString()!, block.GetProperty("tool_use_id").GetString()!, block, result: true),
             _ => throw new NotSupportedException($"Unsupported Anthropic response block '{String(block, "type")}'."),
         };
 
@@ -119,6 +127,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             string? id = null, model = null;
             JsonObject usage = new();
             ChatFinishReason? finish = null;
+            string? containerId = null;
             await foreach (var data in Events(stream, cancellationToken))
             {
                 switch (String(data, "type"))
@@ -127,6 +136,8 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                         var message = data.GetProperty("message");
                         id = message.GetProperty("id").GetString();
                         model = String(message, "model");
+                        if (message.TryGetProperty("container", out var initialContainer) && initialContainer.ValueKind == JsonValueKind.Object)
+                            containerId = String(initialContainer, "id");
                         if (message.TryGetProperty("usage", out var initial)) usage = JsonNode.Parse(initial.GetRawText())!.AsObject();
                         break;
                     case "content_block_start":
@@ -134,7 +145,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                         var pending = new PendingBlock(block);
                         blocks.Add(data.GetProperty("index").GetInt32(), pending);
                         if (pending.Type == "text" && String(block, "text") is { Length: > 0 } text)
-                            yield return Update([new TextContent(text)], id, model);
+                            yield return Update([ProviderTools.Text(text, block)], id, model);
                         break;
                     case "content_block_delta":
                         var current = blocks[data.GetProperty("index").GetInt32()];
@@ -147,6 +158,9 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                             case "input_json_delta": current.Json.Append(delta.GetProperty("partial_json").GetString()); break;
                             case "thinking_delta": current.Thinking.Append(delta.GetProperty("thinking").GetString()); break;
                             case "signature_delta": current.Signature.Append(delta.GetProperty("signature").GetString()); break;
+                            case "citations_delta":
+                                yield return Update([ProviderTools.Citations(delta.GetProperty("citation"))], id, model);
+                                break;
                             default: throw new NotSupportedException($"Unsupported Anthropic stream delta '{String(delta, "type")}'.");
                         }
                         break;
@@ -162,11 +176,20 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                         }
                         else if (completed.Type == "thinking")
                             yield return Update([new TextReasoningContent(completed.Thinking.ToString()) { ProtectedData = completed.Signature.ToString() }], id, model);
+                        else if (completed.Type == "server_tool_use" || completed.Type.EndsWith("_tool_result", StringComparison.Ordinal))
+                        {
+                            var hosted = JsonNode.Parse(completed.Block.GetRawText())!.AsObject();
+                            if (completed.Json.Length > 0) hosted["input"] = JsonNode.Parse(completed.Json.ToString());
+                            yield return Update([Content(JsonSerializer.SerializeToElement(hosted))], id, model);
+                        }
                         else if (completed.Type != "text")
                             throw new NotSupportedException($"Unsupported Anthropic stream block '{completed.Type}'.");
                         break;
                     case "message_delta":
-                        if (String(data.GetProperty("delta"), "stop_reason") is { } reason) finish = Finish(reason);
+                        var messageDelta = data.GetProperty("delta");
+                        if (String(messageDelta, "stop_reason") is { } reason) finish = Finish(reason);
+                        if (messageDelta.TryGetProperty("container", out var nextContainer) && nextContainer.ValueKind == JsonValueKind.Object)
+                            containerId = String(nextContainer, "id");
                         if (data.TryGetProperty("usage", out var counts))
                             foreach (var count in counts.EnumerateObject()) usage[count.Name] = Node(count.Value);
                         break;
@@ -174,6 +197,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                         if (id is null || blocks.Count > 0 || finish is null) throw new InvalidDataException("Anthropic returned an incomplete message.");
                         var final = Update([new UsageContent(Usage(JsonSerializer.SerializeToElement(usage)))], id, model);
                         final.FinishReason = finish;
+                        if (containerId is not null) final.AdditionalProperties = new() { ["dotblaze.anthropic.container"] = containerId };
                         yield return final;
                         yield break;
                     case "ping": break;
@@ -193,6 +217,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             "end_turn" or "stop_sequence" => ChatFinishReason.Stop,
             "tool_use" => ChatFinishReason.ToolCalls,
             "max_tokens" => ChatFinishReason.Length,
+            "pause_turn" => throw new InvalidDataException("Anthropic paused its server-tool run before completion."),
             null => throw new JsonException("Anthropic did not return a stop reason."),
             _ => new(reason),
         };

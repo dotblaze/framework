@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DotBlaze.Tests;
 
 [Collection("database")]
-public class AiGatewayTest
+public partial class AiGatewayTest
 {
     sealed record Sent(Uri Uri, JsonElement Body, Dictionary<string, string> Headers);
 

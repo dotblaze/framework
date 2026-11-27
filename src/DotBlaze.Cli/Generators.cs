@@ -93,6 +93,8 @@ internal static partial class Generators
 {
     public static readonly Dictionary<string, Generator> All = new()
     {
+        ["make:agent"] = new("Create an AI agent (requires DotBlaze.AI)", "make:agent <Name>", [], true, Agent),
+        ["make:tool"] = new("Create an AI function tool (requires DotBlaze.AI)", "make:tool <Name>", [], true, Tool),
         ["make:auth"] = new("Login, registration, password reset, and email verification (controllers, requests, views, routes)", "make:auth [--force]", [], false, Auth),
         ["make:command"] = new("Create a console command", "make:command <Name> [--command=app:name]", ["command"], true, Command),
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
@@ -111,6 +113,43 @@ internal static partial class Generators
         ["make:request"] = new("Create a form request", "make:request <Name>", [], true, Request),
         ["make:seeder"] = new("Create a seeder", "make:seeder <Name>", [], true, Seeder),
     };
+
+    static bool Agent(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Ai/Agents", "Ai.Agents");
+        return c.Write(path, $$"""
+            using DotBlaze.ArtificialIntelligence;
+
+            namespace {{ns}};
+
+            public sealed class {{name}} : Agent<{{name}}>
+            {
+                public override string Instructions { get; init; } = "You are a helpful assistant.";
+            }
+
+            """);
+    }
+
+    static bool Tool(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Ai/Tools", "Ai.Tools");
+        return c.Write(path, $$"""
+            using System.ComponentModel;
+
+            namespace {{ns}};
+
+            public sealed class {{name}}
+            {
+                [Description("Describe what this tool does.")]
+                public string Handle([Description("The input to process.")] string input)
+                {
+                    ArgumentException.ThrowIfNullOrWhiteSpace(input);
+                    return input;
+                }
+            }
+
+            """);
+    }
 
     static bool Command(MakeContext c)
     {

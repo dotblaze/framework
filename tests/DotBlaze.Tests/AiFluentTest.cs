@@ -203,6 +203,36 @@ public class AiFluentTest
     }
 
     [Fact]
+    public async Task Fluent_media_extensions_keep_attachments_segments_embedding_groups_and_metadata()
+    {
+        var app = await App();
+        await app.Run(async () =>
+        {
+            var photo = new DataContent(new byte[] { 1, 2 }, "image/png");
+            AiImage.Fake([3, 4]);
+            await AiImage.Of("edit").Attachments(photo).Generate();
+            AiImage.AssertGenerated(r => r.Attachments.Count == 1 && r.Attachments[0] == photo);
+            var transcript = Transcription.Fake();
+            transcript.Respond(new DiarizedTranscript("hello", [new("A", "hello", 0, 1)]));
+            var spoken = await Transcription.FromBytes([1, 2], "meeting.wav").Diarize().Generate();
+            Assert.Equal("hello", spoken.Text);
+            Assert.Equal("A", Assert.Single(spoken.Segments).Speaker);
+            Embeddings.Fake((IReadOnlyList<float[]>)[new float[] { .1f, .2f }]);
+            await Embeddings.ForContent(new TextContent("photo"), photo).Dimensions(2).Cache(TimeSpan.FromMinutes(1)).Generate();
+            Embeddings.AssertGenerated(r => r.ContentInputs!.Count == 1 && r.ContentInputs[0].Count == 2 && r.CacheDuration == TimeSpan.FromMinutes(1));
+            var stores = Stores.Fake();
+            stores.Respond(new AiVectorStore("s", "Knowledge", "completed"));
+            stores.Respond(new VectorStoreFile("f", "completed"));
+            stores.Respond<IReadOnlyList<VectorSearchResult>>([]);
+            var store = await Stores.Create("Knowledge", provider: "archive");
+            await store.Add(Files.Document.FromId("f"), attributes: new Dictionary<string, object> { ["tenant"] = "a" });
+            await store.Search("q", filter: new("tenant", "a"));
+            stores.AssertCalled("vector_stores", c => c.Input is AddVectorStoreFile { Attributes: not null } r && (string)r.Attributes["tenant"] == "a");
+            stores.AssertCalled("vector_stores", c => c.Input is SearchVectorStore { Filter.Key: "tenant" });
+        });
+    }
+
+    [Fact]
     public async Task Generation_deadlines_cancel_the_underlying_operation()
     {
         var slow = new SlowAi();

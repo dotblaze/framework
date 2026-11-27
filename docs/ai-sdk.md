@@ -7,8 +7,11 @@
     - [Custom Gateways](#custom-gateways)
 - [Agents](#agents)
 - [Conversations](#conversations)
+- [Attachments](#attachments)
+- [Agent Middleware](#agent-middleware)
 - [Structured Output and Classification](#structured-output)
 - [Tools and MCP](#tools)
+    - [Provider-hosted Tools](#provider-tools)
     - [Defining a Tool Class](#defining-a-tool-class)
     - [Registering Tools on an Agent](#registering-agent-tools)
     - [Calling an Agent with Tools](#calling-agent-tools)
@@ -100,7 +103,14 @@ public class AiConfig : ConfigFile
             {
                 driver = "gemini",
                 key = Env("GEMINI_API_KEY"),
-                models = new { text = "gemini-2.5-flash" },
+                models = new
+                {
+                    text = "gemini-2.5-flash",
+                    images = "gemini-2.5-flash-image",
+                    audio = "gemini-2.5-flash-preview-tts",
+                    transcription = "gemini-2.5-flash",
+                    embeddings = "gemini-embedding-2",
+                },
             },
             local = new
             {
@@ -143,10 +153,10 @@ The fluent classes use the same validation, provider selection, failover, and us
 
 | Connection | Supported operations |
 |---|---|
-| OpenAI | Responses API agents/tools/structured output/streaming/classification; images, speech, transcription, embeddings, files, vector stores through their dedicated endpoints |
+| OpenAI | Responses API agents/tools/structured output/streaming/classification; hosted web/file search and code execution; images/edits, speech, transcription/diarization, embeddings, files, vector stores |
 | OpenAI-compatible | Chat Completions agents/tools/structured output/streaming/classification, plus generation/storage endpoints implemented by your provider |
-| Anthropic (native Messages API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, image/PDF inputs |
-| Gemini (native generateContent API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, inline media/file URI inputs supported by the model |
+| Anthropic (native Messages API) | Chat, function/MCP tools, hosted web search/code execution, structured output, streaming, chat-based classification, image/PDF inputs |
+| Gemini (native generateContent API) | Chat, function/MCP tools, hosted web/file search/code execution, structured output, streaming, classification; image generation/editing, PCM/WAV speech, transcription, text/multimodal embeddings |
 | Cohere | Reranking |
 | Keyed `IAiGateway` | Custom configurable chat drivers, reusable across named providers |
 | Keyed `IChatClient` | Chat, tools, structured output, classification, streaming, subject to the adapter's capabilities |
@@ -177,7 +187,7 @@ var gemini = await Ai.Agent("Answer concisely.")
     .Prompt("Explain dependency injection.", provider: "gemini");
 ```
 
-These gateways use `HttpClient` against the native APIs:
+These gateways use `HttpClient` against the native APIs. The named `DotBlaze.AI` client's timeout covers both headers and the complete response body for chat, media, retrieval, and storage:
 
 | Driver | Gateway / chat endpoint | Default base URL | Authentication |
 |---|---|---|---|
@@ -200,7 +210,7 @@ OpenAI Responses maps `Reasoning.Effort` and requests concise/detailed provider 
 
 Provider-managed continuation tokens (`previous_response_id` / conversation IDs), background responses, and `RawRepresentationFactory` are unsupported by these HTTP gateways. Use `Agent.Continue()` for database-backed continuation. Non-streamed `ChatResponse.RawRepresentation` contains the provider's JSON as a `JsonElement`, and HTTP failures surface as `HttpRequestException`.
 
-Native gateway support currently covers the chat operations in the matrix. Gemini image/audio/embedding generation and native file/store management are not included; select a supported generation provider or register an `IAiGenerator` for those operations.
+Gemini generation uses `generateContent` and `batchEmbedContents`. Gemini file/store management is not included; native file search accepts store names created with Google's APIs. Models must support the selected endpoint and feature. The configured model names can be changed independently for every feature.
 
 <a name="custom-gateways"></a>
 
@@ -259,7 +269,7 @@ company = new
 },
 ```
 
-Call it with `provider: "company"`. Multiple provider entries may select the same driver with different URLs, credentials, headers, or models. All built-in chat gateways read the optional `headers` section for custom request headers. A Responses API proxy can reuse `OpenAiGateway`; a Chat Completions proxy should reuse `OpenAiCompatibleGateway`.
+Call it with `provider: "company"`. Multiple provider entries may select the same driver with different URLs, credentials, headers, or models. All built-in chat and generation/storage requests read the optional `headers` section for custom request headers. A Responses API proxy can reuse `OpenAiGateway`; a Chat Completions proxy should reuse `OpenAiCompatibleGateway`.
 
 For a different wire protocol, return your own `IChatClient` implementation from the gateway. The implementations in `src/DotBlaze.AI/Gateways/OpenAiGateway.cs`, `OpenAiCompatibleGateway.cs`, `AnthropicGateway.cs`, and `GeminiGateway.cs` show message/tool mapping, JSON Schema output, SSE parsing, and usage translation. A gateway performs one provider step; it should not run tools or implement its own agent loop. Respect cancellation, preserve tool-call IDs and provider metadata needed on subsequent steps, and propagate failures instead of returning an empty successful response. Normalize transport failures to `HttpRequestException` with the HTTP status code so the manager can apply its transient-error failover rules.
 
@@ -278,6 +288,8 @@ var usage = response.Usage;
 ```
 
 Define a named agent using the same self-typed pattern as DotBlaze models:
+
+Generate the class with `dotblaze make:agent SalesCoach`. Tools can be generated with `dotblaze make:tool SumTool`. These write to `app/Ai/Agents` and `app/Ai/Tools`; install `DotBlaze.AI` before compiling the agent. Nested names and the usual `--force` behavior are supported.
 
 ```csharp
 public sealed class SalesCoach : Agent<SalesCoach>
@@ -322,6 +334,64 @@ Concurrent updates retain a `version` check: a stale completion throws rather th
 
 Without `ForUser` or `Continue`, prompts are independent. Supply explicit history with `WithMessages(IEnumerable<ChatMessage>)`, including .NET image/document content where the provider supports it. Explicit history and stored conversations cannot be combined. Use a separate agent instance for each conversation.
 
+### Context limits and conversation management
+
+Limit the number of **prior user turns** sent to the model:
+
+```csharp
+var response = await SalesCoach.Make()
+    .Continue(conversationId, userId)
+    .WithContextLimit(20)
+    .Prompt("Continue.");
+```
+
+Alternatively, override `public override int? MaxConversationTurns => 20;` on the agent. The default is `null` for compatibility. A turn includes all its tool calls, results, and assistant messages; trimming never separates a result from its call. System/developer instructions are retained. The database store loads only the retained turns, while the full history stays in the database and message sequences continue from the original count. This is a turn limit, not a token counter: one very large turn still needs application-level size limits.
+
+The injected store provides owner- and agent-scoped listing, message pagination, and transactional deletion:
+
+```csharp
+var store = ServiceScope.Current.GetRequiredService<IConversationStore>();
+var agentType = typeof(SalesCoach).FullName!;
+var conversations = await store.Paginate(userId, agentType, perPage: 20, page: 1);
+var messages = await store.PaginateMessages(conversationId, userId, agentType, perPage: 25);
+await store.Delete(conversationId, userId, agentType);
+```
+
+These return DotBlaze `Paginator<T>` values. Conversations are newest-updated first; messages are newest-sequence first, including when timestamps match. Page sizes are 1–100. Deletion removes the conversation and its messages together and rejects a concurrent update. A different owner or agent cannot read or delete the conversation. Custom stores may implement the new management methods; their defaults throw `NotSupportedException`. `LoadRecent` defaults to loading and trimming for existing custom stores; override it for efficient bounded reads.
+
+<a name="attachments"></a>
+
+## Attachments
+
+`Prompt`, `Structured<T>`, `Stream`, `Queue`, and `BroadcastOnQueue` accept an `attachments` argument. It belongs to the current user message and works with `ForUser` and `Continue`:
+
+```csharp
+var pdf = await Files.Document.FromStorage("manual.pdf").ToContent("application/pdf");
+var image = new DataContent(await File.ReadAllBytesAsync("photo.png"), "image/png");
+var response = await SalesCoach.Make().ForUser(userId)
+    .Prompt("Summarize this document and image.", attachments: [pdf, image]);
+
+await SalesCoach.Make().Continue(response.ConversationId!, userId)
+    .Queue("Check this version.", attachments: [pdf]).OnQueue("ai");
+```
+
+Use `DataContent` for bytes, `UriContent` for a provider-readable URL, or `Files.Document.FromId(id).ToContent(mediaType)` for a hosted file. Support varies by provider; hosted OpenAI file IDs are not Gemini file URIs. File sources are read by `ToContent` before dispatch, and inline bytes are serialized into the queue payload. Validate upload sizes in the application. Attachments are stored with completed turns; abandoned streams are not saved.
+
+<a name="agent-middleware"></a>
+
+## Agent Middleware
+
+Override `Middleware()` to wrap the complete agent tool loop using standard .NET `DelegatingChatClient` implementations:
+
+```csharp
+public override IEnumerable<Func<IChatClient, IChatClient>> Middleware() =>
+[
+    inner => new RequestLoggingClient(inner, logger),
+];
+```
+
+`RequestLoggingClient` is an application class derived from `DelegatingChatClient`. Override `GetResponseAsync` and `GetStreamingResponseAsync` for the paths you need. Wrappers run outermost-first in declaration order, once around the whole tool loop, and must forward cancellation. Their disposal owns the inner client. Queued named agents recreate their middleware through the agent's DI constructor and `Middleware()` method. Structured-output validation and conversation persistence still happen after the pipeline completes successfully.
+
 <a name="structured-output"></a>
 
 ## Structured Output and Classification
@@ -346,6 +416,34 @@ Classification uses a chat model with a constrained label schema and rejects lab
 ## Tools and MCP
 
 Tools give the model access to your application's code. A tool is an ordinary C# method wrapped with `AIFunctionFactory.Create`. The wrapper exposes its name, description, and argument schema to the model; the agent invokes the method when the model requests it.
+
+<a name="provider-tools"></a>
+
+### Provider-hosted Tools
+
+The installed `Microsoft.Extensions.AI` types also enable tools executed by the provider:
+
+```csharp
+public override IEnumerable<AITool> Tools() =>
+[
+    new HostedWebSearchTool(),
+    new HostedFileSearchTool
+    {
+        Inputs = [new HostedVectorStoreContent("vs_123")],
+        MaximumResultCount = 5,
+    },
+    new HostedCodeInterpreterTool
+    {
+        Inputs = [new HostedFileContent("file_123")],
+    },
+];
+```
+
+This complete combination targets OpenAI. Anthropic supports web search and code execution without `Inputs`; it does not offer this file-search tool. Gemini supports all three, with `fileSearchStores/...` names, no `MaximumResultCount`, and no code-execution `Inputs`. OpenAI-compatible Chat Completions rejects hosted tools. Function/MCP tools can still be included on the same agent when the provider/model supports the combination.
+
+Tool constructors accept provider-specific `AdditionalProperties`, such as OpenAI file-search `filters` (`new VectorSearchFilter("tenant", "a").ToProviderFilter()`) or Gemini `metadataFilter`. The tool type/name cannot be overridden. Hosted results are represented by `ToolCallContent` / `ToolResultContent`, never executed as local functions, and their provider payloads survive stored continuation. Inspect `AdditionalProperties["dotblaze.provider.openai"]` (or `anthropic` / `gemini`) for those payloads, and `AdditionalProperties["dotblaze.citations"]` on response content for citations/grounding.
+
+Anthropic code containers are retained in conversation metadata. A `pause_turn` server-tool response fails explicitly rather than storing an unfinished answer; automatic resumption of those long-running server-tool turns is not provided.
 
 The examples below use this application layout. Replace `App` with your application's root namespace:
 
@@ -726,6 +824,23 @@ return TypedResults.ServerSentEvents(
 
 For remembered streams, the agent's `ConversationId` becomes available after full enumeration.
 
+### Vercel AI SDK and AG-UI
+
+Return a protocol adapter from a minimal API or MVC controller:
+
+```csharp
+return SalesCoach.Make()
+    .Stream(prompt, cancellationToken: httpContext.RequestAborted)
+    .UsingVercelDataProtocol();
+
+// Or, for an AG-UI client:
+return SalesCoach.Make()
+    .Stream(prompt, cancellationToken: httpContext.RequestAborted)
+    .UsingAgentUserInteractionProtocol(threadId: conversationId, runId: runId);
+```
+
+The adapters send SSE with text/reasoning start-delta-end events, tool input/results, step boundaries, and terminal success/error events. Vercel responses include `x-vercel-ai-ui-message-stream: v1` and `[DONE]`. AG-UI responses include `RUN_STARTED` and `RUN_FINISHED` or `RUN_ERROR`. Usage and citations use Vercel `data-*` events or AG-UI `CUSTOM` events. Exceptions produce a generic error rather than exposing provider details; disconnects cancel enumeration. These are output adapters: the application reads/validates the frontend request and supplies its prompt/history. Optional message/thread/run IDs describe the frontend protocol and do not authorize database conversation access.
+
 <a name="generation"></a>
 
 ## Images, Audio, and Retrieval
@@ -763,6 +878,58 @@ All generation builders support `Timeout(seconds)` for a deadline covering input
 
 Image and audio responses provide `Store()` with a generated filename and `StoreAs(path, disk)` using DotBlaze's [filesystem](filesystem.md). Image storage requires inline `Data`; provider URLs must be downloaded explicitly.
 
+### Reference images and speaker transcripts
+
+Reference images use the same inline `DataContent` type as chat:
+
+```csharp
+var reference = new DataContent(await File.ReadAllBytesAsync("photo.png"), "image/png");
+var edited = await Image.Of("Make the background blue.")
+    .Attachments(reference).Generate(provider: "openai");
+await edited.Store();
+
+var meeting = await Transcription.FromStorage("meeting.wav").Diarize()
+    .Generate(provider: "openai", model: "gpt-4o-transcribe-diarize");
+foreach (var segment in meeting.Segments)
+    Console.WriteLine($"{segment.Start:F1}-{segment.End:F1} {segment.Speaker}: {segment.Text}");
+```
+
+OpenAI reference images use multipart `images/edits`; PNG, JPEG, and WebP are accepted. `Diarize` uses `diarized_json` and automatic chunking, retains the plain `Text`, and adds speaker/start/end segments. A configured transcription model overrides the built-in default, so select a diarization-capable model explicitly when configuration normally uses Whisper. OpenAI-compatible endpoints must implement these operations; Gemini does not implement speaker diarization.
+
+### Native Gemini media
+
+```csharp
+var image = await Image.Of("A mountain").Landscape().Generate(provider: "gemini");
+var edited = await Image.Of("Make the background blue.").Attachments(reference)
+    .Generate(provider: "gemini");
+var speech = await Audio.Of("Welcome.").Voice("Kore").Format("wav")
+    .Generate(provider: "gemini");
+var text = await Transcription.FromStorage("meeting.wav").Generate(provider: "gemini");
+```
+
+Use a `gemini` driver provider configured with models supporting `generateContent` for the respective operation. Images support square/portrait/landscape aspect ratios, one image request, and automatic quality. Speech supports `pcm` or `wav` (set the format explicitly); WAV includes a header matching the returned PCM sample rate. The default voice maps to Kore. MP3 encoding and image quality levels are rejected rather than silently ignored.
+
+### Multimodal embeddings and caching
+
+Each content group produces one vector, retaining input order:
+
+```csharp
+var vectors = await Embeddings.ForContents(
+[
+    [new TextContent("A cat"), reference],
+    [new TextContent("A dog")],
+]).Dimensions(768).Cache(TimeSpan.FromHours(1))
+  .Generate(provider: "gemini", model: "gemini-embedding-2");
+
+// One vector for one combined text/image input:
+var single = await Embeddings.ForContent(new TextContent("A cat"), reference)
+    .Generate(provider: "gemini", model: "gemini-embedding-2");
+```
+
+Text, inline media, and provider-readable media URIs are accepted by multimodal Gemini models, within the model's input limits. OpenAI embeddings remain text-only. Returned vector counts, dimensions, and finite values are checked.
+
+Both text and multimodal embedding builders support `Cache(duration, store: "redis")`; omitting `store` uses DotBlaze's default cache. Cache keys hash the provider configuration/account, model, dimensions, and inputs. Cache hits set `Cached = true`, have no billable `Usage`, and do not emit a provider usage event. Use a shared cache store when results should be reused across workers. Strict AI fakes bypass the real manager/cache pipeline.
+
 <a name="files"></a>
 
 ## Files and Vector Stores
@@ -791,6 +958,15 @@ Indexing is asynchronous at the provider: inspect store status before searching.
 `store.Add(Files.Document.FromPath("manual.pdf"))` uploads and attaches a document using the store's provider. Removing a file from a store does not delete the upload unless you pass `deleteFile: true`.
 
 Store and uploaded-file instances retain their provider for subsequent operations. When starting from a remote ID, supply the provider/account that created it.
+
+Attach file metadata and filter search results on the provider:
+
+```csharp
+await store.Add(file.Id, attributes: new Dictionary<string, object> { ["tenant"] = "a", ["year"] = 2026 });
+var matches = await store.Search("refund policy", filter: new VectorSearchFilter("tenant", "a"));
+```
+
+Filters support `eq`, `ne`, `gt`, `gte`, `lt`, and `lte`. Metadata values are numbers, booleans, or strings up to 512 characters, with at most 16 file attributes. Filters are sent as provider-side `filters`, not applied after retrieval. The same `ToProviderFilter()` representation can be used with `HostedFileSearchTool`.
 
 <a name="queues"></a>
 

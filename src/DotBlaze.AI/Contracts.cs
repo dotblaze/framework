@@ -31,7 +31,10 @@ public interface IAiGateway
     IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null);
 }
 
-public record AiResult<T>(T Value, string Provider, string? Model = null, UsageDetails? Usage = null);
+public record AiResult<T>(T Value, string Provider, string? Model = null, UsageDetails? Usage = null)
+{
+    public bool Cached { get; init; }
+}
 public sealed record AiUsageRecorded(string Provider, string Operation, string? Model, UsageDetails? Usage, TimeSpan Duration);
 
 public abstract record AiRequest
@@ -45,6 +48,7 @@ public abstract record AiRequest<T> : AiRequest;
 
 public sealed record GenerateImages(string Prompt, int Count = 1, string Size = "1024x1024", string? Quality = null) : AiRequest<IReadOnlyList<GeneratedImage>>
 {
+    public IReadOnlyList<DataContent> Attachments { get; init; } = [];
     public override string Operation => "images";
     public override void Validate()
     {
@@ -53,10 +57,16 @@ public sealed record GenerateImages(string Prompt, int Count = 1, string Size = 
         ArgumentOutOfRangeException.ThrowIfLessThan(Count, 1);
         if (Quality is not (null or "auto" or "low" or "medium" or "high"))
             throw new ArgumentException("Image quality must be auto, low, medium, or high.", nameof(Quality));
+        foreach (var image in Attachments)
+            if (image is null || image.Data.IsEmpty || image.MediaType is not ("image/png" or "image/jpeg" or "image/webp"))
+                throw new ArgumentException("Reference images must contain PNG, JPEG, or WebP data.", nameof(Attachments));
     }
 }
 
-public sealed record GeneratedImage(byte[]? Data = null, string? Url = null);
+public sealed record GeneratedImage(byte[]? Data = null, string? Url = null)
+{
+    public string MediaType { get; init; } = "image/png";
+}
 
 public sealed record GenerateSpeech(string Text, string Voice = "alloy", string Format = "mp3", string? Instructions = null) : AiRequest<byte[]>
 {
@@ -81,15 +91,45 @@ public sealed record TranscribeAudio(byte[] Data, string Filename, string? Langu
     }
 }
 
+public sealed record TranscribeSpeakers(byte[] Data, string Filename, string? Language = null) : AiRequest<DiarizedTranscript>
+{
+    public override string Operation => "transcription";
+    public override void Validate() => new TranscribeAudio(Data, Filename, Language).Validate();
+}
+
+public sealed record TranscriptSegment(string Speaker, string Text, double Start, double End);
+public sealed record DiarizedTranscript(string Text, IReadOnlyList<TranscriptSegment> Segments);
+
 public sealed record GenerateEmbeddings(IReadOnlyList<string> Inputs, int? Dimensions = null) : AiRequest<IReadOnlyList<float[]>>
 {
+    /// <summary>Each group produces one vector. Use either text Inputs or ContentInputs.</summary>
+    public IReadOnlyList<IReadOnlyList<AIContent>>? ContentInputs { get; init; }
+    public TimeSpan? CacheDuration { get; init; }
+    public string? CacheStore { get; init; }
+    public int InputCount => ContentInputs?.Count ?? Inputs.Count;
     public override string Operation => "embeddings";
     public override void Validate()
     {
         ArgumentNullException.ThrowIfNull(Inputs);
-        ArgumentOutOfRangeException.ThrowIfZero(Inputs.Count);
+        ArgumentOutOfRangeException.ThrowIfZero(InputCount);
+        if (ContentInputs is not null)
+        {
+            if (Inputs.Count > 0) throw new ArgumentException("Use either text inputs or content inputs.");
+            foreach (var parts in ContentInputs)
+            {
+                if (parts is null || parts.Count == 0) throw new ArgumentException("Embedding content cannot be empty.");
+                foreach (var part in parts)
+                {
+                    if (part is TextContent text) Required(text.Text, nameof(ContentInputs));
+                    else if (part is DataContent data && !data.Data.IsEmpty) Required(data.MediaType, nameof(ContentInputs));
+                    else if (part is UriContent uri) Required(uri.MediaType, nameof(ContentInputs));
+                    else throw new ArgumentException("Embedding content must be text, inline data, or a media URI.");
+                }
+            }
+        }
         foreach (var input in Inputs) Required(input, nameof(Inputs));
         if (Dimensions is { } dimensions) ArgumentOutOfRangeException.ThrowIfLessThan(dimensions, 1);
+        if (CacheDuration is { } ttl && ttl <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(CacheDuration));
     }
 }
 
@@ -164,8 +204,19 @@ public sealed record DeleteVectorStore(string Id) : AiRequest<bool>
 
 public sealed record AddVectorStoreFile(string StoreId, string FileId) : AiRequest<VectorStoreFile>
 {
+    public IReadOnlyDictionary<string, object>? Attributes { get; init; }
     public override string Operation => "vector_stores";
-    public override void Validate() { Required(StoreId, nameof(StoreId)); Required(FileId, nameof(FileId)); }
+    public override void Validate()
+    {
+        Required(StoreId, nameof(StoreId)); Required(FileId, nameof(FileId));
+        if (Attributes?.Count > 16) throw new ArgumentException("Vector store files support at most 16 attributes.");
+        foreach (var (key, value) in Attributes ?? new Dictionary<string, object>())
+        {
+            Required(key, nameof(Attributes));
+            if (key.Length > 64) throw new ArgumentException("Attribute keys cannot exceed 64 characters.");
+            VectorSearchFilter.ValidateValue(value);
+        }
+    }
 }
 
 public sealed record RemoveVectorStoreFile(string StoreId, string FileId) : AiRequest<bool>
@@ -176,15 +227,41 @@ public sealed record RemoveVectorStoreFile(string StoreId, string FileId) : AiRe
 
 public sealed record SearchVectorStore(string StoreId, string Query, int Limit = 10) : AiRequest<IReadOnlyList<VectorSearchResult>>
 {
+    public VectorSearchFilter? Filter { get; init; }
     public override string Operation => "vector_stores";
     public override void Validate()
     {
         Required(StoreId, nameof(StoreId));
         Required(Query, nameof(Query));
         if (Limit is < 1 or > 50) throw new ArgumentOutOfRangeException(nameof(Limit));
+        Filter?.Validate();
     }
 }
 
 public sealed record AiVectorStore(string Id, string Name, string Status);
 public sealed record VectorStoreFile(string Id, string Status);
 public sealed record VectorSearchResult(string FileId, string Filename, double Score, string Text);
+
+public sealed record VectorSearchFilter(string Key, object Value, string Operator = "eq")
+{
+    public void Validate()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(Key);
+        if (Operator is not ("eq" or "ne" or "gt" or "gte" or "lt" or "lte"))
+            throw new ArgumentException("Filter operator must be eq, ne, gt, gte, lt, or lte.");
+        ValidateValue(Value);
+    }
+    internal static void ValidateValue(object? value)
+    {
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(value);
+        if (json.ValueKind is not (System.Text.Json.JsonValueKind.String or System.Text.Json.JsonValueKind.Number
+            or System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+            || (json.ValueKind == System.Text.Json.JsonValueKind.String && json.GetString()!.Length > 512))
+            throw new ArgumentException("Metadata values must be numbers, booleans, or strings up to 512 characters.");
+    }
+    public object ToProviderFilter()
+    {
+        Validate();
+        return new { type = Operator, key = Key, value = Value };
+    }
+}
