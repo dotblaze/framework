@@ -66,7 +66,7 @@ The template's `RouteServiceProvider` calls `Web.Map()` from `routes/web.cs` dur
 
 ### Web Server or Console Command
 
-If the first command line argument is not an option (`--x` or `x=y`) it is treated as a command name; for a built-in command (for example `dotnet run -- migrate`), `Run` executes that command inside a new service scope, sets the process exit code, and returns. The web server is not started, so hosted services (including the in-app queue worker) do not run. See [Console Commands](console.md).
+If the first command line argument is not an option (`--x` or `x=y`) it is treated as a command name; for a built-in command (for example `dotblaze migrate`), `Run` executes that command inside a new service scope, sets the process exit code, and returns. The web server is not started, so hosted services (including the in-app queue worker) do not run. See [Console Commands](console.md).
 
 Otherwise `Run` starts the web server and begins handling requests.
 

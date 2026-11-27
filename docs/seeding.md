@@ -92,20 +92,20 @@ public class CountrySeeder(IHttpClientFactory http) : Seeder
 Run the `DatabaseSeeder`:
 
 ```shell
-dotnet run -- db:seed
+dotblaze db:seed
 ```
 
 Run a specific seeder by class name. If two seeders in different namespaces share a name, use the full name (`App.Database.Seeders.PostSeeder`):
 
 ```shell
-dotnet run -- db:seed --class=PostSeeder
+dotblaze db:seed --class=PostSeeder
 ```
 
 Seed right after migrating:
 
 ```shell
-dotnet run -- migrate --seed
-dotnet run -- migrate:fresh --seed
+dotblaze migrate --seed
+dotblaze migrate:fresh --seed
 ```
 
 > [!NOTE]

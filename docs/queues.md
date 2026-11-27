@@ -477,7 +477,7 @@ By default the first job that fails for good cancels the batch: `Catch` is dispa
 The worker processes jobs from the `database` driver until you stop it. Running it on a connection with another driver, such as `sync`, throws an `InvalidOperationException`:
 
 ```shell
-dotnet run -- queue:work
+dotblaze queue:work
 ```
 
 | Option | Description |
@@ -505,7 +505,7 @@ The worker is a long-running process that loads your code once. Restart it after
 After each job, the worker starts again from the first queue in `--queue`, so a job from the second queue only runs when the first is empty:
 
 ```shell
-dotnet run -- queue:work --queue=high,default
+dotblaze queue:work --queue=high,default
 ```
 
 <a name="running-the-worker-inside-the-web-app"></a>
@@ -644,13 +644,13 @@ Scaling down asks the newest workers to stop: each one finishes its current job 
 ### Running the Queue Manager
 
 ```shell
-dotnet run -- queue:manager
+dotblaze queue:manager
 ```
 
 The manager prints each worker's output prefixed with its supervisor, queues, and process id, and logs every scaling step and restart. In another terminal, `queue:manager:status` shows the running managers, with the workers, waiting jobs, and average run time of every queue:
 
 ```shell
-dotnet run -- queue:manager:status
+dotblaze queue:manager:status
 ```
 
 ```text
@@ -714,10 +714,10 @@ With the `database` driver, `Failed` runs once, after the last attempt; an excep
 ### Retrying Failed Jobs
 
 ```shell
-dotnet run -- queue:failed          # list failed jobs
-dotnet run -- queue:retry 5         # push failed job #5 back onto its queue connection
-dotnet run -- queue:retry all       # push all failed jobs back
-dotnet run -- queue:flush           # delete all failed jobs
+dotblaze queue:failed          # list failed jobs
+dotblaze queue:retry 5         # push failed job #5 back onto its queue connection
+dotblaze queue:retry all       # push all failed jobs back
+dotblaze queue:flush           # delete all failed jobs
 ```
 
 A retried job starts again with a fresh attempt count.

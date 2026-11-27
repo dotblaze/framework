@@ -133,7 +133,7 @@ Only actions that exist as public methods on the controller are registered, so a
 The `route:list` command prints every registered route with its verbs, URI, name, action, and middleware:
 
 ```shell
-dotnet run -- route:list
+dotblaze route:list
 ```
 
 <a name="route-parameters"></a>

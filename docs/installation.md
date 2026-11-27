@@ -73,19 +73,19 @@ The new application references the `DotBlaze` package from nuget.org, at the sam
 Create the SQLite database by running the migrations, build the frontend assets, and start the application:
 
 ```shell
-dotnet run -- migrate
+dotblaze migrate
 npm install && npm run build
-dotnet run
+dotblaze serve
 ```
 
-`dotnet run -- migrate` is DotBlaze's version of `php artisan migrate`: when the first argument is a command name, the application runs that command instead of starting the web server. See [Console Commands](console.md).
+`dotblaze migrate` is DotBlaze's version of `php artisan migrate`: the CLI forwards the command to the application, which runs it instead of starting the web server. See [Console Commands](console.md).
 
 Once the server has started, open the URL it prints (by default `http://localhost:5000`). The welcome page shows the application name and a small Alpine.js counter, which confirms that both the CSS and the JavaScript were built.
 
 To seed a test user (`test@example.com`, password `password`), run the seeder that ships with the template:
 
 ```shell
-dotnet run -- db:seed
+dotblaze db:seed
 ```
 
 <a name="initial-configuration"></a>

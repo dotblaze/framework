@@ -78,7 +78,7 @@ Put the application into [maintenance mode](configuration.md#maintenance-mode) w
 Console commands run through the application itself. From a source checkout, run:
 
 ```shell
-dotnet run -- migrate
+dotblaze migrate
 ```
 
 From a published application, pass the command to the compiled DLL instead:

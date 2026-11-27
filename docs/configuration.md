@@ -96,7 +96,7 @@ export database__connections__pgsql__host=db.internal
 
 The CI workflow configures its test databases this way.
 
-When the application is started as a web server, command line arguments work too: `dotnet run -- --app:name=Demo`. Arguments passed to a [console command](console.md) are not added to the configuration.
+When the application is started as a web server, command line arguments work too: `dotblaze serve -- --app:name=Demo`. Arguments passed to a [console command](console.md) are not added to the configuration.
 
 <a name="configuration-priority"></a>
 
@@ -114,7 +114,7 @@ The `config/*.json` files have the **lowest** priority. From lowest to highest:
 
 ### Determining the Current Environment
 
-The environment name comes from ASP.NET Core's `ASPNETCORE_ENVIRONMENT` (or `DOTNET_ENVIRONMENT`) variable and defaults to `Production`. `dotnet run` uses `Development` only when a launch profile sets it; the template does not include one, so set it yourself while developing:
+The environment name comes from ASP.NET Core's `ASPNETCORE_ENVIRONMENT` (or `DOTNET_ENVIRONMENT`) variable and defaults to `Production`. `dotblaze serve` uses `Development` only when a launch profile sets it; the template does not include one, so set it yourself while developing:
 
 ```shell
 export ASPNETCORE_ENVIRONMENT=Development

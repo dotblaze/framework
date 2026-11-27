@@ -196,7 +196,7 @@ await DB.Transaction(async () =>
 DotBlaze does not generate the database schema from your models: tables come from [migrations](migrations.md), and models describe them. The `db:check` command compares the two and reports tables or columns a model uses that do not exist in the database:
 
 ```shell
-dotnet run -- db:check
+dotblaze db:check
 ```
 
 ```text

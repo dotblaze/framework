@@ -100,7 +100,7 @@ The record of which migrations have run is always kept in the `migrations` table
 Built-in commands run through the application itself, like `php artisan`:
 
 ```shell
-dotnet run -- migrate
+dotblaze migrate
 ```
 
 Every migration that has not run yet is executed in name order and recorded in the `migrations` table with a new batch number. The table is created on first use. Add `--seed` to run the `DatabaseSeeder` afterwards (see [Seeding](seeding.md)).
@@ -112,13 +112,13 @@ Every migration that has not run yet is executed in name order and recorded in t
 `migrate:rollback` runs `Down` for every migration in the last batch, newest first:
 
 ```shell
-dotnet run -- migrate:rollback
+dotblaze migrate:rollback
 ```
 
 `migrate:reset` rolls back every migration:
 
 ```shell
-dotnet run -- migrate:reset
+dotblaze migrate:reset
 ```
 
 If the `migrations` table lists a migration whose class no longer exists, the rollback stops with an error.
@@ -130,8 +130,8 @@ If the `migrations` table lists a migration whose class no longer exists, the ro
 `migrate:fresh` drops **every table** on the default connection (not only those created by migrations) and then runs all migrations:
 
 ```shell
-dotnet run -- migrate:fresh
-dotnet run -- migrate:fresh --seed
+dotblaze migrate:fresh
+dotblaze migrate:fresh --seed
 ```
 
 > [!WARNING]
@@ -144,7 +144,7 @@ dotnet run -- migrate:fresh --seed
 `migrate:status` lists every migration with its batch number, or `Pending`:
 
 ```shell
-dotnet run -- migrate:status
+dotblaze migrate:status
 ```
 
 ```text
