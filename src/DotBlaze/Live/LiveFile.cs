@@ -66,7 +66,7 @@ public sealed class LiveFile
 /// <summary>Temporary uploads: stored under storage/app/live-tmp, referenced by a signed, expiring token.</summary>
 internal sealed class LiveUploads(IDataProtectionProvider protection, IHostEnvironment env, IConfiguration config)
 {
-    readonly ITimeLimitedDataProtector protector = protection.CreateProtector("DotBlaze.Live.Upload").ToTimeLimitedDataProtector();
+    readonly ExpiringProtector protector = new(protection, "DotBlaze.Live.Upload");
 
     string Directory_ => config["live:upload_path"] ?? Path.Combine(env.ContentRootPath, "storage", "app", "live-tmp");
     public long MaxBytes => config.GetValue("live:upload_max_kb", 12288L) * 1024;
@@ -79,6 +79,7 @@ internal sealed class LiveUploads(IDataProtectionProvider protection, IHostEnvir
         var name = Str.Random(40);
         var path = Path.Combine(Directory_, name);
         await using (var target = File.Create(path)) await file.CopyToAsync(target);
+        File.SetLastWriteTimeUtc(path, Date.UtcNow.UtcDateTime);
 
         var meta = JsonSerializer.Serialize(new Meta(name, Path.GetFileName(file.FileName), file.Length, file.ContentType ?? "application/octet-stream"));
         var token = protector.Protect(meta, Lifetime);
@@ -101,7 +102,7 @@ internal sealed class LiveUploads(IDataProtectionProvider protection, IHostEnvir
     void CleanUp()
     {
         foreach (var file in Directory.EnumerateFiles(Directory_))
-            if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow - Lifetime)
+            if (File.GetLastWriteTimeUtc(file) < Date.UtcNow.UtcDateTime - Lifetime)
                 try { File.Delete(file); } catch (IOException) { }
     }
 

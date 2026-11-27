@@ -138,6 +138,7 @@ Everything else is in the `DotBlaze` package. Add these when you need them:
 | `DotBlaze.Storage.S3` | The S3 disk ([File Storage](filesystem.md)). |
 | `DotBlaze.Redis` | Redis for the cache, queues, and broadcasting ([Redis](redis.md)). |
 | `DotBlaze.Tinker` | The `tinker` console ([Console Commands](console.md#tinker)). |
+| `DotBlaze.Image` | Resize, crop, convert, and optimize raster images ([Images](images.md)). |
 | `DotBlaze.Testing` | Test helpers, in your test project ([Testing](testing.md)). |
 
 ```shell

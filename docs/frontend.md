@@ -14,7 +14,7 @@
 
 DotBlaze renders HTML on the server with [Blade templates](blade.md) and Razor views (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
 
-The build is intentionally small: there is no bundler. The Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`.
+The template build is intentionally small: the Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`. Applications can opt into the [Vite facade](vite.md) for a development server and manifest-based production assets.
 
 For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `@Live.Scripts()` to the layout.
 

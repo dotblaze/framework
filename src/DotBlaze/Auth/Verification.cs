@@ -17,7 +17,7 @@ public interface IMustVerifyEmail
     /// <summary>Set EmailVerifiedAt and save the model.</summary>
     async Task MarkEmailAsVerified()
     {
-        VerifiedAtProperty().SetValue(this, DateTime.UtcNow);
+        VerifiedAtProperty().SetValue(this, Date.UtcNow.UtcDateTime);
         if (this is IModel model) await model.Save();
     }
 

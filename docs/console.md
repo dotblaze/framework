@@ -363,6 +363,16 @@ await Call("migrate --force");
 
 The [scheduler](scheduling.md) runs `Schedule.Command(...)` tasks the same way.
 
+From controllers or services, use the `Artisan` facade:
+
+```csharp
+using var output = new StringWriter();
+var exitCode = await Artisan.Call("route:list", output);
+var text = output.ToString();
+```
+
+`Artisan.Call` also accepts a string array of command arguments, a separate error writer, and a cancellation token. It returns the command's exit code, preserves command validation and exception behavior, and uses a fresh service scope with a copy of the caller's [context](context.md).
+
 <a name="how-commands-run"></a>
 
 ## How Commands Run

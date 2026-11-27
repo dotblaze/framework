@@ -46,7 +46,7 @@ public static class TwoFactor
     public static async Task<bool> Confirm(ITwoFactorAuthenticatable user, string code)
     {
         if (user.TwoFactorSecret is null || !await VerifyCode(user, code)) return false;
-        user.TwoFactorConfirmedAt = DateTime.UtcNow;
+        user.TwoFactorConfirmedAt = Date.UtcNow.UtcDateTime;
         await Save(user);
         return true;
     }
@@ -88,7 +88,7 @@ public static class TwoFactor
     public static async Task<bool> VerifyCode(ITwoFactorAuthenticatable user, string code)
     {
         if (user.TwoFactorSecret is null) return false;
-        var step = Totp.Matches(Secret(user), code.Replace(" ", ""), DateTimeOffset.UtcNow);
+        var step = Totp.Matches(Secret(user), code.Replace(" ", ""), Date.UtcNow);
         if (step is null) return false;
         // Replay protection: the same code (step) cannot be used twice within its validity.
         return await Cache.Add($"2fa-used:{user.GetType().Name}:{user.GetAuthIdentifier()}:{step}", true, TimeSpan.FromMinutes(2));

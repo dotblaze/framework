@@ -53,7 +53,7 @@ public sealed record MaintenanceOptions
     public int Status { get; init; } = 503;
     /// <summary>A Razor view to render instead of the built-in page, e.g. <c>"errors/503"</c>.</summary>
     public string? Render { get; init; }
-    public long Time { get; init; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    public long Time { get; init; } = Date.UtcNow.ToUnixTimeSeconds();
 }
 
 internal sealed class MaintenanceStore(IConfiguration config, IHostEnvironment environment)
@@ -96,7 +96,7 @@ internal static class MaintenanceMiddleware
         var options = await context.RequestServices.GetRequiredService<MaintenanceStore>().Read();
         if (options is null || Maintenance.IsExcepted(context.Request.Path)) { await next(); return; }
 
-        var protector = context.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector("DotBlaze.Maintenance").ToTimeLimitedDataProtector();
+        var protector = new ExpiringProtector(context.RequestServices.GetRequiredService<IDataProtectionProvider>(), "DotBlaze.Maintenance");
         if (options.Secret is { Length: > 0 } secret)
         {
             if (context.Request.Path.Value?.TrimStart('/') == secret)
@@ -132,7 +132,7 @@ internal static class MaintenanceMiddleware
         await context.Response.WriteAsync(DefaultPage);
     }
 
-    static string? Unprotect(ITimeLimitedDataProtector protector, string value)
+    static string? Unprotect(ExpiringProtector protector, string value)
     {
         try { return protector.Unprotect(value); }
         catch (System.Security.Cryptography.CryptographicException) { return null; }

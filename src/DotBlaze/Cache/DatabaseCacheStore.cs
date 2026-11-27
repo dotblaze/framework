@@ -10,7 +10,7 @@ namespace DotBlaze;
 internal sealed class DatabaseCacheStore(string? connection, string table, string lockTable, string prefix) : ICacheStore
 {
     const long Forever = 9_999_999_999_999;
-    static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    static long Now => Date.UtcNow.ToUnixTimeMilliseconds();
     static long Expiry(TimeSpan? ttl) => ttl is { } t ? Now + (long)Math.Ceiling(t.TotalMilliseconds) : Forever;
 
     TableQuery Table(string name) => DB.Connection(connection).Table(name);

@@ -132,7 +132,7 @@ internal sealed class HorizonRecorder(IServiceProvider services, IConfiguration 
     {
         if (e.Connection == "sync" || e.Uuid.Length == 0) return;
         Buffer.Add(new Change(e.Uuid, e.Name, e.Connection, e.Queue, e.Payload, status, attempts,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), runtime?.TotalMilliseconds, exception?.ToString()));
+            Date.UtcNow.ToUnixTimeMilliseconds(), runtime?.TotalMilliseconds, exception?.ToString()));
     }
 
     public Task Flush() => buffer?.Flush() ?? Task.CompletedTask;
@@ -169,7 +169,7 @@ internal sealed class HorizonRecorder(IServiceProvider services, IConfiguration 
 
     async Task Trim()
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = Date.UtcNow.ToUnixTimeMilliseconds();
         if (now - lastTrim < 60_000) return;
         lastTrim = now;
         long Minutes(string key, int fallback) => now - config.GetValue($"horizon:trim:{key}", fallback) * 60_000L;
@@ -182,7 +182,7 @@ internal sealed class HorizonRecorder(IServiceProvider services, IConfiguration 
 public sealed class HorizonController(IConfiguration config, IHostEnvironment env) : Controller
 {
     static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    static long Now => Date.UtcNow.ToUnixTimeMilliseconds();
 
     static ContentResult Data(object value) => new() { Content = JsonSerializer.Serialize(value, JsonOptions), ContentType = "application/json", StatusCode = 200 };
 
@@ -210,7 +210,7 @@ public sealed class HorizonController(IConfiguration config, IHostEnvironment en
         var hourAgo = Now - 3_600_000;
         var completed = await Table().Where("status", "completed").Where("completed_at", ">=", hourAgo).Count();
         var lastMinute = await Table().Where("status", "completed").Where("completed_at", ">=", Now - 60_000).Count();
-        var weekAgo = DateTime.UtcNow.AddDays(-7);
+        var weekAgo = Date.UtcNow.UtcDateTime.AddDays(-7);
         var failed = await DB.Table("failed_jobs").Where("failed_at", ">=", weekAgo).Count();
         var queues = await QueueStats();
         var workload = await WorkloadRows(active);

@@ -105,7 +105,7 @@ public sealed class PivotRelation<TParent, TRelated> where TParent : Model<TPare
     {
         EnsureClean();
         var values = Attributes(attributes);
-        if (timestamps) values["updated_at"] = DateTime.UtcNow;
+        if (timestamps) values["updated_at"] = Date.UtcNow.UtcDateTime;
         if (values.Count == 0) return 0;
         var result = await Rows().Where(relatedKey, id).Update(values);
         await Reload();
@@ -143,7 +143,7 @@ public sealed class PivotRelation<TParent, TRelated> where TParent : Model<TPare
         row[parentKey] = parent.GetKey();
         row[relatedKey] = id;
         if (typeColumn is not null) row[typeColumn] = alias;
-        if (timestamps) { row["created_at"] = DateTime.UtcNow; row["updated_at"] = row["created_at"]; }
+        if (timestamps) { row["created_at"] = Date.UtcNow.UtcDateTime; row["updated_at"] = row["created_at"]; }
         return row;
     }
 

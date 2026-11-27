@@ -217,7 +217,7 @@ internal static class ModelPersistence
             foreach (var entry in held) entry.Entry.State = entry.State == EntityState.Added ? EntityState.Detached : EntityState.Unchanged;
             foreach (var entry in db.ChangeTracker.Entries().Where(e => allowed.Contains(e.Entity) && e.Metadata.HasSharedClrType && e.State is EntityState.Added or EntityState.Modified))
             {
-                var now = DateTime.UtcNow;
+                var now = Date.UtcNow.UtcDateTime;
                 if (entry.Metadata.FindProperty("CreatedAt") is not null && entry.State == EntityState.Added && entry.Property("CreatedAt").CurrentValue is null)
                     entry.Property("CreatedAt").CurrentValue = now;
                 if (entry.Metadata.FindProperty("UpdatedAt") is not null) entry.Property("UpdatedAt").CurrentValue = now;

@@ -210,6 +210,16 @@ public static class Payment
 | `URL` | `UrlGenerator` | – | [URL Generation](urls.md) |
 | `Live` | `LiveManager` | – | [Live Components](live.md) |
 | `Redis` | `RedisConnections` (DotBlaze.Redis) | – | [Redis](redis.md) |
+| `Date` | `TimeProvider` | `Date.Freeze`, `Date.Use` | [Dates](dates.md) |
+| `Validator` | `RuleSet<T>` / FluentValidation | – | [Validation](validation.md#standalone-validation) |
+| `Cookie` | Request-scoped cookie jar | HTTP tests | [Cookies](cookies.md) |
+| `Context` | Scoped metadata repository | Fresh service scope | [Context](context.md) |
+| `Pipeline` | Typed handlers; class handlers use DI | Delegate handlers | [Pipelines](pipelines.md) |
+| `Artisan` | Application command runner | Capture output with `TextWriter` | [Console](console.md#calling-other-commands) |
+| `Image` | Magick.NET (`DotBlaze.Image`) | Real in-memory images / `Storage.Fake()` | [Images](images.md) |
+| `Vite` | Asset manifest / development hot file | Temporary asset files | [Vite](vite.md) |
+
+`Validator`, delegate pipelines, and in-memory image processing are stateless entry points and do not require a service scope. `Date` also works outside a scope using the system clock.
 
 `Schema` is used inside [migrations](migrations.md) only and does not resolve a service.
 

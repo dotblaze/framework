@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>DotBlaze.Image</PackageId>
+    <Description>Image resizing, cropping, conversion and optimization for DotBlaze.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.1" />
+  </ItemGroup>
+</Project>

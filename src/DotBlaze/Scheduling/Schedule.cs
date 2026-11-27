@@ -261,7 +261,7 @@ public sealed class ScheduledEvent
     bool InWindow(string start, string end)
     {
         static TimeSpan Parse(string time) => TimeSpan.Parse(time.Length <= 5 ? time : time[..5], System.Globalization.CultureInfo.InvariantCulture);
-        var now = LocalTime(DateTimeOffset.UtcNow).TimeOfDay;
+        var now = LocalTime(Date.UtcNow).TimeOfDay;
         var (from, to) = (Parse(start), Parse(end));
         return from <= to ? now >= from && now <= to : now >= from || now <= to;
     }

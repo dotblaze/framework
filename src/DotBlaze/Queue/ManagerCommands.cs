@@ -125,7 +125,7 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
                  $"on {s.Options.Connection ?? config["queue:default"]} [{string.Join(", ", s.Options.Queue)}]");
         Info("Queue manager started. Ctrl+C, SIGTERM, or `queue:manager:terminate` stops the workers after their current job.");
 
-        var started = DateTimeOffset.UtcNow;
+        var started = Date.UtcNow;
         var statusFile = Path.Combine(ManagerStatus.Directory(env), $"{Environment.ProcessId}.json");
         var terminate = ManagerStatus.TerminateFile(env);
         var published = DateTimeOffset.MinValue;
@@ -134,11 +134,11 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
         {
             while (!Stopping.IsCancellationRequested)
             {
-                foreach (var supervisor in supervisors) await supervisor.Tick(DateTimeOffset.UtcNow);
+                foreach (var supervisor in supervisors) await supervisor.Tick(Date.UtcNow);
                 var status = WriteStatus(statusFile, started, supervisors, stopping: false);
-                if (DateTimeOffset.UtcNow - published >= TimeSpan.FromSeconds(3))
+                if (Date.UtcNow - published >= TimeSpan.FromSeconds(3))
                 {
-                    published = DateTimeOffset.UtcNow;
+                    published = Date.UtcNow;
                     try { await status.Publish(); }
                     catch (Exception e) { log.LogDebug(e, "Could not publish the queue manager status to the cache"); }
                 }
@@ -151,15 +151,15 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
             }
 
             foreach (var supervisor in supervisors) supervisor.Stop();
-            var waiting = DateTimeOffset.UtcNow;
+            var waiting = System.Diagnostics.Stopwatch.GetTimestamp();
             while (supervisors.Sum(s => s.Running) is var running and > 0)
             {
-                if (DateTimeOffset.UtcNow - waiting > TimeSpan.FromSeconds(10))
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(waiting) > TimeSpan.FromSeconds(10))
                 {
                     Info($"Waiting for {running} worker(s) to finish their current job...");
-                    waiting = DateTimeOffset.UtcNow;
+                    waiting = System.Diagnostics.Stopwatch.GetTimestamp();
                 }
-                foreach (var supervisor in supervisors) await supervisor.Tick(DateTimeOffset.UtcNow);
+                foreach (var supervisor in supervisors) await supervisor.Tick(Date.UtcNow);
                 WriteStatus(statusFile, started, supervisors, stopping: true);
                 await Task.Delay(TimeSpan.FromMilliseconds(250));
             }
@@ -184,7 +184,7 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
 
     ManagerStatus WriteStatus(string file, DateTimeOffset started, List<QueueSupervisor> supervisors, bool stopping)
     {
-        var status = new ManagerStatus(Environment.ProcessId, env.EnvironmentName, started, DateTimeOffset.UtcNow, stopping,
+        var status = new ManagerStatus(Environment.ProcessId, env.EnvironmentName, started, Date.UtcNow, stopping,
             [.. supervisors.Select(s => new ManagerStatus.Supervisor(s.Options.Name, s.Options.Connection ?? config["queue:default"], s.Options.Balance, s.Options.MaxProcesses,
                 [.. s.Pools.Select(p => new ManagerStatus.Queue(p.Queues, p.Target, p.Processes.Count(w => !w.HasExited), p.Pending, s.Runtime(p.Queues)))]))]);
         try
@@ -235,7 +235,8 @@ internal sealed class QueueManagerTerminateCommand(IHostEnvironment env) : Comma
     public override Task<int> Handle()
     {
         Directory.CreateDirectory(ManagerStatus.Directory(env));
-        File.WriteAllText(ManagerStatus.TerminateFile(env), DateTimeOffset.UtcNow.ToString("O"));
+        File.WriteAllText(ManagerStatus.TerminateFile(env), Date.UtcNow.ToString("O"));
+        File.SetLastWriteTimeUtc(ManagerStatus.TerminateFile(env), Date.UtcNow.UtcDateTime);
         var running = ManagerStatus.Running(env).Count;
         Info(running == 0
             ? "No queue manager is running."

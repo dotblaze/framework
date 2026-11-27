@@ -129,7 +129,7 @@ internal sealed class BusDispatcher(QueueManager queue, BatchRepository batches)
     {
         if (chain.Jobs.Count == 0) return;
         var first = chain.Jobs[0];
-        first.Meta.Chain = [.. chain.Jobs.Skip(1).Select(JobSerializer.Serialize)];
+        first.Meta.Chain = [.. chain.Jobs.Skip(1).Select(job => JobSerializer.Serialize(job))];
         first.Meta.ChainQueue = chain.Queue;
         first.Meta.ChainConnection = chain.Connection;
         first.Meta.ChainCatch = chain.CatchJob is null ? null : JobSerializer.Serialize(chain.CatchJob);
@@ -207,7 +207,7 @@ internal static class JobRunner
 /// <summary>The job_batches table (default database connection).</summary>
 internal sealed class BatchRepository(QueueManager queue)
 {
-    static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static long Now => Date.UtcNow.ToUnixTimeSeconds();
     static TableQuery Table => DB.Table("job_batches");
 
     sealed record Options(string? Then, string? Catch, string? Finally, bool AllowFailures, string? Queue, string? Connection);
@@ -343,7 +343,7 @@ public sealed class BusFake : IBus
     Task<Batch> IBus.Batch(PendingBatch batch)
     {
         lock (batches) batches.Add(batch);
-        return Task.FromResult(new Batch { Id = Guid.NewGuid().ToString(), Name = batch.Name, TotalJobs = batch.Jobs.Count, PendingJobs = batch.Jobs.Count, CreatedAt = DateTimeOffset.UtcNow });
+        return Task.FromResult(new Batch { Id = Guid.NewGuid().ToString(), Name = batch.Name, TotalJobs = batch.Jobs.Count, PendingJobs = batch.Jobs.Count, CreatedAt = Date.UtcNow });
     }
 
     /// <summary>A chain of exactly these job types, in order, was dispatched.</summary>

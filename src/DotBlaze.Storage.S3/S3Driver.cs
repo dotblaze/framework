@@ -89,7 +89,7 @@ public sealed class S3Filesystem(IAmazonS3 client, string bucket, string? root, 
         BucketName = bucket,
         Key = Key(path),
         Verb = HttpVerb.GET,
-        Expires = DateTime.UtcNow.Add(expires),
+        Expires = Date.UtcNow.UtcDateTime.Add(expires),
         Protocol = endpoint?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true ? Protocol.HTTP : Protocol.HTTPS,
     });
 }

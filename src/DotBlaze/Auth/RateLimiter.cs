@@ -23,7 +23,7 @@ public static class RateLimiter
 
     /// <summary>Seconds until the window resets (0 if there are no attempts).</summary>
     public static async Task<int> AvailableIn(string key) =>
-        await Store.Get(key) is { } e ? (int)Math.Max(0, Math.Ceiling((e.ResetAt - DateTimeOffset.UtcNow).TotalSeconds)) : 0;
+        await Store.Get(key) is { } e ? (int)Math.Max(0, Math.Ceiling((e.ResetAt - Date.UtcNow).TotalSeconds)) : 0;
 
     public static Task Clear(string key) => Store.Clear(key);
 
@@ -66,7 +66,7 @@ internal sealed class RateLimiterStore(IConfiguration config)
         var store = Store;
         if (await store.Get(Key(key) + ":timer") is not { } timer || await store.Get(Key(key)) is not { } hits) return null;
         var resetAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(Encoding.UTF8.GetString(timer)));
-        return resetAt > DateTimeOffset.UtcNow ? new Entry(int.Parse(Encoding.UTF8.GetString(hits)), resetAt) : null;
+        return resetAt > Date.UtcNow ? new Entry(int.Parse(Encoding.UTF8.GetString(hits)), resetAt) : null;
     }
 
     // Like Laravel: the timer and the counter are created with the window's expiry, then the counter is incremented atomically.
@@ -74,7 +74,7 @@ internal sealed class RateLimiterStore(IConfiguration config)
     {
         var store = Store;
         var decay = TimeSpan.FromSeconds(decaySeconds);
-        var resetAt = DateTimeOffset.UtcNow.Add(decay).ToUnixTimeSeconds();
+        var resetAt = Date.UtcNow.Add(decay).ToUnixTimeSeconds();
         await store.Add(Key(key) + ":timer", Encoding.UTF8.GetBytes(resetAt.ToString(System.Globalization.CultureInfo.InvariantCulture)), decay);
         var added = await store.Add(Key(key), "0"u8.ToArray(), decay);
         var hits = await store.Increment(Key(key), 1);

@@ -22,6 +22,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
+| [Cookies](cookies.md) | `Cookie::queue('theme', 'dark')` | `Cookie.Queue("theme", "dark")` |
+| [Context](context.md) | `Context::add('request_id', $id)` | `Context.Add("request_id", id)` |
+| [Dates](dates.md) | `Date::now()` | `Date.Now`, `Date.Freeze(instant)` |
 | [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
 | [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
@@ -65,6 +68,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Testing](http-tests.md) | `$this->get('/posts')->assertOk()` | `(await client.Get("/posts")).AssertOk()` |
 | [URL Generation](urls.md) | `URL::signedRoute('unsubscribe', ...)` | `URL.SignedRoute("unsubscribe", ...)` |
 | [Validation](validation.md) | `FormRequest` | `FormRequest<TSelf>` |
+| [Standalone Validation](validation.md#standalone-validation) | `Validator::make($input, $rules)` | `await Validator.Validate(input, rules => ...)` |
 | [Views](views.md) | `view('welcome')` | `View("welcome")` (Blade or Razor) |
 | [Blade Templates](blade.md) | `@foreach ($posts as $post) {{ $post->title }} @endforeach` | `@foreach (var post in Model.Posts) {{ post.Title }} @endforeach` |
 | [Rendering Blade Strings](blade.md#rendering-templates-from-strings) | `Blade::render($template, ['user' => $user])` | `BladeTemplate.Compile(template).Render(new { user })` (sandboxed) |
@@ -84,6 +88,10 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Package Development](packages.md) | `$this->loadViewsFrom($path, 'courier')` | `[assembly: DotBlazePackage]`, `View("courier::welcome")` |
 | [Password Confirmation](authentication.md#password-confirmation) | `->middleware('password.confirm')` | `.Middleware("password.confirm")` |
 | [Processes](processes.md) | `Process::run('ls -la')` | `await Process.Run("ls -la")` |
+| [Pipelines](pipelines.md) | `Pipeline::send($value)->through([...])->thenReturn()` | `await Pipeline.Send(value).Through(...).ThenReturn()` |
+| [Calling Commands](console.md#calling-other-commands) | `Artisan::call('route:list')` | `await Artisan.Call("route:list")` |
+| [Images](images.md) | `Image` | `Image.Read(bytes).Resize(1200, 800)` (`DotBlaze.Image`) |
+| [Vite](vite.md) | `@vite('resources/js/app.js')` | `@Vite.Assets("resources/js/app.js")` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |
 | [Task Scheduling](scheduling.md) | `Schedule::command('emails:send')->daily()` | `Schedule.Command("emails:send").Daily()` |

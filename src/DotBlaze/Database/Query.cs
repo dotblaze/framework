@@ -144,7 +144,7 @@ public sealed partial class Query<T> where T : Model<T>, new()
         }
         if (props.FirstOrDefault(p => p.Name == "UpdatedAt" && (p.PropertyType == typeof(DateTime) || p.PropertyType == typeof(DateTime?))) is { } updated
             && assignments.All(a => a.Property != updated))
-            assignments.Add((updated, DateTime.UtcNow));
+            assignments.Add((updated, Date.UtcNow.UtcDateTime));
 
         return Bulk(source.ExecuteUpdateAsync(setters =>
         {
@@ -180,7 +180,7 @@ public sealed partial class Query<T> where T : Model<T>, new()
 
     /// <summary>Delete every matching row in one statement; for <see cref="ISoftDeletes"/> models, sets <c>DeletedAt</c>.</summary>
     public Task<int> Delete() =>
-        typeof(ISoftDeletes).IsAssignableFrom(typeof(T)) ? Update(new Dictionary<string, object?> { ["DeletedAt"] = DateTime.UtcNow }) : Bulk(source.ExecuteDeleteAsync());
+        typeof(ISoftDeletes).IsAssignableFrom(typeof(T)) ? Update(new Dictionary<string, object?> { ["DeletedAt"] = Date.UtcNow.UtcDateTime }) : Bulk(source.ExecuteDeleteAsync());
 
     /// <summary>Delete every matching row for good, also for soft-deleting models (combine with <see cref="WithTrashed"/>).</summary>
     public Task<int> ForceDelete() => Bulk(source.ExecuteDeleteAsync());

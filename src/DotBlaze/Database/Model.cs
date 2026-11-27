@@ -86,7 +86,7 @@ public abstract partial class Model<T> : IModel where T : Model<T>, new()
         if (!quiet) await Dispatch(Exists ? new Updating<T>((T)this) : new Creating<T>((T)this));
         foreach (var (prop, cast) in Meta.SetCasts) prop.SetValue(this, cast.Set(prop.GetValue(this)));
         if (!timestamps) return;
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         if (!Exists && Meta.CreatedAt is { } created && (created.GetValue(this) is null || created.GetValue(this) is DateTime d && d == default)) created.SetValue(this, now);
         Meta.UpdatedAt?.SetValue(this, now);
     }
@@ -113,8 +113,8 @@ public abstract partial class Model<T> : IModel where T : Model<T>, new()
         await Dispatch(new Deleting<T>((T)this));
         if (this is ISoftDeletes soft)
         {
-            soft.DeletedAt = DateTime.UtcNow;
-            Meta.UpdatedAt?.SetValue(this, DateTime.UtcNow);
+            soft.DeletedAt = Date.UtcNow.UtcDateTime;
+            Meta.UpdatedAt?.SetValue(this, Date.UtcNow.UtcDateTime);
             await ModelPersistence.SaveColumns(this, Db, "DeletedAt", "UpdatedAt");
             await Dispatch(new Trashed<T>((T)this));
         }

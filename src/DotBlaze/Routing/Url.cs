@@ -89,7 +89,7 @@ internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAcc
         var all = Naming.ToDictionary(values);
         if (all.Keys.Any(k => k.Equals("signature", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("'signature' is a reserved parameter for signed routes.", nameof(values));
-        if (expires is { } ttl) all["expires"] = DateTimeOffset.UtcNow.Add(ttl).ToUnixTimeSeconds();
+        if (expires is { } ttl) all["expires"] = Date.UtcNow.Add(ttl).ToUnixTimeSeconds();
 
         var path = Path(name, all);
         var signed = path + (path.Contains('?') ? "&" : "?") + "signature=" + signer.Protect(Digest(Canonical(path)));
@@ -115,7 +115,7 @@ internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAcc
         catch (FormatException) { return false; }
 
         return request.Query["expires"].ToString() is not { Length: > 0 } expires
-            || long.TryParse(expires, out var at) && DateTimeOffset.UtcNow.ToUnixTimeSeconds() <= at;
+            || long.TryParse(expires, out var at) && Date.UtcNow.ToUnixTimeSeconds() <= at;
     }
 
     // The path is compared decoded (the server decodes it; clients may escape it differently), the query as sent.

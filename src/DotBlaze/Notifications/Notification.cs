@@ -96,7 +96,7 @@ public static class NotifiableExtensions
     public static Task<int> MarkNotificationsAsRead(this INotifiable notifiable)
     {
         var (type, id) = Notifiables.Morph(notifiable);
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         return DatabaseNotification.Where(n => n.NotifiableType == type && n.NotifiableId == id && n.ReadAt == null).AsQueryable()
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now).SetProperty(n => n.UpdatedAt, now));
     }
@@ -215,7 +215,7 @@ internal sealed class DatabaseChannel : INotificationChannel
     {
         var target = notifiable is INotifiable n ? n.RouteNotificationFor("database", notification) ?? notifiable : notifiable;
         var (type, id) = Notifiables.Morph(target);
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         var record = new DatabaseNotification
         {
             Id = notification.Id ?? Guid.NewGuid().ToString(),
@@ -256,7 +256,7 @@ public sealed class DatabaseNotification : Model<DatabaseNotification>
     public Task MarkAsRead()
     {
         if (ReadAt is not null) return Task.CompletedTask;
-        ReadAt = DateTime.UtcNow;
+        ReadAt = Date.UtcNow.UtcDateTime;
         return Save();
     }
 

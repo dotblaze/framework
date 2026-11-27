@@ -32,6 +32,7 @@ src/
   DotBlaze.Redis/
   DotBlaze.Testing/                # HTTP, database, and live component test helpers
   DotBlaze.Tinker/                 # `dotblaze tinker` (brings Roslyn, so it is optional)
+  DotBlaze.Image/                  # raster image processing (brings Magick.NET, so it is optional)
 templates/
   dotblaze-app/                    # the `dotnet new dotblaze-app` template
   DotBlaze.Templates.csproj        # packs the template

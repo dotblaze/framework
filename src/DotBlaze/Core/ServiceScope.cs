@@ -24,6 +24,8 @@ public static class ServiceScope
     {
         // Set inside an async method: the value reverts to its previous state when this method completes.
         current.Value = services;
+        using var context = Context.Bind(services);
+        using var logContext = services.GetService<ILoggerFactory>()?.CreateLogger("DotBlaze.Context").BeginScope(new ContextLogScope(Context.Bound));
         await work();
     }
 }

@@ -79,7 +79,7 @@ public sealed class PulseController(IConfiguration config) : Controller
     {
         if (await Denied() is { } denied) return denied;
         var seconds = period switch { "6h" => 6 * 3600, "24h" => 86400, "7d" => 7 * 86400, _ => 3600 };
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var now = Date.UtcNow.ToUnixTimeSeconds();
         var w = new Window(now - seconds, seconds / Buckets, now, DB.Connection().Dialect);
         var thresholds = new
         {

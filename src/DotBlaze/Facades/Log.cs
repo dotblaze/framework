@@ -33,7 +33,10 @@ public sealed class LogChannel(ILogger logger)
     public void Critical(string message, params object?[] args) => logger.LogCritical(message, args);
 }
 
-public sealed record LogEntry(string Channel, LogLevel Level, string Message, Exception? Exception);
+public sealed record LogEntry(string Channel, LogLevel Level, string Message, Exception? Exception)
+{
+    public IReadOnlyDictionary<string, System.Text.Json.JsonElement> Context { get; init; } = new Dictionary<string, System.Text.Json.JsonElement>();
+}
 
 public sealed class LogFake : ILoggerFactory
 {
@@ -64,7 +67,7 @@ public sealed class LogFake : ILoggerFactory
 
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            lock (owner.entries) owner.entries.Add(new LogEntry(channel, level, formatter(state, exception), exception));
+            lock (owner.entries) owner.entries.Add(new LogEntry(channel, level, formatter(state, exception), exception) { Context = DotBlaze.Context.All() });
         }
     }
 }

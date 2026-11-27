@@ -1,6 +1,7 @@
 # Validation
 
 - [Introduction](#introduction)
+- [Standalone Validation](#standalone-validation)
 - [Validation Quickstart](#validation-quickstart)
     - [Defining the Routes](#quickstart-defining-the-routes)
     - [Writing the Form Request](#quickstart-writing-the-form-request)
@@ -24,6 +25,26 @@
 DotBlaze validates incoming data with form requests, like Laravel's `FormRequest`. The rules themselves are written with [FluentValidation](https://docs.fluentvalidation.net), so instead of strings such as `'required|email'` you write `r.Field(x => x.Email).NotEmpty().EmailAddress()` and the compiler checks the property names.
 
 For small forms, you can also [validate inline](#inline-validation) in the controller with `RuleSet<T>`, without a form request class.
+
+<a name="standalone-validation"></a>
+
+## Standalone Validation
+
+Use `Validator` in a service, job, command, or controller:
+
+```csharp
+using FluentValidation;
+
+var result = await Validator.Validate(input, rules =>
+{
+    rules.Field(x => x.Email).NotEmpty().EmailAddress();
+});
+if (!result.IsValid)
+    foreach (var error in result.Errors)
+        Log.Warning("{Field}: {Message}", error.PropertyName, error.ErrorMessage);
+```
+
+`Validator.Make<T>(configure)` returns a reusable `RuleSet<T>`. `Validator.ValidateOrThrow(input, configure)` throws FluentValidation's `ValidationException` when validation fails. Both validation methods await async rules and accept a cancellation token. They return validation results or throw; automatic HTTP redirects and 422 responses remain the responsibility of `FormRequest<T>`.
 
 <a name="validation-quickstart"></a>
 

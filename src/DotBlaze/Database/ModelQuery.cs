@@ -176,7 +176,7 @@ public sealed partial class Query<T>
         var rows = values is IEnumerable many && values is not string && values is not IDictionary
             ? many.Cast<object>().ToArray() : [values];
         if (rows.Length == 0) return 0;
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         var data = rows.Select(row =>
         {
             var input = Naming.ToDictionary(row);

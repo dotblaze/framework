@@ -1,7 +1,6 @@
 # Roadmap
 
 - [Planned](#planned)
-    - [Facades](#facades)
     - [Helpers](#helpers)
 - [Known Gaps](#known-gaps)
 
@@ -12,24 +11,11 @@
 - [ ] **A license.** The packages on nuget.org do not declare one yet; see [Releasing](contributions.md#releasing).
 - [ ] **Declaring the API stable (`1.0`).** Use DotBlaze in internal projects first, then freeze the public API.
 
-Suggested implementation order: expand `Str` and `Arr`, introduce a testable clock, add `Validator` and `Cookie`, then work through the remaining helpers and facades.
+Suggested implementation order: expand `Str` and `Arr`, then work through the remaining helper groups.
 
-The checklists below describe planned public APIs. Complete each item with focused tests and updates to the relevant documentation, including the [facade reference](facades.md#facade-reference) or [helpers reference](helpers.md).
+The checklists below describe planned public APIs. Complete each item with focused tests and updates to the [helpers reference](helpers.md).
 
 Build on the existing MVC request, response, redirect, and view APIs, `System.IO`, `Task.WhenAll`, and LINQ wherever they already provide the required behavior.
-
-<a name="facades"></a>
-
-### Facades
-
-- [ ] **Date / clock.** Provide a shared clock based on .NET's `TimeProvider`, with controllable time for tests. Route framework clock reads through it so freezing time also affects framework behavior.
-- [ ] **Validator.** Provide a facade for standalone validation, reusing `RuleSet<T>` and FluentValidation. `FormRequest<T>` already handles request validation.
-- [ ] **Cookie.** Provide a centralized API to read, create, delete, and queue response cookies, building on ASP.NET Core's cookie APIs.
-- [ ] **Context.** Store scoped metadata such as request IDs and user IDs, include it in logs, and propagate it to queued jobs.
-- [ ] **Pipeline.** Provide a general-purpose API for passing data through a sequence of application handlers.
-- [ ] **Artisan / console.** Expose in-process command execution to controllers and services, reusing the command runner behind `Command.Call()`.
-- [ ] **Image.** Support resizing, cropping, format conversion, and image optimization alongside existing upload and storage support.
-- [ ] **Vite.** Integrate the development server and production asset manifest. The sample currently builds assets with Tailwind CLI.
 
 <a name="helpers"></a>
 

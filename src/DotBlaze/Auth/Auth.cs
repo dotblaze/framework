@@ -43,7 +43,7 @@ public static class Auth
     /// Record that the user just confirmed their password, so <c>password.confirm</c> routes let them through for
     /// <c>auth.password_timeout</c> seconds (default 3 hours).
     /// </summary>
-    public static Task PasswordConfirmed() => Session.Put(RequirePassword.SessionKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    public static Task PasswordConfirmed() => Session.Put(RequirePassword.SessionKey, Date.UtcNow.ToUnixTimeSeconds());
     public static Task Logout() => Manager.Logout();
     public static bool Check() => Manager.User is not null;
     public static bool Guest() => !Check();
@@ -117,7 +117,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
                 HttpOnly = true,
                 Secure = Context.Request.IsHttps,
                 SameSite = SameSiteMode.Lax,
-                Expires = DateTimeOffset.UtcNow.Add(options.RememberFor),
+                Expires = Date.UtcNow.Add(options.RememberFor),
                 IsEssential = true,
             });
         }
@@ -266,7 +266,7 @@ public sealed class RequirePassword(IConfiguration config, ITempDataDictionaryFa
     {
         var confirmedAt = await Session.Get<long>(SessionKey);
         var timeout = config.GetValue("auth:password_timeout", 10800);
-        if (confirmedAt > 0 && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - confirmedAt < timeout) { await next(); return; }
+        if (confirmedAt > 0 && Date.UtcNow.ToUnixTimeSeconds() - confirmedAt < timeout) { await next(); return; }
 
         if (context.Request.WantsJson())
         {

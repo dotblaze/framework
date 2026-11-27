@@ -17,6 +17,22 @@ public sealed class MaintenanceBlogApp : BlogApp
 public class MaintenanceTest(MaintenanceBlogApp app) : IClassFixture<MaintenanceBlogApp>
 {
     [Fact]
+    public async Task Bypass_tokens_expire_with_the_application_clock()
+    {
+        using var clock = Date.Freeze(DateTimeOffset.Parse("2030-01-01T00:00:00Z"));
+        await app.Run(() => Maintenance.Down(new MaintenanceOptions { Secret = "clock-bypass" }));
+        try
+        {
+            var browser = app.Client();
+            (await browser.Get("/clock-bypass")).AssertRedirect("/");
+            (await browser.Get("/")).AssertOk();
+            clock.Advance(TimeSpan.FromHours(13));
+            (await browser.Get("/")).AssertStatus(503);
+        }
+        finally { await app.Run(() => Maintenance.Up()); }
+    }
+
+    [Fact]
     public async Task Down_answers_503_until_up_with_a_secret_bypass_and_exceptions()
     {
         await app.Run(() => Maintenance.Down(new MaintenanceOptions { Secret = "let-me-in", Retry = 60 }));

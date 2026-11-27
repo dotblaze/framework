@@ -173,6 +173,8 @@ internal static class Commands
     /// <summary>Run a command in-process (from code, the scheduler, or another command). Each run gets its own service scope.</summary>
     internal static async Task<int> Call(IServiceProvider services, string[] args, TextWriter output, TextWriter error, CancellationToken stopping)
     {
+        stopping.ThrowIfCancellationRequested();
+        if (args.Length == 0) throw new ArgumentException("A command name is required.", nameof(args));
         var all = Discover(services.GetRequiredService<AppAssembly>());
         if (args[0] is "list")
         {
@@ -209,8 +211,10 @@ internal static class Commands
         }
 
         var code = 0;
+        var metadata = Context.Snapshot();
         await ServiceScope.Run(services, async () =>
         {
+            using var context = Context.Scope(metadata);
             var command = (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
             command.Bind(arguments, options, output, error, stopping);
             Instrumentation.Emit(() => new CommandStarting(args[0], tokens));

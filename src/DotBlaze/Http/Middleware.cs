@@ -141,7 +141,7 @@ public sealed class ThrottleRequests : IParameterizedRouteMiddleware
             context.Response.Headers.RetryAfter = retryAfter.ToString();
             context.Response.Headers["X-RateLimit-Limit"] = limit.MaxAttempts.ToString();
             context.Response.Headers["X-RateLimit-Remaining"] = "0";
-            context.Response.Headers["X-RateLimit-Reset"] = DateTimeOffset.UtcNow.AddSeconds(retryAfter).ToUnixTimeSeconds().ToString();
+            context.Response.Headers["X-RateLimit-Reset"] = Date.UtcNow.AddSeconds(retryAfter).ToUnixTimeSeconds().ToString();
             if (limit.Response is { } custom) { await custom(context); return; }
             await ExceptionHandler.WriteError(context, new HttpException(429, "Too Many Attempts."));
             return;

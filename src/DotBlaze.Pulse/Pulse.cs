@@ -275,7 +275,7 @@ internal sealed class PulseRecorder
     public void Add(string type, string key, long? value)
     {
         if (Instrumentation.IsPaused) return;
-        buffer?.Add(new PulseEntry(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), type, key, value));
+        buffer?.Add(new PulseEntry(Date.UtcNow.ToUnixTimeSeconds(), type, key, value));
     }
 
     public Task Flush() => buffer?.Flush() ?? Task.CompletedTask;
@@ -293,7 +293,7 @@ internal sealed class PulseRecorder
 
     internal async Task Trim()
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var now = Date.UtcNow.ToUnixTimeSeconds();
         if (now - Interlocked.Read(ref lastTrim) < 600) return;
         Interlocked.Exchange(ref lastTrim, now);
         var before = now - config.GetValue("pulse:trim_days", 7) * 86400L;
@@ -324,7 +324,7 @@ public sealed class PulseServers(IServiceProvider services, IConfiguration confi
             }
             catch (Exception) { return null; }
         }).Where(s => s is not null).ToList();
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var now = Date.UtcNow.ToUnixTimeSeconds();
         var name = Name;
         var value = JsonSerializer.Serialize(new { name, cpu, memory_used = used, memory_total = total, storage }, JsonSerializerOptions.Web);
 

@@ -25,7 +25,7 @@ public sealed class TelescopeEntry(string type, Dictionary<string, object?> cont
     public string BatchId { get; internal set; } = "";
     public string? FamilyHash { get; internal set; }
     public List<string> Tags { get; } = [];
-    public long CreatedAt { get; init; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    public long CreatedAt { get; init; } = Date.UtcNow.ToUnixTimeMilliseconds();
 }
 
 /// <summary>
@@ -132,7 +132,7 @@ public sealed class TelescopePruneCommand : Command
     public override async Task<int> Handle()
     {
         var hours = int.TryParse(Option("hours"), out var h) ? h : 24;
-        var before = DateTimeOffset.UtcNow.AddHours(-hours).ToUnixTimeMilliseconds();
+        var before = Date.UtcNow.AddHours(-hours).ToUnixTimeMilliseconds();
         var deleted = await DB.Table("telescope_entries").Where("created_at", "<", before).Delete();
         Info($"{deleted} entries pruned.");
         return 0;

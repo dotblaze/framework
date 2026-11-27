@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DotBlaze\DotBlaze.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Image\DotBlaze.Image.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Database.Postgres\DotBlaze.Database.Postgres.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Database.MySql\DotBlaze.Database.MySql.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Database.SqlServer\DotBlaze.Database.SqlServer.csproj" />

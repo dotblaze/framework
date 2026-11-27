@@ -89,7 +89,7 @@ public static class Password
         {
             ["email"] = user.GetEmailForPasswordReset(),
             ["token"] = Digest(token),
-            ["created_at"] = DateTime.UtcNow,
+            ["created_at"] = Date.UtcNow.UtcDateTime,
         });
         return token;
     }
@@ -113,7 +113,7 @@ public static class Password
     static TimeSpan Age(Dictionary<string, object?> row)
     {
         var created = (DateTime)Values.To(row["created_at"], typeof(DateTime))!;
-        return DateTime.UtcNow - DateTime.SpecifyKind(created, DateTimeKind.Utc);
+        return Date.UtcNow.UtcDateTime - DateTime.SpecifyKind(created, DateTimeKind.Utc);
     }
 
     // Tokens are 64 random characters, so a fast hash is enough (no need for a slow password hash).

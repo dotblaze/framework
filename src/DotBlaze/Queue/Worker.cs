@@ -154,6 +154,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
 
     async Task Process(IWorkableQueue driver, string connection, ReservedJob record, bool exitOnStuckJob, WorkerOptions options, CancellationToken stop)
     {
+        using var context = Context.Scope(null);
         JobSerializer.Envelope? envelope = null;
         Job? job = null;
         var stuck = false;
@@ -161,6 +162,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         try
         {
             envelope = JobSerializer.Read(record.Payload);
+            Context.Restore(envelope.Meta?.Context);
             Instrumentation.Emit(() => new JobProcessing(envelope.Uuid, envelope.DisplayName, connection, record.Queue, record.Payload, record.Attempts));
             job = JobSerializer.Restore(envelope, record.Attempts);
             // Released too often, or its worker died on the last attempt: do not run it again.

@@ -171,7 +171,7 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
                 SameSite = SameSiteMode.Lax,
                 Secure = context.Request.IsHttps,
                 IsEssential = true,
-                Expires = DateTimeOffset.UtcNow.Add(Lifetime),
+                Expires = Date.UtcNow.Add(Lifetime),
             });
         });
     }

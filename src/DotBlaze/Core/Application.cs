@@ -53,8 +53,8 @@ public sealed class Application
         var app = builder.Build();
         UsePipeline(app);
 
-        // Providers may use facades (Route, Event.Listen, Config) while booting: give them the root scope.
-        ServiceScope.Use(app.Services, () =>
+        // Providers may use scoped facades while booting, including when scope validation is enabled.
+        ServiceScope.Run(app.Services, () =>
         {
             foreach (var provider in providers) provider.Boot(app);
             return Task.CompletedTask;
@@ -93,6 +93,9 @@ public sealed class Application
         services.AddHttpContextAccessor();
         services.AddHttpClient();
         services.AddSingleton<Hasher>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<ContextRepository>();
+        services.AddScoped<CookieJar>();
 
         services.AddSingleton<DatabaseConfig>();
         services.AddScoped<DatabaseManager>();
@@ -185,9 +188,12 @@ public sealed class Application
             o.ExpireTimeSpan = TimeSpan.FromMinutes(config.GetValue("auth:lifetime", 120));
             o.SlidingExpiration = true;
         });
+        services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme,
+            o => o.TimeProvider = new AuthenticationClock());
         services.AddAuthorization();
         services.AddSignalR();
         services.AddSingleton<IViewRenderer, ViewRenderer>();
+        services.AddSingleton<ViteAssets>();
         services.AddScoped<LiveManager>();
 
         if (config.GetValue("queue:worker", false)) services.AddHostedService<QueueWorkerService>();
@@ -257,4 +263,10 @@ public sealed class Application
         app.UseAuthorization();
         app.Use((context, next) => RouteMiddlewarePipeline.Run(context, () => next(context)));
     }
+}
+
+// Cookie authentication must observe the same per-flow clock as framework expiration checks.
+internal sealed class AuthenticationClock : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => Date.UtcNow;
 }

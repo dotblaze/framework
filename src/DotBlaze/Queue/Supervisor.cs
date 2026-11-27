@@ -410,7 +410,7 @@ internal sealed class WorkerProcess : IWorkerProcess
     readonly System.Diagnostics.Process process;
 
     public int Id { get; }
-    public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset StartedAt { get; } = Date.UtcNow;
     public bool HasExited => process.HasExited;
     public int ExitCode => process.ExitCode;
     public bool StopRequested { get; private set; }

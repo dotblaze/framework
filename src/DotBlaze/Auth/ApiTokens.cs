@@ -108,7 +108,7 @@ internal static class ApiTokens
 
         var token = await PersonalAccessToken.FindToken(header["Bearer ".Length..].Trim());
         if (token is null || token.TokenableType != options.UserType.Name) return null;
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         var configured = context.RequestServices.GetRequiredService<IConfiguration>().GetValue<int?>("auth:tokens:expiration");
         if (token.ExpiresAt is { } expires && expires <= now) return null;
         if (configured is { } minutes && token.CreatedAt is { } created && created.AddMinutes(minutes) <= now) return null;
@@ -163,7 +163,7 @@ internal sealed class PruneExpiredTokensCommand : Command
 
     public override async Task<int> Handle()
     {
-        var cutoff = DateTime.UtcNow.AddHours(-double.Parse(Option("hours") ?? "24", System.Globalization.CultureInfo.InvariantCulture));
+        var cutoff = Date.UtcNow.UtcDateTime.AddHours(-double.Parse(Option("hours") ?? "24", System.Globalization.CultureInfo.InvariantCulture));
         var deleted = await PersonalAccessToken.Where(t => t.ExpiresAt != null && t.ExpiresAt < cutoff).ForceDelete();
         Info($"{deleted} expired token(s) deleted.");
         return 0;

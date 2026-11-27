@@ -19,9 +19,9 @@ internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWork
 {
     // Scores are Unix seconds. "Due" checks use the current second rounded down, and availability times are rounded up,
     // so a job never comes back early: reserved at 12.95s with retry_after 1 it is due at 14, not at 13 (50 ms later).
-    static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static long Now => Date.UtcNow.ToUnixTimeSeconds();
     static long After(double seconds) =>
-        seconds <= 0 ? Now : (long)Math.Ceiling(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 + seconds);   // 0: due right away
+        seconds <= 0 ? Now : (long)Math.Ceiling(Date.UtcNow.ToUnixTimeMilliseconds() / 1000.0 + seconds);   // 0: due right away
     static RedisKey Ready(string queue) => "queues:" + queue;
     static RedisKey Delayed(string queue) => "queues:" + queue + ":delayed";
     static RedisKey Reserved(string queue) => "queues:" + queue + ":reserved";

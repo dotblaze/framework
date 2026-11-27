@@ -35,7 +35,7 @@ public static partial class Str
     /// A ULID: 26 characters (Crockford Base32), time-ordered (48-bit milliseconds) and random (80 bits), like Laravel's
     /// <c>Str::ulid()</c>. Ids made in the same millisecond by this process keep increasing.
     /// </summary>
-    public static string Ulid() => UlidGenerator.Next(DateTimeOffset.UtcNow);
+    public static string Ulid() => UlidGenerator.Next(Date.UtcNow);
 
     public static bool IsUlid(string? value) =>
         value is { Length: 26 } && value[0] <= '7' && value.All(c => UlidGenerator.Alphabet.Contains(char.ToUpperInvariant(c)));

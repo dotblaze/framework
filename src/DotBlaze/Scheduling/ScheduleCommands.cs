@@ -7,7 +7,7 @@ internal sealed class ScheduleRunCommand(ScheduleRunner runner, ScheduleRegistry
 
     public override async Task<int> Handle()
     {
-        var ran = await runner.RunDue(DateTimeOffset.UtcNow, Out, Stopping);
+        var ran = await runner.RunDue(Date.UtcNow, Out, Stopping);
         if (ran.Count == 0) Line(registry.Events.Count == 0 ? "No tasks are scheduled." : "No scheduled tasks are due to run.");
         return 0;
     }
@@ -23,7 +23,7 @@ internal sealed class ScheduleWorkCommand(ScheduleRunner runner) : Command
         Info("Running scheduled tasks every minute. Press Ctrl+C to stop.");
         while (!Stopping.IsCancellationRequested)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = Date.UtcNow;
             var next = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero).AddMinutes(1);
             try { await Task.Delay(next - now, Stopping); } catch (OperationCanceledException) { break; }
             await runner.RunDue(next, Out, Stopping);
@@ -44,7 +44,7 @@ internal sealed class ScheduleListCommand(ScheduleRegistry registry) : Command
         for (var i = 0; i < events.Count; i++)
         {
             var e = events[i];
-            var next = e.NextDue(DateTimeOffset.UtcNow);
+            var next = e.NextDue(Date.UtcNow);
             Line($"  [{i}] {e.Expression,-16} {e.Description ?? e.Summary,-40} next: {(next is { } n ? n.ToString("yyyy-MM-dd HH:mm") + " UTC" : "-")}");
         }
         return Task.FromResult(0);
@@ -80,7 +80,7 @@ internal sealed class QueuePruneBatchesCommand : Command
 
     public override async Task<int> Handle()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Date.UtcNow;
         var finishedBefore = now.AddHours(-double.Parse(Option("hours") ?? "24", System.Globalization.CultureInfo.InvariantCulture)).ToUnixTimeSeconds();
         var deleted = await DB.Table("job_batches").WhereNotNull("finished_at").Where("finished_at", "<", finishedBefore).Delete();
         if (Option("unfinished") is { Length: > 0 } hours)

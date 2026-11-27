@@ -101,7 +101,7 @@ public abstract class Job
     });
 }
 
-internal sealed class JobMeta
+internal sealed record JobMeta
 {
     public List<string>? Chain { get; set; }
     public string? ChainQueue { get; set; }
@@ -114,6 +114,7 @@ internal sealed class JobMeta
     public bool? AfterCommit { get; set; }
     /// <summary>The locale when the job was dispatched; the job runs in it.</summary>
     public string? Locale { get; set; }
+    public Dictionary<string, JsonElement>? Context { get; set; }
 }
 
 /// <summary>Thrown by <see cref="Job.Release"/>: the worker puts the job back instead of failing it.</summary>
@@ -220,11 +221,15 @@ internal static class JobSerializer
         public JobMeta? Meta { get; init; }
     }
 
-    internal static string Serialize(Job job) => JsonSerializer.Serialize(new Envelope(
+    internal static string Serialize(Job job, Dictionary<string, JsonElement>? context = null)
+    {
+        var metadata = job.Meta with { Context = context ?? Context.Snapshot() };
+        return JsonSerializer.Serialize(new Envelope(
         Guid.NewGuid().ToString(), job.GetType().Name, job.GetType().AssemblyQualifiedName!,
         job.DeclaresTries ? Math.Max(1, job.Tries) : null,
         job.DeclaresBackoff ? (job.Backoff.Length > 0 ? job.Backoff : [0]) : null,
-        JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = job.Meta }, Options);
+        JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = metadata }, Options);
+    }
 
     internal static Envelope Read(string payload) => JsonSerializer.Deserialize<Envelope>(payload, Options)!;
 

@@ -168,10 +168,10 @@ public sealed class CacheLock(ICacheStore store, string name, TimeSpan ttl, stri
     /// <summary>Wait up to <paramref name="wait"/> for the lock, then run <paramref name="work"/>; throws <see cref="TimeoutException"/> otherwise.</summary>
     public async Task Block(TimeSpan wait, Func<Task> work)
     {
-        var until = DateTime.UtcNow + wait;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         while (!await Get())
         {
-            if (DateTime.UtcNow >= until) throw new TimeoutException($"Could not acquire the lock '{name}' within {wait.TotalSeconds:0.#} seconds.");
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(started) >= wait) throw new TimeoutException($"Could not acquire the lock '{name}' within {wait.TotalSeconds:0.#} seconds.");
             await Task.Delay(100);
         }
         try { await work(); }
@@ -233,7 +233,7 @@ public sealed class MemoryCacheStore : ICacheStore
     {
         if (items.TryGetValue(key, out var item))
         {
-            if (item.Expires is null || item.Expires > DateTimeOffset.UtcNow)
+            if (item.Expires is null || item.Expires > Date.UtcNow)
             {
                 value = item.Value;
                 return true;
@@ -244,7 +244,7 @@ public sealed class MemoryCacheStore : ICacheStore
         return false;
     }
 
-    static DateTimeOffset? Expiry(TimeSpan? ttl) => ttl is { } t ? DateTimeOffset.UtcNow.Add(t) : null;
+    static DateTimeOffset? Expiry(TimeSpan? ttl) => ttl is { } t ? Date.UtcNow.Add(t) : null;
 
     public Task<byte[]?> Get(string key) => Task.FromResult(TryRead(key, out var v) ? v : null);
 

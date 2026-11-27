@@ -63,12 +63,13 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
 
     public Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null)
     {
+        var metadata = Context.Snapshot();
         async Task Send()
         {
             // A unique job that is already waiting or running is not pushed again.
             if (job is IShouldBeUnique && job.Meta.UniqueKey is null && !await JobRunner.AcquireUniqueLock(job)) return;
             job.Meta.Locale ??= Lang.Locale;
-            await PushPayload(JobSerializer.Serialize(job), connection, queue ?? DefaultQueue(connection), delay);
+            await PushPayload(JobSerializer.Serialize(job, metadata), connection, queue ?? DefaultQueue(connection), delay);
         }
 
         var afterCommit = job.Meta.AfterCommit ?? (job.AfterCommit || config.GetValue($"queue:connections:{connection ?? DefaultConnection}:after_commit", false));
@@ -142,6 +143,7 @@ internal sealed class SyncQueue : IQueueDriver
     public async Task Push(string payload, string queue, TimeSpan? delay)
     {
         var envelope = JobSerializer.Read(payload);
+        using var context = Context.Scope(envelope.Meta?.Context);
         var job = JobSerializer.Restore(envelope, attempts: 1);
         Instrumentation.Emit(() => new JobProcessing(envelope.Uuid, envelope.DisplayName, "sync", queue, payload, 1));
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -169,7 +171,7 @@ internal sealed class SyncQueue : IQueueDriver
 /// </summary>
 internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds) : IWorkableQueue
 {
-    static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static long Now => Date.UtcNow.ToUnixTimeSeconds();
 
     public async Task Push(string payload, string queue, TimeSpan? delay)
     {
@@ -224,7 +226,7 @@ internal sealed class FailedJobStore(DotBlazeDbContext db)
 {
     public async Task Add(string connection, ReservedJob job, string uuid, Exception exception)
     {
-        var now = DateTime.UtcNow;
+        var now = Date.UtcNow.UtcDateTime;
         var text = exception.ToString();
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO failed_jobs (uuid, connection, queue, payload, exception, failed_at) VALUES ({uuid}, {connection}, {job.Queue}, {job.Payload}, {text}, {now})");
