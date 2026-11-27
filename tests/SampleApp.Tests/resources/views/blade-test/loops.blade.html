@@ -1,0 +1,19 @@
+@model List<string>
+<ul>
+@foreach (var name in Model)
+    <li>{{ Loop.Iteration }}/{{ Loop.Count }} {{ name }} @if (Loop.First) first @endif @if (Loop.Last) last @endif</li>
+@endforeach
+</ul>
+<p>nested:
+@foreach (var a in new[] { 1, 2 })
+    @foreach (var b in new[] { "x", "y" })
+        {{ Loop.Parent!.Iteration }}{{ b }}{{ Loop.Depth }}
+    @endforeach
+@endforeach
+</p>
+<p>forelse-empty: @forelse (var x in new List<int>()) {{ x }} @empty none @endforelse</p>
+<p>forelse-full: @forelse (var x in new[] { 7 }) {{ x }} @empty none @endforelse</p>
+<p>for: @for (var i = 0; i < 3; i++) {{ i }} @endfor</p>
+<p>while: @php(var n = 0) @while (n < 2) w{{ n++ }} @endwhile</p>
+<p>break: @foreach (var i in new[] { 1, 2, 3, 4 }) @continue(i == 2) @break(i == 4) {{ i }} @endforeach</p>
+<p>switch: @switch (Model.Count) @case(1) one @break @case(3) three @break @default other @endswitch</p>

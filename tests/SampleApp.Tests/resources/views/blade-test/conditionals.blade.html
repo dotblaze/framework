@@ -1,0 +1,18 @@
+@model BladeData
+<p>echo: {{ Model.Html }} raw: {!! Model.Html !!}</p>
+<p>if: @if (Model.Count > 5) big @elseif (Model.Count > 1) medium @else small @endif</p>
+<p>unless: @unless (Model.On) off @endunless</p>
+<p>isset: @isset(Model.Name) named @endisset @isset(Model.Nickname) nicknamed @endisset</p>
+<p>empty: @empty(Model.Tags) no-tags @endempty</p>
+<p>env: @env('Testing') testing-env @endenv @production prod @endproduction</p>
+<p>auth: @guest guest @endguest @auth user @endauth</p>
+<input type="checkbox" @checked(Model.On) @disabled(!Model.On) />
+<div @class('base', ("on", Model.On), ("off", !Model.On))></div>
+<script>var tags = @json(Model.Tags);</script>
+<p>literal: @{{ vue }} @@if ada@example.com</p>
+<button @click="open = true">x</button>
+@verbatim <p>{{ raw }} @if</p> @endverbatim
+{{-- hidden comment --}}
+<p>error: @error('title') {{ message }} @enderror</p>
+<x-alert type="{{ Model.On ? "success" : "error" }}">{{ Model.Name }}</x-alert>
+<x-badge class="mt-1"><x-slot:icon>*</x-slot:icon>{{ Model.Count }} items</x-badge>

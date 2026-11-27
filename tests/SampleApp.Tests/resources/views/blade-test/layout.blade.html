@@ -1,0 +1,7 @@
+<title>@yield('title', 'Default title')</title>
+@section('sidebar')
+    <aside>default sidebar</aside>
+@show
+@yield('content')
+@stack('scripts')
+<footer>@yield('footer', '<no footer>')</footer>

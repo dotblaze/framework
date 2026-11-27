@@ -1,0 +1,28 @@
+@model string
+@extends('blade-test.layout')
+
+@section('title', Model)
+
+@push('scripts')
+    <script src="/page.js"></script>
+@endpush
+@prepend('scripts')
+    <script src="/first.js"></script>
+@endprepend
+
+@section('sidebar')
+    <aside>page sidebar</aside>
+@endsection
+
+@section('content')
+    <main>Page {{ Model }}</main>
+    @include('blade-test.partial', "one")
+    @include('blade-test.partial', "two")
+    @includeIf('blade-test.missing')
+    @includeWhen(Model.Length > 0, 'blade-test.partial', "three")
+    @includeUnless(Model.Length > 0, 'blade-test.partial', "never")
+@endsection
+
+@section('unused')
+    never rendered
+@endsection

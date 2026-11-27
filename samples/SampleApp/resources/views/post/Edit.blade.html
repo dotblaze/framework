@@ -1,0 +1,13 @@
+@model Post
+@extends('layouts.app')
+
+@section('title', 'Edit post')
+
+@section('content')
+    <h1 class="mb-6 text-2xl font-bold">Edit post</h1>
+    <form method="post" action="{{ Route('posts.update', new { post = Model.Id }) }}" class="space-y-4">
+        @csrf
+        @method('PUT')
+        @include('post._Form')
+    </form>
+@endsection

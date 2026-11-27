@@ -20,6 +20,7 @@
     - [Requests](/docs/{{version}}/requests)
     - [Responses](/docs/{{version}}/responses)
     - [Views](/docs/{{version}}/views)
+    - [Blade Templates](/docs/{{version}}/blade)
     - [Live Components](/docs/{{version}}/live)
     - [URL Generation](/docs/{{version}}/urls)
     - [Session](/docs/{{version}}/session)

@@ -1,0 +1,2 @@
+@model Component
+<span attributes="{{ Model.Attributes.Merge(new { @class = "badge", role = "status" }) }}">@if (Model.HasSlot("icon")){{ Model["icon"] }} @endif{{ Model.Slot }}</span>

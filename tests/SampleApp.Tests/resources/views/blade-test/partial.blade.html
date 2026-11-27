@@ -1,0 +1,7 @@
+@model string
+<span>partial {{ Model }}</span>
+@once
+    @push('scripts')
+        <script src="/partial.js"></script>
+    @endpush
+@endonce

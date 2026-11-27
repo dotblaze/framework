@@ -1,0 +1,26 @@
+@model Post
+@extends('layouts.app')
+
+@section('title', Model.Title)
+
+@section('content')
+    <article class="rounded bg-white p-6 shadow-sm">
+        @isset(Model.CoverPath)
+            <img src="{{ Storage.Disk('public').Url(Model.CoverPath) }}" alt="" class="mb-4 w-full rounded" />
+        @endisset
+        <h1 class="text-2xl font-bold">{{ Model.Title }}</h1>
+        <p class="text-sm text-gray-500">by {{ Model.User?.Name }}</p>
+        <div class="mt-4 whitespace-pre-line">{{ Model.Body }}</div>
+    </article>
+
+    @can('update', Model)
+        <div class="mt-4 flex gap-4">
+            <a href="{{ Route('posts.edit', new { post = Model.Id }) }}" class="text-indigo-600">Edit</a>
+            <form method="post" action="{{ Route('posts.destroy', new { post = Model.Id }) }}" x-data x-on:submit="if (!confirm('Delete this post?')) $event.preventDefault()">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="text-red-600">Delete</button>
+            </form>
+        </div>
+    @endcan
+@endsection
