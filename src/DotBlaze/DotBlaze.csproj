@@ -18,8 +18,13 @@
     <PackageReference Include="Bogus" Version="35.6.5" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
     <InternalsVisibleTo Include="DotBlaze.Testing" />
+    <!-- First-party monitoring packages, versioned and released together with DotBlaze. -->
+    <InternalsVisibleTo Include="DotBlaze.Horizon" />
+    <InternalsVisibleTo Include="DotBlaze.Telescope" />
+    <InternalsVisibleTo Include="DotBlaze.Pulse" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
+    <EmbeddedResource Include="Dashboard/dashboard.css;Dashboard/dashboard.js" LogicalName="DotBlaze.Dashboard.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

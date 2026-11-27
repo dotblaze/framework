@@ -120,7 +120,9 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         try
         {
             await using var command = Command(sql, bindings);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var value = await command.ExecuteScalarAsync();
+            Executed(command, started);
             return value is DBNull ? null : value;
         }
         finally { await db.Database.CloseConnectionAsync(); }
@@ -133,8 +135,10 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         try
         {
             await using var command = Command(sql, bindings);
-            await using var reader = await command.ExecuteReaderAsync();
-            while (await reader.ReadAsync() && row(reader)) { }
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            await using (var reader = await command.ExecuteReaderAsync())
+                while (await reader.ReadAsync() && row(reader)) { }
+            Executed(command, started);
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }
@@ -158,10 +162,19 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         try
         {
             await using var command = Command(sql, bindings);
-            return await command.ExecuteNonQueryAsync();
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var affected = await command.ExecuteNonQueryAsync();
+            Executed(command, started);
+            return affected;
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }
+
+    // Commands run here bypass EF Core's interceptors, so they emit QueryExecuted themselves.
+    void Executed(DbCommand command, long started) =>
+        Instrumentation.Emit(() => new QueryExecuted(command.CommandText,
+            [.. command.Parameters.Cast<DbParameter>().Select(p => new KeyValuePair<string, object?>(p.ParameterName, p.Value is DBNull ? null : p.Value))],
+            System.Diagnostics.Stopwatch.GetElapsedTime(started), db.ConnectionName));
 
     DbCommand Command(string sql, object?[] bindings)
     {

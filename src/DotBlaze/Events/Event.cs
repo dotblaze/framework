@@ -146,6 +146,7 @@ internal sealed class EventDispatcher : IEventDispatcher
 
     async Task DispatchNow(object e)
     {
+        if (e is not IModelEvent) Instrumentation.Emit(() => new EventDispatched(e));
         foreach (var type in TypesOf(e.GetType()))
         {
             foreach (var listener in listeners[type])

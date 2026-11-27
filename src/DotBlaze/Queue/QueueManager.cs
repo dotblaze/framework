@@ -68,11 +68,24 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
             // A unique job that is already waiting or running is not pushed again.
             if (job is IShouldBeUnique && job.Meta.UniqueKey is null && !await JobRunner.AcquireUniqueLock(job)) return;
             job.Meta.Locale ??= Lang.Locale;
-            await Driver(connection).Push(JobSerializer.Serialize(job), queue ?? DefaultQueue(connection), delay);
+            await PushPayload(JobSerializer.Serialize(job), connection, queue ?? DefaultQueue(connection), delay);
         }
 
         var afterCommit = job.Meta.AfterCommit ?? (job.AfterCommit || config.GetValue($"queue:connections:{connection ?? DefaultConnection}:after_commit", false));
         return afterCommit ? DB.AfterCommit(Send) : Send();
+    }
+
+    /// <summary>Push a serialized job and emit <see cref="JobQueued"/> (not for the sync driver, which runs it right away).</summary>
+    internal async Task PushPayload(string payload, string? connection, string queue, TimeSpan? delay)
+    {
+        var driver = Driver(connection);
+        await driver.Push(payload, queue, delay);
+        if (driver is SyncQueue) return;
+        Instrumentation.Emit(() =>
+        {
+            var envelope = JobSerializer.Read(payload);
+            return new JobQueued(envelope.Uuid, envelope.DisplayName, connection ?? DefaultConnection, queue, payload, delay);
+        });
     }
 
     public string DefaultQueue(string? connection) =>
@@ -115,7 +128,8 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
         foreach (var job in jobs)
         {
             var connection = config.GetSection($"queue:connections:{job.Connection}").Exists() ? job.Connection : null;
-            await Workable(connection).Push(job.Payload, job.Queue, null);
+            Workable(connection);   // a failed job is never retried on the sync driver
+            await PushPayload(job.Payload, connection ?? DefaultConnection, job.Queue, null);
             await failed.DeleteFailed(job.Id);
         }
         return jobs.Count;
@@ -129,14 +143,18 @@ internal sealed class SyncQueue : IQueueDriver
     {
         var envelope = JobSerializer.Read(payload);
         var job = JobSerializer.Restore(envelope, attempts: 1);
+        Instrumentation.Emit(() => new JobProcessing(envelope.Uuid, envelope.DisplayName, "sync", queue, payload, 1));
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             await JobRunner.Execute(job);
+            Instrumentation.Emit(() => new JobProcessed(envelope.Uuid, envelope.DisplayName, "sync", queue, payload, 1, System.Diagnostics.Stopwatch.GetElapsedTime(started)));
             await JobRunner.Succeeded(job);
         }
         catch (JobReleasedException) { }   // there is no queue to put it back on
         catch (Exception e)
         {
+            Instrumentation.Emit(() => new JobFailed(envelope.Uuid, envelope.DisplayName, "sync", queue, payload, 1, System.Diagnostics.Stopwatch.GetElapsedTime(started), e));
             await job.Failed(e);
             await JobRunner.FailedForGood(job, envelope.Uuid, e);
             // A failing batch job is recorded in its batch; the batch's other jobs still run.

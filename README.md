@@ -43,6 +43,7 @@ dotblaze serve
 | `src/DotBlaze.Database.*`, `src/DotBlaze.Storage.S3`, `src/DotBlaze.Redis` | Driver packages, loaded when the configuration uses them. |
 | `src/DotBlaze.Cli` | The `dotblaze` tool. |
 | `src/DotBlaze.Testing`, `src/DotBlaze.Tinker` | Test helpers, and the `dotblaze tinker` console (optional packages). |
+| `src/DotBlaze.Horizon`, `src/DotBlaze.Telescope`, `src/DotBlaze.Pulse` | Dashboards for queues, debugging, and performance (optional packages). |
 | `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`), packed by `templates/DotBlaze.Templates.csproj`. |
 | `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
 | `tests/` | `DotBlaze.Tests` (with `DotBlaze.TestPackage`), `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |

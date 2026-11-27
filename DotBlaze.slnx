@@ -7,8 +7,11 @@
     <Project Path="src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
     <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
+    <Project Path="src/DotBlaze.Horizon/DotBlaze.Horizon.csproj" />
+    <Project Path="src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
+    <Project Path="src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />
     <Project Path="src/DotBlaze.Testing/DotBlaze.Testing.csproj" />
     <Project Path="src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
     <Project Path="src/DotBlaze/DotBlaze.csproj" />

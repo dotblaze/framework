@@ -550,7 +550,7 @@ To run several workers and balance them between queues automatically, use the [q
 
 ## The Queue Manager
 
-`queue:manager` runs and watches many `queue:work` processes for you, like Laravel Horizon (without the dashboard). You describe groups of workers, called supervisors, in `config/queue.json`; the manager starts them as child processes, moves workers between queues by workload, restarts workers that stop, and passes on Ctrl+C or `SIGTERM` so every worker finishes its current job.
+`queue:manager` runs and watches many `queue:work` processes for you, like Laravel Horizon. For Horizon's dashboard, add the [`DotBlaze.Horizon`](horizon.md) package. You describe groups of workers, called supervisors, in `config/queue.json`; the manager starts them as child processes, moves workers between queues by workload, restarts workers that stop, and passes on Ctrl+C or `SIGTERM` so every worker finishes its current job.
 
 Each worker is a separate process, so a job that ignores its timeout or leaks memory only takes its own worker down; the manager starts a fresh one.
 

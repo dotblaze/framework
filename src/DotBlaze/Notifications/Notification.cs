@@ -183,6 +183,7 @@ internal sealed class NotificationSender : INotificationDispatcher
             {
                 if (notifiable is AnonymousNotifiable && channel == "database") continue;
                 await Channel(services, channel).Send(notifiable, notification);
+                Instrumentation.Emit(() => new NotificationSent(notifiable, notification, channel));
             }
         }
     }

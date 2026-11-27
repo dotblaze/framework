@@ -192,6 +192,7 @@ internal sealed class ExceptionHandler(IConfiguration config, IHostEnvironment e
     {
         var e = Map(exception);
         if (!ShouldReport(e)) return;
+        Instrumentation.Emit(() => new ExceptionReported(e, LevelFor(e)));
         try
         {
             if (e is IReportableException reportable && await reportable.Report()) return;
@@ -251,6 +252,7 @@ internal sealed class ExceptionHandler(IConfiguration config, IHostEnvironment e
         }
         catch (Exception exception)
         {
+            if (context.Features.Get<RequestExceptionFeature>() is { } feature) feature.Exception = exception;
             var rendered = !context.Response.HasStarted && await Render(context, exception);
             // Not rendered: it goes on to the developer exception page (or the server), which logs it.
             await Report(exception, write: rendered ? null : (_, _) => { });

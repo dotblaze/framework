@@ -213,7 +213,11 @@ internal static class Commands
         {
             var command = (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
             command.Bind(arguments, options, output, error, stopping);
-            code = await command.Handle();
+            Instrumentation.Emit(() => new CommandStarting(args[0], tokens));
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { code = await command.Handle(); }
+            catch { code = 1; throw; }
+            finally { Instrumentation.Emit(() => new CommandFinished(args[0], tokens, code, System.Diagnostics.Stopwatch.GetElapsedTime(started))); }
         });
         return code;
     }
