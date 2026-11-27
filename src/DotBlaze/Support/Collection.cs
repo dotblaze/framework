@@ -34,7 +34,7 @@ public class Collection<T>(IEnumerable<T> source) : IEnumerable<T>
 }
 
 /// <summary>Global functions; enable with <c>using static DotBlaze.Support.Functions;</c>.</summary>
-public static class Functions
+public static partial class Functions
 {
     public static Collection<T> Collect<T>(IEnumerable<T> items) => new(items);
 

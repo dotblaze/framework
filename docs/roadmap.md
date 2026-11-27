@@ -1,7 +1,6 @@
 # Roadmap
 
 - [Planned](#planned)
-    - [Helpers](#helpers)
 - [Known Gaps](#known-gaps)
 
 <a name="planned"></a>
@@ -10,39 +9,6 @@
 
 - [ ] **A license.** The packages on nuget.org do not declare one yet; see [Releasing](contributions.md#releasing).
 - [ ] **Declaring the API stable (`1.0`).** Use DotBlaze in internal projects first, then freeze the public API.
-
-Suggested implementation order: expand `Str` and `Arr`, then work through the remaining helper groups.
-
-The checklists below describe planned public APIs. Complete each item with focused tests and updates to the [helpers reference](helpers.md).
-
-Build on the existing MVC request, response, redirect, and view APIs, `System.IO`, `Task.WhenAll`, and LINQ wherever they already provide the required behavior.
-
-<a name="helpers"></a>
-
-### Helpers
-
-- **Strings (`Str` and fluent `Stringable`)**
-    - [ ] Case conversion: `Snake`, `Camel`, `Studly`, `Kebab`, and `Headline`.
-    - [ ] Substring extraction: `Before`, `After`, and `Between`.
-    - [ ] Text utilities: `Words` and `Mask`.
-    - [ ] Inflection: public `Plural` and `Singular` helpers.
-    - Reuse the internal `Naming` implementation where applicable; its existing pluralization rules are limited to simple English words without irregular forms.
-- **Arrays (`Arr`)**
-    - [ ] Key checks: `Has` and `HasAny`.
-    - [ ] Key filtering and removal: `Except`, `Forget`, and `Pull`.
-    - [ ] Data extraction: `Flatten` and `Pluck`.
-- **Numbers (`Number`)**
-    - [ ] Currency and percentage formatting.
-    - [ ] Human-readable file sizes and abbreviated numbers such as `1.2K`.
-- **Nested data**
-    - [ ] Equivalents of `data_get`, `data_set`, and `data_forget` for objects and collections, including wildcard paths. Existing `Arr.Get` and `Arr.Set` handle nested dictionaries without wildcards.
-- **General utilities**
-    - [ ] `Retry` for general callbacks; HTTP and queue retries already have dedicated implementations.
-    - [ ] `Tap` to perform an action on a value and return that value.
-    - [ ] `Once` to evaluate a callback once within a defined lifetime and reuse its result.
-    - [ ] `Blank` and `Filled` for consistent empty-value checks.
-- **Application paths**
-    - [ ] `BasePath`, `AppPath`, `StoragePath`, `PublicPath`, and `ResourcePath`, using the application's configured roots.
 
 <a name="known-gaps"></a>
 

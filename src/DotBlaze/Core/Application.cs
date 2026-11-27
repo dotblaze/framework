@@ -95,6 +95,7 @@ public sealed class Application
         services.AddSingleton<Hasher>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ContextRepository>();
+        services.AddScoped<OnceCache>();
         services.AddScoped<CookieJar>();
 
         services.AddSingleton<DatabaseConfig>();
