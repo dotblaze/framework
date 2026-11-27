@@ -150,12 +150,12 @@ Run it by hand (**Actions > Publish > Run workflow**) to check the packages. A m
 
 Publishing uses [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), not a stored API key. The nuget.org policy for the `DotBlaze` owner trusts the workflow file `publish.yml` in `dotblaze/framework`. On a tag, `NuGet/login` exchanges GitHub's OIDC token for an API key that is valid for one hour. Do not rename the workflow file, because the policy names it.
 
-To publish:
+To publish a new version, push a tag, for example `git tag v0.2.0 && git push origin v0.2.0`. The version comes from the tag, and new applications created from the template reference that same version.
 
-1. Choose a license and set `PackageLicenseExpression` in `src/Directory.Build.props` and `templates/DotBlaze.Templates.csproj`. nuget.org shows packages without a license as "license not specified".
-2. Add the repository secret `NUGET_USER`: the nuget.org profile name (not the email address) of a member of the `DotBlaze` owner.
-3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`. The version comes from the tag, and new applications created from the template reference that same version.
+The one-time setup is done: the repository secret `NUGET_USER` holds the nuget.org profile name (not the email address) of the account that created the policy, and the `DotBlaze` organization has a confirmed email address. Without either, `NuGet/login` fails with HTTP 400 and nothing is pushed.
 
-A new policy can start out active for only 7 days. The first successful publish makes it permanent. If the window ends first, choose **Activate for 7 days** on nuget.org again.
+Still open: choose a license and set `PackageLicenseExpression` in `src/Directory.Build.props` and `templates/DotBlaze.Templates.csproj`. Until then, nuget.org shows the packages as "license not specified".
+
+The packages' README is the repository's `README.md`. nuget.org does not resolve relative links or images, and shows images only from [trusted domains](https://learn.microsoft.com/nuget/nuget-org/package-readme-on-nuget-org#allowed-domains-for-images-and-badges), so links into this private repository do not work there.
 
 A version on nuget.org cannot be replaced, only unlisted, so check the manual run's packages first.
