@@ -93,16 +93,35 @@ internal sealed class QueueWorkCommand : Command
 {
     public override string Signature =>
         "queue:work {--queue=default : Queues to work, in priority order (comma separated)} {--connection= : Queue connection} " +
-        "{--sleep=3 : Seconds to wait when the queue is empty} {--stop-when-empty : Stop when the queue is empty}";
+        "{--sleep=3 : Seconds to wait when the queue is empty} {--stop-when-empty : Stop when the queue is empty} " +
+        "{--memory=0 : Stop once the process uses this many megabytes (exit code 12)} {--max-jobs=0 : Stop after this many jobs} " +
+        "{--max-time=0 : Stop after this many seconds} {--tries= : Tries for jobs that set none} " +
+        "{--backoff= : Retry delays in seconds for jobs that set none (comma separated)} {--timeout= : Seconds a job that sets no Timeout may run} " +
+        "{--supervised : Run under queue:manager (stop on \"stop\" or end of input, report job times)}";
     public override string Description => "Process jobs on the queue";
 
     public override async Task<int> Handle()
     {
-        Info("Processing jobs. Ctrl+C or SIGTERM stops after the current job.");
-        await ServiceScope.Current.GetRequiredService<Worker>().Run(
-            Option("queue")!.Split(','), Option("connection"), TimeSpan.FromSeconds(int.Parse(Option("sleep")!)), Stopping,
-            stopWhenEmpty: Flag("stop-when-empty"), exitOnStuckJob: true);
-        return 0;
+        var supervised = Flag("supervised");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stopping);
+        if (supervised) SupervisedWorker.WatchInput(System.Console.In, stop);
+
+        var options = new WorkerOptions
+        {
+            Memory = int.Parse(Option("memory")!),
+            MaxJobs = int.Parse(Option("max-jobs")!),
+            MaxTime = int.Parse(Option("max-time")!) is > 0 and var seconds ? TimeSpan.FromSeconds(seconds) : null,
+            Tries = Option("tries") is { } tries ? int.Parse(tries) : null,
+            Backoff = Option("backoff") is { } backoff ? [.. backoff.Split(',').Select(int.Parse)] : null,
+            Timeout = Option("timeout") is { } timeout && int.Parse(timeout) > 0 ? TimeSpan.FromSeconds(int.Parse(timeout)) : null,
+            JobProcessed = supervised ? SupervisedWorker.Report(Out) : null,
+        };
+
+        if (!supervised) Info("Processing jobs. Ctrl+C or SIGTERM stops after the current job.");
+        var reason = await ServiceScope.Current.GetRequiredService<Worker>().Run(
+            Option("queue")!.Split(','), Option("connection"), TimeSpan.FromSeconds(int.Parse(Option("sleep")!)), stop.Token,
+            stopWhenEmpty: Flag("stop-when-empty"), exitOnStuckJob: true, options: options);
+        return reason == WorkerStopReason.Memory ? 12 : 0;
     }
 }
 

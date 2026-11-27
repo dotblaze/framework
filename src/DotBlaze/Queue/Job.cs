@@ -79,6 +79,26 @@ public abstract class Job
 
     /// <summary>Queue data that travels with the job (chain, batch, unique lock, after-commit), not part of its payload.</summary>
     internal JobMeta Meta { get; set; } = new();
+
+    // Whether the job sets its own Tries/Backoff/Timeout. When it does not, the worker's defaults
+    // (queue:work --tries/--backoff/--timeout, or the queue:manager supervisor's) apply.
+    internal virtual bool DeclaresTries => Declares(GetType(), nameof(Tries), typeof(Job));
+    internal virtual bool DeclaresBackoff => Declares(GetType(), nameof(Backoff), typeof(Job));
+    internal virtual bool DeclaresTimeout => Declares(GetType(), nameof(Timeout), typeof(Job));
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), bool> declared = new();
+
+    /// <summary>True when <paramref name="type"/> overrides <paramref name="property"/> of <paramref name="baseType"/> (a type or an open generic).</summary>
+    internal static bool Declares(Type type, string property, Type baseType) => declared.GetOrAdd((type, property), key =>
+    {
+        for (var t = key.Item1; t is not null; t = t.BaseType)
+        {
+            if (t == baseType || (t.IsGenericType && t.GetGenericTypeDefinition() == baseType)) return false;
+            var p = t.GetProperty(key.Item2, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
+            if (p is not null) return true;
+        }
+        return false;
+    });
 }
 
 internal sealed class JobMeta
@@ -194,14 +214,16 @@ internal static class JobSerializer
         TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(OnlyPayload),
     };
 
-    internal sealed record Envelope(string Uuid, string DisplayName, string Job, int MaxTries, int[] Backoff, JsonElement Data)
+    /// <summary>MaxTries/Backoff are null when the job does not set them: the worker's defaults apply.</summary>
+    internal sealed record Envelope(string Uuid, string DisplayName, string Job, int? MaxTries, int[]? Backoff, JsonElement Data)
     {
         public JobMeta? Meta { get; init; }
     }
 
     internal static string Serialize(Job job) => JsonSerializer.Serialize(new Envelope(
         Guid.NewGuid().ToString(), job.GetType().Name, job.GetType().AssemblyQualifiedName!,
-        Math.Max(1, job.Tries), job.Backoff.Length > 0 ? job.Backoff : [0],
+        job.DeclaresTries ? Math.Max(1, job.Tries) : null,
+        job.DeclaresBackoff ? (job.Backoff.Length > 0 ? job.Backoff : [0]) : null,
         JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = job.Meta }, Options);
 
     internal static Envelope Read(string payload) => JsonSerializer.Deserialize<Envelope>(payload, Options)!;

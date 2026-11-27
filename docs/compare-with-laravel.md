@@ -83,7 +83,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
 | Starter Kits with Inertia (React/Vue) | `laravel new --react` | **Not Yet** (Blade or Razor views, Tailwind, and Alpine only) |
-| Horizon, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
+| Horizon (supervisors, auto-balancing) | `queue:manager`: supervisors in `config/queue.json` with `auto`/`simple`/`off` balance, min/max processes, memory, max jobs/time, tries, timeout, nice | **Available** (no dashboard) |
+| Horizon dashboard, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
 | Scout (full-text search) | `Post::search('term')` | **Not Yet** |
 | Cashier (billing) | `$user->newSubscription(...)` | **Not Yet** |
 

@@ -70,6 +70,6 @@ After Phase 10, the remaining Laravel features were built:
 These Laravel features are not built and are not planned yet:
 
 - Inertia starter kits (React or Vue). DotBlaze's front end is Blade or Razor views, Tailwind, and Alpine, with [live components](live.md).
-- Dashboards like Horizon, Telescope, and Pulse.
+- Dashboards like Horizon's, Telescope, and Pulse. (Horizon's worker supervisors are available as `queue:manager`.)
 - First-party packages like Scout (full-text search) and Cashier (billing).
 - Interactive prompts (`ask`, `confirm`), tables, and progress bars in console commands.
