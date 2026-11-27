@@ -61,3 +61,14 @@ public sealed class ModelNotFoundException(Type model, object? id)
 }
 
 public sealed class MassAssignmentException(string message) : Exception(message);
+
+/// <summary>An extra column on a many-to-many navigation's pivot table. Create it in the migration too.</summary>
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
+public sealed class PivotColumnAttribute(string name, Type type) : Attribute
+{
+    public string Name => name;
+    public Type Type => type;
+}
+
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class PivotTimestampsAttribute : Attribute;

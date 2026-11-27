@@ -84,6 +84,9 @@ public sealed record AppAssembly(Assembly Assembly)
 public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, AppAssembly app)
 {
     readonly ConcurrentDictionary<string, (DbContextOptions Options, IDatabaseDriver Driver)> connections = new();
+    internal readonly ConcurrentDictionary<Type, ConcurrentDictionary<string, ModelScope>> Scopes = new();
+    internal int ScopeVersion;
+    internal readonly ConcurrentDictionary<string, Type> MorphTypes = new(StringComparer.Ordinal);
 
     public string Default => config["database:default"] ?? "sqlite";
 
@@ -102,6 +105,7 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
         driver.Configure(builder, section, env.ContentRootPath);
         builder.ReplaceService<IModelCacheKeyFactory, DotBlazeModelCacheKeyFactory>();
         builder.AddInterceptors(new QueryInstrumentation(n));
+        builder.AddInterceptors(ModelMaterialization.Instance);
         return (builder.Options, driver);
     });
 }
@@ -155,6 +159,7 @@ internal sealed class QueryInstrumentation(string connection) : Microsoft.Entity
 public sealed class DatabaseManager(DatabaseConfig config) : IAsyncDisposable
 {
     readonly Dictionary<string, DotBlazeDbContext> contexts = [];
+    internal bool HasContexts => contexts.Count > 0;
 
     public string DefaultConnection => config.Default;
 
@@ -187,10 +192,49 @@ public sealed class DotBlazeDbContext : DbContext
     public string ConnectionName { get; }
     internal IDatabaseDriver Driver { get; }
     internal DatabaseConfig Config { get; }
+    internal TValue ScopeValue<TValue>(ModelScope scope, int index) => (TValue)scope.Value(index)!;
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var models = PendingModels();
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        SavedModels(models);
+        return result;
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var models = PendingModels();
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        SavedModels(models);
+        return result;
+    }
+
+    List<(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry Entry, EntityState State)> PendingModels() =>
+        ChangeTracker.Entries().Where(e => e.Entity is IModel && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => (e, e.State)).ToList();
+
+    static void SavedModels(List<(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry Entry, EntityState State)> entries)
+    {
+        foreach (var (entry, operation) in entries)
+        {
+            var state = ModelState.Of(entry.Entity);
+            state.Exists = operation != EntityState.Deleted;
+            if (!state.Exists) continue;
+            state.WasRecentlyCreated |= operation == EntityState.Added;
+            state.Changes = state.Dirty(entry.Entity, entry.Metadata);
+            state.Capture(entry.Entity, entry.Metadata);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        foreach (var type in Config.Models[ConnectionName]) ModelConventions.Register(builder, type);
+        foreach (var type in Config.Models[ConnectionName])
+        {
+            ModelConventions.Register(builder, type);
+            if (Config.Scopes.TryGetValue(type, out var scopes))
+                foreach (var (name, filter) in scopes) builder.Entity(type).HasQueryFilter(ModelScope.Name(type, name), filter.Bind(this));
+        }
         // Framework internal tables (created through application migrations, see the create_jobs_table template).
         builder.Entity<JobRecord>();
         builder.Entity<FailedJobRecord>();
@@ -203,7 +247,7 @@ public sealed class DotBlazeDbContext : DbContext
 internal sealed class DotBlazeModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime) => context is DotBlazeDbContext r
-        ? (r.Config, r.ConnectionName, designTime)
+        ? (r.Config, r.ConnectionName, r.Config.ScopeVersion, designTime)
         : (context.GetType(), designTime);
 }
 
@@ -230,7 +274,7 @@ internal static class ModelConventions
             var p = Expression.Parameter(type, "m");
             var filter = Expression.Lambda(Expression.Equal(
                 Expression.Property(p, nameof(ISoftDeletes.DeletedAt)), Expression.Constant(null, typeof(DateTime?))), p);
-            entity.HasQueryFilter(filter);
+            entity.HasQueryFilter(ModelScope.Name(type, "SoftDeletes"), filter);
         }
     }
 
@@ -245,6 +289,19 @@ internal static class ModelConventions
     /// <summary>Plural snake_case table names, snake_case columns, pivot "post_tag" with column "post_id".</summary>
     public static void Apply(ModelBuilder builder)
     {
+        foreach (var entity in builder.Model.GetEntityTypes().ToArray())
+            foreach (var navigation in entity.GetSkipNavigations().ToArray())
+            {
+                if (navigation.PropertyInfo is not { } property || navigation.JoinEntityType is not { } join) continue;
+                var pivot = builder.SharedTypeEntity<Dictionary<string, object>>(join.Name);
+                foreach (var column in property.GetCustomAttributes<PivotColumnAttribute>())
+                    pivot.Property(column.Type, column.Name).HasColumnName(Naming.Snake(column.Name));
+                if (property.IsDefined(typeof(PivotTimestampsAttribute)))
+                {
+                    pivot.Property<DateTime?>("CreatedAt").HasColumnName("created_at");
+                    pivot.Property<DateTime?>("UpdatedAt").HasColumnName("updated_at");
+                }
+            }
         foreach (var entity in builder.Model.GetEntityTypes())
         {
             if (entity.IsOwned()) continue;

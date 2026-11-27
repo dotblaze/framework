@@ -102,8 +102,7 @@ public abstract class Factory<TModel> : ModelFactory where TModel : Model<TModel
         f.states.Add((m, _) => property.SetValue(m, parent));
         f.beforeCreating.Add(m =>
         {
-            var entry = Model<TParent>.Db.Entry(parent);
-            if (entry.State == EntityState.Detached && entry.IsKeySet) entry.State = EntityState.Unchanged;
+            ModelPersistence.Attach(parent, Model<TParent>.Db);
             return Task.CompletedTask;
         });
     });
@@ -126,7 +125,6 @@ public abstract class Factory<TModel> : ModelFactory where TModel : Model<TModel
             var list = (IList)(property.GetValue(m) ?? throw new InvalidOperationException($"{typeof(TModel).Name}.{property.Name} is null."));
             foreach (var child in children.MakeMany()) list.Add(child);
             await m.Save();
-            foreach (var child in list.OfType<TChild>()) await child.Save();   // child events and timestamps
         }));
     }
 

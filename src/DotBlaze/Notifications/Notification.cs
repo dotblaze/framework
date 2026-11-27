@@ -226,10 +226,7 @@ internal sealed class DatabaseChannel : INotificationChannel
             CreatedAt = now,
             UpdatedAt = now,
         };
-        // Added directly: Save() would treat a model with a key (the uuid) as an existing row.
-        var db = DatabaseNotification.Db;
-        db.Add(record);
-        await db.SaveChangesAsync();
+        await ((IModel)record).SaveQuietly();
     }
 }
 

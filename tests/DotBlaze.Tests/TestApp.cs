@@ -101,6 +101,7 @@ public class Book : Model<Book>, ISoftDeletes
     public BookStatus Status { get; set; } = BookStatus.Draft;
 
     public Author? Author { get; set; }
+    [PivotColumn("Rank", typeof(int)), PivotTimestamps]
     public List<Tag> Tags { get; set; } = [];
 }
 
@@ -163,16 +164,45 @@ public class CreateTestTables : Migration
             t.ForeignId("book_id").Constrained().CascadeOnDelete();
             t.ForeignId("tag_id").Constrained().CascadeOnDelete();
             t.Primary("book_id", "tag_id");
+            t.Integer("rank").Default(0);
+            t.Timestamps();
         });
         Schema.Create("lockeds", t =>
         {
             t.Id();
             t.String("name");
         });
+        Schema.Create("manual_records", t =>
+        {
+            t.String("id", 40);
+            t.Primary("id");
+            t.String("name");
+            t.String("code").Default("");
+        });
+        Schema.Create("model_notes", t =>
+        {
+            t.Id();
+            t.ForeignId("book_id").Nullable().Constrained("books").CascadeOnDelete();
+            t.String("body");
+            t.String("subject_type");
+            t.BigInteger("subject_id");
+        });
+        Schema.Create("note_tags", t =>
+        {
+            t.String("subject_type", 40);
+            t.BigInteger("subject_id");
+            t.ForeignId("tag_id").Constrained("tags").CascadeOnDelete();
+            t.Integer("rank").Default(0);
+            t.Timestamps();
+            t.Primary("subject_type", "subject_id", "tag_id");
+        });
     }
 
     public override void Down()
     {
+        Schema.DropIfExists("note_tags");
+        Schema.DropIfExists("model_notes");
+        Schema.DropIfExists("manual_records");
         Schema.DropIfExists("lockeds");
         Schema.DropIfExists("book_tag");
         Schema.DropIfExists("tags");

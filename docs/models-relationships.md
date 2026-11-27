@@ -9,12 +9,15 @@
     - [Non-Conventional Names](#non-conventional-names)
 - [Querying Relations](#querying-relations)
     - [Querying Relationship Existence](#querying-relationship-existence)
+    - [Relationship Aggregates](#relationship-aggregates)
 - [Eager Loading](#eager-loading)
     - [Nested Eager Loading](#nested-eager-loading)
     - [Lazy Eager Loading](#lazy-eager-loading)
     - [No Lazy Loading](#no-lazy-loading)
 - [Inserting Related Models](#inserting-related-models)
     - [Many to Many Relationships](#updating-many-to-many-relationships)
+- [Through and One-of-Many Queries](#through)
+- [Polymorphic Relationships](#polymorphic)
 
 <a name="introduction"></a>
 
@@ -128,7 +131,7 @@ Schema.Create("book_tag", t =>
 });
 ```
 
-The pivot table has no model, so it cannot carry extra columns (such as timestamps) yet.
+Extra pivot columns can be declared on the navigation with `[PivotColumn("Rank", typeof(int))]`; `[PivotTimestamps]` maps nullable `created_at`/`updated_at` columns. Add those columns to the pivot migration too. Existing databases need an additive migration with defaults or nullable columns before deploying a model that declares them.
 
 <a name="non-conventional-names"></a>
 
@@ -174,6 +177,24 @@ var authors = await Author.Where(a => a.Books.Any(b => b.Price > 20)).Get();
 // Books by active authors
 var books = await Book.Where(b => b.Author!.IsActive).Get();
 ```
+
+<a name="relationship-aggregates"></a>
+
+### Relationship Aggregates
+
+`WithCount` and `WithSum` select aggregates in the same SQL query as the models:
+
+```csharp
+var authors = await Author.Query()
+    .WithCount(a => a.Books)
+    .WithSum(a => a.Books, b => b.Price)
+    .Get();
+
+authors.First()!.GetAttribute<int>("BooksCount");
+authors.First()!.GetAttribute<decimal>("BooksSumPrice");
+```
+
+Pass `alias: "Total"` to choose another attribute name; aliases cannot replace declared model properties. Aggregates are available on `Get`, `First`, pagination, batches, and `Cursor`, and are included in JSON (`booksCount`, `booksSumPrice`). Related-model query filters remain active. These selectors use mapped EF navigations; arbitrary relation methods are queried explicitly.
 
 <a name="eager-loading"></a>
 
@@ -265,6 +286,103 @@ await book.Save();   // inserts the book, two tags, and two book_tag rows
 ```
 
 > [!NOTE]
-> To attach or detach on an existing model, add to or remove from its collection and call `Save`. When the relationship collections are the only changes, `Save` writes the pivot rows without firing model events or touching timestamps, like Laravel's `attach` and `detach`.
+> To attach or detach on an existing model, add to or remove from its collection and call `Save`. New related models receive their own casts, events, and timestamps. If the parent's columns did not change, it fires only `Saving`/`Saved` and keeps its timestamps. Pivots declared with `[PivotTimestamps]` are stamped when their rows are written.
 
-There are no `attach`, `detach`, or `sync` helpers; change the collection and save instead.
+For writes that affect only the pivot, use `ManyToMany`:
+
+```csharp
+var tags = book.ManyToMany(b => b.Tags);
+await tags.Attach(tag.Id);
+await tags.Detach(tag.Id);
+await tags.Sync(new[] { first.Id, second.Id }); // replace the linked IDs
+await tags.Detach();                          // remove every link for this book
+```
+
+Related IDs must exist and be visible through their global scopes. `Attach` is idempotent: a link already present is updated rather than duplicated. `Sync` applies removals and additions in one transaction. Each method returns the database's affected-row count; pivot writes do not save pending parent attributes or fire model events.
+
+For extra fields:
+
+```csharp
+[PivotColumn("Rank", typeof(int)), PivotTimestamps]
+public List<Tag> Tags { get; set; } = [];
+```
+
+```csharp
+var tags = book.ManyToMany(b => b.Tags).WithPivot("Rank");
+await tags.Attach(tag.Id, new { Rank = 3 });
+await tags.UpdateExistingPivot(tag.Id, new { Rank = 4 });
+var linked = await tags.Get(q => q.OrderBy(t => t.Name));
+var rank = Convert.ToInt32(linked.First()!.Pivot["rank"]);
+```
+
+`Get` includes the foreign keys, requested columns, and configured timestamps under each related model's `Pivot` dictionary and JSON `pivot` field. It returns separate untracked instances so two parents can expose different pivot values for the same related record. `Query()` asynchronously returns a related-model query for further composition.
+
+Writes refresh a mapped navigation that was already loaded, while retaining dirty parent columns. Save pending collection edits before using these helpers; mixing unsaved collection changes with direct pivot writes is refused. Pivot attributes cannot replace relationship keys or morph discriminators.
+
+<a name="through"></a>
+
+## Through and One-of-Many Queries
+
+Through relations are explicit queries built from the two foreign keys. For an author whose books have reviews:
+
+```csharp
+var reviews = await author
+    .HasManyThrough<Book, Review>(b => b.AuthorId, r => r.BookId)
+    .Get();
+var review = await author
+    .HasOneThrough<Book, Review>(b => b.AuthorId, r => r.BookId)
+    .First();
+```
+
+The intermediate and related models must share the parent's connection. Both models' global scopes apply. These helpers query relationships; inserting records through an intermediate model remains explicit.
+
+On any model query, select one related row by its key or another value:
+
+```csharp
+var latest = await Book.Where(b => b.AuthorId == author.Id).LatestOfMany().First();
+var oldest = await Book.Where(b => b.AuthorId == author.Id).OldestOfMany().First();
+var priciest = await Book.Where(b => b.AuthorId == author.Id).OfMany(b => b.Price).First();
+var cheapest = await Book.Where(b => b.AuthorId == author.Id).OfMany(b => b.Price, maximum: false).First();
+```
+
+`OfMany` uses the primary key as a deterministic tie-breaker. These queries return at most one record.
+
+<a name="polymorphic"></a>
+
+## Polymorphic Relationships
+
+Register stable aliases in a provider's `Boot`; stored discriminator values resolve only through this map:
+
+```csharp
+Model.MorphMap<Post>("post");
+Model.MorphMap<Video>("video");
+```
+
+Suppose `Comment` declares `CommentableType`, `CommentableId`, and a fillable `Body`. The ID column must accommodate the referenced models' key types:
+
+```csharp
+var comments = post.MorphMany<Comment>(c => c.CommentableType, c => c.CommentableId);
+await comments.Create(new { Body = "Hello" });
+var latest = await comments.LatestOfMany().First();
+var owner = await Model.MorphTo(comment.CommentableType, comment.CommentableId);
+
+comment.AssociateMorph(c => c.CommentableType, c => c.CommentableId, video);
+await comment.Save();
+```
+
+`MorphMany` constrains both the ID and type, and its `Create`/find-or-create helpers set those fields after mass assignment. `MorphOne` has the same arguments and returns a query limited to one row. `MorphTo` returns the resolved model or null if it is missing; unknown aliases are rejected. Add an index on the type/ID pair, or a unique index for a one-to-one relation.
+
+Polymorphic many-to-many uses an explicit pivot table:
+
+```csharp
+var tags = post.MorphToMany<Tag>("taggables", "taggable_id", "tag_id", "taggable_type")
+    .WithPivot("rank").WithTimestamps();
+await tags.Attach(tag.Id, new { rank = 1 });
+await tags.Sync(new[] { first.Id, second.Id });
+
+var posts = await tag.MorphedByMany<Post>("taggables", "tag_id", "taggable_id", "taggable_type").Get();
+```
+
+Create the pivot table with a unique key on `(taggable_type, taggable_id, tag_id)`, plus any extra columns and optional timestamps. Its helpers constrain every write by the parent key and morph type. Table and column arguments are application-defined identifiers, not request input.
+
+Through and polymorphic helpers are explicit queries, not EF navigation properties: call `Get`/`First` on them. `With`/`Load` continue to handle mapped navigations. Changing an existing morph alias requires migrating the stored discriminator values.

@@ -46,6 +46,13 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Migrations](migrations.md) | `Schema::create('posts', ...)` | `Schema.Create("posts", t => ...)` |
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |
+| [Find or Create](models.md#finding-or-creating) | `User::firstOrCreate([...], [...])` | `await User.FirstOrCreate(new { ... }, new { ... })` |
+| [Global Model Scopes](models.md#global-scopes) | `Post::addGlobalScope(...)` | `Post.AddGlobalScope("published", p => p.Published)` |
+| [Relationship Aggregates](models-relationships.md#relationship-aggregates) | `Author::withCount('books')->get()` | `await Author.Query().WithCount(a => a.Books).Get()` |
+| [Pivot Operations](models-relationships.md#updating-many-to-many-relationships) | `$book->tags()->sync($ids)` | `await book.ManyToMany(b => b.Tags).Sync(ids)` |
+| [Polymorphic Relations](models-relationships.md#polymorphic) | `Relation::morphMap([...])`, `$comment->commentable` | `Model.MorphMap<Post>("post")`, `await Model.MorphTo(type, id)` |
+| [Quiet Saves](models.md#updates) | `$post->saveQuietly()` | `await post.SaveQuietly()` |
+| [Per-Instance JSON](models-serialization.md#per-instance) | `$user->makeHidden('email')` | `user.MakeHidden("Email")` |
 | [Notifications](notifications.md) | `$user->notify(new InvoicePaid($invoice))` | `await user.Notify(new InvoicePaid { Invoice = invoice })` |
 | [Pagination](pagination.md) | `Post::paginate(10)` | `await Post.Query().Paginate(10)` |
 | [Password Reset](passwords.md) | `Password::sendResetLink($credentials)` | `await Password.SendResetLink(...)` |

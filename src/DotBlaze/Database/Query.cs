@@ -6,19 +6,22 @@ using System.Text.Json.Serialization.Metadata;
 namespace DotBlaze;
 
 /// <summary>Fluent query builder for models, wrapping an EF IQueryable.</summary>
-public sealed class Query<T> where T : Model<T>, new()
+public sealed partial class Query<T> where T : Model<T>, new()
 {
     readonly DotBlazeDbContext db;
     readonly IQueryable<T> source;
+    HashSet<string> ignoredScopes = [];
 
     internal Query(DotBlazeDbContext db) : this(db, db.Set<T>()) { }
-    Query(DotBlazeDbContext db, IQueryable<T> source) { this.db = db; this.source = source; }
+    internal Query(DotBlazeDbContext db, IQueryable<T> source) { this.db = db; this.source = source; }
 
-    Query<T> With(IQueryable<T> next) => new(db, next);
+    Query<T> With(IQueryable<T> next) => new(db, next) { aggregates = new(aggregates), defaults = new(defaults), ignoredScopes = new(ignoredScopes) };
 
     public Query<T> Where(Expression<Func<T, bool>> predicate) => With(source.Where(predicate));
     public Query<T> OrderBy<TKey>(Expression<Func<T, TKey>> key) => With(source.OrderBy(key));
     public Query<T> OrderByDesc<TKey>(Expression<Func<T, TKey>> key) => With(source.OrderByDescending(key));
+    public Query<T> ThenBy<TKey>(Expression<Func<T, TKey>> key) => With(((IOrderedQueryable<T>)source).ThenBy(key));
+    public Query<T> ThenByDesc<TKey>(Expression<Func<T, TKey>> key) => With(((IOrderedQueryable<T>)source).ThenByDescending(key));
     public Query<T> Skip(int count) => With(source.Skip(count));
     public Query<T> Take(int count) => With(source.Take(count));
     public Query<T> With<TProperty>(Expression<Func<T, TProperty>> navigation) => With(source.Include(navigation));
@@ -27,7 +30,21 @@ public sealed class Query<T> where T : Model<T>, new()
     public Query<T> Scope(Func<Query<T>, Query<T>> scope) => scope(this);
     /// <summary>No change tracking: faster for large read-only queries.</summary>
     public Query<T> AsNoTracking() => With(source.AsNoTracking());
-    public Query<T> WithTrashed() => With(source.IgnoreQueryFilters());
+    public Query<T> WithTrashed() => WithoutGlobalScope("SoftDeletes");
+    public Query<T> WithoutGlobalScope(string name)
+    {
+        var ignored = new HashSet<string>(ignoredScopes) { ModelScope.Name(typeof(T), name) };
+        var query = With(source.IgnoreQueryFilters(ignored.ToArray()));
+        query.ignoredScopes = ignored;
+        return query;
+    }
+    public Query<T> WithoutGlobalScopes()
+    {
+        var query = WithTrashed();
+        if (db.Config.Scopes.TryGetValue(typeof(T), out var scopes))
+            foreach (var name in scopes.Keys) query = query.WithoutGlobalScope(name);
+        return query;
+    }
 
     public Query<T> OnlyTrashed()
     {
@@ -35,24 +52,24 @@ public sealed class Query<T> where T : Model<T>, new()
         var p = Expression.Parameter(typeof(T), "m");
         var trashed = Expression.Lambda<Func<T, bool>>(Expression.NotEqual(
             Expression.Property(p, nameof(ISoftDeletes.DeletedAt)), Expression.Constant(null, typeof(DateTime?))), p);
-        return With(source.IgnoreQueryFilters().Where(trashed));
+        return WithTrashed().Where(trashed);
     }
 
-    public async Task<Collection<T>> Get() => new(await source.ToListAsync());
-    public Task<T?> First() => source.FirstOrDefaultAsync();
-    public async Task<T> FirstOrFail() => await source.FirstOrDefaultAsync() ?? throw new ModelNotFoundException(typeof(T), null);
+    public async Task<Collection<T>> Get() => new(await Materialize(source));
+    public async Task<T?> First() => (await Materialize(source.Take(1))).FirstOrDefault();
+    public async Task<T> FirstOrFail() => await First() ?? throw new ModelNotFoundException(typeof(T), null);
     public Task<int> Count() => source.CountAsync();
     public Task<bool> Exists() => source.AnyAsync();
     public async Task<Collection<TResult>> Pluck<TResult>(Expression<Func<T, TResult>> selector) => new(await source.Select(selector).ToListAsync());
 
-    public Task<T?> Find(object id) => source.FirstOrDefaultAsync(KeyEquals(id));
+    public Task<T?> Find(object id) => Where(KeyEquals(id)).First();
     public async Task<T> FindOrFail(object id) => await Find(id) ?? throw new ModelNotFoundException(typeof(T), id);
 
     public async Task<Paginator<T>> Paginate(int perPage = 15, int? page = null)
     {
         var current = Math.Max(1, page ?? Pages.CurrentFromRequest());
         var total = await source.CountAsync();
-        var items = await source.Skip((current - 1) * perPage).Take(perPage).ToListAsync();
+        var items = await Materialize(source.Skip((current - 1) * perPage).Take(perPage));
         return new Paginator<T>(new Collection<T>(items), total, perPage, current);
     }
 
@@ -60,7 +77,7 @@ public sealed class Query<T> where T : Model<T>, new()
     public async Task<SimplePaginator<T>> SimplePaginate(int perPage = 15, int? page = null)
     {
         var current = Math.Max(1, page ?? Pages.CurrentFromRequest());
-        var items = await source.Skip((current - 1) * perPage).Take(perPage + 1).ToListAsync();
+        var items = await Materialize(source.Skip((current - 1) * perPage).Take(perPage + 1));
         return new SimplePaginator<T>(new Collection<T>(items.Take(perPage)), perPage, current, items.Count > perPage);
     }
 
@@ -72,7 +89,7 @@ public sealed class Query<T> where T : Model<T>, new()
     public async Task<CursorPaginator<T>> CursorPaginate<TKey>(Expression<Func<T, TKey>> orderBy, int perPage = 15, string? cursor = null, bool descending = false)
     {
         var compiled = orderBy.Compile();
-        var current = Cursor.Decode<TKey>(cursor ?? Pages.QueryValue("cursor"));
+        var current = DotBlaze.Cursor.Decode<TKey>(cursor ?? Pages.QueryValue("cursor"));
         var backwards = current?.Previous == true;
         var query = source;
         if (current is not null)
@@ -81,7 +98,7 @@ public sealed class Query<T> where T : Model<T>, new()
             query = query.Where(Compare(orderBy, current.Value, after ? ExpressionType.LessThan : ExpressionType.GreaterThan));
         }
         query = descending != backwards ? query.OrderByDescending(orderBy) : query.OrderBy(orderBy);
-        var items = await query.Take(perPage + 1).ToListAsync();
+        var items = await Materialize(query.Take(perPage + 1));
         var more = items.Count > perPage;
         if (more) items.RemoveAt(items.Count - 1);
         if (backwards) items.Reverse();
@@ -89,8 +106,8 @@ public sealed class Query<T> where T : Model<T>, new()
         string? next = null, previous = null;
         if (items.Count > 0)
         {
-            if (backwards || more) next = Cursor.Encode(compiled(items[^1]), previous: false);
-            if (current is not null && (!backwards || more)) previous = Cursor.Encode(compiled(items[0]), previous: true);
+            if (backwards || more) next = DotBlaze.Cursor.Encode(compiled(items[^1]), previous: false);
+            if (current is not null && (!backwards || more)) previous = DotBlaze.Cursor.Encode(compiled(items[0]), previous: true);
         }
         return new CursorPaginator<T>(new Collection<T>(items), perPage, next, previous);
     }
@@ -316,13 +333,22 @@ public static class ModelJson
         if (info.Kind != JsonTypeInfoKind.Object || !IsModel(info.Type)) return;
 
         var anyVisible = info.Properties.Any(p => Attr<VisibleAttribute>(p));
-        for (var i = info.Properties.Count - 1; i >= 0; i--)
+        foreach (var p in info.Properties)
         {
-            var p = info.Properties[i];
+            if (p.Get is not { } get || p.IsExtensionData) continue;
+            var name = (p.AttributeProvider as PropertyInfo)?.Name ?? p.Name;
             var computed = p.AttributeProvider is PropertyInfo { SetMethod: null };
-            if (Attr<HiddenAttribute>(p) || (anyVisible && !Attr<VisibleAttribute>(p)) || (computed && !Attr<AppendsAttribute>(p)))
-                info.Properties.RemoveAt(i);
+            bool Included(object model) => ModelState.Of(model).Includes(name, Attr<HiddenAttribute>(p), Attr<VisibleAttribute>(p), anyVisible, computed, Attr<AppendsAttribute>(p));
+            var previous = p.ShouldSerialize;
+            p.Get = model => Included(model) ? get(model) : null;
+            p.ShouldSerialize = (model, value) => Included(model) && (previous?.Invoke(model, value) ?? true);
         }
+        var extras = info.CreateJsonPropertyInfo(typeof(Dictionary<string, object?>), "__model_attributes");
+        extras.IsExtensionData = true;
+        extras.Get = model => ModelState.Of(model).Extras
+            .Where(p => ModelState.Of(model).Includes(p.Key, false, false, anyVisible, false, false))
+            .ToDictionary(p => info.Options.PropertyNamingPolicy?.ConvertName(p.Key) ?? p.Key, p => p.Value);
+        info.Properties.Add(extras);
     }
 
     static bool Attr<TAttr>(JsonPropertyInfo p) where TAttr : Attribute =>

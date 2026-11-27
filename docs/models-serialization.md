@@ -7,6 +7,7 @@
     - [Relationships](#relationships)
 - [Hiding Attributes From JSON](#hiding-attributes-from-json)
 - [Appending Values to JSON](#appending-values-to-json)
+- [Per-Instance Serialization](#per-instance)
 - [Using the Rules Elsewhere](#using-the-rules-elsewhere)
 
 <a name="introduction"></a>
@@ -103,6 +104,23 @@ public class Author : Model<Author>
 ```
 
 Appended properties are computed at serialization time, so load any relationship they use first.
+
+<a name="per-instance"></a>
+
+## Per-Instance Serialization
+
+Override the model defaults for one instance without changing other models of the same type:
+
+```csharp
+user.MakeHidden("Email");
+user.MakeVisible("Password"); // explicitly reveal a [Hidden] property for this response
+post.Append("Summary");      // include a public computed property
+return user.ToJson();
+```
+
+These methods return the model for chaining. Names accept property casing or snake_case. `MakeVisible` removes a runtime hide and permits an attribute hidden by `[Hidden]`; `MakeHidden` wins until it is explicitly made visible again. A `[Visible]` allow-list still applies, with names passed to `MakeVisible` added to it. `[JsonIgnore]` remains effective.
+
+`Append` validates that the property exists; appended fields still obey visibility rules. Relationship aggregates and selected pivot data are serialized as additional attributes and obey `MakeHidden`/`MakeVisible` too. The same per-instance rules apply to MVC JSON output and `ModelJson.Options`.
 
 <a name="using-the-rules-elsewhere"></a>
 

@@ -302,7 +302,7 @@ public sealed class EventFake : IEventDispatcher
 /// <summary>A model event (Creating, Created, ...), whatever the model type.</summary>
 public interface IModelEvent : IEvent
 {
-    /// <summary>"creating", "created", ...</summary>
+    /// <summary>"creating", "created", "forceDeleting", ...</summary>
     string Kind { get; }
     Type ModelType { get; }
     object Model { get; }
@@ -310,7 +310,7 @@ public interface IModelEvent : IEvent
 
 public abstract record ModelEvent<T>(T Model) : IModelEvent
 {
-    public string Kind => GetType().Name[..GetType().Name.IndexOf('`')].ToLowerInvariant();
+    public string Kind => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(GetType().Name.Split('`')[0]);
     public Type ModelType => typeof(T);
     object IModelEvent.Model => Model!;
 }
@@ -325,10 +325,13 @@ public sealed record Deleting<T>(T Model) : ModelEvent<T>(Model);
 public sealed record Deleted<T>(T Model) : ModelEvent<T>(Model);
 public sealed record Restoring<T>(T Model) : ModelEvent<T>(Model);
 public sealed record Restored<T>(T Model) : ModelEvent<T>(Model);
+public sealed record Trashed<T>(T Model) : ModelEvent<T>(Model);
+public sealed record ForceDeleting<T>(T Model) : ModelEvent<T>(Model);
+public sealed record ForceDeleted<T>(T Model) : ModelEvent<T>(Model);
 
 internal static class ModelObservers
 {
-    static readonly string[] Kinds = ["Saving", "Saved", "Creating", "Created", "Updating", "Updated", "Deleting", "Deleted", "Restoring", "Restored"];
+    static readonly string[] Kinds = ["Saving", "Saved", "Creating", "Created", "Updating", "Updated", "Deleting", "Deleted", "Restoring", "Restored", "Trashed", "ForceDeleting", "ForceDeleted"];
 
     public static void Register(IEventDispatcher dispatcher, Type model, Type observer)
     {

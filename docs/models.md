@@ -11,6 +11,7 @@
     - [Collections](#collections)
     - [Tracking and Large Queries](#tracking-and-large-queries)
 - [Retrieving Single Models](#retrieving-single-models)
+    - [Finding or Creating Models](#finding-or-creating)
     - [Not Found Exceptions](#not-found-exceptions)
     - [Route Model Binding](#route-model-binding)
 - [Inserting and Updating Models](#inserting-and-updating-models)
@@ -23,6 +24,7 @@
     - [Soft Deleting](#soft-deleting)
     - [Querying Soft Deleted Models](#querying-soft-deleted-models)
 - [Query Scopes](#query-scopes)
+    - [Global Scopes](#global-scopes)
 - [Events](#events)
     - [Observers](#observers)
 - [Not Yet Available](#not-yet-available)
@@ -105,7 +107,20 @@ Get-only properties (such as `Excerpt` above) are not columns.
 
 ### Primary Keys
 
-The primary key is a property named `Id`. Use `long Id` with `t.Id()` in the migration (a `bigint` auto-increment column), or `int Id` with `t.Increments("id")`. The key is set after the model is first saved.
+The primary key is normally a property named `Id`. Use `long Id` with `t.Id()` in the migration (a `bigint` auto-increment column), or `int Id` with `t.Increments("id")`. The key is set after the model is first saved.
+
+String and GUID keys work too. A new instance is inserted even when its key is already assigned; `Exists` records whether the instance was loaded or saved. For application-assigned keys, use a non-generated column and `[DatabaseGenerated(DatabaseGeneratedOption.None)]`:
+
+```csharp
+public class Document : Model<Document>
+{
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public string Id { get; set; } = Str.Ulid();
+    [Fillable] public string Title { get; set; } = "";
+}
+```
+
+Import `System.ComponentModel.DataAnnotations.Schema`; create `id` as a string column with a primary key in the migration. A database identity column still follows that database's rules for explicit values.
 
 <a name="timestamps"></a>
 
@@ -215,7 +230,27 @@ By default, retrieved models are tracked by the scope's `DbContext`, which is wh
 var report = await Order.Query().AsNoTracking().Where(o => o.Total > 1000).Get();
 ```
 
-Calling `Save` on an untracked model still works: DotBlaze attaches it and updates every column.
+Calling `Save` on a model retrieved with `AsNoTracking()` still works. Its original values are retained, so only changed columns are updated.
+
+Model queries also support bounded batches and streaming:
+
+```csharp
+await Post.Query().Chunk(200, async posts =>
+{
+    foreach (var post in posts) await Process(post);
+    return true; // false stops iteration
+});
+await Post.Where(p => !p.Published).ChunkById(200, async posts =>
+{
+    foreach (var post in posts) await post.Update(new { Published = true });
+    return true;
+});
+
+await foreach (var post in Post.OrderBy(p => p.Id).Lazy(200)) { /* page at a time */ }
+await foreach (var post in Post.OrderBy(p => p.Id).Cursor()) { /* read-only stream */ }
+```
+
+`Chunk` and `Lazy` use the primary key order unless an order was supplied. Use `ChunkById` when changing or deleting matching rows; its key must have an ordered scalar type, such as an integer or string. Batches are read without tracking; successfully saved batch roots are detached afterwards. `Cursor` keeps a reader open: use batches for writes on the same connection.
 
 <a name="retrieving-single-models"></a>
 
@@ -227,6 +262,26 @@ var post = await Post.Where(p => p.Title == "Hello").First(); // Post? (null whe
 ```
 
 `Find` accepts any value that converts to the key type, so `Post.Find("1")` works too.
+
+<a name="finding-or-creating"></a>
+
+### Finding or Creating Models
+
+```csharp
+var draft = await Post.FirstOrNew(new { Slug = "hello" }, new { Title = "Hello" });
+var post = await Post.FirstOrCreate(new { Slug = "hello" }, new { Title = "Hello" });
+var updated = await Post.UpdateOrCreate(new { Slug = "hello" }, new { Title = "Revised" });
+```
+
+The first object identifies a row; the second supplies creation values (or updates for `UpdateOrCreate`). `FirstOrNew` returns an unsaved instance when no row matches. All three honor global scopes and mass-assignment rules, and are also available on `Query<T>`. Put a unique index on the identifying columns. `FirstOrCreate` recovers from a competing insert only if the matching row can then be found; other write failures propagate.
+
+`Exists` is true after retrieval or a successful insert. `WasRecentlyCreated` identifies an instance inserted during its lifetime. `Replicate(except...)` creates an unsaved copy of scalar attributes, excluding primary keys, creation/update timestamps, and the named exceptions:
+
+```csharp
+var copy = post.Replicate("Slug");
+copy.Slug = "hello-copy";
+await copy.Save();
+```
 
 <a name="not-found-exceptions"></a>
 
@@ -281,7 +336,7 @@ var user = await User.Create(new { Name = "Ali", Email = "ali@example.com", Pass
 
 ### Updates
 
-Change a retrieved model and call `Save`. Only changed columns are written, and nothing happens (no query, no events) when nothing changed:
+Change a retrieved model and call `Save`. Only changed columns are written. An unchanged model still fires `Saving` and `Saved`, but no update query or `Updating`/`Updated` events:
 
 ```csharp
 var post = await Post.FindOrFail(1);
@@ -299,10 +354,25 @@ await post.Update(new { request.Title, request.Body });
 
 ```csharp
 await post.Refresh();
+var separate = await post.Fresh(); // a separate, untracked instance, or null if the row is gone
 ```
 
 > [!NOTE]
-> All models in a scope share one `DbContext`. `Save` writes every pending change tracked in that context, not only the model you call it on, although only that model gets [events](#events) and timestamps. A model whose own columns did not change fires no events and gets no timestamp, but if its many-to-many collections changed, `Save` still writes the pivot rows, see [Inserting Related Models](models-relationships.md#inserting-related-models).
+> Models in a scope share a `DbContext`, but `Save` writes only the target model, new models reachable through its navigation graph, and its pivot changes. Each new related model gets its own casts, events, and timestamps. Pending edits on other existing models stay in memory and remain dirty, including after a failed save. Hard deletes are database deletes; cascading follows the foreign keys defined in your migrations.
+
+**Upgrading from scope-wide saves:** call `Save` on each model you intend to persist. New instances with assigned keys now insert; use `Find`/`FindOrFail` to update an existing record. No database conversion is required. Deploy application code that depends on these semantics together with the framework; rolling back the framework restores scope-wide saves and key-based insert/update inference. For an explicit EF unit of work, `DB.Connection().Context.SaveChangesAsync()` remains available, using EF's own behavior rather than model events and set-casts.
+
+`SaveQuietly()` performs a normal save, including casts and timestamps, without model events. To suppress model events for several operations in the current asynchronous flow:
+
+```csharp
+await Model.WithoutEvents(async () =>
+{
+    await post.Save();
+    await another.Delete();
+});
+```
+
+Exceptions restore event delivery. Ordinary application events are unaffected.
 
 <a name="examining-attribute-changes"></a>
 
@@ -324,6 +394,8 @@ author.IsDirty();                      // false
 ```
 
 `GetKey()` returns the primary key value.
+
+`IsClean(property?)` is the inverse of `IsDirty`. `GetOriginal()` returns the original attribute snapshot; `GetOriginal("Title")` reads one value. `GetChanges()` and `WasChanged(property?)` describe the last write, including timestamps. A no-op save leaves that last-write history intact. Original values and dirty detection also work on untracked instances.
 
 <a name="mass-assignment"></a>
 
@@ -386,6 +458,16 @@ await Post.OnlyTrashed().Where(...).Restore();
 ```
 
 Like Laravel, these run in the database without loading the models: no [model events](#events), no mass-assignment rules, and no casts that run on save (such as `Hashed`). `UpdatedAt` is set when the model has it. Each returns the number of affected rows. Models of that type already loaded in the scope (without unsaved changes) are forgotten, so the next query reads the new values.
+
+For atomic inserts-or-updates use the model query's `Upsert`:
+
+```csharp
+await Product.Query().Upsert(
+    new[] { new { Sku = "A", Name = "Alpha" }, new { Sku = "B", Name = "Beta" } },
+    uniqueBy: ["Sku"], update: ["Name"]);
+```
+
+Names are model properties; column names and EF value converters are applied automatically. Timestamps are added, and an existing `CreatedAt` is not overwritten by the default update list. This is a database operation: it ignores query predicates/global scopes, model events, mass-assignment rules, and set-casts such as `Hashed`. The conflict columns need a database unique index.
 
 <a name="deleting-models"></a>
 
@@ -457,7 +539,24 @@ public static Func<Query<Post>, Query<Post>> By(long userId) => q => q.Where(p =
 var mine = await Post.Scope(Post.By(userId)).Get();
 ```
 
-There are no global scopes besides the soft delete filter.
+<a name="global-scopes"></a>
+
+### Global Scopes
+
+Register named predicates in a provider's `Boot`, before using a database context:
+
+```csharp
+Post.AddGlobalScope("published", p => p.Published);
+```
+
+These are EF named query filters, so they apply to root queries, mapped navigation loading, relationship subqueries, and aggregate queries. A predicate can reference a current-scope value through an expression, for example `p => p.TenantId == CurrentTenant.Id`; do not capture one request's tenant ID in a local variable during application boot.
+
+```csharp
+await Post.WithoutGlobalScope("published").Get();
+await Post.WithoutGlobalScopes().Get(); // removes this model's filters, including soft deletes
+```
+
+`WithTrashed` and `OnlyTrashed` remove only this model's reserved `SoftDeletes` filter; custom scopes and related models' filters remain in force. Scope removals can be chained and are isolated by model, even when two models use the same scope name. Registering a scope after a context has been obtained in the same service scope is refused. Required EF navigations can use inner joins, so a related model's filter may also remove the root row from an eager-loaded result.
 
 <a name="events"></a>
 
@@ -473,8 +572,10 @@ Saving and deleting a model dispatches these events through the [`Event` facade]
 | `Saved<T>` | After every insert or update. |
 | `Deleting<T>` / `Deleted<T>` | Before / after `Delete` or `ForceDelete`. |
 | `Restoring<T>` / `Restored<T>` | Before / after `Restore` of a soft-deleted model. |
+| `Trashed<T>` | After the soft-delete columns are written. |
+| `ForceDeleting<T>` / `ForceDeleted<T>` | Before / after a permanent delete. |
 
-The order for an insert is `Saving`, `Creating`, (insert), `Created`, `Saved`. A soft delete is an update, so it fires `Deleting`, then the four update events, then `Deleted`. A `Save` that changes nothing fires no events.
+The order for an insert is `Saving`, `Creating`, (insert), `Created`, `Saved`. An unchanged save fires `Saving`, `Saved`. A soft delete fires `Deleting`, `Trashed`, `Deleted` and writes only the deletion/update timestamps, retaining other pending edits. A force delete fires `ForceDeleting`, `Deleting`, `Deleted`, `ForceDeleted`.
 
 Handle them with a listener class, which DotBlaze discovers automatically:
 
@@ -512,7 +613,7 @@ public class PostObserver(ILogger<PostObserver> logger)
 }
 ```
 
-Methods may be `void` or return `Task`; any of `Saving`, `Saved`, `Creating`, `Created`, `Updating`, `Updated`, `Deleting`, `Deleted`, `Restoring`, and `Restored` can be present. Register the observer with an attribute on the model, or in a provider's `Boot` method:
+Methods may be `void` or return `Task`; any model event name in the table above can be present. Register the observer with an attribute on the model, or in a provider's `Boot` method:
 
 ```csharp
 [ObservedBy(typeof(PostObserver))]
