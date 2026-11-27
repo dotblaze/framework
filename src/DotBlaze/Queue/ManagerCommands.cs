@@ -5,6 +5,44 @@ namespace DotBlaze;
 /// <summary>What <c>queue:manager</c> writes to storage/framework/queue-manager/{pid}.json for <c>queue:manager:status</c>.</summary>
 internal sealed record ManagerStatus(int Pid, string Environment, DateTimeOffset StartedAt, DateTimeOffset UpdatedAt, bool Stopping, List<ManagerStatus.Supervisor> Supervisors)
 {
+    /// <summary>The machine the manager runs on.</summary>
+    public string Host { get; init; } = System.Environment.MachineName;
+
+    const string IndexKey = "queue-manager:index";
+    static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Publish the status in the default cache store too, so a dashboard on another server (Horizon) sees this manager when
+    /// the store is shared (redis, database). The entry expires shortly after the manager stops updating it.
+    /// </summary>
+    internal async Task Publish()
+    {
+        var key = $"queue-manager:{Host}:{Pid}";
+        await Cache.Put(key, this, CacheLifetime);
+        var index = await Cache.Get<List<string>>(IndexKey) ?? [];
+        if (!index.Contains(key))
+        {
+            index.Add(key);
+            await Cache.Put(IndexKey, index, TimeSpan.FromDays(1));
+        }
+    }
+
+    /// <summary>Running managers: published in the cache (any server) and in this machine's status files.</summary>
+    internal static async Task<List<ManagerStatus>> All(IHostEnvironment env)
+    {
+        var result = Running(env);
+        var index = await Cache.Get<List<string>>(IndexKey) ?? [];
+        var alive = new List<string>();
+        foreach (var key in index)
+        {
+            if (await Cache.Get<ManagerStatus>(key) is not { } status) continue;
+            alive.Add(key);
+            if (!result.Any(r => r.Host == status.Host && r.Pid == status.Pid)) result.Add(status);
+        }
+        if (alive.Count != index.Count) await Cache.Put(IndexKey, alive, TimeSpan.FromDays(1));
+        return result;
+    }
+
     public sealed record Supervisor(string Name, string? Connection, string Balance, int MaxProcesses, List<Queue> Queues);
     public sealed record Queue(string Name, int Workers, int Running, long? Pending, double? RuntimeMs);
 
@@ -90,13 +128,20 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
         var started = DateTimeOffset.UtcNow;
         var statusFile = Path.Combine(ManagerStatus.Directory(env), $"{Environment.ProcessId}.json");
         var terminate = ManagerStatus.TerminateFile(env);
+        var published = DateTimeOffset.MinValue;
         Directory.CreateDirectory(ManagerStatus.Directory(env));
         try
         {
             while (!Stopping.IsCancellationRequested)
             {
                 foreach (var supervisor in supervisors) await supervisor.Tick(DateTimeOffset.UtcNow);
-                WriteStatus(statusFile, started, supervisors, stopping: false);
+                var status = WriteStatus(statusFile, started, supervisors, stopping: false);
+                if (DateTimeOffset.UtcNow - published >= TimeSpan.FromSeconds(3))
+                {
+                    published = DateTimeOffset.UtcNow;
+                    try { await status.Publish(); }
+                    catch (Exception e) { log.LogDebug(e, "Could not publish the queue manager status to the cache"); }
+                }
                 if (File.Exists(terminate) && File.GetLastWriteTimeUtc(terminate) > started.UtcDateTime)
                 {
                     Info("Terminate requested.");
@@ -137,7 +182,7 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
         return size;
     }
 
-    void WriteStatus(string file, DateTimeOffset started, List<QueueSupervisor> supervisors, bool stopping)
+    ManagerStatus WriteStatus(string file, DateTimeOffset started, List<QueueSupervisor> supervisors, bool stopping)
     {
         var status = new ManagerStatus(Environment.ProcessId, env.EnvironmentName, started, DateTimeOffset.UtcNow, stopping,
             [.. supervisors.Select(s => new ManagerStatus.Supervisor(s.Options.Name, s.Options.Connection ?? config["queue:default"], s.Options.Balance, s.Options.MaxProcesses,
@@ -149,6 +194,7 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
             File.Move(temp, file, overwrite: true);
         }
         catch (IOException e) { log.LogDebug(e, "Could not write the queue manager status"); }
+        return status;
     }
 }
 

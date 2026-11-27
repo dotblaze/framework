@@ -93,8 +93,19 @@ public sealed class PendingRequest(HttpClient client)
                 // Inside a queued job, the job's timeout also cancels the request.
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(Job.CurrentCancellation);
                 cts.CancelAfter(timeout);
-                using var response = await client.SendAsync(request, cts.Token);
-                var result = new HttpResponse((int)response.StatusCode, await response.Content.ReadAsStringAsync(cts.Token), response.Headers, response.Content.Headers);
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                HttpResponse result;
+                try
+                {
+                    using var response = await client.SendAsync(request, cts.Token);
+                    result = new HttpResponse((int)response.StatusCode, await response.Content.ReadAsStringAsync(cts.Token), response.Headers, response.Content.Headers);
+                    await Sent(request, response, result.Body, started, null);
+                }
+                catch (Exception e)
+                {
+                    await Sent(request, null, null, started, e);
+                    throw;
+                }
                 if (attempt < tries && (result.ServerError() || result.Status == 429)) { await Sleep(); continue; }
                 return result;
             }
@@ -103,6 +114,16 @@ public sealed class PendingRequest(HttpClient client)
                 await Sleep();
             }
         }
+    }
+
+    static async Task Sent(HttpRequestMessage request, HttpResponseMessage? response, string? body, long started, Exception? exception)
+    {
+        if (Instrumentation.For<HttpClientRequestSent>() is not { } hub) return;
+        var duration = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        string? payload = null;
+        try { if (request.Content is not null and not StreamContent) payload = await request.Content.ReadAsStringAsync(); }
+        catch (Exception) { /* not readable twice */ }
+        hub.Dispatch(new HttpClientRequestSent(request, payload, response, body, duration, exception));
     }
 
     Task Sleep() => sleepMs > 0 ? Task.Delay(sleepMs, Job.CurrentCancellation) : Task.CompletedTask;

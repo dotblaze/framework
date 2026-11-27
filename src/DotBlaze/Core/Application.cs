@@ -62,6 +62,7 @@ public sealed class Application
         app.Services.GetRequiredService<RouteRegistry>().Map(app);
         app.MapHub<BroadcastHub>(app.Configuration["broadcasting:path"] ?? "/broadcasting");
         LiveEndpoints.Map(app);
+        Dashboard.Map(app);
         app.MapGet("/_dotblaze/echo.js", (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
@@ -126,6 +127,7 @@ public sealed class Application
         services.AddSingleton<CacheManager>();
         services.AddSingleton<RateLimiterStore>();
         services.AddSingleton<ExceptionHandler>();
+        services.AddSingleton<InstrumentationHub>();
 
         services.AddSingleton<ArrayTransport>();
         services.AddScoped<IMailer, MailManager>();
@@ -216,6 +218,26 @@ public sealed class Application
             Lang.SetLocale(context.RequestServices.GetRequiredService<Translator>().DefaultLocale);   // every request starts in the app's locale
             return next(context);
         }));
+        // RequestStarting / RequestHandled for monitoring (Telescope, Pulse); outside the exception handler, so the status is final.
+        app.Use(async (context, next) =>
+        {
+            if (Instrumentation.For<RequestStarting>() is null && Instrumentation.For<RequestHandled>() is null)
+            {
+                await next(context);
+                return;
+            }
+            Instrumentation.Emit(new RequestStarting(context));
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            Exception? failure = null;
+            context.Features.Set(new RequestExceptionFeature());
+            try { await next(context); }
+            catch (Exception e) { failure = e; throw; }
+            finally
+            {
+                failure ??= context.Features.Get<RequestExceptionFeature>()?.Exception;
+                Instrumentation.Emit(new RequestHandled(context, System.Diagnostics.Stopwatch.GetElapsedTime(started), failure));
+            }
+        });
         // The session is loaded lazily and saved before the response starts; save again if it changed after that.
         app.Use(async (context, next) =>
         {

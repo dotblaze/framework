@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Pulse for DotBlaze: a performance dashboard with server load, slow requests, queries, jobs, and outgoing requests, exceptions, queues, cache, and top users.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <EmbeddedResource Include="pulse.js" LogicalName="DotBlaze.Pulse.pulse.js" />
+  </ItemGroup>
+
+</Project>

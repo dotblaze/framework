@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Horizon for DotBlaze: a dashboard for your queues, queue:manager supervisors, recent and failed jobs, and job metrics.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <EmbeddedResource Include="horizon.js" LogicalName="DotBlaze.Horizon.horizon.js" />
+  </ItemGroup>
+
+</Project>

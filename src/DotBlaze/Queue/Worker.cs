@@ -157,9 +157,11 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         JobSerializer.Envelope? envelope = null;
         Job? job = null;
         var stuck = false;
+        var started = Stopwatch.GetTimestamp();
         try
         {
             envelope = JobSerializer.Read(record.Payload);
+            Instrumentation.Emit(() => new JobProcessing(envelope.Uuid, envelope.DisplayName, connection, record.Queue, record.Payload, record.Attempts));
             job = JobSerializer.Restore(envelope, record.Attempts);
             // Released too often, or its worker died on the last attempt: do not run it again.
             var tries = MaxTries(envelope, options);
@@ -188,17 +190,20 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
                 throw new JobTimeoutException(envelope.DisplayName, t, ignoredCancellation: false);
             }
             await driver.Delete(record);
+            Instrumentation.Emit(() => new JobProcessed(envelope.Uuid, envelope.DisplayName, connection, record.Queue, record.Payload, record.Attempts, Stopwatch.GetElapsedTime(started)));
             await JobRunner.Succeeded(job);
         }
         catch (JobReleasedException released)
         {
             log.LogInformation("Job #{Id} released back onto the queue for {Delay} seconds", record.Id, released.DelaySeconds);
             await driver.Release(record, released.DelaySeconds);
+            Instrumentation.Emit(() => new JobReleased(envelope?.Uuid ?? "", envelope?.DisplayName ?? "", connection, record.Queue, record.Payload,
+                record.Attempts, released.DelaySeconds, Stopwatch.GetElapsedTime(started), null));
         }
         catch (Exception e)
         {
             // In-app worker: the stuck job keeps running here, so it must not be retried (it would run twice at once).
-            await HandleFailure(driver, connection, record, envelope, job, e, options, retry: !(stuck && !exitOnStuckJob));
+            await HandleFailure(driver, connection, record, envelope, job, e, options, retry: !(stuck && !exitOnStuckJob), Stopwatch.GetElapsedTime(started));
         }
 
         if (stuck)
@@ -228,8 +233,9 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
     }
 
     async Task HandleFailure(IWorkableQueue driver, string connection, ReservedJob record, JobSerializer.Envelope? envelope, Job? job, Exception e,
-        WorkerOptions options, bool retry)
+        WorkerOptions options, bool retry, TimeSpan duration)
     {
+        var name = envelope?.DisplayName ?? "Unknown";
         var maxTries = MaxTries(envelope, options);
         if (retry && envelope is not null && record.Attempts < maxTries && e is not MaxAttemptsExceededException)
         {
@@ -237,6 +243,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
             var backoff = delays[Math.Min(record.Attempts - 1, delays.Length - 1)];
             await Exceptions(e, (logger, _) => logger.LogWarning(e, "Job #{Id} failed, retrying in {Delay} seconds", record.Id, backoff));
             await driver.Release(record, backoff);
+            Instrumentation.Emit(() => new JobReleased(envelope.Uuid, name, connection, record.Queue, record.Payload, record.Attempts, backoff, duration, e));
             return;
         }
 
@@ -244,6 +251,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         var uuid = envelope?.Uuid ?? Guid.NewGuid().ToString();
         await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Add(connection, record, uuid, e);
         await driver.Delete(record);
+        Instrumentation.Emit(() => new JobFailed(uuid, name, connection, record.Queue, record.Payload, record.Attempts, duration, e));
         if (job is not null)
         {
             try { await job.Failed(e); }

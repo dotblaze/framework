@@ -15,6 +15,10 @@
     <!-- Loaded only when a setting uses the redis driver (queue, cache, keys, broadcasting). -->
     <ProjectReference Include="../../src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
+    <!-- Dashboards: /horizon (queues), /telescope (debugging, Development only by default), /pulse (performance). -->
+    <ProjectReference Include="../../src/DotBlaze.Horizon/DotBlaze.Horizon.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
   </ItemGroup>
 
   <ItemGroup>

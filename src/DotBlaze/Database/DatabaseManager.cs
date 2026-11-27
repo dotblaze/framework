@@ -101,8 +101,54 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
         var builder = new DbContextOptionsBuilder<DotBlazeDbContext>();
         driver.Configure(builder, section, env.ContentRootPath);
         builder.ReplaceService<IModelCacheKeyFactory, DotBlazeModelCacheKeyFactory>();
+        builder.AddInterceptors(new QueryInstrumentation(n));
         return (builder.Options, driver);
     });
+}
+
+/// <summary>Emits <see cref="QueryExecuted"/> for every SQL command, when someone listens.</summary>
+internal sealed class QueryInstrumentation(string connection) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+{
+    void Executed(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData data) =>
+        Instrumentation.Emit(() => new QueryExecuted(command.CommandText,
+            [.. command.Parameters.Cast<System.Data.Common.DbParameter>().Select(p => new KeyValuePair<string, object?>(p.ParameterName, p.Value is DBNull ? null : p.Value))],
+            data.Duration, connection));
+
+    public override System.Data.Common.DbDataReader ReaderExecuted(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, System.Data.Common.DbDataReader result)
+    {
+        Executed(command, eventData);
+        return result;
+    }
+
+    public override ValueTask<System.Data.Common.DbDataReader> ReaderExecutedAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, System.Data.Common.DbDataReader result, CancellationToken cancellationToken = default)
+    {
+        Executed(command, eventData);
+        return ValueTask.FromResult(result);
+    }
+
+    public override int NonQueryExecuted(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, int result)
+    {
+        Executed(command, eventData);
+        return result;
+    }
+
+    public override ValueTask<int> NonQueryExecutedAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        Executed(command, eventData);
+        return ValueTask.FromResult(result);
+    }
+
+    public override object? ScalarExecuted(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, object? result)
+    {
+        Executed(command, eventData);
+        return result;
+    }
+
+    public override ValueTask<object?> ScalarExecutedAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, object? result, CancellationToken cancellationToken = default)
+    {
+        Executed(command, eventData);
+        return ValueTask.FromResult(result);
+    }
 }
 
 /// <summary>DbContext per connection within one scope (request, job, command).</summary>

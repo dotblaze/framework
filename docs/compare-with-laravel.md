@@ -28,6 +28,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
+| [Framework Events](events.md#framework-events) | `DB::listen(fn ($query) => ...)` | `Instrumentation.Listen<QueryExecuted>(q => ...)` |
 | [File Storage](filesystem.md) | `Storage::put('file.txt', 'content')` | `await Storage.Put("file.txt", "content")` |
 | [Hashing](hashing.md) | `Hash::make('password')` | `Hash.Make("password")` |
 | [Helpers](helpers.md) | `Str::slug('Hello World')` | `Str.Slug("Hello World")` |
@@ -83,8 +84,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
-| Horizon (supervisors, auto-balancing) | `queue:manager`: supervisors in `config/queue.json` with `auto`/`simple`/`off` balance, min/max processes, memory, max jobs/time, tries, timeout, nice | **Available** (no dashboard) |
-| Horizon dashboard, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
+| [Horizon](horizon.md) | `php artisan horizon`, `/horizon` | `dotblaze queue:manager`, `/horizon` (`DotBlaze.Horizon`) |
+| [Telescope](telescope.md) | `/telescope`, `Telescope::filter(...)` | `/telescope`, `Telescope.Filter(...)` (`DotBlaze.Telescope`) |
+| [Pulse](pulse.md) | `php artisan pulse:check`, `/pulse` | `dotblaze pulse:check`, `/pulse` (`DotBlaze.Pulse`) |
 | Scout (full-text search) | `Post::search('term')` | **Not Yet** |
 
 <a name="only-in-dotblaze"></a>

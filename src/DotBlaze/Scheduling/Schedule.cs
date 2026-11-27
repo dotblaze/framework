@@ -334,9 +334,11 @@ internal sealed class ScheduleRunner(IServiceProvider services, ScheduleRegistry
                 output.WriteLine($"  Running [{label}]");
                 await e.Run(ServiceScope.Current, output, stopping);
                 output.WriteLine($"  Done [{label}] in {timer.ElapsedMilliseconds}ms");
+                Instrumentation.Emit(() => new ScheduledTaskFinished(label, e.Expression, timer.Elapsed, null));
             }
             catch (Exception ex)
             {
+                Instrumentation.Emit(() => new ScheduledTaskFinished(label, e.Expression, timer.Elapsed, ex));
                 // One failing task must not stop the others.
                 await services.GetRequiredService<ExceptionHandler>().Report(ex, (logger, level) => logger.Log(level, ex, "Scheduled task [{Task}] failed", label));
                 output.WriteLine($"  Failed [{label}]: {ex.Message}");

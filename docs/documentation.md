@@ -67,6 +67,10 @@
     - [Casts & Mutators](/docs/{{version}}/models-mutators)
     - [Serialization](/docs/{{version}}/models-serialization)
     - [Factories](/docs/{{version}}/models-factories)
+- ## Packages
+    - [Horizon](/docs/{{version}}/horizon)
+    - [Pulse](/docs/{{version}}/pulse)
+    - [Telescope](/docs/{{version}}/telescope)
 - ## Testing
     - [Getting Started](/docs/{{version}}/testing)
     - [HTTP Tests](/docs/{{version}}/http-tests)

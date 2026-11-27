@@ -183,7 +183,7 @@ internal static class JobRunner
     static Task PushPayload(string payload, string? queue, string? connection)
     {
         var manager = (QueueManager)ServiceScope.Current.GetRequiredService<IQueue>();
-        return manager.Driver(connection).Push(payload, queue ?? manager.DefaultQueue(connection), null);
+        return manager.PushPayload(payload, connection, queue ?? manager.DefaultQueue(connection), null);
     }
 
     public static async Task<bool> AcquireUniqueLock(Job job)
@@ -315,7 +315,7 @@ internal sealed class BatchRepository(QueueManager queue)
         var meta = envelope.Meta ?? new();
         meta.BatchId = id;
         meta.BatchCallback = true;
-        return queue.Driver(options.Connection).Push(JsonSerializer.Serialize(envelope with { Meta = meta }, JobSerializer.Options),
+        return queue.PushPayload(JsonSerializer.Serialize(envelope with { Meta = meta }, JobSerializer.Options), options.Connection,
             options.Queue ?? queue.DefaultQueue(options.Connection), null);
     }
 

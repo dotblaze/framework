@@ -91,6 +91,13 @@ internal sealed class GateRegistry
 
     internal async Task<bool> Check(IAuthenticatable? user, string ability, object?[] arguments)
     {
+        var allowed = await Evaluate(user, ability, arguments);
+        Instrumentation.Emit(() => new GateEvaluated(ability, allowed, user, arguments));
+        return allowed;
+    }
+
+    async Task<bool> Evaluate(IAuthenticatable? user, string ability, object?[] arguments)
+    {
         foreach (var before in befores)
             if (before(user, ability) is { } decided) return decided;
 

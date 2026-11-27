@@ -99,7 +99,9 @@ internal sealed class MailManager(IConfiguration config, IServiceProvider servic
     internal async Task Deliver(MailMessage message, MailRecipients recipients, string? mailer, Type? mailableType)
     {
         var mime = await Compose(message, recipients, mailableType);
-        await Transport(message.MailerName ?? mailer).Send(mime, Job.CurrentCancellation);
+        var name = message.MailerName ?? mailer;
+        await Transport(name).Send(mime, Job.CurrentCancellation);
+        Instrumentation.Emit(() => new MailSent(mime, name ?? config["mail:default"] ?? "log", mailableType));
     }
 
     internal async Task<MimeMessage> Compose(MailMessage message, MailRecipients recipients, Type? mailableType)

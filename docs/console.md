@@ -171,6 +171,16 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `queue:flush` | Delete all failed jobs. |
 | `queue:prune-batches` | Delete finished [batches](queues.md#job-batching) older than `--hours=24`; `--unfinished=72` also deletes unfinished ones older than that. |
 
+The dashboard packages add their own commands:
+
+| Command | Description |
+|---|---|
+| `horizon:clear` | Delete the jobs recorded by [Horizon](horizon.md). |
+| `telescope:prune` | Delete [Telescope](telescope.md) entries older than `--hours=24`. |
+| `telescope:clear` | Delete every Telescope entry. |
+| `pulse:check` | Record this server's CPU, memory, and disk usage for [Pulse](pulse.md) until stopped (`--once` for one reading). |
+| `pulse:clear` | Delete everything Pulse recorded. |
+
 `queue:work` checks the queues in the order given and always drains the first one before moving to the next. Pressing Ctrl+C (`SIGINT`) or sending `SIGTERM` lets the current job finish before the worker stops. In production, run workers under a process supervisor; see [Deployment](deployment.md#running-queue-workers) and [Queues](queues.md).
 
 <a name="schedule-commands"></a>

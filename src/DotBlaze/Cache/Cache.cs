@@ -68,49 +68,80 @@ public static class Cache
 }
 
 /// <summary>Typed access to one cache store.</summary>
-public sealed class CacheRepository(ICacheStore store)
+public sealed class CacheRepository(ICacheStore store, string name = "default")
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public ICacheStore Raw => store;
 
-    public async Task<T?> Get<T>(string key, T? fallback = default) =>
-        await store.Get(key) is { } bytes ? JsonSerializer.Deserialize<T>(bytes, Json) : fallback;
+    /// <summary>The store's name in config/cache.json.</summary>
+    public string Name => name;
 
-    public async Task<bool> Has(string key) => await store.Get(key) is not null;
+    // Reads and writes emit CacheHit / CacheMissed / CacheKeyWritten / CacheKeyForgotten for monitoring.
+    async Task<byte[]?> Read(string key)
+    {
+        var bytes = await store.Get(key);
+        if (bytes is null) Instrumentation.Emit(() => new CacheMissed(key, name));
+        else Instrumentation.Emit(() => new CacheHit(key, name));
+        return bytes;
+    }
+
+    async Task Write(string key, byte[] value, TimeSpan? ttl)
+    {
+        await store.Put(key, value, ttl);
+        Instrumentation.Emit(() => new CacheKeyWritten(key, name, ttl));
+    }
+
+    public async Task<T?> Get<T>(string key, T? fallback = default) =>
+        await Read(key) is { } bytes ? JsonSerializer.Deserialize<T>(bytes, Json) : fallback;
+
+    public async Task<bool> Has(string key) => await Read(key) is not null;
     public async Task<bool> Missing(string key) => !await Has(key);
 
-    public Task Put<T>(string key, T value, TimeSpan? ttl = null) => store.Put(key, Encode(value), ttl);
-    public Task Forever<T>(string key, T value) => store.Put(key, Encode(value), null);
-    public Task<bool> Add<T>(string key, T value, TimeSpan? ttl = null) => store.Add(key, Encode(value), ttl);
+    public Task Put<T>(string key, T value, TimeSpan? ttl = null) => Write(key, Encode(value), ttl);
+    public Task Forever<T>(string key, T value) => Write(key, Encode(value), null);
+
+    public async Task<bool> Add<T>(string key, T value, TimeSpan? ttl = null)
+    {
+        var added = await store.Add(key, Encode(value), ttl);
+        if (added) Instrumentation.Emit(() => new CacheKeyWritten(key, name, ttl));
+        return added;
+    }
 
     /// <summary>The cached value, or compute it, store it for <paramref name="ttl"/>, and return it.</summary>
     public async Task<T> Remember<T>(string key, TimeSpan ttl, Func<Task<T>> value)
     {
-        if (await store.Get(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
+        if (await Read(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
         var computed = await value();
-        await store.Put(key, Encode(computed), ttl);
+        await Write(key, Encode(computed), ttl);
         return computed;
     }
 
     public async Task<T> RememberForever<T>(string key, Func<Task<T>> value)
     {
-        if (await store.Get(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
+        if (await Read(key) is { } bytes) return JsonSerializer.Deserialize<T>(bytes, Json)!;
         var computed = await value();
-        await store.Put(key, Encode(computed), null);
+        await Write(key, Encode(computed), null);
         return computed;
     }
 
     public async Task<T?> Pull<T>(string key, T? fallback = default)
     {
         var value = await Get(key, fallback);
-        await store.Forget(key);
+        await Forget(key);
         return value;
     }
 
     public Task<long> Increment(string key, long by = 1) => store.Increment(key, by);
     public Task<long> Decrement(string key, long by = 1) => store.Increment(key, -by);
-    public Task<bool> Forget(string key) => store.Forget(key);
+
+    public async Task<bool> Forget(string key)
+    {
+        var removed = await store.Forget(key);
+        Instrumentation.Emit(() => new CacheKeyForgotten(key, name));
+        return removed;
+    }
+
     public Task Flush() => store.Flush();
     public CacheLock Lock(string name, TimeSpan ttl, string? owner = null) => new(store, name, ttl, owner ?? Str.Random(16));
 
@@ -170,7 +201,7 @@ public sealed class CacheManager
 
     public CacheRepository Store(string? name = null)
     {
-        if (only is not null) return stores.GetOrAdd("", _ => new CacheRepository(only));
+        if (only is not null) return stores.GetOrAdd("", _ => new CacheRepository(only, "fake"));
         return stores.GetOrAdd(name ?? DefaultStore, Create);
     }
 
@@ -188,7 +219,7 @@ public sealed class CacheManager
                      ? "The redis cache store requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
                      : $"Unknown cache driver '{driver}' (options: memory, database, redis)."),
         };
-        return new CacheRepository(store);
+        return new CacheRepository(store, name);
     }
 }
 

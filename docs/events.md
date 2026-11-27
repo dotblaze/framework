@@ -12,6 +12,7 @@
 - [Dispatching Events](#dispatching-events)
     - [Dispatching Events After Database Transactions](#dispatching-events-after-database-transactions)
 - [Model Events](#model-events)
+- [Framework Events](#framework-events)
 - [Testing](#testing)
 
 <a name="introduction"></a>
@@ -222,6 +223,47 @@ public class WelcomeNewUser : Listener<Created<User>>, IShouldQueue
 ```
 
 See [Model Events](models.md#events) for when each one fires.
+
+<a name="framework-events"></a>
+
+## Framework Events
+
+DotBlaze reports what it does internally through `Instrumentation`, like Laravel's `DB::listen` and `Queue::after`. [Telescope](telescope.md), [Pulse](pulse.md), and [Horizon](horizon.md) are built on these events, and you can listen to them yourself in a provider's `Boot` method:
+
+```csharp
+Instrumentation.Listen<QueryExecuted>(query =>
+{
+    if (query.Duration > TimeSpan.FromSeconds(1))
+        Log.Warning("Slow query ({Ms} ms): {Sql}", query.Duration.TotalMilliseconds, query.Sql);
+});
+
+Instrumentation.Listen<JobFailed>(job => Log.Error(job.Exception, "Job {Job} failed on {Queue}", job.Name, job.Queue));
+```
+
+| Event | When |
+|---|---|
+| `RequestStarting`, `RequestHandled` | A request starts, and ends (with its duration and the exception that ended it, if any). |
+| `QueryExecuted` | A SQL command ran, from a model or the query builder (SQL, bindings, duration, connection). |
+| `JobQueued`, `JobProcessing`, `JobProcessed`, `JobReleased`, `JobFailed` | A job was pushed, picked up, finished, put back for a retry, or failed for good. |
+| `CommandStarting`, `CommandFinished` | A console command starts and ends (with its exit code). |
+| `ScheduledTaskFinished` | A scheduled task ran (with its exception, if it failed). |
+| `ExceptionReported` | An exception was [reported](errors.md#reporting-exceptions). |
+| `CacheHit`, `CacheMissed`, `CacheKeyWritten`, `CacheKeyForgotten` | A cache read found a key or not, or a key was written or removed. |
+| `HttpClientRequestSent` | The [`Http`](http-client.md) client got a response, or failed. |
+| `MailSent`, `NotificationSent` | A mail was sent, or a notification went out on a channel. |
+| `EventDispatched` | An event was dispatched with `Event.Dispatch` (not model events). |
+| `GateEvaluated` | An ability or policy was checked. |
+
+Unlike application events, framework events run their listeners right away, in the code that raised them, and do not go through `Event.Fake()`. Keep listeners quick: store what you need and do slow work, like writing to a database, later. An exception thrown by a listener is ignored, so a broken listener never breaks a request. `Listen` returns an `IDisposable`; dispose it to stop listening.
+
+To run code without raising events, for example while writing your own monitoring data, wrap it in `Instrumentation.Pause()`:
+
+```csharp
+using (Instrumentation.Pause())
+{
+    await DB.Table("metrics").Insert(rows);
+}
+```
 
 <a name="testing"></a>
 
