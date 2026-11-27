@@ -28,6 +28,12 @@
     - [Running the Worker Inside the Web App](#running-the-worker-inside-the-web-app)
     - [Job Expiration](#job-expiration)
     - [Supervisor Configuration](#supervisor-configuration)
+- [The Queue Manager](#the-queue-manager)
+    - [Configuring Supervisors](#configuring-supervisors)
+    - [Balancing Strategies](#balancing-strategies)
+    - [Environments](#queue-manager-environments)
+    - [Running the Queue Manager](#running-the-queue-manager)
+    - [Deploying](#deploying-the-queue-manager)
 - [Dealing With Failed Jobs](#dealing-with-failed-jobs)
     - [Cleaning Up After Failed Jobs](#cleaning-up-after-failed-jobs)
     - [Retrying Failed Jobs](#retrying-failed-jobs)
@@ -241,6 +247,8 @@ By default a job is tried once. Override `Tries` to retry it, and `Backoff` for 
 public override int Tries => 3;
 public override int[] Backoff => [10, 60];   // 10s before the 2nd attempt, 60s before the 3rd
 ```
+
+A job that does not override `Tries`, `Backoff`, or `Timeout` uses the worker's `--tries`, `--backoff`, and `--timeout` (or those of its [queue manager supervisor](#configuring-supervisors)), and otherwise one try, no delay, and no time limit. Queued listeners work the same way.
 
 `Attempts` tells the job which attempt is running (1 for the first):
 
@@ -478,6 +486,13 @@ dotnet run -- queue:work
 | `--connection=name` | Queue connection from `config/queue.json`. Defaults to the configured `default`. |
 | `--sleep=3` | Seconds to wait when every queue is empty. |
 | `--stop-when-empty` | Exit once the queues are empty, instead of waiting. |
+| `--memory=0` | Exit after a job once the process uses this many megabytes (0 = no limit). The exit code is `12`. |
+| `--max-jobs=0` | Exit after this many jobs (0 = no limit). |
+| `--max-time=0` | Exit after this many seconds, once the current job is done (0 = no limit). |
+| `--tries=` | Tries for jobs that do not override `Tries`. |
+| `--backoff=` | Retry delays in seconds (`10,60`) for jobs that do not override `Backoff`. |
+| `--timeout=` | Time limit in seconds for jobs that do not override `Timeout`. Like a job's own timeout, it must be shorter than `retry_after`. |
+| `--supervised` | Used by the [queue manager](#the-queue-manager): stop when "stop" or the end of input arrives, and report each job's run time. |
 
 Press `Ctrl+C` (or send `SIGTERM`) to stop: the worker finishes the current job first.
 
@@ -528,6 +543,149 @@ WorkingDirectory=/var/www/app
 ExecStart=/usr/bin/dotnet App.dll queue:work --queue=high,default
 Restart=always
 ```
+
+To run several workers and balance them between queues automatically, use the [queue manager](#the-queue-manager) instead.
+
+<a name="the-queue-manager"></a>
+
+## The Queue Manager
+
+`queue:manager` runs and watches many `queue:work` processes for you, like Laravel Horizon (without the dashboard). You describe groups of workers, called supervisors, in `config/queue.json`; the manager starts them as child processes, moves workers between queues by workload, restarts workers that stop, and passes on Ctrl+C or `SIGTERM` so every worker finishes its current job.
+
+Each worker is a separate process, so a job that ignores its timeout or leaks memory only takes its own worker down; the manager starts a fresh one.
+
+<a name="configuring-supervisors"></a>
+
+### Configuring Supervisors
+
+```json
+{
+  "default": "redis",
+  "connections": { "redis": { "driver": "redis", "connection": "default", "retry_after": 90 } },
+  "manager": {
+    "supervisors": {
+      "supervisor-1": {
+        "connection": "redis",
+        "queue": ["default"],
+        "balance": "auto",
+        "auto_scaling_strategy": "time",
+        "min_processes": 1,
+        "max_processes": 10,
+        "balance_max_shift": 1,
+        "balance_cooldown": 3,
+        "memory": 512,
+        "tries": 3,
+        "timeout": 60,
+        "backoff": [10, 60],
+        "nice": 0
+      },
+      "supervisor-2": {
+        "queue": ["agent", "terminal"],
+        "max_processes": 4
+      }
+    }
+  }
+}
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `connection` | `queue.default` | The queue connection. It needs a worker driver (`database` or `redis`). |
+| `queue` | `["default"]` | The queues, highest priority first. A comma-separated string works too. |
+| `balance` | `auto` | `auto`, `simple`, or `off`; see [Balancing Strategies](#balancing-strategies). |
+| `auto_scaling_strategy` | `time` | For `auto`: `time` or `size`. |
+| `min_processes` | `1` | For `auto`: workers each queue keeps, even when it is empty. `0` is allowed. |
+| `max_processes` | `1` | Workers of this supervisor in total. |
+| `balance_max_shift` | `1` | For `auto`: workers a queue gains or loses per balancing step. |
+| `balance_cooldown` | `3` | For `auto`: seconds between balancing steps. |
+| `memory` | `512` | A worker that uses this many megabytes is replaced after its current job (`0` = no limit). An idle .NET worker uses about 130 MB. |
+| `max_jobs` | `0` | A worker is replaced after this many jobs (`0` = no limit). |
+| `max_time` | `0` | A worker is replaced after this many seconds (`0` = no limit). |
+| `tries` | | Tries for jobs that do not override `Tries`. |
+| `timeout` | | Seconds a job that does not override `Timeout` may run. It must be shorter than the connection's `retry_after`. |
+| `backoff` | | Retry delays in seconds for jobs that do not override `Backoff`: a number or a list. |
+| `nice` | `0` | Process priority of the workers, from `-20` (highest) to `19` (lowest). A negative value needs root. On Windows, it maps to a priority class. |
+| `sleep` | `3` | Seconds a worker waits when its queues are empty. |
+
+The keys match Horizon's options in snake_case: `maxProcesses` is `max_processes`, `autoScalingStrategy` is `auto_scaling_strategy`, and so on. `"balance": false` is the same as `"off"`.
+
+The manager checks every supervisor when it starts and refuses to run with a message naming the problem, for example an unknown `balance` or a `max_processes` smaller than `min_processes` × queues.
+
+<a name="balancing-strategies"></a>
+
+### Balancing Strategies
+
+- **`auto`**: each queue has its own workers. Every `balance_cooldown` seconds the manager reads how many jobs wait in each queue and moves workers toward the queues with the most work, at most `balance_max_shift` per queue per step. Each queue keeps `min_processes`, the total stays within `max_processes`, and a queue never gets more workers than it has jobs. With `auto_scaling_strategy` `time`, a queue's workload is its waiting jobs times their average run time (measured by the workers), so a queue of slow jobs gets more workers than a queue of quick ones with the same length. With `size`, only the number of jobs counts.
+- **`simple`**: `max_processes` workers split evenly between the queues, and they stay there.
+- **`off`**: `max_processes` workers that all process every queue in priority order, like `queue:work --queue=a,b`.
+
+Scaling down asks the newest workers to stop: each one finishes its current job first.
+
+<a name="queue-manager-environments"></a>
+
+### Environments
+
+`environments` overrides supervisor keys per environment (the `ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT` name; `local` also matches `Development`). When the current environment has a section, only the supervisors named in it run; otherwise every supervisor runs with its defaults:
+
+```json
+"manager": {
+  "supervisors": {
+    "supervisor-1": { "queue": ["default"], "max_processes": 3 }
+  },
+  "environments": {
+    "production": { "supervisor-1": { "max_processes": 10, "balance_max_shift": 2 } },
+    "local": { "supervisor-1": { "max_processes": 2 } }
+  }
+}
+```
+
+<a name="running-the-queue-manager"></a>
+
+### Running the Queue Manager
+
+```shell
+dotnet run -- queue:manager
+```
+
+The manager prints each worker's output prefixed with its supervisor, queues, and process id, and logs every scaling step and restart. In another terminal, `queue:manager:status` shows the running managers, with the workers, waiting jobs, and average run time of every queue:
+
+```shell
+dotnet run -- queue:manager:status
+```
+
+```text
+Queue manager 11732 (Production): running since 2026-11-27 08:47:30
+  supervisor-1  redis  balance auto, max 5
+    default                  workers 4/4  pending 36  avg 1023 ms
+    emails                   workers 1/1  pending 0  avg 250 ms
+```
+
+`workers 4/3` means 4 workers are running while the target is 3: one is finishing its last job.
+
+A worker that stops by itself, because of `memory`, `max_jobs`, `max_time`, or a job that [ignored its timeout](#timeouts), is replaced at once. A worker that fails within 10 seconds of starting, for example because the database is down, is restarted after 1, 2, 4, and up to 60 seconds. If the manager itself is killed, its workers see their input close and stop after the current job, so none are left behind.
+
+<a name="deploying-the-queue-manager"></a>
+
+### Deploying
+
+Run `queue:manager` under a process supervisor, like `queue:work`:
+
+```ini
+[Service]
+WorkingDirectory=/var/www/app
+ExecStart=/usr/bin/dotnet App.dll queue:manager
+Restart=always
+# Give the longest job time to finish when stopping.
+TimeoutStopSec=300
+```
+
+After deploying new code, run `queue:manager:terminate`. Every manager of the application on that machine stops its workers after their current job and exits, and the process supervisor starts it again with the new code:
+
+```shell
+dotnet App.dll queue:manager:terminate
+```
+
+The manager keeps its status in `storage/framework/queue-manager`, so `status` and `terminate` see managers on the same machine; run them on each server.
 
 <a name="dealing-with-failed-jobs"></a>
 
