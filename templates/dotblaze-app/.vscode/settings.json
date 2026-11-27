@@ -1,0 +1,16 @@
+{
+  // Blade views (.blade.html): Blade highlighting, HTML Emmet, and Tailwind class completion.
+  "files.associations": {
+    "*.blade.html": "blade"
+  },
+  "emmet.includeLanguages": {
+    "blade": "html"
+  },
+  "tailwindCSS.includeLanguages": {
+    "blade": "html"
+  },
+  // Blade formatters assume PHP inside {{ }}; DotBlaze's expressions are C#.
+  "[blade]": {
+    "editor.formatOnSave": false
+  }
+}
