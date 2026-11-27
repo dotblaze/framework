@@ -386,9 +386,19 @@ public class ModelFeaturesTest
             var streamed = new List<string>();
             await foreach (var tag in Tag.OrderBy(t => t.Id).Cursor()) streamed.Add(tag.Name);
             Assert.Equal(lazy, streamed);
+            await DB.Statement("CREATE UNIQUE INDEX authors_name_unique ON authors (name)");
             var author = await Author.Create(new { Name = "cast", Password = "secret" });
-            await Author.Query().Upsert(new { author.Id, Name = "cast", Password = author.Password, Settings = new AuthorSettings { Theme = "dark" }, IsActive = true }, ["Id"], ["Settings"]);
+            await Author.Query().Upsert(new[]
+            {
+                new { Name = "cast", Password = author.Password, Settings = new AuthorSettings { Theme = "dark" }, IsActive = true },
+                new { Name = "cast-inserted", Password = author.Password, Settings = new AuthorSettings { Theme = "blue" }, IsActive = true },
+            }, ["Name"], ["Settings"]);
             Assert.Equal("dark", (await author.Fresh())!.Settings.Theme);
+            var inserted = await Author.Where(a => a.Name == "cast-inserted").FirstOrFail();
+            Assert.True(inserted.Id > 0);
+            Assert.NotEqual(author.Id, inserted.Id);
+            Assert.Equal("blue", inserted.Settings.Theme);
+            Assert.Equal(2, await Author.Query().Count());
         });
     }
 }

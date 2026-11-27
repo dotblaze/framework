@@ -469,6 +469,8 @@ await Product.Query().Upsert(
 
 Names are model properties; column names and EF value converters are applied automatically. Timestamps are added, and an existing `CreatedAt` is not overwritten by the default update list. This is a database operation: it ignores query predicates/global scopes, model events, mass-assignment rules, and set-casts such as `Hashed`. The conflict columns need a database unique index.
 
+On SQL Server, omit identity-generated columns such as `Id` from the input and match on a unique non-identity key. The `MERGE` statement includes an insert branch even when the row already exists, so explicit identity values require `IDENTITY_INSERT`. To update an existing row by its identity key, use `Where(...).Update(...)`.
+
 <a name="deleting-models"></a>
 
 ## Deleting Models
