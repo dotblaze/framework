@@ -12,6 +12,7 @@
     - [Authorizing Form Requests](#authorizing-form-requests)
     - [Customizing the Error Messages](#customizing-the-error-messages)
     - [Validation Error Response Format](#validation-error-response-format)
+- [Inline Validation](#inline-validation)
 - [Manually Adding Errors](#manually-adding-errors)
 - [Available Validation Rules](#available-validation-rules)
 - [Localization](#localization)
@@ -21,6 +22,8 @@
 ## Introduction
 
 DotBlaze validates incoming data with form requests, like Laravel's `FormRequest`. The rules themselves are written with [FluentValidation](https://docs.fluentvalidation.net), so instead of strings such as `'required|email'` you write `r.Field(x => x.Email).NotEmpty().EmailAddress()` and the compiler checks the property names.
+
+For small forms, you can also [validate inline](#inline-validation) in the controller with `RuleSet<T>`, without a form request class.
 
 <a name="validation-quickstart"></a>
 
@@ -203,6 +206,51 @@ For JSON requests, a failed validation returns `422` with the first message and 
 ```
 
 Property names in `errors` are kept as declared (PascalCase).
+
+<a name="inline-validation"></a>
+
+## Inline Validation
+
+`RuleSet<T>` can validate an ordinary input object; it does not need to inherit from `FormRequest<T>`. For example:
+
+```csharp
+public class PostInput
+{
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+}
+```
+
+In a controller deriving from `BaseController`, add `using FluentValidation;` and `using Microsoft.AspNetCore.Mvc;`, then define and run the rules inside the action. This example uses the authenticated route from the [quickstart](#quickstart-defining-the-routes):
+
+```csharp
+public async Task<IActionResult> Store([FromForm] PostInput input)
+{
+    var rules = new RuleSet<PostInput>();
+    rules.Field(x => x.Title).NotEmpty().MaximumLength(255);
+    rules.Field(x => x.Body).NotEmpty();
+
+    var result = await rules.ValidateAsync(input);
+    if (!result.IsValid)
+    {
+        var errors = result.Errors.GroupBy(e => e.PropertyName)
+            .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+
+        if (Request.WantsJson())
+            return UnprocessableEntity(new { message = errors.First().Value[0], errors });
+
+        return Back().WithErrors(errors).WithInput();
+    }
+
+    var post = new Post { UserId = (long)Auth.Id()! };
+    await post.Update(new { input.Title, input.Body });
+    return RedirectRoute("posts.show", new { post = post.Id }).With("status", "Post created.");
+}
+```
+
+Inline validation does not automatically stop the action or produce an error response: check `IsValid` and return before saving. The example returns the same `422` error format for requests that [want JSON](requests.md#content-negotiation), or redirects back with errors and old input for the existing `Error(...)` and `Old(...)` view helpers. `ValidateAsync` also supports asynchronous rules such as `MustAsync`.
+
+This action binds form fields with `[FromForm]`. For a JSON-only action, use `[FromBody] PostInput input` and have clients send `Accept: application/json` for JSON errors. Ordinary input objects use MVC model binding; the automatic form-or-JSON binding described above is provided by `FormRequest<T>`.
 
 <a name="manually-adding-errors"></a>
 
