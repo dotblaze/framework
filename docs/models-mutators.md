@@ -1,6 +1,7 @@
 # Models: Casts & Mutators
 
 - [Introduction](#introduction)
+- [Complete Example: Hashed Cast Round-Trip](#complete-example)
 - [Accessors and Mutators](#accessors-and-mutators)
     - [Defining an Accessor](#defining-an-accessor)
     - [Defining a Mutator](#defining-a-mutator)
@@ -162,3 +163,45 @@ public class User : Model<User>
 ```
 
 Set casts run on every `Save` that writes something, after the `Saving`, `Creating`, and `Updating` events and before timestamps are set. They only change the value that is saved; there is no matching "get" step, so use a `ValueConverter` when you need both directions.
+
+<a name="complete-example"></a>
+
+## Complete Example: Hashed Cast Round-Trip
+
+The template already supplies `User.Password` with `Cast(typeof(Hashed))` and `Hidden`. In the [Blog test project](examples.md#automated-http-tests), create:
+
+```csharp
+// Blog.Tests/PasswordCastTest.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class PasswordCastTest
+{
+    [Fact]
+    public async Task Saving_a_user_hashes_once()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        await app.Run(async () =>
+        {
+            var user = await User.Create(new
+            {
+                Name = "Ada", Email = "cast@example.test", Password = "test-password",
+            });
+            var hash = user.Password;
+            Assert.NotEqual("test-password", hash);
+            Assert.True(Hash.Check("test-password", hash));
+            user.Name = "Ada Updated";
+            await user.Save();
+            await user.Refresh();
+            Assert.Equal(hash, user.Password);
+        });
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~PasswordCastTest`. Expected: one passing test. This proves that updating an unrelated field does not double-hash an existing password. Query-builder/bulk updates do not run this set-cast.

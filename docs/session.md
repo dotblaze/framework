@@ -8,6 +8,7 @@
     - [Deleting Data](#deleting-data)
     - [Regenerating the Session ID](#regenerating-the-session-id)
 - [Flash Data](#flash-data)
+- [Complete Example: Reading Progress](#complete-example)
 
 <a name="introduction"></a>
 
@@ -98,3 +99,57 @@ var id = await Session.Id();
 ## Flash Data
 
 Data for the next request only (a status message after a redirect, validation errors, old input) does not use the session: it is flash data, stored in an encrypted cookie with `.With(key, value)`, see [Responses](responses.md#redirecting-with-flashed-data).
+
+<a name="complete-example"></a>
+
+## Complete Example: Reading Progress
+
+Create this controller in a [Blog application](examples.md#sample-conventions). It keeps a visitor's selected chapter in the session without requiring a database.
+
+```csharp
+// app/Http/Controllers/ReadingProgressController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class ReadingProgressController : BaseController
+{
+    public async Task<IActionResult> Show() =>
+        View(model: await Session.Get("reading.chapter", 1));
+
+    public async Task<IActionResult> Store(int chapter)
+    {
+        if (chapter is < 1 or > 12)
+            return BadRequest(new { message = "Chapter must be between 1 and 12." });
+        await Session.Put("reading.chapter", chapter);
+        return RedirectRoute("progress.show").With("status", "Progress saved.");
+    }
+}
+```
+
+Add inside `Web.Map()`:
+
+```csharp
+Route.Get<Blog.Controllers.ReadingProgressController>("/progress", c => c.Show).Name("progress.show");
+Route.Post<Blog.Controllers.ReadingProgressController>("/progress", c => c.Store).Name("progress.store");
+```
+
+```html
+<!-- resources/views/readingprogress/Show.blade.html -->
+@model int
+@extends('layouts.app')
+@section('content')
+    @if (TempData["status"] is string status)
+        <p role="status">{{ status }}</p>
+    @endif
+    <form method="post" action="{{ Route('progress.store') }}">
+        @csrf
+        <label for="chapter">Current chapter</label>
+        <input id="chapter" name="chapter" type="number" min="1" max="12" value="{{ Model }}" />
+        <button type="submit">Save</button>
+    </form>
+@endsection
+```
+
+Run `dotblaze serve` and visit `/progress`. Save chapter `4`: the redirect displays `4` and the status message. Refresh: `4` remains, while the flash message disappears. A new browser session defaults to `1`. With the template's memory cache, restarting the server also resets session data; choose a persistent shared cache when that is not desired.

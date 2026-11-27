@@ -1,6 +1,7 @@
 # HTTP Client
 
 - [Introduction](#introduction)
+- [Complete Example: Typed Response and Fake](#complete-example)
 - [Making Requests](#making-requests)
     - [Request Data](#request-data)
     - [Headers](#headers)
@@ -67,6 +68,8 @@ await Http.AsForm().Post("https://api.example.com/users", new { name = "Ali" });
 ```
 
 A `string` body is sent as `text/plain`, and an `HttpContent` (for example `MultipartFormDataContent`) is sent as is.
+
+Raw `HttpContent` is disposed with its request. Do not combine that same content instance with `Retry`; use a fresh multipart/content instance for each explicit upload attempt.
 
 <a name="headers"></a>
 
@@ -185,7 +188,8 @@ Inside a [queued job](queues.md), requests are tied to the job's timeout: when t
 ```csharp
 Http.Fake(new()
 {
-    ["api.example.com/users*"] = Http.Response(new[] { new { id = 1, name = "Ali" } }, 200, new { X_Total = "1" }),
+    ["api.example.com/users*"] = Http.Response(new[] { new { id = 1, name = "Ali" } }, 200,
+        new Dictionary<string, string> { ["X-Total"] = "1" }),
     ["api.example.com/broken"] = Http.Response("oops", 500),
 });
 ```
@@ -213,3 +217,44 @@ Http.AssertNothingSent();   // fails here: one request was sent
 ```
 
 `Http.Fake()` also returns the `HttpFake`, whose `Sent` property lists the recorded requests and which has the same assertion methods. Failed assertions throw an `InvalidOperationException`. See [mocking](mocking.md) for the other fakes.
+
+<a name="complete-example"></a>
+
+## Complete Example: Typed Response and Fake
+
+This [Blog command](examples.md#sample-conventions) defines its DTO and checks the outgoing request without network access:
+
+```csharp
+// app/Commands/HttpDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public record RemoteProfile(int Id, string Name);
+
+public class HttpDemo : Command
+{
+    public override string Signature => "demo:http";
+
+    public override async Task<int> Handle()
+    {
+        Http.Fake(new()
+        {
+            ["api.example.test/profile"] = Http.Response(new { id = 7, name = "Ada" }),
+        });
+        var response = await Http.AcceptJson().Timeout(5)
+            .Get("https://api.example.test/profile");
+        var profile = response.Throw().Json<RemoteProfile>()
+            ?? throw new InvalidOperationException("Expected a profile response.");
+        if (profile.Id != 7 || profile.Name != "Ada")
+            throw new InvalidOperationException("Unexpected profile data.");
+        Http.AssertSent(request => request.Method == "GET" &&
+            request.Url == "https://api.example.test/profile");
+        Http.AssertSentCount(1);
+        Line($"{profile.Id}: {profile.Name}");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:http`: output is `7: Ada`. To adapt the calling code to a real service, remove the fake and configure a real trusted endpoint. `Throw()` handles failed HTTP status codes, connection failures throw before a response exists, and malformed JSON throws during `Json<T>()`; those are distinct failures. A fake proves request construction and application behavior, not a remote service's availability.

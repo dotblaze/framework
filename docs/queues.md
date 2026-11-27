@@ -1,6 +1,7 @@
 # Queues
 
 - [Introduction](#introduction)
+- [Complete Example: Dispatch and Process a Job](#complete-example)
     - [Connections vs. Queues](#connections-vs-queues)
     - [Driver Notes and Prerequisites](#driver-prerequisites)
 - [Creating Jobs](#creating-jobs)
@@ -40,6 +41,63 @@
 - [Testing](#testing)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Dispatch and Process a Job
+
+Use the [Blog template](examples.md#sample-conventions), whose migrations and queue configuration include the database driver. Add this file:
+
+```csharp
+// app/Jobs/DocumentationReceipt.cs
+using DotBlaze;
+
+namespace Blog.Jobs;
+
+public class DocumentationReceipt : Job, IShouldQueue
+{
+    public Guid ReceiptId { get; init; }
+    public override int Tries => 3;
+    public override int[] Backoff => [5, 15];
+    public override TimeSpan? Timeout => TimeSpan.FromSeconds(30);
+
+    public override async Task Handle()
+    {
+        Cancellation.ThrowIfCancellationRequested();
+        await Storage.Disk("local").Put(
+            $"documentation/{ReceiptId:N}.txt", "The documentation job completed.");
+        Log.Info("Documentation receipt {Id} written", ReceiptId);
+    }
+}
+
+public class DispatchDocumentationReceipt : Command
+{
+    public override string Signature => "demo:queue";
+    public override async Task<int> Handle()
+    {
+        var id = Guid.NewGuid();
+        await new DocumentationReceipt { ReceiptId = id }.Dispatch()
+            .OnConnection("database").OnQueue("documentation");
+        Line($"Queued documentation/{id:N}.txt");
+        return 0;
+    }
+}
+```
+
+Run these sequentially from `Blog`:
+
+```shell
+dotblaze migrate
+dotblaze demo:queue
+dotblaze queue:work --connection=database --queue=documentation --stop-when-empty
+dotblaze queue:failed
+```
+
+Expected: dispatch prints a relative receipt path; the worker creates it under the configured private `local` disk (`storage/app/private` in the template); `queue:failed` has no new entry. Dispatch chooses the database connection explicitly even if the default is `sync`. The serialized GUID makes retries write the same receipt with the same content.
+
+Keep the job timeout below the connection's `retry_after`, and configure the same storage path/driver in separate web/worker processes. `Queue.Fake()` proves dispatch only; it cannot prove that `Handle` executed. See [`QueueTest.cs`](../tests/DotBlaze.Tests/QueueTest.cs) for real worker tests.
+
+<a name="queues-introduction"></a>
 
 ## Introduction
 
@@ -133,7 +191,7 @@ public class CreateJobsTable : Migration
 }
 ```
 
-Workers claim a job with a conditional `UPDATE` rather than `SELECT ... FOR UPDATE`, so any number of workers can process the same queue without running a job twice, on every supported database including SQLite.
+Workers claim a job with a conditional `UPDATE` rather than `SELECT ... FOR UPDATE`, preventing competing workers from claiming the same available reservation on every supported database including SQLite. Delivery is still at least once: a crash or expired reservation can cause a retry after side effects have already occurred. Make jobs idempotent.
 
 <a name="creating-jobs"></a>
 
@@ -469,7 +527,7 @@ public override async Task Handle()
 
 ### Batch Failures
 
-By default the first job that fails for good cancels the batch: `Catch` is dispatched, `Then` is not, and `Finally` still runs once every job has run. `AllowFailures()` keeps the batch going; `Catch` is still dispatched for the first failure. `FailedJobIds` lists the failed jobs' ids in `failed_jobs`, so `queue:retry` can retry them.
+By default the first job that fails for good cancels the batch: `Catch` is dispatched, `Then` is not, and `Finally` still runs once every job has run. `AllowFailures()` keeps the batch going; `Catch` is still dispatched for the first failure. `FailedJobIds` contains job UUIDs, not numeric `failed_jobs.id` values. Use `queue:failed` to find the numeric ID required by `queue:retry`.
 
 <a name="running-the-queue-worker"></a>
 
@@ -479,7 +537,7 @@ By default the first job that fails for good cancels the batch: `Catch` is dispa
 
 ### The `queue:work` Command
 
-The worker processes jobs from the `database` driver until you stop it. Running it on a connection with another driver, such as `sync`, throws an `InvalidOperationException`:
+The worker processes jobs from a worker-capable driver such as `database` or the optional `redis` driver until stopped. A `sync` connection runs inline and cannot be consumed by `queue:work`:
 
 ```shell
 dotblaze queue:work

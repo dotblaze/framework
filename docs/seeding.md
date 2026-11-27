@@ -1,6 +1,7 @@
 # Database: Seeding
 
 - [Introduction](#introduction)
+- [Complete Example: Seed a Tutorial Post](#complete-example)
 - [Writing Seeders](#writing-seeders)
     - [Calling Additional Seeders](#calling-additional-seeders)
     - [Using Model Factories](#using-model-factories)
@@ -112,3 +113,44 @@ dotblaze migrate:fresh --seed
 > With `migrate --seed` and `migrate:fresh --seed`, the option that picks a different seeder is `--seeder=Name`, not `--class=Name`. This is intentional, as in Laravel.
 
 Seeders run in the same way inside tests, see [Seeding in Tests](database-testing.md#running-seeders).
+
+<a name="complete-example"></a>
+
+## Complete Example: Seed a Tutorial Post
+
+Use the [walkthrough's post schema](examples.md#model-and-migration), then add this separate seeder:
+
+```csharp
+// database/seeders/TutorialPostSeeder.cs
+using Blog.Models;
+using DotBlaze;
+
+namespace Blog.Database.Seeders;
+
+public class TutorialPostSeeder : Seeder
+{
+    public override async Task Run()
+    {
+        var author = await User.Where(user => user.Email == "test@example.com").FirstOrFail();
+        if (await Post.Where(post => post.UserId == author.Id && post.Title == "Tutorial post").Exists())
+            return;
+        await new Post
+        {
+            UserId = author.Id,
+            Title = "Tutorial post",
+            Body = "Seeded from a complete documentation example.",
+        }.Save();
+    }
+}
+```
+
+From the application directory:
+
+```shell
+dotblaze migrate
+dotblaze db:seed
+dotblaze db:seed --class=TutorialPostSeeder
+dotblaze db:seed --class=TutorialPostSeeder
+```
+
+The first seed creates the template user; the named seeder creates one tutorial post. Sequentially repeating it leaves that post unchanged. This existence check is not a concurrency guarantee: run seeders in one deployment process, or enforce a unique database key when concurrent creation must be supported. Open `/posts` while signed in to see the result.

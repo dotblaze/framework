@@ -1,6 +1,7 @@
 # Models: Relationships
 
 - [Introduction](#introduction)
+- [Complete Example: Load a Post Author](#complete-example)
 - [Defining Relationships](#defining-relationships)
     - [One to Many](#one-to-many)
     - [One to Many (Inverse) / Belongs To](#one-to-many-inverse)
@@ -386,3 +387,40 @@ var posts = await tag.MorphedByMany<Post>("taggables", "tag_id", "taggable_id", 
 Create the pivot table with a unique key on `(taggable_type, taggable_id, tag_id)`, plus any extra columns and optional timestamps. Its helpers constrain every write by the parent key and morph type. Table and column arguments are application-defined identifiers, not request input.
 
 Through and polymorphic helpers are explicit queries, not EF navigation properties: call `Get`/`First` on them. `With`/`Load` continue to handle mapped navigations. Changing an existing morph alias requires migrating the stored discriminator values.
+
+<a name="complete-example"></a>
+
+## Complete Example: Load a Post Author
+
+The [blog model and migration](examples.md#model-and-migration) declare both `UserId` and the `User` navigation. Add this to the [Blog test project](examples.md#automated-http-tests):
+
+```csharp
+// Blog.Tests/RelationshipTest.cs
+using Blog.Models;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class RelationshipTest
+{
+    [Fact]
+    public async Task Eager_loading_reads_the_author_in_a_fresh_scope()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        var author = await app.Run(() => User.Factory().Create());
+        var id = await app.Run(async () =>
+        {
+            var post = new Post { UserId = author.Id, Title = "Related", Body = "Body" };
+            await post.Save();
+            return post.Id;
+        });
+        var loaded = await app.Run(() => Post.With(post => post.User).FindOrFail(id));
+        Assert.NotNull(loaded.User);
+        Assert.Equal(author.Id, loaded.User.Id);
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~RelationshipTest`. Using a fresh scope avoids accidentally proving only EF's in-memory relationship fix-up. Add `public List<Post> Posts { get; set; } = [];` to the existing `User` model if you also need the inverse collection; loading one direction does not automatically query the other.

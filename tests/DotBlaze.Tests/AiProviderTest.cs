@@ -140,7 +140,7 @@ public class AiProviderTest
     }
 
     [Fact]
-    public async Task OpenAI_stream_reads_SSE_deltas_and_usage()
+    public async Task OpenAI_compatible_stream_reads_SSE_deltas_and_usage()
     {
         using var http = new HttpStub(_ => new(HttpStatusCode.OK)
         {

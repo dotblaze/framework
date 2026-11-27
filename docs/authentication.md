@@ -1,6 +1,7 @@
 # Authentication
 
 - [Introduction](#introduction)
+- [Complete Example: Generated Login Flow](#complete-example)
     - [Configuration](#configuration)
     - [The User Model](#the-user-model)
 - [Authentication Quickstart](#authentication-quickstart)
@@ -339,4 +340,35 @@ To send users to another route, name it: `password.confirm:account.confirm`.
 - [API tokens](api-tokens.md) for scripts and mobile apps (`Authorization: Bearer`), with abilities.
 - [Two-factor authentication](two-factor.md) with authenticator apps and recovery codes.
 - [Social login](socialite.md) with GitHub, Google, Microsoft, and other OAuth providers.
+
+<a name="complete-example"></a>
+
+## Complete Example: Generated Login Flow
+
+Follow [application creation](examples.md#create-the-application), including `dotblaze make:auth`. It supplies complete login/register requests, controllers, Blade forms, password confirmation, reset, verification, social login, and two-factor challenge routes. Run:
+
+```shell
+dotblaze migrate
+dotblaze db:seed
+dotblaze route:list
+dotblaze serve
+```
+
+Open `/login`, use `test@example.com` / `password`, and visit the walkthrough's `/posts`. To show the login state, add this inside the Blade layout's body:
+
+```html
+@auth
+    <p>Signed in as {{ Auth.User<Blog.Models.User>()!.Name }}</p>
+    <form method="post" action="{{ Route('logout') }}">
+        @csrf
+        <button type="submit">Log out</button>
+    </form>
+@else
+    <a href="{{ Route('login') }}">Log in</a>
+@endauth
+```
+
+Expected: the name appears after login; after logout `/posts` redirects to `/login`. Invalid credentials stay on the form with errors; repeated failures are throttled. Keep the generated `Auth.Validate → TwoFactor.Challenge → Auth.Login` sequence for users with two-factor authentication. `Auth.Attempt` is a lower-level immediate login operation, not a complete replacement for that sequence.
+
+The [sample auth controller](../samples/SampleApp/app/Http/Controllers/AuthController.cs) and [`AuthFeaturesTest.cs`](../tests/SampleApp.Tests/AuthFeaturesTest.cs) provide the complete executable flow. `ActingAs` tests authorization but does not exercise password validation; use the generated login form or those auth tests for sign-in behavior.
 

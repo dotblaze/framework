@@ -1,6 +1,7 @@
 # Controllers
 
 - [Introduction](#introduction)
+- [Complete Example and Required Files](#complete-example)
 - [Writing Controllers](#writing-controllers)
     - [Basic Controllers](#basic-controllers)
     - [Controller Namespace](#controller-namespace)
@@ -51,7 +52,7 @@ The templates put controllers in the `DotBlazeApp.Controllers` namespace, not `D
 
 ## Resource Controllers
 
-A controller with the seven conventional actions can be registered with a single [resource route](routing.md#resource-routes). This is the controller from the sample blog:
+A controller with the seven conventional actions can be registered with a single [resource route](routing.md#resource-routes). This illustrates a server-rendered version of the sample blog (the current repository sample uses live components for its list/form):
 
 ```csharp
 using Microsoft.AspNetCore.Mvc;
@@ -142,3 +143,27 @@ public class ReportController(ILogger<ReportController> logger) : BaseController
 ```
 
 Most framework services are also reachable through [facades](facades.md) (`Auth`, `Config`, `Storage`, `Http`, ...), which need no injection.
+
+<a name="complete-example"></a>
+
+## Complete Example and Required Files
+
+Use the [complete CRUD controller](examples.md#controller-and-routes) with its [request and policy](examples.md#validation-and-authorization), [model and migration](examples.md#model-and-migration), and [three Blade views](examples.md#blade-views). Those sections define every type that the controller uses.
+
+To add a JSON detail endpoint to that same controller, add this method:
+
+```csharp
+public async Task<IActionResult> Details(Post post)
+{
+    await post.Load(value => value.User);
+    return Json(new
+    {
+        post.Id,
+        post.Title,
+        post.Body,
+        author = post.User?.Name,
+    });
+}
+```
+
+Add `Route.Get<Blog.Controllers.PostController>("/post-details/{post}", c => c.Details).Middleware("auth");` inside `Web.Map()`. After creating a post, open `/post-details/1` using its actual ID. Expected: camelCase JSON with `id`, `title`, `body`, and `author`. Selecting response fields explicitly avoids accidentally exposing additional model fields.

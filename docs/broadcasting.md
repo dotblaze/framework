@@ -1,6 +1,7 @@
 # Broadcasting
 
 - [Introduction](#introduction)
+- [Complete Example: Two Browser Tabs](#complete-example)
     - [Configuration](#configuration)
     - [Client Side Installation](#client-side-installation)
 - [Defining Broadcast Events](#defining-broadcast-events)
@@ -59,6 +60,7 @@ Install the SignalR client and copy `signalr.min.js` into `wwwroot/build` in you
 
 ```shell
 npm install @microsoft/signalr
+node -e "const fs=require('node:fs');fs.mkdirSync('wwwroot/build',{recursive:true});fs.copyFileSync('node_modules/@microsoft/signalr/dist/browser/signalr.min.js','wwwroot/build/signalr.js')"
 ```
 
 Then load it and DotBlaze's client in the layout, and create the connection. The login cookie authenticates it:
@@ -228,3 +230,78 @@ Presence channels can carry events too: `Echo.join("chat.1").listen("NewMessage"
 ## Notifications
 
 [Broadcast notifications](notifications.md#broadcast-notifications) go to the user's own private group; receive them with `Echo.notification(n => ...)`.
+
+<a name="complete-example"></a>
+
+## Complete Example: Two Browser Tabs
+
+Use the [authenticated Blog application](examples.md), the SignalR installation/copy command above, and the template's `local` broadcasting driver. Add:
+
+```csharp
+// app/Http/Controllers/BroadcastDemoController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public record DocumentationPing : IShouldBroadcastNow
+{
+    public IEnumerable<Channel> BroadcastOn() => [new Channel("documentation")];
+    public string BroadcastAs() => "documentation.ping";
+    public object BroadcastWith() => new { message = "Hello from the server." };
+}
+
+public class BroadcastDemoController : BaseController
+{
+    public IActionResult Show() => View();
+    public async Task<IActionResult> Send()
+    {
+        await Broadcast.Send(new DocumentationPing());
+        return NoContent();
+    }
+}
+```
+
+Inside `Web.Map()`:
+
+```csharp
+Route.Get<Blog.Controllers.BroadcastDemoController>("/broadcast-demo", c => c.Show)
+    .Name("broadcast-demo.show").Middleware("auth");
+Route.Post<Blog.Controllers.BroadcastDemoController>("/broadcast-demo", c => c.Send)
+    .Name("broadcast-demo.send").Middleware("auth", "throttle:10,1,broadcast-demo");
+```
+
+```html
+<!-- resources/views/broadcastdemo/Show.blade.html -->
+@extends('layouts.app')
+@section('content')
+    <p id="broadcast-status" role="status">Waiting for an event.</p>
+    <form id="broadcast-form" method="post" action="{{ Route('broadcast-demo.send') }}">
+        @csrf
+        <button type="submit">Send event</button>
+    </form>
+    <script src="/build/signalr.js"></script>
+    {{ Broadcast.Scripts() }}
+    <script>
+        const status = document.getElementById("broadcast-status");
+        const echo = new DotBlazeEcho();
+        echo.channel("documentation")
+            .listen("documentation.ping", event => { status.textContent = event.message; })
+            .error(() => { status.textContent = "Subscription failed."; });
+        document.getElementById("broadcast-form").addEventListener("submit", async event => {
+            event.preventDefault();
+            try {
+                const response = await fetch(event.target.action, {
+                    method: "POST", body: new FormData(event.target),
+                    headers: { Accept: "application/json" },
+                });
+                if (!response.ok) status.textContent = `Request failed: ${response.status}`;
+            } catch {
+                status.textContent = "The server could not be reached.";
+            }
+        });
+    </script>
+@endsection
+```
+
+Run `dotblaze serve`, sign in, and open `/broadcast-demo` in two tabs. After both connections subscribe, sending in either tab changes both paragraphs. This public channel carries only fixed demo text. For private data use `PrivateChannel`, register the owner callback inside `Channels.Map()`, and subscribe with `echo.private(...)`. `Broadcast.Send` sends immediately; queued `Event.Dispatch` requires a worker and a Redis backplane when that worker is a separate process.

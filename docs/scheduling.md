@@ -1,6 +1,7 @@
 # Task Scheduling
 
 - [Introduction](#introduction)
+- [Complete Example: Schedule a Real Command](#complete-example)
 - [Defining Schedules](#defining-schedules)
     - [Scheduling Commands](#scheduling-commands)
     - [Scheduling Queued Jobs](#scheduling-queued-jobs)
@@ -16,6 +17,32 @@
 - [Task Hooks](#task-hooks)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Schedule a Real Command
+
+First add the complete [`GreetDemo` command](console.md#complete-example). Inside the template's existing `ConsoleRoutes.Map()` in `routes/console.cs`, add:
+
+```csharp
+Schedule.Command("demo:greet Ada --times=1")
+    .EveryMinute()
+    .Timezone("UTC");
+```
+
+The generated `RouteServiceProvider.Boot` already calls `ConsoleRoutes.Map()`. From the application directory:
+
+```shell
+dotblaze demo:greet Ada --times=1
+dotblaze schedule:list
+dotblaze schedule:run
+```
+
+Expected: the direct call greets Ada; the schedule list contains `* * * * *`; `schedule:run` invokes the due task. It is a one-shot runner. Use `dotblaze schedule:work` for local continuous execution, or the cron/systemd setup below for deployment.
+
+If the real command must not overlap, configure a shared cache first, then append `.WithoutOverlapping(5)`. A cron-created process cannot reuse another process's memory lock. Use a suitable lock expiry for the command's maximum duration. Explicit `.Timezone("UTC")` also makes list/test output independent of the application's default timezone.
+
+<a name="scheduling-introduction"></a>
 
 ## Introduction
 
@@ -135,6 +162,8 @@ Schedule.Command("emails:send").Daily().Environments("Production");
 ```csharp
 Schedule.Command("emails:send").EveryMinute().WithoutOverlapping();
 ```
+
+Separate `schedule:run` processes do not share the memory cache, even on one machine. Select a shared database or Redis cache store before relying on this lock. Use the same store, task name, and expiration on every scheduler process.
 
 <a name="running-tasks-on-one-server"></a>
 

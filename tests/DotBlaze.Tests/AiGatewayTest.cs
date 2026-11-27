@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DotBlaze.ArtificialIntelligence;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -50,7 +51,7 @@ public class AiGatewayTest
 
     static AiManager Manager(Transport transport, IServiceProvider? services = null) =>
         new(Configuration(), transport, services ?? new ServiceCollection().BuildServiceProvider());
-    static string Provider(string driver) => driver switch { "anthropic" => "claude", "gemini" => "google", _ => "gpt" };
+    static string Provider(string driver) => driver switch { "anthropic" => "claude", "gemini" => "google", "openai-compatible" => "compatible", _ => "gpt" };
     static HttpResponseMessage Json(string value) => new(HttpStatusCode.OK) { Content = new StringContent(value, Encoding.UTF8, "application/json") };
     static HttpResponseMessage Sse(string value) => new(HttpStatusCode.OK) { Content = new StringContent(value, Encoding.UTF8, "text/event-stream") };
     static string Event(object value) => "data: " + JsonSerializer.Serialize(value) + "\n\n";
@@ -67,6 +68,13 @@ public class AiGatewayTest
             responseId = "gemini_text", modelVersion = "gemini-test",
             candidates = new[] { new { content = new { role = "model", parts = new[] { new { text } } }, finishReason = "STOP" } },
             usageMetadata = new { promptTokenCount = 5, candidatesTokenCount = 2, thoughtsTokenCount = 1, totalTokenCount = 8, cachedContentTokenCount = 3 },
+        }) : driver == "openai" ? JsonSerializer.Serialize(new
+        {
+            id = "resp_text", model = "gpt-test", status = "completed", created_at = 1, error = (object?)null,
+            output = new[] { new { type = "message", id = "msg_text", role = "assistant", status = "completed",
+                content = new[] { new { type = "output_text", text, annotations = Array.Empty<object>() } } } },
+            usage = new { input_tokens = 5, output_tokens = 3, total_tokens = 8,
+                input_tokens_details = new { cached_tokens = 3 }, output_tokens_details = new { reasoning_tokens = 1 } },
         }) : JsonSerializer.Serialize(new
         {
             id = "chat_text", model = "gpt-test",
@@ -77,8 +85,9 @@ public class AiGatewayTest
 
     const string AnthropicTool = """{"id":"msg_tool","model":"claude-test","role":"assistant","content":[{"type":"tool_use","id":"call-1","name":"sum","input":{"a":1,"b":2}}],"stop_reason":"tool_use","usage":{"input_tokens":4,"output_tokens":1}}""";
     const string GeminiTool = """{"responseId":"gemini_tool","modelVersion":"gemini-test","candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"sum","args":{"a":1,"b":2},"id":"call-1"},"thoughtSignature":"opaque-signature"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":1,"totalTokenCount":5}}""";
-    const string OpenAiTool = """{"id":"chat_tool","model":"gpt-test","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"sum","arguments":"{\"a\":1,\"b\":2}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":4,"completion_tokens":1,"total_tokens":5}}""";
-    static string ToolReply(string driver) => driver switch { "anthropic" => AnthropicTool, "gemini" => GeminiTool, _ => OpenAiTool };
+    const string OpenAiTool = """{"id":"resp_tool","model":"gpt-test","status":"completed","error":null,"output":[{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"Use addition."}],"encrypted_content":"opaque-reasoning"},{"id":"fc_1","type":"function_call","call_id":"call-1","name":"sum","arguments":"{\"a\":1,\"b\":2}","status":"completed"}],"usage":{"input_tokens":4,"output_tokens":1,"total_tokens":5}}""";
+    const string CompatibleTool = """{"id":"chat_tool","model":"gpt-test","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"sum","arguments":"{\"a\":1,\"b\":2}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":4,"completion_tokens":1,"total_tokens":5}}""";
+    static string ToolReply(string driver) => driver switch { "anthropic" => AnthropicTool, "gemini" => GeminiTool, "openai" => OpenAiTool, _ => CompatibleTool };
 
     static string StreamReply(string driver, string reply)
     {
@@ -86,6 +95,48 @@ public class AiGatewayTest
         using var document = JsonDocument.Parse(reply);
         var root = document.RootElement;
         if (driver == "openai")
+        {
+            var events = Event(new { type = "response.created", response = new { id = root.GetProperty("id"), model = "gpt-test", status = "in_progress" } });
+            var index = 0;
+            foreach (var item in root.GetProperty("output").EnumerateArray())
+            {
+                var started = JsonNode.Parse(item.GetRawText())!.AsObject();
+                var type = item.GetProperty("type").GetString();
+                started["status"] = "in_progress";
+                if (type == "function_call") started["arguments"] = "";
+                if (type == "message") started["content"] = new JsonArray();
+                if (type == "reasoning") { started["summary"] = new JsonArray(); started.Remove("encrypted_content"); }
+                events += Event(new { type = "response.output_item.added", output_index = index, item = started });
+                if (type == "function_call")
+                {
+                    var arguments = item.GetProperty("arguments").GetString()!;
+                    var middle = arguments.Length / 2;
+                    events += Event(new { type = "response.function_call_arguments.delta", item_id = item.GetProperty("id"), output_index = index, delta = arguments[..middle] });
+                    events += Event(new { type = "response.function_call_arguments.delta", item_id = item.GetProperty("id"), output_index = index, delta = arguments[middle..] });
+                }
+                else if (type == "reasoning")
+                {
+                    events += Event(new { type = "response.reasoning_summary_text.delta", item_id = item.GetProperty("id"),
+                        output_index = index, summary_index = 0, delta = item.GetProperty("summary")[0].GetProperty("text") });
+                }
+                else
+                {
+                    var contentIndex = 0;
+                    foreach (var part in item.GetProperty("content").EnumerateArray())
+                    {
+                        var text = part.GetProperty("text").GetString()!;
+                        var middle = text.Length / 2;
+                        events += Event(new { type = "response.output_text.delta", item_id = item.GetProperty("id"),
+                            output_index = index, content_index = contentIndex, delta = text[..middle] });
+                        events += Event(new { type = "response.output_text.delta", item_id = item.GetProperty("id"),
+                            output_index = index, content_index = contentIndex++, delta = text[middle..] });
+                    }
+                }
+                events += Event(new { type = "response.output_item.done", output_index = index++, item });
+            }
+            return events + Event(new { type = "response.completed", response = root });
+        }
+        if (driver == "openai-compatible")
         {
             var choice = root.GetProperty("choices")[0];
             var message = choice.GetProperty("message");
@@ -196,6 +247,8 @@ public class AiGatewayTest
     [InlineData("gemini", true)]
     [InlineData("openai", false)]
     [InlineData("openai", true)]
+    [InlineData("openai-compatible", false)]
+    [InlineData("openai-compatible", true)]
     public async Task Native_tool_loops_execute_multiple_steps_and_replay_tool_results(string driver, bool streaming)
     {
         var requests = 0;
@@ -206,7 +259,8 @@ public class AiGatewayTest
             {
                 1 => tool,
                 2 => tool.Replace("call-1", "call-2").Replace("\"a\":1", "\"a\":3").Replace("\"b\":2", "\"b\":4")
-                    .Replace("\\\"a\\\":1", "\\\"a\\\":3").Replace("\\\"b\\\":2", "\\\"b\\\":4"),
+                    .Replace("\\\"a\\\":1", "\\\"a\\\":3").Replace("\\\"b\\\":2", "\\\"b\\\":4")
+                    .Replace("rs_1", "rs_2").Replace("fc_1", "fc_2"),
                 _ => TextReply(driver, "7"),
             };
             return streaming ? Sse(StreamReply(driver, reply)) : Json(reply);
@@ -238,11 +292,22 @@ public class AiGatewayTest
             Assert.Equal("sum", result.GetProperty("name").GetString());
             Assert.Equal(3, result.GetProperty("response").GetProperty("result").GetInt32());
         }
-        else
+        else if (driver == "openai-compatible")
         {
             var result = second.GetProperty("messages").EnumerateArray().Single(m => m.GetProperty("role").GetString() == "tool");
             Assert.Equal("call-1", result.GetProperty("tool_call_id").GetString());
             Assert.Equal("3", result.GetProperty("content").GetString());
+        }
+        else
+        {
+            var items = second.GetProperty("input").EnumerateArray().ToList();
+            var result = items.Single(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call_output");
+            Assert.Equal("call-1", result.GetProperty("call_id").GetString());
+            Assert.Equal("3", result.GetProperty("output").GetString());
+            var reasoning = items.Single(i => i.TryGetProperty("type", out var type) && type.GetString() == "reasoning");
+            Assert.Equal("rs_1", reasoning.GetProperty("id").GetString());
+            Assert.Equal("opaque-reasoning", reasoning.GetProperty("encrypted_content").GetString());
+            Assert.False(second.GetProperty("store").GetBoolean());
         }
     }
 
@@ -250,6 +315,7 @@ public class AiGatewayTest
     [InlineData("anthropic")]
     [InlineData("gemini")]
     [InlineData("openai")]
+    [InlineData("openai-compatible")]
     public async Task Stored_conversation_continuation_preserves_native_tool_metadata(string driver)
     {
         var requests = 0;
@@ -267,8 +333,10 @@ public class AiGatewayTest
             {
                 "anthropic" => "\"tool_use_id\":\"call-1\"",
                 "gemini" => "\"thoughtSignature\":\"opaque-signature\"",
+                "openai" => "\"call_id\":\"call-1\"",
                 _ => "\"tool_call_id\":\"call-1\"",
             }, history);
+            if (driver == "openai") Assert.Contains("\"encrypted_content\":\"opaque-reasoning\"", history);
             Assert.Contains("\"again\"", history);
         });
     }
@@ -371,6 +439,7 @@ data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}
     [InlineData("anthropic")]
     [InlineData("gemini")]
     [InlineData("openai")]
+    [InlineData("openai-compatible")]
     public async Task A_tool_is_not_executed_when_its_model_step_is_interrupted(string driver)
     {
         var data = StreamReply(driver, ToolReply(driver));
@@ -378,6 +447,7 @@ data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}
         {
             "anthropic" => data.Replace(Event(new { type = "message_stop" }), ""),
             "gemini" => data.Replace(",\"finishReason\":\"STOP\"", ""),
+            "openai" => data[..data.LastIndexOf("data: ", StringComparison.Ordinal)],
             _ => data.Replace("\"finish_reason\":\"tool_calls\"", "\"finish_reason\":null"),
         };
         using var transport = new Transport(_ => Sse(data));
@@ -413,29 +483,175 @@ data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}
     [InlineData("compatible")]
     public async Task OpenAI_gateway_maps_strict_schemas_tool_choice_options_and_optional_auth(string provider)
     {
-        using var transport = new Transport(_ => Json(TextReply("openai", """{"score":8,"comment":null}""")));
+        using var transport = new Transport(_ => Json(TextReply(provider == "gpt" ? "openai" : "openai-compatible", """{"score":8,"comment":null}""")));
         var options = new ChatOptions
         {
-            Instructions = "Return JSON.", MaxOutputTokens = 300, Seed = 7, FrequencyPenalty = .1f, PresencePenalty = .2f,
+            Instructions = "Return JSON.", MaxOutputTokens = 300,
             Reasoning = new() { Effort = ReasoningEffort.Low }, ToolMode = ChatToolMode.RequireSpecific("sum"), AllowMultipleToolCalls = false,
         };
+        if (provider == "compatible") { options.Seed = 7; options.FrequencyPenalty = .1f; options.PresencePenalty = .2f; }
+        else options.Reasoning.Output = ReasoningOutput.Summary;
         var agent = new Agent(Manager(transport)).WithTools([AIFunctionFactory.Create((int a, int b) => a + b, "sum")]);
         var response = await agent.Structured<Review>("Review", new(provider), options);
         Assert.Equal(8, response.Value.Score);
         var sent = Assert.Single(transport.Requests);
-        Assert.Equal(provider == "gpt" ? "https://api.openai.com/v1/chat/completions" : "https://local.test/v1/chat/completions", sent.Uri.ToString());
+        Assert.Equal(provider == "gpt" ? "https://api.openai.com/v1/responses" : "https://local.test/v1/chat/completions", sent.Uri.ToString());
         Assert.Equal(provider == "gpt" ? "Bearer openai-secret" : null, sent.Headers.GetValueOrDefault("Authorization"));
-        Assert.Equal(300, sent.Body.GetProperty(provider == "gpt" ? "max_completion_tokens" : "max_tokens").GetInt32());
-        Assert.Equal("low", sent.Body.GetProperty("reasoning_effort").GetString());
-        Assert.Equal("sum", sent.Body.GetProperty("tool_choice").GetProperty("function").GetProperty("name").GetString());
+        Assert.Equal(300, sent.Body.GetProperty(provider == "gpt" ? "max_output_tokens" : "max_tokens").GetInt32());
         Assert.False(sent.Body.GetProperty("parallel_tool_calls").GetBoolean());
-        Assert.Equal("Return JSON.", sent.Body.GetProperty("messages")[0].GetProperty("content").GetString());
-        var schema = sent.Body.GetProperty("response_format").GetProperty("json_schema");
+        JsonElement schema;
+        if (provider == "gpt")
+        {
+            Assert.Equal("low", sent.Body.GetProperty("reasoning").GetProperty("effort").GetString());
+            Assert.Equal("concise", sent.Body.GetProperty("reasoning").GetProperty("summary").GetString());
+            Assert.Equal("Return JSON.", sent.Body.GetProperty("instructions").GetString());
+            Assert.Equal("sum", sent.Body.GetProperty("tool_choice").GetProperty("name").GetString());
+            Assert.Equal("sum", sent.Body.GetProperty("tools")[0].GetProperty("name").GetString());
+            Assert.False(sent.Body.TryGetProperty("messages", out _));
+            schema = sent.Body.GetProperty("text").GetProperty("format");
+        }
+        else
+        {
+            Assert.Equal("low", sent.Body.GetProperty("reasoning_effort").GetString());
+            Assert.Equal("sum", sent.Body.GetProperty("tool_choice").GetProperty("function").GetProperty("name").GetString());
+            Assert.Equal("Return JSON.", sent.Body.GetProperty("messages")[0].GetProperty("content").GetString());
+            Assert.False(sent.Body.TryGetProperty("input", out _));
+            schema = sent.Body.GetProperty("response_format").GetProperty("json_schema");
+        }
         Assert.True(schema.GetProperty("strict").GetBoolean());
         Assert.False(schema.GetProperty("schema").GetProperty("additionalProperties").GetBoolean());
         Assert.Equal(2, schema.GetProperty("schema").GetProperty("required").GetArrayLength());
         Assert.Equal(3, response.Response.Usage!.CachedInputTokenCount);
         Assert.Equal(1, response.Response.Usage.ReasoningTokenCount);
+    }
+
+    [Fact]
+    public async Task Responses_replays_history_written_by_the_old_chat_completions_gateway()
+    {
+        List<ChatMessage> history =
+        [
+            new(ChatRole.User, "Add 1 and 2."),
+            new(ChatRole.Assistant, [new FunctionCallContent("legacy-call", "sum", new Dictionary<string, object?> { ["a"] = 1, ["b"] = 2 })]),
+            new(ChatRole.Tool, [new FunctionResultContent("legacy-call", 3)]),
+            new(ChatRole.Assistant, "3"),
+        ];
+        var restored = JsonSerializer.Deserialize<List<ChatMessage>>(JsonSerializer.Serialize(history))!;
+        using var transport = new Transport(_ => Json(TextReply("openai", "again")));
+        await new Agent(Manager(transport)).WithMessages(restored).Prompt("Explain that.", new("gpt"));
+        var body = Assert.Single(transport.Requests).Body;
+        var items = body.GetProperty("input").EnumerateArray().ToList();
+        var call = items.Single(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call");
+        Assert.Equal("legacy-call", call.GetProperty("call_id").GetString());
+        Assert.False(call.TryGetProperty("id", out _));
+        var result = items.Single(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call_output");
+        Assert.Equal("legacy-call", result.GetProperty("call_id").GetString());
+        Assert.Equal("3", result.GetProperty("output").GetString());
+        Assert.False(body.GetProperty("store").GetBoolean());
+        Assert.False(body.TryGetProperty("previous_response_id", out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Responses_incomplete_text_reports_length_but_incomplete_tool_steps_never_execute(bool streaming)
+    {
+        var text = JsonNode.Parse(TextReply("openai", "partial"))!.AsObject();
+        text["status"] = "incomplete";
+        text["incomplete_details"] = new JsonObject { ["reason"] = "max_output_tokens" };
+        text["output"]![0]!["status"] = "incomplete";
+        using var transport = new Transport(_ => streaming
+            ? Sse(Event(new { type = "response.incomplete", response = text }))
+            : Json(text.ToJsonString()));
+        using var client = Manager(transport).Chat(new("gpt"));
+        var response = streaming ? await client.GetStreamingResponseAsync([new(ChatRole.User, "hi")]).ToChatResponseAsync()
+            : await client.GetResponseAsync([new(ChatRole.User, "hi")]);
+        Assert.Equal("partial", response.Text);
+        Assert.Equal(ChatFinishReason.Length, response.FinishReason);
+
+        var tool = JsonNode.Parse(OpenAiTool)!.AsObject();
+        tool["status"] = "incomplete";
+        tool["incomplete_details"] = new JsonObject { ["reason"] = "max_output_tokens" };
+        using var interrupted = new Transport(_ => streaming
+            ? Sse(Event(new { type = "response.incomplete", response = tool }))
+            : Json(tool.ToJsonString()));
+        var invoked = false;
+        var agent = new Agent(Manager(interrupted)).WithTools([AIFunctionFactory.Create((int a, int b) => { invoked = true; return a + b; }, "sum")]);
+        if (streaming) await Assert.ThrowsAsync<InvalidDataException>(() => agent.Stream("sum", new("gpt")).ToChatResponseAsync());
+        else await Assert.ThrowsAsync<InvalidDataException>(() => agent.Prompt("sum", new("gpt")));
+        Assert.False(invoked);
+    }
+
+    [Fact]
+    public async Task Responses_streams_text_before_completion_without_repeating_final_text_or_usage()
+    {
+        var reply = JsonNode.Parse(TextReply("openai", "hello"))!.AsObject();
+        var sse = Event(new { type = "response.created", response = new { id = "resp_text", model = "gpt-test" } })
+            + Event(new { type = "response.output_text.delta", item_id = "msg_text", content_index = 0, delta = "hel" })
+            + Event(new { type = "response.output_text.delta", item_id = "msg_text", content_index = 0, delta = "lo" })
+            + Event(new { type = "response.output_item.done", output_index = 0, item = reply["output"]![0] })
+            + Event(new { type = "response.completed", response = reply });
+        using var transport = new Transport(_ => Sse(sse));
+        using var client = Manager(transport).Chat(new("gpt"));
+        var updates = new List<ChatResponseUpdate>();
+        await using var stream = client.GetStreamingResponseAsync([new(ChatRole.User, "hi")]).GetAsyncEnumerator();
+        Assert.True(await stream.MoveNextAsync());
+        Assert.Equal("hel", stream.Current.Text);
+        Assert.Null(stream.Current.FinishReason);
+        updates.Add(stream.Current);
+        while (await stream.MoveNextAsync()) updates.Add(stream.Current);
+        var response = updates.ToChatResponse();
+        Assert.Equal("hello", response.Text);
+        Assert.Equal("resp_text", response.ResponseId);
+        Assert.Equal(8, response.Usage!.TotalTokenCount);
+        Assert.Single(updates.SelectMany(u => u.Contents).OfType<UsageContent>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Responses_failed_events_fail_over_only_before_output(bool partial)
+    {
+        var events = partial ? Event(new { type = "response.output_text.delta", item_id = "msg_text", content_index = 0, delta = "partial" }) : "";
+        events += Event(new { type = "response.failed", response = new { status = "failed", error = new { code = "server_error", message = "unavailable" } } });
+        using var transport = new Transport(request => request.Uri.Host == "api.openai.com" ? Sse(events) : Sse(StreamReply("anthropic", TextReply("anthropic", "backup"))));
+        using var client = Manager(transport).Chat(new("gpt", Failover: [new("claude")]));
+        if (partial)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetStreamingResponseAsync([new(ChatRole.User, "hi")]).ToChatResponseAsync());
+            Assert.Single(transport.Requests);
+        }
+        else
+        {
+            Assert.Equal("backup", (await client.GetStreamingResponseAsync([new(ChatRole.User, "hi")]).ToChatResponseAsync()).Text);
+            Assert.Equal(2, transport.Requests.Count);
+        }
+    }
+
+    [Fact]
+    public async Task Responses_uses_its_input_content_shapes_and_rejects_chat_only_options()
+    {
+        using var transport = new Transport(_ => Json(TextReply("openai", "files")));
+        using var client = Manager(transport).Chat(new("gpt"));
+        await client.GetResponseAsync([new(ChatRole.User,
+        [
+            new TextContent("Read these."),
+            new DataContent(new byte[] { 1, 2 }, "image/png"),
+            new DataContent(new byte[] { 3, 4 }, "application/pdf") { Name = "notes.pdf" },
+            new HostedFileContent("file-123") { MediaType = "application/pdf" },
+            new HostedFileContent("file-image") { MediaType = "image/png" },
+        ])]);
+        var parts = transport.Requests[0].Body.GetProperty("input")[0].GetProperty("content");
+        Assert.Equal("input_text", parts[0].GetProperty("type").GetString());
+        Assert.Equal("input_image", parts[1].GetProperty("type").GetString());
+        Assert.StartsWith("data:image/png;base64,", parts[1].GetProperty("image_url").GetString());
+        Assert.Equal("input_file", parts[2].GetProperty("type").GetString());
+        Assert.Equal("notes.pdf", parts[2].GetProperty("filename").GetString());
+        Assert.Equal("file-123", parts[3].GetProperty("file_id").GetString());
+        Assert.Equal("input_image", parts[4].GetProperty("type").GetString());
+        Assert.Equal("file-image", parts[4].GetProperty("file_id").GetString());
+        Assert.Equal("auto", parts[4].GetProperty("detail").GetString());
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.GetResponseAsync([new(ChatRole.User, "hi")], new() { Seed = 7 }));
+        Assert.Single(transport.Requests);
     }
 
     [Fact]

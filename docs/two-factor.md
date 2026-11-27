@@ -1,6 +1,7 @@
 # Two-Factor Authentication
 
 - [Introduction](#introduction)
+- [Complete Example: Enroll and Confirm](#complete-example)
 - [Installation](#installation)
 - [Enabling Two-Factor Authentication](#enabling-two-factor-authentication)
     - [Recovery Codes](#recovery-codes)
@@ -108,3 +109,45 @@ await TwoFactor.Disable(user);
 ```
 
 The `Totp` class (`GenerateSecret`, `Code`, `Matches`) is public too, for one-time codes of your own.
+
+<a name="complete-example"></a>
+
+## Complete Example: Enroll and Confirm
+
+Use the [Blog test project](examples.md#automated-http-tests) and the template's two-factor columns:
+
+```csharp
+// Blog.Tests/TwoFactorEnrollmentTest.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class TwoFactorEnrollmentTest
+{
+    [Fact]
+    public async Task Enrollment_is_pending_until_a_valid_code_is_confirmed()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        await app.Run(async () =>
+        {
+            using var clock = Date.Freeze(
+                new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero));
+            var user = await User.Factory().Create();
+            await TwoFactor.Enable(user);
+            Assert.True(TwoFactor.Pending(user));
+            Assert.False(TwoFactor.Enabled(user));
+            Assert.False(await TwoFactor.Confirm(user, "invalid"));
+            var code = Totp.Code(TwoFactor.Secret(user), Date.UtcNow);
+            Assert.True(await TwoFactor.Confirm(user, code));
+            Assert.True(TwoFactor.Enabled(user));
+            Assert.Equal(8, TwoFactor.RecoveryCodes(user).Count);
+        });
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~TwoFactorEnrollmentTest`. The test generates the authenticator code itself only to test enrollment. Real enrollment asks the user's authenticator for it. Complete settings actions are in the [sample two-factor controller](../samples/SampleApp/app/Http/Controllers/TwoFactorController.cs); its routes require both `auth` and `password.confirm`. `make:auth` creates login-challenge screens, not those settings screens.

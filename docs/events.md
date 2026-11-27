@@ -1,6 +1,7 @@
 # Events
 
 - [Introduction](#introduction)
+- [Complete Example: Dispatch and Record](#complete-example)
 - [Defining Events](#defining-events)
 - [Defining Listeners](#defining-listeners)
     - [Registering Listeners](#registering-listeners)
@@ -16,6 +17,38 @@
 - [Testing](#testing)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Dispatch and Record
+
+This file defines its event and caller; no undeclared order model or mailer is needed:
+
+```csharp
+// app/Commands/EventDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public record DocumentPreviewed(long DocumentId) : IEvent;
+
+public class EventDemo : Command
+{
+    public override string Signature => "demo:event";
+    public override async Task<int> Handle()
+    {
+        var events = Event.Fake();
+        await Event.Dispatch(new DocumentPreviewed(42));
+        events.AssertDispatched<DocumentPreviewed>(value => value.DocumentId == 42);
+        Line("DocumentPreviewed(42) dispatched.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:event` in a [Blog application](examples.md#sample-conventions). The fake checks dispatch and suppresses listeners. For real listener execution, remove the fake/assertion and add a `Listener<DocumentPreviewed>` class whose `Handle` logs the document ID; application listeners are discovered automatically. The complete real event/listener flow is in [`PostCreated.cs`](../samples/SampleApp/app/Events/PostCreated.cs) and the [sample application's listeners](../samples/SampleApp/app/Listeners).
+
+<a name="events-introduction"></a>
 
 ## Introduction
 
@@ -108,7 +141,7 @@ public class AuditEverything : Listener<IEvent>
 `Event.Listen(pattern, ...)` matches events by name, with `*` as a wildcard. An event's name is its full type name; [model events](#model-events) are named like Laravel's, `eloquent.{event}: {model type}`. The handler gets the name and the event:
 
 ```csharp
-Event.Listen("SampleApp.Events.Order*", (name, e) => Log.Info("{Event} dispatched", name));
+Event.Listen("App.Events.Order*", (name, e) => Log.Info("{Event} dispatched", name));
 Event.Listen("eloquent.deleted: *", async (name, e) => await Audit.Record(((IModelEvent)e).Model));
 ```
 
@@ -117,6 +150,8 @@ Event.Listen("eloquent.deleted: *", async (name, e) => await Audit.Record(((IMod
 ## Event Subscribers
 
 A subscriber registers several listeners from one class. DotBlaze finds classes that implement `IEventSubscriber` in your application, creates one instance at startup, and calls `Subscribe`:
+
+`Registered`, `Logout`, and `Welcome` below are application-defined event/mailable types, not automatically dispatched authentication events. Define and dispatch them in your own authentication workflow if using this illustration.
 
 ```csharp
 public class UserEventSubscriber : IEventSubscriber

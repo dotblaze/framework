@@ -1,6 +1,7 @@
 # API Authentication
 
 - [Introduction](#introduction)
+- [Complete Example: Ability-Protected Profile](#complete-example)
 - [Installation](#installation)
 - [Issuing API Tokens](#issuing-api-tokens)
     - [Token Abilities](#token-abilities)
@@ -123,6 +124,8 @@ public async Task<IActionResult> Store([FromBody] TokenRequest request)
 
 `Auth.Validate` checks the credentials without logging anyone in. Throttle the route (`throttle:6,1`).
 
+The password-only exchange above is a low-level illustration. Applications requiring two-factor authentication must complete that challenge before issuing a bearer token; do not let token issuance bypass the login policy. Choose permitted abilities on the server instead of trusting arbitrary requested scopes.
+
 <a name="testing"></a>
 
 ## Testing
@@ -137,3 +140,68 @@ var token = await app.Run(async () => (await user.CreateToken("test", ["posts:cr
 ```
 
 For a browser-style test, `ActingAs(user)` logs in with the cookie instead; then every ability check passes.
+
+<a name="complete-example"></a>
+
+## Complete Example: Ability-Protected Profile
+
+In the [Blog application](examples.md), create:
+
+```csharp
+// app/Http/Controllers/ProfileApiController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class ProfileApiController : BaseController
+{
+    public IActionResult Show()
+    {
+        var user = Auth.User<Blog.Models.User>()!;
+        return Json(new { user.Id, user.Name });
+    }
+}
+```
+
+Inside the existing `/api` group in `routes/api.cs`, add:
+
+```csharp
+Route.Get<Blog.Controllers.ProfileApiController>("/profile", c => c.Show)
+    .Middleware("auth", "abilities:profile:read");
+```
+
+Create this file in the [test project](examples.md#automated-http-tests):
+
+```csharp
+// Blog.Tests/ApiTokenTest.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class ApiTokenTest
+{
+    [Fact]
+    public async Task Bearer_tokens_require_the_profile_ability()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        var user = await app.Run(() => User.Factory().Create());
+        var allowed = await app.Run(() => user.CreateToken("reader", ["profile:read"]));
+        var denied = await app.Run(() => user.CreateToken("other", ["posts:read"]));
+        (await app.Client().GetJson("/api/profile")).AssertUnauthorized();
+        (await app.Client().WithHeader("Authorization", "Bearer " + denied.PlainTextToken)
+            .GetJson("/api/profile")).AssertForbidden();
+        (await app.Client().WithHeader("Authorization", "Bearer " + allowed.PlainTextToken)
+            .GetJson("/api/profile")).AssertOk().AssertJsonPath("name", user.Name);
+        await app.Run(() => allowed.AccessToken.Delete());
+        (await app.Client().WithHeader("Authorization", "Bearer " + allowed.PlainTextToken)
+            .GetJson("/api/profile")).AssertUnauthorized();
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~ApiTokenTest`. This tests real token hashing, abilities, and revocation without exposing a password-only token-issuance endpoint.

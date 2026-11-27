@@ -1,6 +1,7 @@
 # HTTP Requests
 
 - [Introduction](#introduction)
+- [Complete Example: Validated Input](#complete-example)
 - [Accessing the Request](#accessing-the-request)
     - [Binding Input to Parameters](#binding-input-to-parameters)
     - [Reading the Request Directly](#reading-the-request-directly)
@@ -66,7 +67,7 @@ var post   = RouteData.Values["post"];
 `Request.WantsJson()` returns `true` when the `Accept` header contains `application/json` or the request has `X-Requested-With: XMLHttpRequest`:
 
 ```csharp
-public async Task<IActionResult> Show(Post post) =>
+public IActionResult Show(Post post) =>
     Request.WantsJson() ? Json(post) : View(post);
 ```
 
@@ -126,3 +127,31 @@ var url = Storage.Disk("public").Url(path);   // "/storage/avatars/3fK...x9Q.png
 ```
 
 Use `StoreAs` to choose the file name yourself. See [storing uploaded files](filesystem.md#file-uploads).
+
+<a name="complete-example"></a>
+
+## Complete Example: Validated Input
+
+Use the [complete `PostRequest`, controller, and form](examples.md#validation-and-authorization) to see how names flow from HTML to validated C# properties. The form sends `Title` and `Body`; the action explicitly assigns only those properties, while deriving `UserId` from the signed-in user.
+
+For a standalone query-string example, create:
+
+```csharp
+// app/Http/Controllers/SearchInputController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class SearchInputController : BaseController
+{
+    public IActionResult Show(string term = "", int page = 1)
+    {
+        if (!ModelState.IsValid || page < 1 || term.Length > 100)
+            return BadRequest(new { message = "Use a positive page and at most 100 characters." });
+        return Json(new { term = term.Trim(), page });
+    }
+}
+```
+
+Add `Route.Get<Blog.Controllers.SearchInputController>("/search-input", c => c.Show);` inside `Web.Map()`. Run `dotblaze serve`; `/search-input?term=hello&page=2` returns `{"term":"hello","page":2}`. `page=abc` or `page=0` returns 400. Ordinary MVC parameters need their own validity checks; form requests handle their declared validation rules automatically.

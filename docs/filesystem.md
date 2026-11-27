@@ -1,6 +1,7 @@
 # File Storage
 
 - [Introduction](#introduction)
+- [Complete Example: Store and Read a File](#complete-example)
 - [Configuration](#configuration)
     - [The Local Driver](#the-local-driver)
     - [The Public Disk](#the-public-disk)
@@ -238,3 +239,36 @@ disk.AssertMissing("avatars/other.png");
 ```
 
 Like the other fakes, it only affects the current test (async flow). A fake disk's `Url()` returns `/storage/...` paths. See [mocking](mocking.md).
+
+<a name="complete-example"></a>
+
+## Complete Example: Store and Read a File
+
+Create this [Blog command](examples.md#sample-conventions); it uses a temporary fake disk, so it cannot overwrite application uploads:
+
+```csharp
+// app/Commands/StorageDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class StorageDemo : Command
+{
+    public override string Signature => "demo:storage";
+    public override async Task<int> Handle()
+    {
+        var disk = Storage.Fake("local");
+        await Storage.Disk("local").Put("examples/hello.txt", "Hello from storage.");
+        disk.AssertExists("examples/hello.txt");
+        var text = await Storage.Disk("local").Get("examples/hello.txt");
+        if (text != "Hello from storage.")
+            throw new InvalidOperationException("Stored text did not round-trip.");
+        await Storage.Disk("local").Delete("examples/hello.txt");
+        disk.AssertMissing("examples/hello.txt");
+        Line("Stored, read, and deleted the example file.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:storage`; expected exit code: 0. A real `local` disk is private, while `public` is served under `/storage`. For a complete multipart upload that validates image contents and uses a unique server-chosen filename, see [Images](images.md#complete-example).

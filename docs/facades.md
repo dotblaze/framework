@@ -1,6 +1,7 @@
 # Facades
 
 - [Introduction](#introduction)
+- [Complete Example: Custom Facade and Fake](#complete-example)
 - [When to Use Facades](#when-to-use-facades)
     - [Facades vs. Dependency Injection](#facades-vs-dependency-injection)
 - [How Facades Work](#how-facades-work)
@@ -206,7 +207,7 @@ public static class Payment
 | `Notification` | `INotificationDispatcher` | `Notification.Fake()` | [Notifications](notifications.md) |
 | `Gate` | `GateRegistry` | – (use `Gate.ForUser(user)`) | [Authorization](authorization.md) |
 | `Password` | `AuthManager` + `password_reset_tokens` | – | [Resetting Passwords](passwords.md) |
-| `RateLimiter` | `CacheManager` | – (use `Cache.Fake()`) | [Rate Limiting](rate-limiting.md) |
+| `RateLimiter` | `RateLimiterStore` (backed by cache) | – (use `Cache.Fake()`) | [Rate Limiting](rate-limiting.md) |
 | `URL` | `UrlGenerator` | – | [URL Generation](urls.md) |
 | `Live` | `LiveManager` | – | [Live Components](live.md) |
 | `Redis` | `RedisConnections` (DotBlaze.Redis) | – | [Redis](redis.md) |
@@ -222,5 +223,57 @@ public static class Payment
 `Validator`, delegate pipelines, and in-memory image processing are stateless entry points and do not require a service scope. `Date` also works outside a scope using the system clock.
 
 `Schema` is used inside [migrations](migrations.md) only and does not resolve a service.
+
+<a name="complete-example"></a>
+
+## Complete Example: Custom Facade and Fake
+
+The payment illustration requires application-specific gateway implementations. This complete [Blog example](examples.md#sample-conventions) instead uses an in-memory greeting and supplies every type:
+
+```csharp
+// app/Providers/FacadeDemoProvider.cs
+using DotBlaze;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Blog.Providers;
+
+public interface IDocumentationGreeting
+{
+    string Text { get; }
+}
+
+public record DocumentationGreeting(string Text) : IDocumentationGreeting;
+
+public static class GreetingFacade
+{
+    public static string Text => Facade.Resolve<IDocumentationGreeting>().Text;
+    public static void Fake(string text) =>
+        Facade.Swap<IDocumentationGreeting>(new DocumentationGreeting(text));
+}
+
+public class FacadeDemoProvider : Provider
+{
+    public override void Register(IServiceCollection services, IConfiguration config) =>
+        services.AddSingleton<IDocumentationGreeting>(new DocumentationGreeting("Hello"));
+}
+
+public class FacadeDemoCommand : Command
+{
+    public override string Signature => "demo:facade";
+    public override Task<int> Handle()
+    {
+        if (GreetingFacade.Text != "Hello")
+            throw new InvalidOperationException("Default service was not resolved.");
+        GreetingFacade.Fake("Hello from the fake");
+        if (GreetingFacade.Text != "Hello from the fake")
+            throw new InvalidOperationException("Facade swap did not apply.");
+        Line(GreetingFacade.Text);
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:facade`. Expected: `Hello from the fake`. The container owns the real service; the override follows the current async flow. Constructor-injected references already obtained from DI are not replaced by a facade swap. See [the HTTP fake example](http-client.md#complete-example) for a real framework facade with request assertions.
 
 

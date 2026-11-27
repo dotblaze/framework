@@ -1,6 +1,7 @@
 # Database: Pagination
 
 - [Introduction](#introduction)
+- [Complete Example: Paginated Blog](#complete-example)
 - [Basic Usage](#basic-usage)
     - [Paginating Model Queries](#paginating-model-queries)
     - [Choosing the Page Manually](#choosing-the-page-manually)
@@ -58,7 +59,7 @@ page.HasMorePages; // true
 When the page only needs "previous" and "next" links, `SimplePaginate` skips the `COUNT` query: it fetches one row more than the page size to know whether another page exists.
 
 ```csharp
-var posts = await Post.Latest().SimplePaginate(15);   // SimplePaginator<Post>: Items, HasMorePages, Links()
+var posts = await Post.OrderByDesc(p => p.Id).SimplePaginate(15); // SimplePaginator<Post>
 ```
 
 <a name="cursor-pagination"></a>
@@ -169,3 +170,35 @@ public async Task<IActionResult> Index() => Json(await Post.Paginate());
 | `Links(onEachSide = 2)` | Page links as HTML. |
 
 `SimplePaginator<T>` has `Items`, `PerPage`, `CurrentPage`, `HasMorePages`, `OnFirstPage`, `Url`, `PreviousPageUrl`, `NextPageUrl`, and `Links()`. `CursorPaginator<T>` has `Items`, `PerPage`, `NextCursor`, `PreviousCursor`, `HasMorePages`, `OnFirstPage`, `PreviousPageUrl`, `NextPageUrl`, and `Links()`.
+
+<a name="complete-example"></a>
+
+## Complete Example: Paginated Blog
+
+Start with the [complete blog](examples.md). Replace only `PostController.Index` with:
+
+```csharp
+public async Task<IActionResult> Index() =>
+    View(await Post.OrderByDesc(post => post.Id).Paginate(perPage: 2));
+```
+
+Replace `resources/views/post/Index.blade.html` with:
+
+```html
+@model DotBlaze.Paginator<Blog.Models.Post>
+@extends('layouts.app')
+@section('title', "Posts")
+@section('content')
+    <h1>Posts</h1>
+    <a href="{{ Route('posts.create') }}">Create a post</a>
+    @forelse (var post in Model.Items)
+        <p><a href="{{ Route('posts.show', new { post = post.Id }) }}">{{ post.Title }}</a></p>
+    @empty
+        <p>No posts on this page.</p>
+    @endforelse
+    <p>{{ Model.Total }} posts in total</p>
+    {{ Model.Links() }}
+@endsection
+```
+
+Create three posts through the form. `/posts` shows the newest two and a next-page link; `/posts?page=2` shows the remaining post. `/posts?page=999` has no items. This replaces the walkthrough's “latest 20” view, so update any test asserting its exact empty-state text. In Razor (`.cshtml`) render links as `@Model.Links()`; in Blade use the braces shown here.

@@ -8,6 +8,7 @@
     - [Determining if a Password Needs to Be Rehashed](#determining-if-a-password-needs-to-be-rehashed)
     - [Checking Whether a Value Is Already Hashed](#checking-whether-a-value-is-already-hashed)
 - [Hashing in Models](#hashing-in-models)
+- [Complete Example: Verify Password Hashes](#complete-example)
 
 <a name="introduction"></a>
 
@@ -104,3 +105,35 @@ var user = await User.Create(new { request.Name, request.Email, request.Password
 ```
 
 See [casts](models-mutators.md).
+
+<a name="complete-example"></a>
+
+## Complete Example: Verify Password Hashes
+
+Create the following [Blog command](examples.md#sample-conventions). The hard-coded password is test data, not an account credential.
+
+```csharp
+// app/Commands/HashDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class HashDemo : Command
+{
+    public override string Signature => "demo:hash";
+
+    public override Task<int> Handle()
+    {
+        const string password = "local-example-password";
+        var first = Hash.Make(password);
+        var second = Hash.Make(password);
+        if (first == second || !Hash.Check(password, first) ||
+            Hash.Check("wrong-password", first) || !Hash.IsHashed(first))
+            throw new InvalidOperationException("Password hash self-check failed.");
+        Line("Different salts; correct password accepted; wrong password rejected.");
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:hash`. It exits with `0`; the two hashes differ because their salts differ. In the [complete blog](examples.md), the template's `User.Password` uses `[Hidden, Cast(typeof(Hashed))]`, so assign the plain password through the model and save it. Do not hash through a bulk query update: that bypasses model casts. Use [authentication](authentication.md) for the complete sign-in flow, including two-factor challenges.

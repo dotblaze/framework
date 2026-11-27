@@ -1,6 +1,7 @@
 # Testing: Getting Started
 
 - [Introduction](#introduction)
+- [Complete Example and First Test Run](#complete-example)
 - [Creating a Test Project](#creating-a-test-project)
 - [The Application Fixture](#the-application-fixture)
     - [Changing Settings](#changing-settings)
@@ -39,9 +40,10 @@ The examples on these pages come from `tests/SampleApp.Tests`, the test suite of
 Create an xUnit project next to the app, and reference the app and `DotBlaze.Testing`:
 
 ```shell
-dotnet new xunit -o tests/App.Tests
-dotnet add tests/App.Tests reference App.csproj
-dotnet add tests/App.Tests package DotBlaze.Testing
+# From the directory containing the App application directory:
+dotnet new xunit -o App.Tests --framework net10.0
+dotnet add App.Tests reference App/App.csproj
+dotnet add App.Tests package DotBlaze.Testing
 ```
 
 `TestApp<Program>` needs to see the app's `Program` class. DotBlaze's `Program.cs` ends with a partial declaration for exactly this reason:
@@ -185,3 +187,19 @@ dotnet test
 
 > [!WARNING]
 > `RefreshDatabase()` drops every table on the default connection. Point tests at a database that exists only for testing.
+
+<a name="complete-example"></a>
+
+## Complete Example and First Test Run
+
+The [complete blog HTTP test](examples.md#automated-http-tests) includes all imports, its test class, fixture construction, database reset, factory-created users, route calls, and assertions. It tests creation, display, editing, deletion, validation, CSRF, and another user's denied access.
+
+Run from the directory containing `Blog` and `Blog.Tests`:
+
+```shell
+dotnet test Blog.Tests --filter FullyQualifiedName~PostTest
+```
+
+Expected: one passing end-to-end test. Related standalone examples verify [transaction rollback](database.md#complete-example), [foreign-key cascades](database-testing.md#complete-example), [model updates](models.md#complete-example), [password casts](models-mutators.md#complete-example), and [hidden JSON fields](models-serialization.md#complete-example).
+
+Keep test projects outside the web application's directory. If you intentionally nest tests, explicitly remove their files from the web project's compile/content globs. The fixture examples use xUnit 2's `Task`-based `IAsyncLifetime`; do not mix them with xUnit 3's different lifetime signatures.

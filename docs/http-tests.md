@@ -1,6 +1,7 @@
 # HTTP Tests
 
 - [Introduction](#introduction)
+- [Complete Example: Escaped User Content](#complete-example)
 - [Making Requests](#making-requests)
     - [Forms and CSRF Tokens](#forms-and-csrf-tokens)
     - [JSON Requests](#json-requests)
@@ -236,3 +237,40 @@ form.AssertHasNoErrors().AssertRedirect();
 | `AssertHasErrors(fields...)`, `AssertHasNoErrors()` | Validation errors. |
 | `AssertRedirect(uri?)`, `AssertDispatched(event)`, `AssertStatus(code)` | Effects of the last update. |
 | `Data`, `Html`, `Effects`, `Status` | The raw state, HTML, and effects. |
+
+<a name="complete-example"></a>
+
+## Complete Example: Escaped User Content
+
+Use the [complete Blog application and test project](examples.md). This verifies the actual controller and compiled Blade view:
+
+```csharp
+// Blog.Tests/EscapedPostTest.cs
+using Blog.Models;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class EscapedPostTest
+{
+    [Fact]
+    public async Task Post_body_is_rendered_as_text()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        var user = await app.Run(() => User.Factory().Create());
+        var client = app.Client().ActingAs(user);
+        const string body = "<script>alert(1)</script>";
+        (await client.Post("/posts", new { Title = "Encoding example", Body = body }))
+            .AssertRedirect();
+        var post = await app.Run(() => Post.Where(value => value.Title == "Encoding example").FirstOrFail());
+        (await client.Get($"/posts/{post.Id}"))
+            .AssertOk()
+            .AssertSee(body)
+            .AssertDontSee(body, escape: false);
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~EscapedPostTest`. `AssertSee` HTML-encodes its argument by default, whereas the final assertion rejects a literal executable script tag. The [main walkthrough test](examples.md#automated-http-tests) covers the rest of the CRUD flow and authorization failures.

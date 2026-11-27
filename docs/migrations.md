@@ -1,6 +1,7 @@
 # Database: Migrations
 
 - [Introduction](#introduction)
+- [Complete Example: Schema and Model Together](#complete-example)
 - [Generating Migrations](#generating-migrations)
 - [Migration Structure](#migration-structure)
     - [Setting the Migration Connection](#setting-the-migration-connection)
@@ -322,3 +323,21 @@ Without either, the database refuses to delete a parent that still has children.
 The same migration runs everywhere, but each database still has its own limits. In particular, SQLite cannot alter existing tables in many ways: EF Core's SQLite provider refuses some operations on existing tables, such as adding a foreign key constraint with `Schema.Table`. Put foreign keys in `Schema.Create`, or create a new table and copy the data.
 
 `Schema.DropIfExists` runs `DROP TABLE IF EXISTS`, which every supported database understands.
+
+<a name="complete-example"></a>
+
+## Complete Example: Schema and Model Together
+
+Use the [full `CreatePostsTable` and `Post` files](examples.md#model-and-migration). They agree on `long` IDs, required title/body, nullable UTC timestamps, and the author foreign key.
+
+```shell
+# Run from the Blog application after adding those files.
+dotnet build
+dotblaze migrate
+dotblaze migrate:status
+dotblaze db:check
+```
+
+Expected: the post migration is marked as run and `db:check` reports no missing model columns. Running `migrate` again does not recreate the table. To practice rollback, use a disposable learning database: `migrate:rollback` runs `Down` for the entire last batch, so it may drop more than the posts table if other migrations ran in that batch.
+
+The [foreign-key test](database-testing.md#complete-example) proves cascading deletion, and the [transaction test](database.md#complete-example) proves application writes roll back. Keep migration IDs stable after deployment; adding a new model field requires a new migration rather than editing an already-applied `Up`.

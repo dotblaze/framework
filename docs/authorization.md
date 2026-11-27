@@ -1,6 +1,7 @@
 # Authorization
 
 - [Introduction](#introduction)
+- [Complete Example: Owner-Only Updates](#complete-example)
 - [Gates](#gates)
     - [Writing Gates](#writing-gates)
     - [Authorizing Actions](#authorizing-actions-via-gates)
@@ -206,3 +207,25 @@ A denied check returns `403` without running the action. `route:list` shows the 
 }
 @if (await Cannot("delete", Model)) { ... }
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Owner-Only Updates
+
+The [walkthrough's `PostPolicy`](examples.md#validation-and-authorization) and [controller](examples.md#controller-and-routes) define a complete ownership policy. The policy compares the authenticated user's key with the persisted `Post.UserId`, and the controller authorizes before modifying the row.
+
+Use this Blade markup in its post detail view:
+
+```html
+@can('update', Model)
+    <a href="{{ Route('posts.edit', new { post = Model.Id }) }}">Edit this post</a>
+@endcan
+```
+
+Run the [complete HTTP test](examples.md#automated-http-tests):
+
+```shell
+dotnet test Blog.Tests --filter FullyQualifiedName~PostTest
+```
+
+It creates an owner and a second user, verifies the second user's PUT and DELETE return 403, then proves the original data remains. A hidden link is not authorization; keep the action's `await Authorize("update", post)` even when using `@can`. For tenant-private reads, also add a read policy or owner-scoped query; the tutorial intentionally allows signed-in users to read all posts.

@@ -1,6 +1,7 @@
 # CSRF Protection
 
 - [Introduction](#introduction)
+- [Complete Example: Blade Form and Rejection Test](#complete-example)
 - [Preventing CSRF Requests](#preventing-csrf-requests)
     - [Forms With an `action` Attribute](#forms-with-an-action-attribute)
     - [Forms Without an `action` Attribute](#forms-without-an-action-attribute)
@@ -108,3 +109,25 @@ The browser must also send the antiforgery cookie, which it does automatically f
 - It runs before the route's own [middleware](middleware.md#the-request-pipeline): a guest posting without a token to an `auth` route gets `419`, not a redirect to the login page.
 - The `_method` override is applied before the check, so a spoofed `DELETE` is validated like any other unsafe request.
 - Tokens are protected with ASP.NET Core Data Protection, the same key ring used by [encryption](encryption.md). The keys are persisted to `storage/framework/keys` by default. If your application runs on several servers, they must share that folder (or another key store) or tokens issued by one server are rejected by another.
+
+<a name="complete-example"></a>
+
+## Complete Example: Blade Form and Rejection Test
+
+The earlier `@Csrf()` examples are **Razor** syntax. For the generated Blade views, use `@csrf` (or `{{ Csrf() }}`). The [walkthrough's form](examples.md#blade-views) includes it in every POST, PUT, and DELETE form.
+
+For example, inside its `Show.blade.html`:
+
+```html
+@can('delete', Model)
+    <form method="post" action="{{ Route('posts.destroy', new { post = Model.Id }) }}">
+        @csrf
+        @method('DELETE')
+        <button type="submit">Delete this post</button>
+    </form>
+@endcan
+```
+
+The [complete HTTP test](examples.md#automated-http-tests) includes a request with `WithoutCsrfToken()` and expects 419, followed by a successful authenticated update using the normal test client. Keeping an auth cookie alone is not sufficient for web writes; the request also needs the token bound to that browser session.
+
+For multi-server applications, use the same `APP_KEY` and `app.name`, or share the generated Data Protection keys when no `APP_KEY` is configured. Excluding a webhook from CSRF only removes this browser-origin protection; authenticate the webhook using its provider's signature.

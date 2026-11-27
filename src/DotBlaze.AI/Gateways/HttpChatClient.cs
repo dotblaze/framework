@@ -187,16 +187,24 @@ internal static class AiHttp
 
     internal static void ThrowError(JsonElement root)
     {
-        if (!root.TryGetProperty("error", out var error)) return;
-        var status = error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.Number ? code.GetInt32()
-            : error.TryGetProperty("type", out var type) ? type.GetString() switch
+        if (!root.TryGetProperty("error", out var error) || error.ValueKind == JsonValueKind.Null)
+        {
+            if (!root.TryGetProperty("type", out var kind) || kind.GetString() != "error") return;
+            error = root;
+        }
+        var hasCode = error.TryGetProperty("code", out var code);
+        var category = hasCode && code.ValueKind == JsonValueKind.String ? code.GetString()
+            : error.TryGetProperty("type", out var type) ? type.GetString() : null;
+        var status = hasCode && code.ValueKind == JsonValueKind.Number ? code.GetInt32()
+            : category switch
             {
                 "overloaded_error" or "api_error" or "server_error" => 503,
-                "rate_limit_error" => 429,
-                "authentication_error" => 401,
+                "rate_limit_error" or "rate_limit_exceeded" => 429,
+                "authentication_error" or "invalid_api_key" => 401,
                 "permission_error" => 403,
+                null => 500,
                 _ => 400,
-            } : 500;
+            };
         throw new HttpRequestException(error.TryGetProperty("message", out var message) ? message.GetString() : "The AI provider returned an error.",
             null, (HttpStatusCode)status);
     }

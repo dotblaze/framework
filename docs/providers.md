@@ -1,6 +1,7 @@
 # Service Providers
 
 - [Introduction](#introduction)
+- [Complete Example: Inject a Service](#complete-example)
 - [Writing Service Providers](#writing-service-providers)
     - [The Register Method](#the-register-method)
     - [The Boot Method](#the-boot-method)
@@ -106,6 +107,9 @@ public class RouteServiceProvider : Provider
     public override void Boot(WebApplication app)
     {
         Web.Map();
+        Api.Map();
+        ConsoleRoutes.Map();
+        Channels.Map();
     }
 }
 ```
@@ -113,7 +117,7 @@ public class RouteServiceProvider : Provider
 `app.Services` gives you the root service provider, and `app.Environment` the hosting environment. Middleware added with `app.Use(...)` runs after DotBlaze's own middleware, just before the controller; see [Request Lifecycle](lifecycle.md#the-middleware-pipeline).
 
 > [!WARNING]
-> `Boot` uses the application's root scope. Do not resolve scoped services (such as a database context through a model query) in `Boot` and keep them; do that work inside a request, a job, or `ServiceScope.Run(...)`.
+> `Boot` runs in a temporary service scope that is disposed after provider booting. Do not retain services resolved from that scope. Resolve request/job services in their own scope; `app.Services` itself is the root provider.
 
 <a name="registering-providers"></a>
 
@@ -129,4 +133,42 @@ Providers run in alphabetical order of their full type name (namespace included)
 
 > [!NOTE]
 > Providers in installed [packages](packages.md) are discovered too. A package provider can give its configuration defaults with `MergeConfig(config, "courier", new { retries = 3 })` in `Register`. The application's own `config/Courier.cs` class and environment variables still override those defaults.
+
+<a name="complete-example"></a>
+
+## Complete Example: Inject a Service
+
+One file can demonstrate discovery, registration, and constructor injection. Add this to the [Blog application](examples.md#sample-conventions); it coexists with its generated providers:
+
+```csharp
+// app/Providers/GreetingProvider.cs
+using DotBlaze;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Blog.Providers;
+
+public class GreetingService
+{
+    public string Greet(string name) => $"Hello, {name}.";
+}
+
+public class GreetingProvider : Provider
+{
+    public override void Register(IServiceCollection services, IConfiguration config) =>
+        services.AddSingleton<GreetingService>();
+}
+
+public class GreetingCommand(GreetingService greeting) : Command
+{
+    public override string Signature => "demo:greeting {name=Ada}";
+    public override Task<int> Handle()
+    {
+        Line(greeting.Greet(Argument("name")!));
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:greeting Ada`. Expected: `Hello, Ada.` with exit code 0. No manual provider or command registration is required. A singleton is appropriate here because the service is stateless; choose a scoped lifetime for services owning request-specific state.
 

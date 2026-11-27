@@ -1,6 +1,7 @@
 # Resetting Passwords
 
 - [Introduction](#introduction)
+- [Complete Example: Single-Use Reset Token](#complete-example)
     - [Model Preparation](#model-preparation)
     - [Database Preparation](#database-preparation)
     - [Configuration](#configuration)
@@ -124,3 +125,47 @@ public Task SendPasswordResetNotification(string token) =>
 ```
 
 `Password.CreateToken(user)`, `Password.TokenExists(user, token)`, and `Password.DeleteToken(user)` are available for flows of your own.
+
+<a name="complete-example"></a>
+
+## Complete Example: Single-Use Reset Token
+
+The generated UI is available after `dotblaze make:auth`: open `/forgot-password`, enter an existing user's email, follow the reset link from the configured mail transport, and submit matching `Password` / `PasswordConfirmation` values. For a deterministic broker check, add this to the [Blog test project](examples.md#automated-http-tests):
+
+```csharp
+// Blog.Tests/PasswordResetTest.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class PasswordResetTest
+{
+    [Fact]
+    public async Task A_successful_reset_consumes_the_token()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        await app.Run(async () =>
+        {
+            var user = await User.Factory().Create();
+            var token = await Password.CreateToken(user);
+            var status = await Password.Reset(
+                new { user.Email, Token = token, Password = "replacement-password" },
+                async (account, password) =>
+                {
+                    account.SetRememberToken(Guid.NewGuid().ToString("N"));
+                    await ((User)account).Update(new { Password = password });
+                });
+            Assert.Equal(PasswordStatus.PasswordReset, status);
+            Assert.False(await Password.TokenExists(user, token));
+            await user.Refresh();
+            Assert.True(Hash.Check("replacement-password", user.Password));
+        });
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~PasswordResetTest`. The form request still owns password-strength and confirmation validation; the broker check deliberately supplies valid data. To verify actual delivery, configure SMTP separately or inspect the array mailer in an HTTP test.

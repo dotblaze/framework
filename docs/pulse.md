@@ -1,6 +1,7 @@
 # Pulse
 
 - [Introduction](#introduction)
+- [Complete Example: Authorized Performance Dashboard](#complete-example)
 - [Installation](#installation)
     - [Configuration](#configuration)
     - [Dashboard Authorization](#dashboard-authorization)
@@ -53,7 +54,7 @@ public class PulseConfig : ConfigFile
 {
     public override object Values() => new
     {
-        enabled = true,
+        enabled = !IsEnvironment("Testing"),
         path = "pulse",
         ignore_paths = new[] { "pulse*", "telescope*", "horizon*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
         trim_days = 7,
@@ -173,3 +174,40 @@ To clear everything Pulse has recorded:
 ```bash
 dotblaze pulse:clear
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Authorized Performance Dashboard
+
+Install `DotBlaze.Pulse` in the [Blog application](examples.md), run `dotblaze migrate`, and create:
+
+```csharp
+// app/Providers/PulseAccessProvider.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Pulse;
+using Microsoft.AspNetCore.Builder;
+
+namespace Blog.Providers;
+
+public class PulseAccessProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Gate.Define<User>("viewPulse", user => user.Email == "operator@example.test");
+        Pulse.Auth(context => Gate.Allows("viewPulse"));
+    }
+}
+```
+
+Register that local operator account, sign in, and open `/pulse`. This callback enforces the gate in Development too. Generate ordinary page requests and run `dotblaze pulse:check --once` to capture a server reading. Slow-operation cards only show work above their configured thresholds; an empty card is not proof that recording failed.
+
+For application-owned metrics, inside a request or command:
+
+```csharp
+DotBlaze.Pulse.Pulse.Record("documentation", "completed", value: 1L);
+await DotBlaze.Pulse.Pulse.Flush();
+var entries = await DB.Table("pulse_entries").Where("type", "documentation").Get();
+```
+
+`Flush` makes buffered records available for deterministic inspection. Custom records do not automatically add dashboard cards. See [`DashboardsTest.cs`](../tests/SampleApp.Tests/DashboardsTest.cs) for recorder and authorization checks. In the Testing environment, enable recording explicitly in the test fixture only when testing Pulse itself.

@@ -1,6 +1,7 @@
 # Localization
 
 - [Introduction](#introduction)
+- [Complete Example: English and Indonesian](#complete-example)
     - [Configuring the Locale](#configuring-the-locale)
 - [Defining Translation Strings](#defining-translation-strings)
     - [Using Translation Strings as Keys](#using-translation-strings-as-keys)
@@ -151,7 +152,12 @@ Route.PushMiddlewareToGroup("web", "locale");
 [Validation](validation.md) uses FluentValidation, which ships its messages in many languages and picks them by the current culture. After `Lang.SetLocale("id")`, a required field reads `'Email' tidak boleh kosong.` without any translation file. Messages you write yourself with `.WithMessage(...)` can use `__`:
 
 ```csharp
-RuleFor(x => x.Title).NotEmpty().WithMessage(_ => __("Give your post a title."));
+// Inside PostRequest : FormRequest<PostRequest>; import FluentValidation.
+public override void Rules(RuleSet<PostRequest> rules)
+{
+    rules.Field(x => x.Title).NotEmpty()
+        .WithMessage(_ => __("Give your post a title."));
+}
 ```
 
 <a name="package-translations"></a>
@@ -165,4 +171,48 @@ Lang.Get("courier::messages.welcome", new { name = "Ada" });
 ```
 
 To change a package's wording, put your own lines in `lang/vendor/courier`, using the same layout as `lang`, for example `lang/vendor/courier/id/messages.json`. Your lines take precedence over the package's lines, and any line you leave out still comes from the package.
+
+<a name="complete-example"></a>
+
+## Complete Example: English and Indonesian
+
+Create these files in the [Blog template](examples.md#sample-conventions). Comments are supported by the translation loader:
+
+```json
+// lang/en/docs.json
+{
+  "welcome": "Welcome, :name"
+}
+```
+
+```json
+// lang/id/docs.json
+{
+  "welcome": "Selamat datang, :name"
+}
+```
+
+```csharp
+// app/Commands/TranslationDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class TranslationDemo : Command
+{
+    public override string Signature => "demo:translation";
+    public override Task<int> Handle()
+    {
+        var english = Lang.Get("docs.welcome", new { name = "Ada" }, locale: "en");
+        var indonesian = Lang.Get("docs.welcome", new { name = "Ada" }, locale: "id");
+        if (english != "Welcome, Ada" || indonesian != "Selamat datang, Ada")
+            throw new InvalidOperationException("Translation files were not loaded.");
+        Line(english);
+        Line(indonesian);
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:translation`. Expected output is the two checked strings. The template copies `lang/**/*.json` into build output. Restart after changing translations already loaded by a process. For browser-selected language, use the middleware above and register it in the existing provider; never accept unsupported locale names without checking your supported list.
 

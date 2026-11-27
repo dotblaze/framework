@@ -1,6 +1,7 @@
 # Models: Factories
 
 - [Introduction](#introduction)
+- [Complete Example: Posts for One Author](#complete-example)
 - [Defining Model Factories](#defining-model-factories)
     - [Generating Factories](#generating-factories)
     - [Factory States](#factory-states)
@@ -163,3 +164,41 @@ var authors = await User.Factory().Has(Post.Factory().Count(2)).CreateMany(5);  
 ```
 
 Name the navigation when there are several of that type: `.Has(Post.Factory(), u => u.Drafts)`.
+
+<a name="complete-example"></a>
+
+## Complete Example: Posts for One Author
+
+After adding the [walkthrough's `Post` model and migration](examples.md#model-and-migration), create:
+
+```csharp
+// database/factories/PostFactory.cs
+using Blog.Models;
+using DotBlaze;
+
+namespace Blog.Database.Factories;
+
+public class PostFactory : Factory<Post>
+{
+    public override Post Definition() => new()
+    {
+        Title = Faker.Lorem.Sentence(),
+        Body = Faker.Lorem.Paragraph(),
+    };
+}
+```
+
+In a test using the [complete test-project setup](examples.md#automated-http-tests), the following method body creates its own author and checks the foreign keys:
+
+```csharp
+using var app = new DotBlaze.Testing.TestApp<Program>();
+await app.RefreshDatabase();
+var user = await app.Run(() => Blog.Models.User.Factory().Create());
+var posts = await app.Run(() =>
+    Blog.Models.Post.Factory().For(user).CreateMany(3));
+Assert.Equal(3, posts.Count);
+Assert.All(posts, post => Assert.Equal(user.Id, post.UserId));
+await app.AssertDatabaseCount("posts", 3);
+```
+
+`For(user)` uses `Post.User`; without it, this factory's `UserId` remains zero and fails the foreign key when saved. `MakeMany` does not persist anything. The template's `User` has no `Posts` navigation, so add and map an inverse collection before using `User.Factory().Has(Post.Factory())`.

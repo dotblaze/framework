@@ -1,6 +1,7 @@
 # Cache
 
 - [Introduction](#introduction)
+- [Complete Example: Cache Miss, Hit, and Invalidation](#complete-example)
 - [Configuration](#configuration)
     - [Drivers](#drivers)
 - [Cache Usage](#cache-usage)
@@ -15,6 +16,42 @@
 - [Custom Drivers](#custom-drivers)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Cache Miss, Hit, and Invalidation
+
+Create this command in the [Blog template](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/CacheDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class CacheDemo : Command
+{
+    public override string Signature => "demo:cache";
+    public override async Task<int> Handle()
+    {
+        Cache.Fake();
+        var calls = 0;
+        Task<int> Calculate() => Task.FromResult(++calls);
+        var first = await Cache.Remember("demo:count", TimeSpan.FromMinutes(1), Calculate);
+        var second = await Cache.Remember("demo:count", TimeSpan.FromMinutes(1), Calculate);
+        await Cache.Forget("demo:count");
+        var third = await Cache.Remember("demo:count", TimeSpan.FromMinutes(1), Calculate);
+        if (first != 1 || second != 1 || third != 2 || calls != 2)
+            throw new InvalidOperationException("Unexpected cache behavior.");
+        Line("miss=1; hit=1; after invalidation=2");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:cache`. Expected output is the line above; no shared cache is changed. Use the same invalidation key after successful writes in real application code. Include the tenant/user identity in a key when the cached data is private. `Remember` caches a result; it does not make arbitrary callback side effects exactly-once.
+
+<a name="cache-introduction"></a>
 
 ## Introduction
 

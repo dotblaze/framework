@@ -1,6 +1,7 @@
 # Redis
 
 - [Introduction](#introduction)
+- [Complete Example: Redis Round-Trip](#complete-example)
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [What Uses Redis](#what-uses-redis)
@@ -134,3 +135,41 @@ docker run -d --name redis -p 6379:6379 redis:7
 ```
 
 The framework's Redis tests run when the environment variable `DOTBLAZE_TEST_REDIS` holds the host (CI starts a Redis service for them).
+
+<a name="complete-example"></a>
+
+## Complete Example: Redis Round-Trip
+
+Install `DotBlaze.Redis`, start the local Redis container above, and set `REDIS_HOST=127.0.0.1` in the [Blog template](examples.md#sample-conventions)'s `.env`. Its `DatabaseConfig` already contains the named Redis connections.
+
+```csharp
+// app/Commands/RedisDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class RedisDemo : Command
+{
+    public override string Signature => "demo:redis";
+    public override async Task<int> Handle()
+    {
+        var redis = Redis.Connection("default");
+        var key = $"docs:round-trip:{Guid.NewGuid():N}";
+        try
+        {
+            await redis.StringSetAsync(key, "hello", TimeSpan.FromMinutes(1));
+            var value = await redis.StringGetAsync(key);
+            if (value.ToString() != "hello")
+                throw new InvalidOperationException("Redis round-trip failed.");
+            Line(value.ToString());
+            return 0;
+        }
+        finally
+        {
+            await redis.KeyDeleteAsync(key);
+        }
+    }
+}
+```
+
+Run `dotblaze demo:redis`; expected output: `hello`. This is a real integration check, not a fake. It writes one uniquely named expiring key and removes it afterwards. Connection failures propagate; verify host, port, ACL credentials, TLS, and network access rather than interpreting an unavailable server as a cache miss. Queue reservations remain at-least-once, so jobs still need idempotent side effects.

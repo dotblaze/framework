@@ -1,6 +1,7 @@
 # URL Generation
 
 - [Introduction](#introduction)
+- [Complete Example: Temporary Preview Link](#complete-example)
 - [URLs for Named Routes](#urls-for-named-routes)
     - [Signed URLs](#signed-urls)
 - [The Application URL](#the-application-url)
@@ -60,3 +61,38 @@ public override object Values() => new
 ```
 
 Building an absolute URL outside a request without it throws an error that names the setting.
+
+<a name="complete-example"></a>
+
+## Complete Example: Temporary Preview Link
+
+This read-only demonstration uses no database. Create:
+
+```csharp
+// app/Http/Controllers/SignedPreviewController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class SignedPreviewController : BaseController
+{
+    public IActionResult CreateLink() => Json(new
+    {
+        url = URL.TemporarySignedRoute("preview.show",
+            TimeSpan.FromMinutes(5), new { document = 42 }),
+    });
+
+    public IActionResult Show(long document) => Content($"Preview of document {document}");
+}
+```
+
+Inside `Web.Map()`:
+
+```csharp
+Route.Get<Blog.Controllers.SignedPreviewController>("/preview-link", c => c.CreateLink);
+Route.Get<Blog.Controllers.SignedPreviewController>("/preview/{document}", c => c.Show)
+    .Name("preview.show").Middleware("signed");
+```
+
+Run `dotblaze serve`, open `/preview-link`, and follow its `url`. Expect `Preview of document 42`. Changing `42` to `43`, removing the signature, or using the link after five minutes returns 403. This demo intentionally lets anyone generate a link to fixed example data; authorize link issuance and document access when adapting it to private data. For generation from a command/job, set `APP_URL` in the existing `AppConfig`.

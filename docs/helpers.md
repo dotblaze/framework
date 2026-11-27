@@ -1,6 +1,7 @@
 # Helpers
 
 - [Introduction](#introduction)
+- [Complete Example: Slug and Preview](#complete-example)
 - [Available Methods](#available-methods)
 - [Strings](#strings)
     - [Fluent Strings](#fluent-strings)
@@ -11,6 +12,38 @@
 - [Application Paths](#application-paths)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Slug and Preview
+
+Create this dependency-free command in a [Blog application](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/HelperDemo.cs
+using DotBlaze;
+using DotBlaze.Support;
+
+namespace Blog.Commands;
+
+public class HelperDemo : Command
+{
+    public override string Signature => "demo:helpers";
+    public override Task<int> Handle()
+    {
+        var slug = Str.Slug("Hello World!");
+        var preview = Str.Limit("Hello world", 5);
+        if (slug != "hello-world" || preview != "Hello...")
+            throw new InvalidOperationException("Unexpected helper result.");
+        Line($"{slug}: {preview}");
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:helpers`; expected output: `hello-world: Hello...`. A slug is formatting, not uniqueness: add a unique database index and an application collision policy when using it as an identifier. `Str.Limit` returns text, not trusted HTML; render it with escaped Blade braces.
+
+<a name="helpers-introduction"></a>
 
 ## Introduction
 

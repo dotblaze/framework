@@ -1,6 +1,7 @@
 # Live Components
 
 - [Introduction](#introduction)
+- [Complete Example: Counter From Class to Browser](#complete-example)
 - [Installation](#installation)
 - [Creating Components](#creating-components)
     - [Rendering Components](#rendering-components)
@@ -703,3 +704,49 @@ form.AssertHasErrors("Title");
 ```
 
 See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures (using the sample's built Alpine asset). `live.e2e.js` drives the running sample end to end. All three run with `npm test` in `tests/Browser` (job `browser` in CI).
+
+<a name="complete-example"></a>
+
+## Complete Example: Counter From Class to Browser
+
+In the [Blog template](examples.md#sample-conventions), create:
+
+```csharp
+// app/Live/DocumentationCounter.cs
+using DotBlaze;
+
+namespace Blog.LiveComponents;
+
+public class DocumentationCounter : LiveComponent
+{
+    public int Count { get; set; }
+    public void Increment() => Count = checked(Count + 1);
+    public void Reset() => Count = 0;
+}
+```
+
+```html
+<!-- resources/views/live/documentation-counter.blade.html -->
+@model Blog.LiveComponents.DocumentationCounter
+<section>
+    <p role="status">Count: {{ Model.Count }}</p>
+    <button type="button" live:click="Increment">Add one</button>
+    <button type="button" live:click="Reset">Reset</button>
+    <span live:loading>Updating...</span>
+</section>
+```
+
+Add `<live:documentation-counter />` inside the home page's content section. The generated layout already renders `{{ Live.Scripts() }}` and `_ViewImports.cshtml` enables DotBlaze tag helpers. Run `dotnet build` and `dotblaze serve`; clicking “Add one” changes the count without reloading the page.
+
+In a test method using the [Blog test project](examples.md#automated-http-tests):
+
+```csharp
+using var app = new DotBlaze.Testing.TestApp<Program>();
+var counter = await app.Client().Live("/", "documentation-counter");
+await counter.Call("Increment");
+counter.AssertSet("Count", 1);
+await counter.Call("Reset");
+counter.AssertSet("Count", 0);
+```
+
+`Count` is intentionally client-editable demo state. For a record-editing component, lock the record identity and authorize each action; use the [sample post form](../samples/SampleApp/app/Live/PostForm.cs) as the complete model-backed example.

@@ -1,6 +1,7 @@
 # Frontend
 
 - [Introduction](#introduction)
+- [Complete Example: Accessible Disclosure](#complete-example)
 - [Building Assets](#building-assets)
     - [Watching for Changes](#watching-for-changes)
 - [Tailwind CSS](#tailwind-css)
@@ -102,3 +103,26 @@ Any file in `wwwroot` is served as a static file. To add a script of your own, p
 ```
 
 If you need an npm package other than Alpine, either copy its prebuilt browser file in the `build` script the same way Alpine is copied, or introduce a bundler of your choice. DotBlaze does not depend on the build tool; it only serves what ends up in `wwwroot`.
+
+<a name="complete-example"></a>
+
+## Complete Example: Accessible Disclosure
+
+In the [Blog template](examples.md#sample-conventions), add this inside the `content` section of `resources/views/home/Index.blade.html`:
+
+```html
+<section x-data="{ open: false }" class="mt-6 rounded border p-4">
+    <h2>
+        <button type="button" x-on:click="open = !open"
+                x-bind:aria-expanded="open" aria-controls="help-details"
+                class="rounded bg-indigo-600 px-4 py-2 text-white">
+            Show application help
+        </button>
+    </h2>
+    <p id="help-details" x-show="open" style="display: none;">
+        Create a post from the Posts page after signing in.
+    </p>
+</section>
+```
+
+Run `npm install`, `npm run build`, and `dotblaze serve`. Open `/` and use either mouse or keyboard to toggle the paragraph. Inspect the button: `aria-expanded` changes with the visible state. This interaction runs entirely in the browser; use a [live component](live.md#complete-example) when the action needs server-side code.

@@ -1,6 +1,7 @@
 # Mail
 
 - [Introduction](#introduction)
+- [Complete Example: Mailable and Fake](#complete-example)
     - [Configuration](#configuration)
     - [Mail Transports](#mail-transports)
 - [Generating Mailables](#generating-mailables)
@@ -83,7 +84,7 @@ Mailables live in `app/Mail`.
 A mailable extends `Mailable` and returns a `MailMessage` from `Build()`. Its data are public properties, so a queued mailable can be serialized like a [job](queues.md#class-structure); models are stored by id and fetched again when it is sent.
 
 ```csharp
-namespace DotBlazeApp.Mail;
+namespace DotBlazeApp.Mailables;
 
 public class OrderShipped : Mailable
 {
@@ -229,9 +230,10 @@ await Mail.To(member).Send(new WelcomeMail { Member = member });
 
 mail.AssertSent<WelcomeMail>(m => m.Member.Name == "Citra");
 mail.AssertSentTo<WelcomeMail>("citra@example.test");
+await Mail.To(member).Queue(new QueuedWelcomeMail { Member = member });
 mail.AssertQueued<QueuedWelcomeMail>();
 mail.AssertNotSent<InvoiceMail>();
-mail.AssertNothingSent();
+// AssertNothingSent() would fail here because a message was sent.
 ```
 
 Mail sent by notifications appears in `mail.Messages`. Like every fake, it applies to the current test flow only; see [Fakes](mocking.md). For end-to-end tests through `WebApplicationFactory`, set `mail:default` to `array` and read `ArrayTransport.Messages` from the app's services, as `SampleApp.Tests` does to follow password reset links.
@@ -251,3 +253,41 @@ public class SesTransport : IMailTransport
 // AppServiceProvider.Register
 services.AddMailTransport<SesTransport>("ses");
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Mailable and Fake
+
+Create this one-file example in the [Blog template](examples.md#sample-conventions). The namespace avoids hiding the `Mail` facade.
+
+```csharp
+// app/Commands/MailDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class DocumentationMail : Mailable
+{
+    public string Reader { get; init; } = "";
+    public override MailMessage Build() => new MailMessage()
+        .Subject("Your documentation example")
+        .Greeting($"Hello {Reader}!")
+        .Line("This message was created by a DotBlaze mailable.");
+}
+
+public class MailDemo : Command
+{
+    public override string Signature => "demo:mail";
+    public override async Task<int> Handle()
+    {
+        var mail = Mail.Fake();
+        await Mail.To("ada@example.test").Send(new DocumentationMail { Reader = "Ada" });
+        mail.AssertSent<DocumentationMail>(message => message.Reader == "Ada");
+        mail.AssertSentTo<DocumentationMail>("ada@example.test");
+        Line("One mailable recorded; no email delivered.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:mail`. For a real local preview, remove the fake/assertions and use the template's `log` mailer; its output goes to logs. SMTP delivery requires selecting the configured `smtp` mailer (`mail__default=smtp`) and supplying its connection credentials. For `.Queue(..., queue: "emails")`, choose a persistent queue and run `dotblaze queue:work --queue=emails`; queuing alone does not prove delivery.

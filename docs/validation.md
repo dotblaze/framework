@@ -1,6 +1,7 @@
 # Validation
 
 - [Introduction](#introduction)
+- [Complete Example: Request, Form, and Assertions](#complete-example)
 - [Standalone Validation](#standalone-validation)
 - [Validation Quickstart](#validation-quickstart)
     - [Defining the Routes](#quickstart-defining-the-routes)
@@ -19,6 +20,44 @@
 - [Localization](#localization)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Request, Form, and Assertions
+
+The [complete blog](examples.md#validation-and-authorization) supplies `PostRequest`, its action, and the Blade form that displays errors and old input. Its [HTTP test](examples.md#automated-http-tests) proves invalid JSON is rejected before a row is saved.
+
+For validation outside HTTP, create this self-contained command:
+
+```csharp
+// app/Commands/ValidationDemo.cs
+using DotBlaze;
+using FluentValidation;
+
+namespace Blog.Commands;
+
+public record SubscriberInput(string Email);
+
+public class ValidationDemo : Command
+{
+    public override string Signature => "demo:validation";
+    public override async Task<int> Handle()
+    {
+        var rules = Validator.Make<SubscriberInput>(rule =>
+            rule.Field(input => input.Email).NotEmpty().EmailAddress());
+        var valid = await rules.ValidateAsync(new SubscriberInput("ada@example.test"));
+        var invalid = await rules.ValidateAsync(new SubscriberInput("not-an-email"));
+        if (!valid.IsValid || invalid.IsValid)
+            throw new InvalidOperationException("Unexpected validation result.");
+        Line("Valid address accepted; invalid address rejected.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:validation`. This returns validation results; it does not produce redirects or 422 responses by itself. Those HTTP behaviors belong to the form-request filter.
+
+<a name="validation-introduction"></a>
 
 ## Introduction
 

@@ -1,6 +1,7 @@
 # Rate Limiting
 
 - [Introduction](#introduction)
+- [Complete Example: Limit and Expiry](#complete-example)
     - [Cache Configuration](#cache-configuration)
 - [Basic Usage](#basic-usage)
     - [Manually Incrementing Attempts](#manually-incrementing-attempts)
@@ -75,18 +76,27 @@ public async Task<IActionResult> Login(LoginRequest request)
         return Back().WithErrors(new { Email = $"Too many login attempts. Please try again in {seconds} seconds." }).WithInput();
     }
 
-    if (await Auth.Attempt(new { request.Email, request.Password }, request.Remember))
+    var user = await Auth.Validate(new { request.Email, request.Password });
+    if (user is null)
     {
-        await RateLimiter.Clear(key);
-        return Intended(Home);
+        await RateLimiter.Hit(key);
+        return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
     }
+    await RateLimiter.Clear(key);
 
-    await RateLimiter.Hit(key);
-    return Back().WithErrors(new { Email = "These credentials do not match our records." }).WithInput();
+    if (user is ITwoFactorAuthenticatable twoFactor && TwoFactor.Enabled(twoFactor))
+    {
+        await TwoFactor.Challenge(twoFactor, request.Remember);
+        return RedirectRoute("two-factor.login");
+    }
+    await Auth.Login(user, request.Remember);
+    return Intended(Home);
 }
 ```
 
 `Cache.Fake()` in a test also gives the rate limiter a fresh, empty store.
+
+This method belongs to the generated auth controller (`Home = "/"` or your chosen local home URL, `MaxAttempts = 5`, and the generated `LoginRequest`). Keep its two-factor challenge: `Auth.Attempt` signs in immediately and is not a replacement for this flow.
 
 <a name="throttling-routes"></a>
 
@@ -102,3 +112,39 @@ Route.Post<UploadController>("/uploads", c => c.Store).Middleware("throttle:uplo
 ```
 
 See [Throttling Requests](middleware.md#throttling-requests) for the parameters, named limiters, and the `api` limiter.
+
+<a name="complete-example"></a>
+
+## Complete Example: Limit and Expiry
+
+This [Blog command](examples.md#sample-conventions) tests counters without sleeping or changing a shared store:
+
+```csharp
+// app/Commands/LimiterDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class LimiterDemo : Command
+{
+    public override string Signature => "demo:limiter";
+    public override async Task<int> Handle()
+    {
+        Cache.Fake();
+        using var clock = Date.Freeze(
+            new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        const string key = "docs:limiter";
+        await RateLimiter.Hit(key, decaySeconds: 60);
+        await RateLimiter.Hit(key, decaySeconds: 60);
+        if (!await RateLimiter.TooManyAttempts(key, 2))
+            throw new InvalidOperationException("The limit was not reached.");
+        clock.Advance(TimeSpan.FromSeconds(61));
+        if (await RateLimiter.TooManyAttempts(key, 2))
+            throw new InvalidOperationException("The limit did not expire.");
+        Line("Limit reached, then expired.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:limiter`. For real multi-process throttling, configure a shared Redis/database cache and `cache.limiter` consistently. Atomic increments do not make a separate check-then-hit sequence a strict concurrency gate.

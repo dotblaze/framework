@@ -1,6 +1,7 @@
 # Notifications
 
 - [Introduction](#introduction)
+- [Complete Example: On-Demand Notification](#complete-example)
 - [Generating Notifications](#generating-notifications)
 - [Sending Notifications](#sending-notifications)
     - [The Notifiable Interface](#the-notifiable-interface)
@@ -246,9 +247,46 @@ await user.Notify(new OrderShipped { Order = "X-9" });
 
 notifications.AssertSentTo<OrderShipped>(user, n => n.Order == "X-9");
 notifications.AssertNotSentTo<OrderShipped>(otherUser);
-notifications.AssertSentOnDemand<ServerDown>("mail", "ops@example.com");
 notifications.AssertCount(1);
-notifications.AssertNothingSent();
+// AssertNothingSent() would fail here because a notification was sent.
+// AssertSentOnDemand requires a separate Notification.Route(...).Notify(...) call.
 ```
 
 A notifiable matches when it is the same instance or the same type with the same key, so a model fetched again still counts. See [Fakes](mocking.md) for the rules every fake follows.
+
+<a name="complete-example"></a>
+
+## Complete Example: On-Demand Notification
+
+No user model is required for this [Blog command](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/NotificationDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class DocumentationNotice : Notification
+{
+    public override string[] Via(object notifiable) => ["mail"];
+    public override MailMessage ToMail(object notifiable) => new MailMessage()
+        .Subject("Documentation ready").Line("Your example is ready to read.");
+}
+
+public class NotificationDemo : Command
+{
+    public override string Signature => "demo:notification";
+    public override async Task<int> Handle()
+    {
+        var notifications = Notification.Fake();
+        await Notification.Route("mail", "reader@example.test")
+            .Notify(new DocumentationNotice());
+        notifications.AssertSentOnDemand<DocumentationNotice>("mail", "reader@example.test");
+        notifications.AssertCount(1);
+        Line("One on-demand notification recorded.");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:notification`. The fake suppresses all delivery channels. For database notifications, use a saved `INotifiable` model and the template's migrated `notifications` table; an arbitrary email address cannot own a database notification. The [sample notification list](../samples/SampleApp/app/Live/NotificationList.cs) demonstrates listing and marking notifications through the current user's owner-scoped query.

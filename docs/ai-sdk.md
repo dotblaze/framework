@@ -24,6 +24,8 @@
 - [Queues and Broadcasting](#queues)
 - [Failover and Usage](#failover)
 - [Testing](#testing)
+- [Complete Example: Authenticated Assistant](#complete-example)
+- [Complete Offline Self-Check](#offline-example)
 
 <a name="installation"></a>
 
@@ -133,8 +135,8 @@ The fluent classes use the same validation, provider selection, failover, and us
 
 | Connection | Supported operations |
 |---|---|
-| OpenAI | Chat, tools, structured output, streaming, chat-based classification, images, speech, transcription, embeddings, files, vector stores |
-| OpenAI-compatible | The same wire formats, for operations implemented by your endpoint |
+| OpenAI | Responses API agents/tools/structured output/streaming/classification; images, speech, transcription, embeddings, files, vector stores through their dedicated endpoints |
+| OpenAI-compatible | Chat Completions agents/tools/structured output/streaming/classification, plus generation/storage endpoints implemented by your provider |
 | Anthropic (native Messages API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, image/PDF inputs |
 | Gemini (native generateContent API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, inline media/file URI inputs supported by the model |
 | Cohere | Reranking |
@@ -169,20 +171,26 @@ var gemini = await Ai.Agent("Answer concisely.")
 
 These gateways use `HttpClient` against the native APIs:
 
-| Driver | Default base URL | Authentication |
-|---|---|---|
-| `openai` | `https://api.openai.com/v1/` | `Authorization: Bearer ...` |
-| `openai-compatible` | Configured `url`, including its API version path | Bearer token when a key is present |
-| `anthropic` | `https://api.anthropic.com/v1/` | `x-api-key`, with `anthropic-version: 2023-06-01` |
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta/` | `x-goog-api-key` |
+| Driver | Gateway / chat endpoint | Default base URL | Authentication |
+|---|---|---|---|
+| `openai` | `OpenAiGateway` → `responses` | `https://api.openai.com/v1/` | `Authorization: Bearer ...` |
+| `openai-compatible` | `OpenAiCompatibleGateway` → `chat/completions` | Configured `url`, including its API version path | Bearer token when a key is present |
+| `anthropic` | `AnthropicGateway` → `messages` | `https://api.anthropic.com/v1/` | `x-api-key`, with `anthropic-version: 2023-06-01` |
+| `gemini` | `GeminiGateway` → `generateContent` / `streamGenerateContent` | `https://generativelanguage.googleapis.com/v1beta/` | `x-goog-api-key` |
 
-They translate one model step at a time. The existing agent pipeline executes tools, feeds results into subsequent steps, and stores completed conversation turns. OpenAI uses Chat Completions (`chat/completions`), Anthropic uses `messages`, and Gemini uses `generateContent` / `streamGenerateContent`. Gemini tool-call thought signatures are preserved across tool steps and database conversation continuation. All gateways use the same `Prompt` / `Stream` API.
+They translate one model step at a time. The existing agent pipeline executes tools, feeds results into subsequent steps, and stores completed conversation turns. All gateways use the same `Prompt` / `Stream` API.
 
-`Structured<T>()` sends OpenAI's strict `response_format.json_schema`, Anthropic's `output_config.format`, or Gemini's `generationConfig.responseJsonSchema`. Use a model that supports native structured output. Anthropic requires an explicit schema; plain `ChatResponseFormat.Json` without a schema is unsupported. Some Anthropic schema constraints are expressed as descriptions because its schema subset does not accept them; the agent still performs its documented deserialization and top-level data-annotation checks.
+The OpenAI gateway sends Responses API `input` items, flat function definitions, `function_call` / `function_call_output` items, and `max_output_tokens`. It uses `store: false` and resends local history, requesting `reasoning.encrypted_content` so reasoning IDs and encrypted state survive tool steps and database continuation. Existing stored Chat Completions messages and tool results are also mapped into Responses input; no conversation migration is needed. Gemini tool-call thought signatures likewise survive continuation.
 
-Common chat options include model, instructions, temperature, output-token limits, top-p, stop sequences, function tools, and tool choice. Anthropic/Gemini and OpenAI-compatible endpoints also map top-k; native OpenAI does not. Gemini and OpenAI map seed and frequency/presence penalties. OpenAI maps `Reasoning.Effort`; explicit reasoning configuration on Anthropic/Gemini and `Reasoning.Output` on OpenAI are unsupported.
+The compatible gateway independently uses Chat Completions `messages`, nested function definitions, `tool_calls`, and `max_tokens`. An endpoint implementing only Chat Completions should use `driver = "openai-compatible"` with its URL, key, and model configured.
 
-Provider continuation tokens, background responses, and `RawRepresentationFactory` are unsupported by these HTTP gateways. Use `Agent.Continue()` for database-backed continuation. OpenAI Responses API continuation is not implemented. Non-streamed `ChatResponse.RawRepresentation` contains the provider's JSON as a `JsonElement`, and HTTP failures surface as `HttpRequestException`.
+`Structured<T>()` sends OpenAI Responses `text.format`, Chat Completions `response_format.json_schema`, Anthropic `output_config.format`, or Gemini `generationConfig.responseJsonSchema`. Use a model that supports native structured output. Anthropic requires an explicit schema; plain `ChatResponseFormat.Json` without a schema is unsupported. Some Anthropic schema constraints are expressed as descriptions because its schema subset does not accept them; the agent still performs its documented deserialization and top-level data-annotation checks.
+
+Common chat options include model, instructions, temperature, output-token limits, top-p, function tools, and tool choice. Anthropic/Gemini and OpenAI-compatible endpoints also map top-k and stop sequences. Gemini and OpenAI-compatible map seed and frequency/presence penalties. The Responses gateway rejects those Chat Completions-only options rather than silently discarding them.
+
+OpenAI Responses maps `Reasoning.Effort` and requests concise/detailed provider summaries for `Reasoning.Output.Summary` / `Full`. The compatible gateway maps `Reasoning.Effort` only. Explicit reasoning configuration on Anthropic/Gemini is unsupported. Responses streams map `response.*` SSE events; tool calls are released only after a valid terminal response. A token-limited text response reports `ChatFinishReason.Length`, while incomplete tool-call steps fail without executing their tools.
+
+Provider-managed continuation tokens (`previous_response_id` / conversation IDs), background responses, and `RawRepresentationFactory` are unsupported by these HTTP gateways. Use `Agent.Continue()` for database-backed continuation. Non-streamed `ChatResponse.RawRepresentation` contains the provider's JSON as a `JsonElement`, and HTTP failures surface as `HttpRequestException`.
 
 Native gateway support currently covers the chat operations in the matrix. Gemini image/audio/embedding generation and native file/store management are not included; select a supported generation provider or register an `IAiGenerator` for those operations.
 
@@ -243,9 +251,9 @@ company = new
 },
 ```
 
-Call it with `provider: "company"`. Multiple provider entries may select the same driver with different URLs, credentials, headers, or models. All built-in chat gateways read the optional `headers` section for custom request headers. A proxy implementing the OpenAI protocol can reuse `OpenAiGateway` in the same way.
+Call it with `provider: "company"`. Multiple provider entries may select the same driver with different URLs, credentials, headers, or models. All built-in chat gateways read the optional `headers` section for custom request headers. A Responses API proxy can reuse `OpenAiGateway`; a Chat Completions proxy should reuse `OpenAiCompatibleGateway`.
 
-For a different wire protocol, return your own `IChatClient` implementation from the gateway. The implementations in `src/DotBlaze.AI/Gateways/OpenAiGateway.cs`, `AnthropicGateway.cs`, and `GeminiGateway.cs` show message/tool mapping, JSON Schema output, SSE parsing, and usage translation. A gateway performs one provider step; it should not run tools or implement its own agent loop. Respect cancellation, preserve tool-call IDs and provider metadata needed on subsequent steps, and propagate failures instead of returning an empty successful response. Normalize transport failures to `HttpRequestException` with the HTTP status code so the manager can apply its transient-error failover rules.
+For a different wire protocol, return your own `IChatClient` implementation from the gateway. The implementations in `src/DotBlaze.AI/Gateways/OpenAiGateway.cs`, `OpenAiCompatibleGateway.cs`, `AnthropicGateway.cs`, and `GeminiGateway.cs` show message/tool mapping, JSON Schema output, SSE parsing, and usage translation. A gateway performs one provider step; it should not run tools or implement its own agent loop. Respect cancellation, preserve tool-call IDs and provider metadata needed on subsequent steps, and propagate failures instead of returning an empty successful response. Normalize transport failures to `HttpRequestException` with the HTTP status code so the manager can apply its transient-error failover rules.
 
 Resolution order is a keyed `IChatClient` for the **provider name**, a keyed `IAiGateway` for the **driver name**, then the built-in driver. Registering an `IAiGateway` under a built-in driver name replaces that driver's chat implementation. Existing failover and usage recording apply to gateway-created clients too.
 
@@ -840,3 +848,158 @@ Each named agent and feature has an independent fake. `Audio`, `Transcription`, 
 The returned `AiFake` also supports `Respond(ChatResponse)` for tool calls, `Respond(Func<AiChatInput, ChatResponse>)` to inspect chat input, and `RespondStream(...)`. Each scripted response is consumed once; all fakes are strict, including `Fake()` with no responses. Unscripted requests throw without network access.
 
 `Ai.Fake(...)` fakes the whole SDK. `Calls` captures provider requests and `Prompts` captures agent invocations (one entry per prompt, including a tool loop). Fakes are isolated per async flow. For constructor-injected code, register an `AiFake` as `IAi` in the test container.
+
+<a name="complete-example"></a>
+
+## Complete Example: Authenticated Assistant
+
+Start with the [Blog application](examples.md#create-the-application), including `make:auth`. Install `DotBlaze.AI`, add the `AiConfig` from [configuration](#installation) using namespace `Blog.Configuration`, supply the selected provider's environment key, and run `dotblaze migrate`.
+
+Use a namespace such as `Blog.Intelligence` for application code. If you use `Blog.Ai`, that namespace can shadow the `Ai` facade in other `Blog.*` code; qualify calls as `global::DotBlaze.Ai.Agent()` in that case.
+
+```csharp
+// app/Intelligence/DocumentationAssistant.cs
+using DotBlaze.ArtificialIntelligence;
+
+namespace Blog.Intelligence;
+
+public sealed class DocumentationAssistant : Agent<DocumentationAssistant>
+{
+    public override string Instructions { get; init; } =
+        "Help the user understand their notes. State when information is missing.";
+}
+```
+
+```csharp
+// app/Http/Requests/AssistantRequest.cs
+using DotBlaze;
+using FluentValidation;
+
+namespace Blog.Requests;
+
+public class AssistantRequest : FormRequest<AssistantRequest>
+{
+    public string Prompt { get; set; } = "";
+    public string? ConversationId { get; set; }
+    public override void Rules(RuleSet<AssistantRequest> rules)
+    {
+        rules.Field(value => value.Prompt).NotEmpty().MaximumLength(4000);
+        rules.Field(value => value.ConversationId).MaximumLength(200);
+    }
+}
+```
+
+```csharp
+// app/Http/Controllers/AssistantController.cs
+using Blog.Intelligence;
+using Blog.Requests;
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class AssistantController : BaseController
+{
+    public IActionResult Create() => View();
+
+    public async Task<IActionResult> Store(AssistantRequest request)
+    {
+        var owner = $"user:{Auth.Id()}";
+        var conversation = string.IsNullOrWhiteSpace(request.ConversationId)
+            ? null : request.ConversationId;
+        try
+        {
+            var response = await DocumentationAssistant.Make()
+                .ContinueOrStart(conversation, owner)
+                .Prompt(request.Prompt, cancellationToken: HttpContext.RequestAborted);
+            return Json(new { response.Text, response.ConversationId });
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(new { message = "Conversation not found." });
+        }
+    }
+}
+```
+
+Inside the existing `Web.Map()`:
+
+```csharp
+Route.Get<Blog.Controllers.AssistantController>("/assistant", c => c.Create)
+    .Name("assistant.create").Middleware("auth");
+Route.Post<Blog.Controllers.AssistantController>("/assistant", c => c.Store)
+    .Name("assistant.store").Middleware("auth", "throttle:10,1,assistant");
+```
+
+```html
+<!-- resources/views/assistant/Create.blade.html -->
+@extends('layouts.app')
+@section('content')
+    <form method="post" action="{{ Route('assistant.store') }}">
+        @csrf
+        <label for="prompt">Your question</label>
+        <textarea id="prompt" name="Prompt" maxlength="4000" required>{{ Old('Prompt') }}</textarea>
+        <p role="alert">{{ Error('Prompt') }}</p>
+        <label for="conversation">Conversation ID (empty starts a conversation)</label>
+        <input id="conversation" name="ConversationId" maxlength="200" />
+        <button type="submit">Ask assistant</button>
+    </form>
+@endsection
+```
+
+Run `dotblaze serve`, sign in, and visit `/assistant`. Submitting returns JSON with `text` and `conversationId`. Copy that ID into a later request to continue. A different user's conversation returns 404 before generation. For a multi-tenant app, include the trusted tenant identifier in `owner`; never accept an owner key from the form.
+
+Provider text varies. Invalid credentials, network failures, and invalid provider responses are real errors; this example lets the framework report them rather than returning a fabricated successful answer. For streaming, add this **independent-prompt** action to the same controller:
+
+```csharp
+public async Task Stream(AssistantRequest request)
+{
+    var updates = DocumentationAssistant.Make().Stream(
+        request.Prompt, cancellationToken: HttpContext.RequestAborted);
+    await Microsoft.AspNetCore.Http.TypedResults.ServerSentEvents(updates)
+        .ExecuteAsync(HttpContext);
+}
+```
+
+Register it as a POST with `auth` and the same throttle/CSRF protection. A fetch client must send the form token and consume the `text/event-stream` response; cancelling that request propagates to generation. This action does not use `ConversationId`. Remembered streams require full enumeration before the completed turn is stored.
+
+For queued agents, declare tools on the agent class, dispatch onto an explicit queue, and run `dotblaze queue:work --connection=database --queue=ai`. A separate worker needs the same provider configuration and database; broadcasts also need the backplane described in [broadcasting](broadcasting.md).
+
+<a name="offline-example"></a>
+
+## Complete Offline Self-Check
+
+After adding the assistant class above, this command needs neither an API key nor a migrated conversation table. It checks text and typed structured output with strict scripted responses:
+
+```csharp
+// app/Commands/AiDemo.cs
+using Blog.Intelligence;
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public record DocumentationSummary(string Topic, int Steps);
+
+public class AiDemo : Command
+{
+    public override string Signature => "demo:ai";
+    public override async Task<int> Handle()
+    {
+        DocumentationAssistant.Fake(
+            "Read the installation guide.",
+            """{"Topic":"Installation","Steps":3}""");
+        var text = await DocumentationAssistant.Make().Prompt("Where should I start?");
+        var summary = await DocumentationAssistant.Make()
+            .Structured<DocumentationSummary>("Summarize the installation steps.");
+        if (text.Text != "Read the installation guide." ||
+            summary.Value.Topic != "Installation" || summary.Value.Steps != 3)
+            throw new InvalidOperationException("AI response self-check failed.");
+        DocumentationAssistant.AssertPrompted("Where should I start?");
+        DocumentationAssistant.AssertPromptedTimes(2);
+        Line($"{summary.Value.Topic}: {summary.Value.Steps} steps");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:ai`. Expected: `Installation: 3 steps`. A third unscripted prompt throws rather than reaching a provider. This verifies application wiring and deserialization, not the accuracy of a real model. See [tool-call testing](#testing-tool-calls) for scripted tool calls and results, and [`AiFluentTest.cs`](../tests/DotBlaze.Tests/AiFluentTest.cs) for executable coverage of the fluent API.

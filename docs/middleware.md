@@ -1,6 +1,7 @@
 # Middleware
 
 - [Introduction](#introduction)
+- [Complete Example: Route Middleware](#complete-example)
 - [Built-in Middleware](#built-in-middleware)
     - [Authenticate (`auth`)](#authenticate)
     - [Redirect If Authenticated (`guest`)](#redirect-if-authenticated)
@@ -25,6 +26,51 @@
 - [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Route Middleware
+
+Add this complete file to the [Blog template](examples.md#sample-conventions):
+
+```csharp
+// app/Providers/MiddlewareDemoProvider.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Route = DotBlaze.Route;
+
+namespace Blog.Providers;
+
+public class DocumentationHeader : IRouteMiddleware
+{
+    public async Task Handle(HttpContext context, Func<Task> next)
+    {
+        context.Response.Headers["X-Documentation"] = "example";
+        await next();
+    }
+}
+
+public class MiddlewareDemoController : BaseController
+{
+    public IActionResult Show() => Content("Middleware reached the action.");
+}
+
+public class MiddlewareDemoProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Route.AliasMiddleware<DocumentationHeader>("documentation-header");
+        Route.Get<MiddlewareDemoController>("/middleware-demo", c => c.Show)
+            .Middleware("documentation-header");
+    }
+}
+```
+
+Run `dotblaze serve` and request `/middleware-demo`. Expect HTTP 200, body `Middleware reached the action.`, and `X-Documentation: example`. The provider is auto-discovered and registers both the alias and its route. Set headers before `next`: the action may start writing the response. For access control, return a refusal without calling `next`, or use the built-in `auth`/policy middleware rather than merely setting a header.
+
+<a name="middleware-introduction"></a>
 
 ## Introduction
 

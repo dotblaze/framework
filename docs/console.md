@@ -1,6 +1,7 @@
 # Console Commands
 
 - [Introduction](#introduction)
+- [Complete Example: A Validating Command](#complete-example)
     - [The dotblaze Tool](#the-dotblaze-tool)
     - [Running Commands](#running-commands)
     - [Passing Options](#passing-options)
@@ -22,6 +23,40 @@
 - [Not Yet Available](#not-yet-available)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: A Validating Command
+
+Add this file to a [Blog application](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/GreetDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class GreetDemo : Command
+{
+    public override string Signature => "demo:greet {name} {--times=1}";
+    public override string Description => "Print a greeting one to five times.";
+    public override Task<int> Handle()
+    {
+        if (!int.TryParse(Option("times"), out var count) || count is < 1 or > 5)
+        {
+            Error("--times must be between 1 and 5.");
+            return Task.FromResult(1);
+        }
+        for (var index = 0; index < count; index++)
+            Line($"Hello, {Argument("name")}.");
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:greet Ada --times=2`: two `Hello, Ada.` lines and exit code 0. `--times=abc` returns 1 with the validation message. `dotblaze demo:greet --help` shows usage. Runtime fallback: `dotnet run -- demo:greet Ada`; `make:*` generators themselves belong to the CLI rather than the application's runtime command registry.
+
+<a name="console-introduction"></a>
 
 ## Introduction
 
@@ -358,7 +393,7 @@ foreach (var user in await User.All())
 
 ```csharp
 await Call("cache:clear redis");
-await Call("migrate --force");
+await Call("migrate");
 ```
 
 The [scheduler](scheduling.md) runs `Schedule.Command(...)` tasks the same way.

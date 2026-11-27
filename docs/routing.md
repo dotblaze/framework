@@ -1,6 +1,7 @@
 # Routing
 
 - [Basic Routing](#basic-routing)
+- [Complete Example](#complete-example)
     - [The Default Route Files](#the-default-route-files)
     - [Available Router Methods](#available-router-methods)
     - [Resource Routes](#resource-routes)
@@ -286,3 +287,20 @@ The override is applied to `POST` requests with form content before routing, so 
 
 > [!NOTE]
 > There are no fallback routes, redirect routes (`Route::redirect`), or view routes (`Route::view`). For rate limiting, see the [`throttle` middleware](middleware.md#throttling-requests).
+
+<a name="complete-example"></a>
+
+## Complete Example
+
+The [blog walkthrough](examples.md#controller-and-routes) supplies the full `PostController`, `Post`, `PostRequest`, policy, and views behind this registration. In its existing `routes/web.cs`, inside `Web.Map()`:
+
+```csharp
+Route.Middleware("auth").Group(() =>
+{
+    Route.Resource<Blog.Controllers.PostController>("/posts", parameter: "post");
+});
+```
+
+Run `dotblaze route:list`. Expect eight verb/path mappings for the seven resource actions (both PUT and PATCH call `Update`). Visit `/posts/create` while signed in; the form submits to the named `posts.store` route. A missing `/posts/999999` returns 404, while a guest is redirected to login before reaching the controller. Do not register the same resource twice when combining examples.
+
+The [complete HTTP test](examples.md#automated-http-tests) checks route binding, redirects, validation, and forbidden access together. A route is usable only after its containing method is called from a provider; creating a file alone does not register it.

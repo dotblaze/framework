@@ -1,6 +1,7 @@
 # Logging
 
 - [Introduction](#introduction)
+- [Complete Example: Structured Log Check](#complete-example)
 - [Writing Log Messages](#writing-log-messages)
     - [Message Templates](#message-templates)
     - [Logging Exceptions](#logging-exceptions)
@@ -176,10 +177,42 @@ public void Logs_the_failed_invoice()
 }
 ```
 
-Each recorded `LogEntry` has a `Channel`, a `Level`, the rendered `Message`, and the `Exception` (or `null`). The fake offers:
+Each recorded `LogEntry` has a `Channel`, a `Level`, the rendered `Message`, the `Exception` (or `null`), and a `Context` metadata snapshot. The fake offers:
 
 - `AssertLogged(predicate)`: fails, listing the recorded messages, when no entry matches.
 - `AssertNothingLogged()`: fails when anything was logged.
 - `Entries`: all recorded entries, for your own assertions.
 
 The fake only captures messages written through the `Log` facade, not through injected `ILogger<T>` instances. Call `Log.Fake()` directly in the test method; see [Facades](facades.md#faking-facades-in-tests).
+
+<a name="complete-example"></a>
+
+## Complete Example: Structured Log Check
+
+Create this file in the [Blog template](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/LogDemo.cs
+using DotBlaze;
+using Microsoft.Extensions.Logging;
+
+namespace Blog.Commands;
+
+public class LogDemo : Command
+{
+    public override string Signature => "demo:log";
+    public override Task<int> Handle()
+    {
+        var log = Log.Fake();
+        Context.Add("operation", "documentation");
+        Log.Info("Processed document {Id}", 42);
+        log.AssertLogged(entry =>
+            entry.Level == LogLevel.Information &&
+            entry.Message == "Processed document 42");
+        Line("Structured log recorded.");
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:log`. It prints the success line, while the application log is captured by the fake. Remove `Log.Fake()` and its assertion to send the structured event to configured logging providers. Use identifiers rather than request bodies or credentials in log properties.

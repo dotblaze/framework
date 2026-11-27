@@ -1,6 +1,7 @@
 # Email Verification
 
 - [Introduction](#introduction)
+- [Complete Example: Protect the Blog](#complete-example)
     - [Model Preparation](#model-preparation)
     - [Database Preparation](#database-preparation)
 - [Routing](#verification-routing)
@@ -129,3 +130,37 @@ The link expires after `verification.expire` minutes in `config/Auth.cs` (defaul
 ## Events
 
 `Verified` (with the user) is dispatched when an address is verified. Listen to it like any [event](events.md).
+
+<a name="complete-example"></a>
+
+## Complete Example: Protect the Blog
+
+Build the [complete blog](examples.md), then change its existing posts group from `auth` to:
+
+```csharp
+Route.Middleware("auth", "verified").Group(() =>
+{
+    Route.Resource<Blog.Controllers.PostController>("/posts", parameter: "post");
+});
+```
+
+Run `dotblaze migrate` and start the application with its configured mailer. Register a **new** user: `/posts` redirects to `/verify-email`. Follow the signed verification link using that same user's browser session; `/posts` then loads. The template's factory-created seed user may already be verified, so it is not a useful manual test of the unverified redirect.
+
+In the [Blog test project](examples.md#automated-http-tests), this method body checks the middleware transition:
+
+```csharp
+using var app = new DotBlaze.Testing.TestApp<Program>();
+await app.RefreshDatabase();
+var user = await app.Run(() => Blog.Models.User.Factory()
+    .Set(new { EmailVerifiedAt = (DateTime?)null }).Create());
+(await app.Client().ActingAs(user).Get("/posts"))
+    .AssertRedirectToRoute("verification.notice");
+await app.Run(async () =>
+{
+    user.EmailVerifiedAt = DateTime.UtcNow;
+    await user.Save();
+});
+(await app.Client().ActingAs(user).Get("/posts")).AssertOk();
+```
+
+This deliberately checks middleware, not signature validation. The full emailed-link, wrong-user, and tampering flow is exercised in [`AuthFeaturesTest.cs`](../tests/SampleApp.Tests/AuthFeaturesTest.cs).

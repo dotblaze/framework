@@ -1,6 +1,7 @@
 # Telescope
 
 - [Introduction](#introduction)
+- [Complete Example: Protected Debugging Dashboard](#complete-example)
 - [Installation](#installation)
     - [Local-Only Installation](#local-only-installation)
     - [Configuration](#configuration)
@@ -43,11 +44,13 @@ Telescope records only in the `Development` environment by default. Production a
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-  <PackageReference Include="DotBlaze.Telescope" Version="0.1.0" />
+  <PackageReference Include="DotBlaze.Telescope" Version="0.2.0" />
 </ItemGroup>
 ```
 
 Its migration then only exists in Debug builds too, so run `migrate` from a Debug build before you first use it.
+
+Keep the version aligned with the application's DotBlaze version. With this conditional reference, wrap Telescope-specific imports and calls in `#if DEBUG` too, or Release compilation will reference a missing assembly.
 
 <a name="configuration"></a>
 
@@ -60,7 +63,7 @@ public class TelescopeConfig : ConfigFile
 {
     public override object Values() => new
     {
-        enabled = true,
+        enabled = IsDevelopment,
         path = "telescope",
         ignore_paths = new[] { "telescope*", "horizon*", "pulse*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
         ignore_commands = new[] { "queue:work", "queue:manager", "schedule:work", "pulse:check", "list", "migrate*", "telescope:*", "tinker" },
@@ -130,7 +133,8 @@ public override void Boot(WebApplication app)
 To decide in another way, use `Telescope.Auth`, which replaces both the environment check and the gate:
 
 ```csharp
-Telescope.Auth(context => context.Request.Host.Host == "localhost");
+// In a provider's Boot, after defining viewTelescope:
+Telescope.Auth(context => Gate.Allows("viewTelescope"));
 ```
 
 <a name="filtering"></a>
@@ -195,9 +199,42 @@ Telescope builds on DotBlaze's [framework events](events.md#framework-events), w
 
 ## Hiding Sensitive Data
 
-Telescope replaces password fields (`password`, `password_confirmation`, `current_password`), the CSRF token, and the `Authorization`, `Cookie`, and CSRF headers with `********`. Hide more in a provider's `Boot` method:
+Telescope masks configured top-level request fields and sensitive request headers such as `Authorization`, `Cookie`, and CSRF headers. This is not recursive redaction of all recorded data: nested JSON, URLs, responses, SQL bindings, and application logs can still contain sensitive values. Hide additional top-level fields/headers in a provider's `Boot` method and filter out entries that should not be recorded:
 
 ```csharp
 Telescope.HideRequestParameters("card_number", "cvc");
 Telescope.HideRequestHeaders("X-Api-Key");
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Protected Debugging Dashboard
+
+Install `DotBlaze.Telescope` in the [Blog application](examples.md), run `dotblaze migrate`, and add:
+
+```csharp
+// app/Providers/TelescopeAccessProvider.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Telescope;
+using Microsoft.AspNetCore.Builder;
+
+namespace Blog.Providers;
+
+public class TelescopeAccessProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Gate.Define<User>("viewTelescope", user => user.Email == "operator@example.test");
+        Telescope.Auth(context => Gate.Allows("viewTelescope"));
+        Telescope.HideRequestParameters("apiSecret");
+        Telescope.HideRequestHeaders("X-Api-Key");
+    }
+}
+```
+
+Run the local app in Development, register the operator account, sign in, visit `/posts`, then open `/telescope`. Expect the request and associated database queries. A different user is denied even in Development because the callback replaces the default environment allowance.
+
+This full source assumes an unconditional package reference. If using the Debug-only reference above, surround its imports and class with `#if DEBUG` / `#endif`. Keep production recording disabled unless intentionally configured. Schedule `telescope:prune` to bound stored records; hiding named request fields does not redact secrets embedded in arbitrary logs or query bindings.
+
+The runnable authorization, recorder, and pruning examples are in [`DashboardsTest.cs`](../tests/SampleApp.Tests/DashboardsTest.cs).

@@ -56,7 +56,8 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
         var driver = section["driver"] ?? choice.Provider;
         var gateway = services.GetKeyedService<IAiGateway>(driver) ?? driver switch
         {
-            "openai" or "openai-compatible" => new OpenAiGateway(http),
+            "openai" => new OpenAiGateway(http),
+            "openai-compatible" => new OpenAiCompatibleGateway(http),
             "anthropic" => new AnthropicGateway(http),
             "gemini" => new GeminiGateway(http),
             _ => null,

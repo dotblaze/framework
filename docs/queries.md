@@ -1,6 +1,7 @@
 # Database: Query Builder
 
 - [Introduction](#introduction)
+- [Complete Example: Read-Only Post Report](#complete-example)
 - [Running Database Queries](#running-database-queries)
     - [Retrieving All Rows From a Table](#retrieving-all-rows-from-a-table)
     - [Retrieving a Single Row or Column](#retrieving-a-single-row-or-column)
@@ -326,3 +327,33 @@ var books = await Book.Where(b => b.Price < 20)
 ```
 
 See [Retrieving Models](models.md#retrieving-models) for the full list of methods, [mass updates](models.md#mass-updates) for `Update`/`Delete` on a model query, and `AsQueryable()` for anything EF Core supports that `Query<T>` does not wrap.
+
+<a name="complete-example"></a>
+
+## Complete Example: Read-Only Post Report
+
+After creating the [blog schema](examples.md#model-and-migration) and some posts, add:
+
+```csharp
+// app/Commands/PostReport.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public class PostReport : Command
+{
+    public override string Signature => "demo:post-report";
+    public override async Task<int> Handle()
+    {
+        var rows = await DB.Table("posts")
+            .Select("id", "title", "user_id")
+            .OrderBy("id").Limit(10).Get();
+        foreach (var row in rows)
+            Line($"{row["id"]}: {row["title"]} (author {row["user_id"]})");
+        Line($"Rows shown: {rows.Count}");
+        return 0;
+    }
+}
+```
+
+Run `dotblaze migrate`, then `dotblaze demo:post-report`. An empty database prints `Rows shown: 0`; seeded or manually created posts produce up to ten rows. Column names are database names, so use `user_id`, not `UserId`. Select fixed application-owned columns; keep user values in bound `Where` arguments rather than concatenated SQL.

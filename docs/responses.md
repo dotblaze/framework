@@ -1,6 +1,7 @@
 # HTTP Responses
 
 - [Creating Responses](#creating-responses)
+- [Complete Example: Download a Text File](#complete-example)
     - [Views](#views)
     - [JSON Responses](#json-responses)
     - [Other Responses](#other-responses)
@@ -156,3 +157,32 @@ Flash data (errors, old input, and values set with `.With(...)`) lives for exact
 > `url.intended`, the URL remembered by the `auth` middleware, is not flash data. It stays until `Intended()` reads it.
 
 `TempData` uses ASP.NET Core's default cookie provider, so keep flashed values small.
+
+<a name="complete-example"></a>
+
+## Complete Example: Download a Text File
+
+Create this controller in the [Blog template](examples.md#sample-conventions):
+
+```csharp
+// app/Http/Controllers/TextDownloadController.cs
+using System.Text;
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class TextDownloadController : BaseController
+{
+    public IActionResult Show()
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        var bytes = Encoding.UTF8.GetBytes("Hello from DotBlaze.\n");
+        return File(bytes, "text/plain; charset=utf-8", "hello.txt");
+    }
+}
+```
+
+Add `Route.Get<Blog.Controllers.TextDownloadController>("/download-example", c => c.Show);` inside `Web.Map()`. Run `dotblaze serve` and open `/download-example`. Expected: HTTP 200, a `Content-Disposition` attachment named `hello.txt`, and a single line of text. Headers are assigned before the response body starts.
+
+For a complete redirect/flash cycle, use [the blog's `Store` and `Show` actions and view](examples.md#controller-and-routes). Its [HTTP test](examples.md#automated-http-tests) asserts the redirect and status separately instead of following redirects before inspecting the 302 response.

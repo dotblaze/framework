@@ -1,6 +1,7 @@
 # Database: Getting Started
 
 - [Introduction](#introduction)
+- [Complete Example: Transaction Rollback](#complete-example)
     - [Configuration](#configuration)
     - [Database Drivers](#database-drivers)
     - [Where the Database Can Be Used](#where-the-database-can-be-used)
@@ -213,3 +214,43 @@ dotblaze db:check
 ```
 
 The command exits with code `1` when problems are found, so it can run in CI after `migrate`. It does not report extra columns in the database that no model uses.
+
+<a name="complete-example"></a>
+
+## Complete Example: Transaction Rollback
+
+Use the [Blog application and sibling test project](examples.md#automated-http-tests). This complete test verifies that an exception rolls back a model save, not merely that the callback throws:
+
+```csharp
+// Blog.Tests/TransactionTest.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class TransactionTest
+{
+    [Fact]
+    public async Task Failed_work_does_not_leave_a_user_row()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.Run(() =>
+            DB.Transaction(async () =>
+            {
+                await User.Create(new
+                {
+                    Name = "Rollback example",
+                    Email = "rollback@example.test",
+                    Password = "local-example-password",
+                });
+                throw new InvalidOperationException("Simulated application failure.");
+            })));
+        await app.AssertDatabaseMissing("users", new { email = "rollback@example.test" });
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~TransactionTest` from the parent directory. Expected: one passing test with no row retained. Real network effects are not rolled back by a database transaction; use `DB.AfterCommit` or a job's `AfterCommit()` when dispatch depends on committed data.

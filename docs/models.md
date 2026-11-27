@@ -1,6 +1,7 @@
 # Models: Getting Started
 
 - [Introduction](#introduction)
+- [Complete Example: Model Lifecycle](#complete-example)
 - [Defining Models](#defining-models)
     - [Model Conventions](#model-conventions)
     - [Primary Keys](#primary-keys)
@@ -631,3 +632,42 @@ An observer is created for each event with services from DI. To stop a save or d
 ## Not Yet Available
 
 - **Lazy loading** does not exist, by design. Load relationships with `With` or `Load`, see [Relationships](models-relationships.md).
+
+<a name="complete-example"></a>
+
+## Complete Example: Model Lifecycle
+
+The [complete walkthrough](examples.md#model-and-migration) provides a `Post` model, matching table, and author model. This test adds a persistence and mass-assignment check:
+
+```csharp
+// Blog.Tests/ModelLifecycleTest.cs
+using Blog.Models;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class ModelLifecycleTest
+{
+    [Fact]
+    public async Task Only_fillable_fields_change_and_saves_persist()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        var user = await app.Run(() => User.Factory().Create());
+        var post = await app.Run(async () =>
+        {
+            var value = new Post { UserId = user.Id };
+            await value.Update(new { Title = "Original", Body = "Body", UserId = -1L });
+            Assert.Equal(user.Id, value.UserId);
+            Assert.True(value.Exists);
+            Assert.NotNull(value.CreatedAt);
+            return value;
+        });
+        await app.Run(() => post.Update(new { Title = "Revised" }));
+        await app.AssertDatabaseHas("posts", new { id = post.Id, title = "Revised", user_id = user.Id });
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~ModelLifecycleTest` using the [sibling test project](examples.md#automated-http-tests). The attempted `UserId` mass assignment is ignored because the model only marks title and body fillable. Direct property assignment remains trusted application code; it is not governed by the fillable allowlist.

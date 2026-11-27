@@ -5,6 +5,7 @@
 - [Using the Encrypter](#using-the-encrypter)
     - [Encrypting a Value](#encrypting-a-value)
     - [Decrypting a Value](#decrypting-a-value)
+- [Complete Example: Encrypted Payload Self-Check](#complete-example)
 
 <a name="introduction"></a>
 
@@ -87,3 +88,45 @@ catch (DecryptException)
 
 > [!NOTE]
 > Encrypted values carry no expiry of their own. If a value should expire, include a timestamp in it, as above, and check it after decrypting.
+
+<a name="complete-example"></a>
+
+## Complete Example: Encrypted Payload Self-Check
+
+The [Blog template](examples.md#sample-conventions) already configures Data Protection. This command exercises serialization and rejection of invalid ciphertext without printing a secret:
+
+```csharp
+// app/Commands/EncryptionDemo.cs
+using DotBlaze;
+
+namespace Blog.Commands;
+
+public record DemoPayload(long DocumentId, DateTimeOffset ExpiresAt);
+
+public class EncryptionDemo : Command
+{
+    public override string Signature => "demo:encryption";
+
+    public override Task<int> Handle()
+    {
+        var expected = new DemoPayload(42, Date.UtcNow.AddMinutes(10));
+        var token = Crypt.Encrypt(expected);
+        var actual = Crypt.Decrypt<DemoPayload>(token);
+        if (actual != expected || actual.ExpiresAt <= Date.UtcNow)
+            throw new InvalidOperationException("Payload verification failed.");
+
+        try
+        {
+            Crypt.Decrypt<DemoPayload>("not-a-valid-encrypted-payload");
+            throw new InvalidOperationException("Invalid ciphertext was accepted.");
+        }
+        catch (DecryptException)
+        {
+            Line("Round-trip succeeded; invalid ciphertext rejected.");
+        }
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:encryption`. Expected exit code: `0`. This demonstrates encryption, not a password-reset implementation: use the [password broker](passwords.md) for single-use reset tokens. Encryption alone neither checks expiration nor prevents replay; those are application rules.

@@ -1,6 +1,7 @@
 # Horizon
 
 - [Introduction](#introduction)
+- [Complete Example: Authorized Queue Dashboard](#complete-example)
 - [Installation](#installation)
     - [Configuration](#configuration)
     - [Dashboard Authorization](#dashboard-authorization)
@@ -11,6 +12,39 @@
 - [Clearing Recorded Jobs](#clearing-recorded-jobs)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Authorized Queue Dashboard
+
+Install `DotBlaze.Horizon` in the [Blog application](examples.md), run `dotblaze migrate`, and add the [complete documentation job](queues.md#complete-example). Create:
+
+```csharp
+// app/Providers/HorizonAccessProvider.cs
+using Blog.Models;
+using DotBlaze;
+using DotBlaze.Horizon;
+using Microsoft.AspNetCore.Builder;
+
+namespace Blog.Providers;
+
+public class HorizonAccessProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        Gate.Define<User>("viewHorizon", user => user.Email == "operator@example.test");
+        Horizon.Auth(context => Gate.Allows("viewHorizon"));
+    }
+}
+```
+
+This requires the gate even in Development. Create the local operator account through registration, sign in, and open `/horizon`; other users and guests are denied. Replace the demo email condition with your application's operator policy.
+
+Run `dotblaze demo:queue`, then `dotblaze queue:work --connection=database --queue=documentation --stop-when-empty`. The job should move from pending to completed; its receipt file proves execution. The dashboard's manager panel requires `queue:manager` and the [supervisor configuration](queues.md#the-queue-manager), whereas a plain worker is enough to process this example.
+
+Records are buffered. In a test use `await Horizon.Flush()` before asserting, as [`DashboardsTest.cs`](../tests/SampleApp.Tests/DashboardsTest.cs) does, rather than adding arbitrary delays.
+
+<a name="horizon-introduction"></a>
 
 ## Introduction
 
@@ -65,7 +99,7 @@ public class HorizonConfig : ConfigFile
 
 | Key | Default | Description |
 |---|---|---|
-| `enabled` | `true` | Record jobs. When `false`, the dashboard still shows the workers, queues, and failed jobs, but no recent jobs or metrics. |
+| `enabled` | `true` | Record new job activity. Setting `false` stops recording; previously stored jobs and metrics remain visible until pruned. |
 | `path` | `horizon` | Where the dashboard is. |
 | `trim.recent` | `60` | Minutes to keep pending jobs in the list. |
 | `trim.completed` | `60` | Minutes to keep completed jobs. The metrics cover the last hour, so keep at least `60`. |

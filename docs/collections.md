@@ -1,6 +1,7 @@
 # Collections
 
 - [Creating Collections](#creating-collections)
+- [Complete Example: Collection Report](#complete-example)
 - [Keys and Return Values](#keys-and-return-values)
 - [Available Methods](#available-methods)
 - [Callbacks and Comparisons](#callbacks-and-comparisons)
@@ -24,6 +25,39 @@ var totals = Collect(orders)
 Most transformations return a new collection. The original is changed only by mutating methods such as `Push`, `Put`, `Forget`, and `Transform`.
 
 <a name="creating-collections"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: Collection Report
+
+This [Blog command](examples.md#sample-conventions) declares all its input data. It filters without mutating the original and resets keys before JSON output:
+
+```csharp
+// app/Commands/CollectionDemo.cs
+using DotBlaze;
+using static DotBlaze.Support.Functions;
+
+namespace Blog.Commands;
+
+public class CollectionDemo : Command
+{
+    public override string Signature => "demo:collection";
+    public override Task<int> Handle()
+    {
+        var original = Collect(new[] { 10, 20, 30 });
+        var report = original.Filter(value => value >= 20)
+            .Map(value => value * 2).Values();
+        if (original.Count != 3 || report.ToJson() != "[40,60]")
+            throw new InvalidOperationException("Unexpected collection report.");
+        Line(report.ToJson());
+        return Task.FromResult(0);
+    }
+}
+```
+
+Run `dotblaze demo:collection`; expected output: `[40,60]`. Without `Values()`, filtered numeric keys can produce a JSON object instead of an array. For large database datasets, apply query predicates before `Get()` rather than loading all rows merely to filter a collection.
+
+<a name="collection-creation-reference"></a>
 
 ## Creating Collections
 

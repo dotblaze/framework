@@ -1,6 +1,7 @@
 # Deployment
 
 - [Introduction](#introduction)
+- [Complete Example: Publish and Smoke-Test](#complete-example)
 - [Server Requirements](#server-requirements)
 - [Building for Production](#building-for-production)
     - [Building Frontend Assets](#building-frontend-assets)
@@ -42,6 +43,8 @@ When you are ready to deploy your DotBlaze application to production, there are 
 
 The compiled CSS and JavaScript in `wwwroot/build` are not committed, so build them before publishing. Use `npm ci` for a clean install from `package-lock.json`:
 
+The template does not ship a lockfile. Run `npm install` once in development and commit the generated `package-lock.json` before using `npm ci` in deployment.
+
 ```shell
 npm ci
 npm run build
@@ -63,7 +66,7 @@ The output contains the compiled application (Razor views are compiled into it),
 
 ## Configuration and Environment
 
-DotBlaze looks for `config/` and `.env` in the **content root**, which for a published app is the current working directory of the process. Always start the app from its own folder (systemd's `WorkingDirectory`, a container's `WORKDIR`).
+Configuration classes are compiled into the application; published apps do not load `config/*.cs` as source files. DotBlaze reads `.env` and resolves relative storage/database paths against the **content root**, normally the published process's working directory. Start the app from its own folder (systemd's `WorkingDirectory`, a container's `WORKDIR`).
 
 The `.env` file is not part of the publish output. In production, either create a `.env` file in the application folder on the server, or (preferably) provide the values as real environment variables, which always take precedence over `.env`. Any config key can also be overridden directly, for example `database__connections__pgsql__host=db.internal`. See [Configuration](configuration.md#environment-configuration).
 
@@ -109,6 +112,8 @@ Restart=always
 RestartSec=5
 User=www-data
 Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=app__debug=false
 
 [Install]
 WantedBy=multi-user.target
@@ -135,6 +140,9 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
     }
 }
 ```
@@ -149,7 +157,7 @@ Environment=ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 
 ### Error Page
 
-Outside the `Development` environment, an unhandled exception returns a `500 | Server Error` page (or `{ "message": "Server Error" }` for JSON requests) without any details. The exception is logged either way. Customize the pages with views in `resources/views/errors` (for example `404.blade.html` or `500.blade.html`), and send exceptions to a service such as Sentry with `Exceptions.Report`. See [Error Handling](errors.md).
+With debugging disabled, an unhandled exception returns a `500 | Server Error` page (or `{ "message": "Server Error" }` for JSON requests) without details. Set `app__debug=false` in production: an explicit `app.debug=true` overrides the environment default. The exception is logged either way. Customize pages in `resources/views/errors` (for example `404.blade.html` or `500.blade.html`), and report exceptions with `Exceptions.Report`. See [Error Handling](errors.md).
 
 <a name="data-protection-keys"></a>
 
@@ -331,3 +339,31 @@ When the application runs on more than one server:
 - Use a database server rather than SQLite.
 - Use the `s3` disk (or another shared disk) instead of `local`/`public` for uploaded files. See [File Storage](filesystem.md).
 - Run migrations once per deployment, from one machine.
+
+- Use a shared session/cache store for authentication state and scheduler locks, and a broadcasting backplane when events originate outside the connected web process.
+
+<a name="complete-example"></a>
+
+## Complete Example: Publish and Smoke-Test
+
+Starting from the [working Blog application](examples.md), build on a machine with the .NET SDK and Node.js. Commit the lockfile created by the first development `npm install`, then run:
+
+```shell
+npm ci
+npm run build
+dotnet publish Blog.csproj -c Release -o publish
+```
+
+Deploy `publish` to the working directory used by the service units above. Provision `APP_KEY`, database credentials, `APP_URL`, `ASPNETCORE_ENVIRONMENT=Production`, and `app__debug=false` through the server's environment. Keep writable database/uploads/key storage outside disposable release directories or mount persistent volumes.
+
+From that published directory, with the same environment as the services:
+
+```shell
+dotnet Blog.dll migrate
+dotnet Blog.dll db:check
+dotnet Blog.dll route:list
+```
+
+Expected: pending migrations apply, model columns match, and the posts routes exist. Restart the web service, workers, and scheduler after deployment. Check `/`, `/login`, one authenticated read, and a form write; static CSS/JS should return 200 and a guest's protected page should redirect to login.
+
+For Nginx/SignalR, retain WebSocket upgrade headers. Accept forwarded headers only from your trusted reverse proxy and keep the Kestrel port private; inspect the effective ASP.NET Core proxy configuration rather than trusting arbitrary client `X-Forwarded-*` values. A local build/test cannot verify the target server's TLS, proxy trust, storage permissions, or external service credentials.

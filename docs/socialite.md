@@ -1,6 +1,7 @@
 # Social Login
 
 - [Introduction](#introduction)
+- [Complete Example: Generated OAuth Login](#complete-example)
 - [Configuration](#configuration)
     - [Microsoft](#microsoft)
 - [Authentication](#authentication)
@@ -118,6 +119,11 @@ if (user.EmailVerifiedAt is null)
     user.EmailVerifiedAt = DateTime.UtcNow;   // the provider verified the address
     await user.Save();
 }
+if (user is ITwoFactorAuthenticatable twoFactor && TwoFactor.Enabled(twoFactor))
+{
+    await TwoFactor.Challenge(twoFactor, remember: true);
+    return RedirectRoute("two-factor.login");
+}
 await Auth.Login(user, remember: true);
 ```
 
@@ -189,3 +195,20 @@ var redirect = await browser.Get("/auth/github/redirect");
 var state = Regex.Match(redirect.Location!, "state=([^&]+)").Groups[1].Value;
 (await browser.Get($"/auth/github/callback?code=abc&state={state}")).AssertRedirect("/posts");
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Generated OAuth Login
+
+Use `dotblaze make:auth` in the [Blog application](examples.md#create-the-application). The generated `SocialiteController` supplies provider allowlisting, missing-email handling, OAuth error handling, user persistence, and the two-factor challenge. Keep those checks when adapting the smaller reference excerpts.
+
+Set the GitHub client ID, client secret, and callback URL read by the existing `config/Services.cs` (see [configuration](#configuration)). Register that **exact** callback URL with GitHub, including scheme, host, port, and `/auth/github/callback`. Then run:
+
+```shell
+dotblaze migrate
+dotblaze serve
+```
+
+Open `/auth/github/redirect` in a browser and authorize the application. Expected: the callback creates or finds the user, then redirects to the application's home or two-factor challenge. An unconfigured provider returns 404; a callback without the matching session state fails. Do not call `Stateless()` to fix a lost browser cookie.
+
+The complete source is [`SocialiteController.cs`](../samples/SampleApp/app/Http/Controllers/SocialiteController.cs); executable provider-response and state checks are in [`SocialiteTest.cs`](../tests/DotBlaze.Tests/SocialiteTest.cs) and [`AuthPackagesTest.cs`](../tests/SampleApp.Tests/AuthPackagesTest.cs). The generated controller's account matching assumes the configured provider has verified the email; custom provider adapters must enforce that contract before returning a usable email.

@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
@@ -8,49 +7,55 @@ using Microsoft.Extensions.Configuration;
 
 namespace DotBlaze.ArtificialIntelligence;
 
-/// <summary>An HTTP gateway for OpenAI Chat Completions and compatible endpoints, without the OpenAI SDK.</summary>
+/// <summary>A native HTTP gateway for the OpenAI Responses API.</summary>
 public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
 {
     public IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null) =>
-        new Client(http, provider, configuration, model, (configuration["driver"] ?? provider) == "openai-compatible");
+        new Client(http, provider, configuration, model);
 
-    sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model, bool compatible)
-        : HttpChatClient(http, provider, config, compatible ? "openai-compatible" : "openai", compatible ? null : "gpt-4.1-mini", model, requireKey: !compatible)
+    sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model)
+        : HttpChatClient(http, provider, config, "openai", "gpt-4.1-mini", model)
     {
+        const string ReasoningId = "dotblaze.openai.responses.reasoningId";
+        const string FunctionId = "dotblaze.openai.responses.functionId";
+
         protected override HttpRequestMessage Request(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
         {
-            if (options.Reasoning?.Output is not null)
-                throw new NotSupportedException("Chat Completions does not support configuring reasoning output.");
-            if (options.TopK is not null && !compatible)
-                throw new NotSupportedException("OpenAI Chat Completions does not support top-k.");
-            var history = new JsonArray();
-            if (!string.IsNullOrEmpty(options.Instructions))
-                history.Add(new JsonObject { ["role"] = "system", ["content"] = options.Instructions });
-            foreach (var message in messages) MapMessage(history, message);
-            var body = new JsonObject { ["model"] = options.ModelId, ["messages"] = history, ["stream"] = stream };
-            if (stream) body["stream_options"] = new JsonObject { ["include_usage"] = true };
-            if (options.MaxOutputTokens is { } max) body[compatible ? "max_tokens" : "max_completion_tokens"] = max;
+            if (options.TopK is not null || options.Seed is not null || options.FrequencyPenalty is not null
+                || options.PresencePenalty is not null || options.StopSequences?.Count > 0)
+                throw new NotSupportedException("OpenAI Responses does not support top-k, seed, frequency/presence penalties, or stop sequences.");
+            var input = new JsonArray();
+            foreach (var message in messages) MapMessage(input, message);
+            var body = new JsonObject
+            {
+                ["model"] = options.ModelId, ["input"] = input, ["stream"] = stream,
+                // DotBlaze owns conversation history; encrypted reasoning allows stateless tool-loop replay.
+                ["store"] = false, ["include"] = new JsonArray("reasoning.encrypted_content"),
+            };
+            if (!string.IsNullOrEmpty(options.Instructions)) body["instructions"] = options.Instructions;
+            if (options.MaxOutputTokens is { } max) body["max_output_tokens"] = max;
             if (options.Temperature is { } temperature) body["temperature"] = temperature;
             if (options.TopP is { } topP) body["top_p"] = topP;
-            if (options.TopK is { } topK) body["top_k"] = topK;
-            if (options.Seed is { } seed) body["seed"] = seed;
-            if (options.FrequencyPenalty is { } frequency) body["frequency_penalty"] = frequency;
-            if (options.PresencePenalty is { } presence) body["presence_penalty"] = presence;
-            if (options.StopSequences?.Count > 0) body["stop"] = Node(options.StopSequences);
-            if (options.Reasoning?.Effort is { } effort)
-                body["reasoning_effort"] = effort == ReasoningEffort.ExtraHigh ? "xhigh" : effort.ToString().ToLowerInvariant();
+            if (options.Reasoning is { } reasoning)
+            {
+                var settings = new JsonObject();
+                if (reasoning.Effort is { } effort)
+                    settings["effort"] = effort == ReasoningEffort.ExtraHigh ? "xhigh" : effort.ToString().ToLowerInvariant();
+                if (reasoning.Output is ReasoningOutput.Summary or ReasoningOutput.Full)
+                    settings["summary"] = reasoning.Output == ReasoningOutput.Summary ? "concise" : "detailed";
+                if (settings.Count > 0) body["reasoning"] = settings;
+            }
             if (options.Tools?.Count > 0)
             {
                 body["tools"] = new JsonArray(Functions(options).Select(t => (JsonNode)new JsonObject
                 {
-                    ["type"] = "function",
-                    ["function"] = new JsonObject { ["name"] = t.Name, ["description"] = t.Description, ["parameters"] = Node(t.JsonSchema) },
+                    ["type"] = "function", ["name"] = t.Name, ["description"] = t.Description,
+                    ["parameters"] = Node(t.JsonSchema), ["strict"] = false,
                 }).ToArray());
                 body["tool_choice"] = options.ToolMode switch
                 {
                     NoneChatToolMode => JsonValue.Create("none"),
-                    RequiredChatToolMode { RequiredFunctionName: { } name } =>
-                        new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name } },
+                    RequiredChatToolMode { RequiredFunctionName: { } name } => new JsonObject { ["type"] = "function", ["name"] = name },
                     RequiredChatToolMode => JsonValue.Create("required"),
                     _ => JsonValue.Create("auto"),
                 };
@@ -58,219 +63,262 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             }
             if (options.ResponseFormat is ChatResponseFormatJson json)
             {
-                body["response_format"] = json.Schema is { } schema
-                    ? new JsonObject
+                var format = json.Schema is { } schema ? new JsonObject
+                {
+                    ["type"] = "json_schema", ["name"] = json.SchemaName ?? "response", ["strict"] = true,
+                    ["schema"] = Node(AIJsonUtilities.TransformSchema(schema, new AIJsonSchemaTransformOptions
                     {
-                        ["type"] = "json_schema",
-                        ["json_schema"] = new JsonObject
-                        {
-                            ["name"] = json.SchemaName ?? "response",
-                            ["schema"] = Node(AIJsonUtilities.TransformSchema(schema, new AIJsonSchemaTransformOptions
-                            {
-                                ConvertBooleanSchemas = true, DisallowAdditionalProperties = true,
-                                RequireAllProperties = true, MoveDefaultKeywordToDescription = true,
-                            })),
-                            ["strict"] = true,
-                        },
-                    }
-                    : new JsonObject { ["type"] = "json_object" };
+                        ConvertBooleanSchemas = true, DisallowAdditionalProperties = true,
+                        RequireAllProperties = true, MoveDefaultKeywordToDescription = true,
+                    })),
+                } : new JsonObject { ["type"] = "json_object" };
+                body["text"] = new JsonObject { ["format"] = format };
             }
-            var request = Post("chat/completions", body);
-            if (!string.IsNullOrWhiteSpace(Key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
+            var request = Post("responses", body);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
             return request;
         }
 
-        void MapMessage(JsonArray messages, ChatMessage message)
+        static void MapMessage(JsonArray input, ChatMessage message)
         {
-            if (message.Role == ChatRole.Tool)
-            {
-                foreach (var content in message.Contents)
-                {
-                    if (content is not FunctionResultContent result)
-                        throw new NotSupportedException("Tool messages must contain FunctionResultContent with a call ID.");
-                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = result.CallId, ["content"] = ResultText(result) });
-                }
-                return;
-            }
-            if (!IsSystem(message) && message.Role != ChatRole.User && message.Role != ChatRole.Assistant)
+            if (!IsSystem(message) && message.Role != ChatRole.User && message.Role != ChatRole.Assistant && message.Role != ChatRole.Tool)
                 throw new NotSupportedException($"Unsupported chat role '{message.Role}'.");
             var parts = new JsonArray();
-            var calls = new JsonArray();
-            var reasoning = new StringBuilder();
+            void Flush()
+            {
+                if (parts.Count == 0) return;
+                input.Add(new JsonObject { ["role"] = message.Role.Value, ["content"] = parts });
+                parts = new JsonArray();
+            }
             foreach (var content in message.Contents)
             {
-                if (content is FunctionCallContent call)
+                switch (content)
                 {
-                    if (message.Role != ChatRole.Assistant) throw new ArgumentException("Function calls belong to assistant messages.");
-                    calls.Add(new JsonObject
-                    {
-                        ["id"] = call.CallId, ["type"] = "function",
-                        ["function"] = new JsonObject { ["name"] = call.Name, ["arguments"] = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>()) },
-                    });
+                    case FunctionCallContent call:
+                        if (message.Role != ChatRole.Assistant) throw new ArgumentException("Function calls belong to assistant messages.");
+                        Flush();
+                        var function = new JsonObject
+                        {
+                            ["type"] = "function_call", ["call_id"] = call.CallId, ["name"] = call.Name,
+                            ["arguments"] = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>()),
+                        };
+                        if (Metadata(call, FunctionId) is { } functionId) function["id"] = functionId;
+                        input.Add(function);
+                        break;
+                    case FunctionResultContent result:
+                        if (message.Role != ChatRole.Tool) throw new ArgumentException("Function results belong to tool messages.");
+                        Flush();
+                        input.Add(new JsonObject { ["type"] = "function_call_output", ["call_id"] = result.CallId, ["output"] = ResultText(result) });
+                        break;
+                    case TextReasoningContent reasoning:
+                        if (Metadata(reasoning, ReasoningId) is not { } reasoningId) break;
+                        Flush();
+                        var item = new JsonObject
+                        {
+                            ["type"] = "reasoning", ["id"] = reasoningId,
+                            ["summary"] = string.IsNullOrEmpty(reasoning.Text) ? new JsonArray()
+                                : new JsonArray(new JsonObject { ["type"] = "summary_text", ["text"] = reasoning.Text }),
+                        };
+                        if (reasoning.ProtectedData is not null) item["encrypted_content"] = reasoning.ProtectedData;
+                        input.Add(item);
+                        break;
+                    default:
+                        if (message.Role == ChatRole.Tool) throw new NotSupportedException("Tool messages must contain FunctionResultContent.");
+                        parts.Add(Part(content));
+                        break;
                 }
-                else if (content is TextReasoningContent thought) reasoning.Append(thought.Text);
-                else parts.Add(Part(content));
             }
-            var mapped = new JsonObject { ["role"] = message.Role.Value };
-            if (message.AuthorName is { } name) mapped["name"] = name;
-            mapped["content"] = parts.Count == 0 ? null
-                : parts.All(p => p!["type"]!.GetValue<string>() == "text") ? JsonValue.Create(string.Concat(parts.Select(p => p!["text"]!.GetValue<string>())))
-                : parts;
-            if (calls.Count > 0) mapped["tool_calls"] = calls;
-            if (compatible && reasoning.Length > 0) mapped["reasoning_content"] = reasoning.ToString();
-            messages.Add(mapped);
+            Flush();
         }
 
         static JsonNode Part(AIContent content) => content switch
         {
-            TextContent text => new JsonObject { ["type"] = "text", ["text"] = text.Text },
+            TextContent text => new JsonObject { ["type"] = "input_text", ["text"] = text.Text },
             DataContent data when data.HasTopLevelMediaType("image") =>
-                new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = data.Uri } },
+                new JsonObject { ["type"] = "input_image", ["image_url"] = data.Uri, ["detail"] = "auto" },
             UriContent uri when uri.HasTopLevelMediaType("image") =>
-                new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = uri.Uri.ToString() } },
-            DataContent data when data.MediaType is "audio/wav" or "audio/mpeg" or "audio/mp3" =>
-                new JsonObject
-                {
-                    ["type"] = "input_audio",
-                    ["input_audio"] = new JsonObject { ["data"] = Convert.ToBase64String(data.Data.Span), ["format"] = data.MediaType == "audio/wav" ? "wav" : "mp3" },
-                },
+                new JsonObject { ["type"] = "input_image", ["image_url"] = uri.Uri.ToString(), ["detail"] = "auto" },
+            HostedFileContent file when file.HasTopLevelMediaType("image") =>
+                new JsonObject { ["type"] = "input_image", ["file_id"] = file.FileId, ["detail"] = "auto" },
+            HostedFileContent file => new JsonObject { ["type"] = "input_file", ["file_id"] = file.FileId },
             DataContent data when !data.HasTopLevelMediaType("audio") =>
-                new JsonObject
-                {
-                    ["type"] = "file",
-                    ["file"] = new JsonObject { ["filename"] = data.Name ?? "document.pdf", ["file_data"] = data.Uri },
-                },
-            HostedFileContent file => new JsonObject { ["type"] = "file", ["file"] = new JsonObject { ["file_id"] = file.FileId } },
-            _ => throw new NotSupportedException($"OpenAI does not support this content: {content.GetType().Name}."),
+                new JsonObject { ["type"] = "input_file", ["filename"] = data.Name ?? "document.pdf", ["file_data"] = data.Uri },
+            UriContent uri when !uri.HasTopLevelMediaType("audio") =>
+                new JsonObject { ["type"] = "input_file", ["file_url"] = uri.Uri.ToString() },
+            _ => throw new NotSupportedException($"OpenAI Responses does not support this input content: {content.GetType().Name}."),
         };
 
-        protected override ChatResponse ParseResponse(JsonElement response)
+        static string? Metadata(AIContent content, string key) =>
+            content.AdditionalProperties?.TryGetValue(key, out var value) == true
+                ? value is JsonElement element ? element.GetString() : value as string : null;
+
+        protected override ChatResponse ParseResponse(JsonElement response) => ReadResponse(response);
+
+        static ChatResponse ReadResponse(JsonElement response, HashSet<string>? sentItems = null,
+            HashSet<(string Id, int Part)>? sentText = null, HashSet<string>? sentReasoning = null)
         {
-            var choices = response.GetProperty("choices");
-            if (choices.GetArrayLength() == 0) throw new JsonException("OpenAI returned no choices.");
-            var choice = choices[0];
-            var message = choice.GetProperty("message");
-            var contents = Text(message);
-            if (message.TryGetProperty("tool_calls", out var calls))
+            AiHttp.ThrowError(response);
+            var output = response.GetProperty("output");
+            if (output.ValueKind != JsonValueKind.Array) throw new JsonException("OpenAI Responses output must be an array.");
+            var tools = output.EnumerateArray().Any(i => String(i, "type") == "function_call");
+            var status = String(response, "status");
+            ChatFinishReason finish;
+            if (status == "completed") finish = tools ? ChatFinishReason.ToolCalls : ChatFinishReason.Stop;
+            else if (status == "incomplete")
             {
-                foreach (var call in calls.EnumerateArray())
+                if (tools) throw new InvalidDataException("OpenAI returned an incomplete tool-call step.");
+                finish = String(response.GetProperty("incomplete_details"), "reason") switch
                 {
-                    if (String(call, "type") != "function") throw new NotSupportedException("Only function tool calls are supported.");
-                    var function = call.GetProperty("function");
-                    using var arguments = JsonDocument.Parse(function.GetProperty("arguments").GetString()!);
-                    contents.Add(new FunctionCallContent(call.GetProperty("id").GetString()!, function.GetProperty("name").GetString()!, Arguments(arguments.RootElement)));
-                }
+                    "max_output_tokens" => ChatFinishReason.Length,
+                    "content_filter" => new ChatFinishReason("content_filter"),
+                    _ => throw new InvalidDataException("OpenAI returned an incomplete response."),
+                };
             }
-            if (message.TryGetProperty("function_call", out var legacy) && legacy.ValueKind != JsonValueKind.Null)
-                throw new NotSupportedException("Legacy function_call responses are not supported. Use an endpoint implementing tool_calls.");
-            return new(new ChatMessage(ChatRole.Assistant, contents) { MessageId = String(response, "id") })
+            else throw new InvalidDataException($"OpenAI response did not complete (status: {status ?? "missing"}).");
+
+            var messages = new List<ChatMessage>();
+            foreach (var item in output.EnumerateArray())
             {
-                ResponseId = String(response, "id"), ModelId = String(response, "model"),
-                CreatedAt = Count(response, "created") is { } created ? DateTimeOffset.FromUnixTimeSeconds(created) : null,
-                FinishReason = Finish(choice.GetProperty("finish_reason").GetString()),
+                if (sentItems?.Contains(item.GetProperty("id").GetString()!) == true) continue;
+                messages.Add(ReadItem(item, sentText, sentReasoning));
+            }
+            return new(messages)
+            {
+                ResponseId = response.GetProperty("id").GetString(), ModelId = String(response, "model"), FinishReason = finish,
+                CreatedAt = Count(response, "created_at") is { } created ? DateTimeOffset.FromUnixTimeSeconds(created) : null,
                 Usage = response.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object ? Usage(usage) : null,
                 RawRepresentation = response.Clone(),
             };
         }
 
-        static List<AIContent> Text(JsonElement message)
+        static ChatMessage ReadItem(JsonElement item, HashSet<(string Id, int Part)>? sentText = null, HashSet<string>? sentReasoning = null)
         {
-            var result = new List<AIContent>();
-            if ((String(message, "reasoning_content") ?? String(message, "reasoning")) is { } reasoning)
-                result.Add(new TextReasoningContent(reasoning));
-            if (message.TryGetProperty("content", out var content) && content.ValueKind != JsonValueKind.Null)
+            var id = item.GetProperty("id").GetString()!;
+            var contents = new List<AIContent>();
+            switch (item.GetProperty("type").GetString())
             {
-                if (content.ValueKind == JsonValueKind.String) result.Add(new TextContent(content.GetString()));
-                else if (content.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var part in content.EnumerateArray())
+                case "message":
+                    if (String(item, "role") != "assistant") throw new JsonException("Expected an assistant output message.");
+                    var parts = item.GetProperty("content");
+                    for (var index = 0; index < parts.GetArrayLength(); index++)
                     {
-                        if (String(part, "type") != "text") throw new NotSupportedException("Unsupported OpenAI response content part.");
-                        result.Add(new TextContent(part.GetProperty("text").GetString()));
+                        if (sentText?.Contains((id, index)) == true) continue;
+                        var part = parts[index];
+                        contents.Add(new TextContent(String(part, "type") switch
+                        {
+                            "output_text" => part.GetProperty("text").GetString(),
+                            "refusal" => part.GetProperty("refusal").GetString(),
+                            _ => throw new NotSupportedException("Unsupported OpenAI Responses message content."),
+                        }));
                     }
-                }
-                else throw new JsonException("OpenAI content must be text or an array of parts.");
+                    break;
+                case "function_call":
+                    if (String(item, "status") is { } status && status != "completed")
+                        throw new InvalidDataException("OpenAI returned an unfinished function call.");
+                    using (var arguments = JsonDocument.Parse(item.GetProperty("arguments").GetString()!))
+                        contents.Add(new FunctionCallContent(item.GetProperty("call_id").GetString()!, item.GetProperty("name").GetString()!, Arguments(arguments.RootElement))
+                        {
+                            AdditionalProperties = new() { [FunctionId] = id },
+                        });
+                    break;
+                case "reasoning":
+                    var summary = sentReasoning?.Contains(id) == true ? "" : string.Concat(item.GetProperty("summary").EnumerateArray().Select(p => p.GetProperty("text").GetString()));
+                    contents.Add(new TextReasoningContent(summary)
+                    {
+                        ProtectedData = String(item, "encrypted_content"), AdditionalProperties = new() { [ReasoningId] = id },
+                    });
+                    break;
+                default:
+                    throw new NotSupportedException($"Unsupported OpenAI Responses output item '{String(item, "type")}'.");
             }
-            if (String(message, "refusal") is { Length: > 0 } refusal) result.Add(new TextContent(refusal));
-            return result;
+            return new(ChatRole.Assistant, contents) { MessageId = id };
         }
 
         protected override async IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            var calls = new SortedDictionary<int, PendingCall>();
-            string? id = null, model = null, reason = null;
-            UsageDetails? usage = null;
+            string? responseId = null, model = null;
+            var sentItems = new HashSet<string>();
+            var sentText = new HashSet<(string Id, int Part)>();
+            var sentReasoning = new HashSet<string>();
+            var deferItems = false;
             await foreach (var data in Events(stream, cancellationToken))
             {
-                id = String(data, "id") ?? id;
-                model = String(data, "model") ?? model;
-                foreach (var choice in data.GetProperty("choices").EnumerateArray())
+                switch (String(data, "type"))
                 {
-                    if (choice.TryGetProperty("index", out var index) && index.GetInt32() != 0) continue;
-                    reason = String(choice, "finish_reason") ?? reason;
-                    if (!choice.TryGetProperty("delta", out var delta)) continue;
-                    var text = Text(delta);
-                    if (text.Count > 0) yield return Update(text, id, model);
-                    if (delta.TryGetProperty("tool_calls", out var toolCalls))
-                    {
-                        foreach (var call in toolCalls.EnumerateArray())
+                    case "response.created":
+                    case "response.in_progress":
+                        var started = data.GetProperty("response");
+                        responseId = String(started, "id") ?? responseId;
+                        model = String(started, "model") ?? model;
+                        break;
+                    case "response.output_item.added":
+                        if (String(data.GetProperty("item"), "type") == "function_call") deferItems = true;
+                        break;
+                    case "response.output_text.delta":
+                    case "response.refusal.delta":
+                        if (deferItems) break;
+                        var textId = data.GetProperty("item_id").GetString()!;
+                        sentText.Add((textId, data.GetProperty("content_index").GetInt32()));
+                        yield return Update([new TextContent(data.GetProperty("delta").GetString())], textId, responseId, model);
+                        break;
+                    case "response.reasoning_summary_text.delta":
+                        if (deferItems) break;
+                        var reasoningId = data.GetProperty("item_id").GetString()!;
+                        sentReasoning.Add(reasoningId);
+                        yield return Update([new TextReasoningContent(data.GetProperty("delta").GetString())
                         {
-                            var position = call.GetProperty("index").GetInt32();
-                            if (position < 0) throw new JsonException("A tool-call index cannot be negative.");
-                            if (!calls.TryGetValue(position, out var pending)) calls.Add(position, pending = new());
-                            if (String(call, "type") is { } type && type != "function") throw new NotSupportedException("Only function tool calls are supported.");
-                            pending.Id.Append(String(call, "id"));
-                            if (call.TryGetProperty("function", out var function))
-                            {
-                                pending.Name.Append(String(function, "name"));
-                                pending.Arguments.Append(String(function, "arguments"));
-                            }
-                        }
-                    }
+                            AdditionalProperties = new() { [ReasoningId] = reasoningId },
+                        }], reasoningId, responseId, model);
+                        break;
+                    case "response.output_item.done":
+                        var item = data.GetProperty("item");
+                        // Release calls only after the terminal response, including any later output items, is valid.
+                        if (String(item, "type") == "function_call") deferItems = true;
+                        if (deferItems) break;
+                        var message = ReadItem(item, sentText, sentReasoning);
+                        sentItems.Add(message.MessageId!);
+                        yield return Update(message.Contents, message.MessageId, responseId, model);
+                        break;
+                    case "response.completed":
+                    case "response.incomplete":
+                    case "response.failed":
+                        var response = ReadResponse(data.GetProperty("response"), sentItems, sentText, sentReasoning);
+                        foreach (var result in response.Messages)
+                            yield return Update(result.Contents, result.MessageId, response.ResponseId, response.ModelId);
+                        var final = Update(response.Usage is null ? [] : [new UsageContent(response.Usage)], null, response.ResponseId, response.ModelId);
+                        final.FinishReason = response.FinishReason;
+                        final.CreatedAt = response.CreatedAt;
+                        yield return final;
+                        yield break;
+                    case "response.content_part.added":
+                    case "response.content_part.done":
+                    case "response.output_text.done":
+                    case "response.output_text.annotation.added":
+                    case "response.refusal.done":
+                    case "response.reasoning_summary_part.added":
+                    case "response.reasoning_summary_part.done":
+                    case "response.reasoning_summary_text.done":
+                    case "response.function_call_arguments.delta":
+                    case "response.function_call_arguments.done":
+                        break;
+                    default:
+                        throw new NotSupportedException($"Unsupported OpenAI Responses stream event '{String(data, "type")}'.");
                 }
-                if (data.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object) usage = Usage(counts);
             }
-            if (reason is null) throw new InvalidDataException("The OpenAI stream ended without a finish reason.");
-            var contents = new List<AIContent>();
-            foreach (var call in calls.Values)
-            {
-                if (call.Id.Length == 0 || call.Name.Length == 0) throw new InvalidDataException("OpenAI returned an incomplete tool call.");
-                using var arguments = JsonDocument.Parse(call.Arguments.ToString());
-                contents.Add(new FunctionCallContent(call.Id.ToString(), call.Name.ToString(), Arguments(arguments.RootElement)));
-            }
-            if (usage is not null) contents.Add(new UsageContent(usage));
-            var final = Update(contents, id, model);
-            final.FinishReason = Finish(reason);
-            yield return final;
+            throw new InvalidDataException("The OpenAI Responses stream ended before a terminal response.");
         }
 
-        static ChatResponseUpdate Update(IList<AIContent> contents, string? id, string? model) => new(ChatRole.Assistant, contents)
+        static ChatResponseUpdate Update(IList<AIContent> contents, string? messageId, string? responseId, string? model) => new(ChatRole.Assistant, contents)
         {
-            MessageId = id, ResponseId = id, ModelId = model,
-        };
-
-        static ChatFinishReason Finish(string? reason) => reason switch
-        {
-            "stop" => ChatFinishReason.Stop,
-            "tool_calls" => ChatFinishReason.ToolCalls,
-            "length" => ChatFinishReason.Length,
-            null => throw new JsonException("OpenAI did not return a finish reason."),
-            _ => new(reason),
+            MessageId = messageId, ResponseId = responseId, ModelId = model,
         };
 
         static UsageDetails Usage(JsonElement counts) => new()
         {
-            InputTokenCount = Count(counts, "prompt_tokens"), OutputTokenCount = Count(counts, "completion_tokens"),
+            InputTokenCount = Count(counts, "input_tokens"), OutputTokenCount = Count(counts, "output_tokens"),
             TotalTokenCount = Count(counts, "total_tokens"),
-            CachedInputTokenCount = counts.TryGetProperty("prompt_tokens_details", out var input) && input.ValueKind == JsonValueKind.Object ? Count(input, "cached_tokens") : null,
-            ReasoningTokenCount = counts.TryGetProperty("completion_tokens_details", out var output) && output.ValueKind == JsonValueKind.Object ? Count(output, "reasoning_tokens") : null,
+            CachedInputTokenCount = counts.TryGetProperty("input_tokens_details", out var input) && input.ValueKind == JsonValueKind.Object ? Count(input, "cached_tokens") : null,
+            ReasoningTokenCount = counts.TryGetProperty("output_tokens_details", out var output) && output.ValueKind == JsonValueKind.Object ? Count(output, "reasoning_tokens") : null,
         };
-
-        sealed class PendingCall
-        {
-            public StringBuilder Id { get; } = new();
-            public StringBuilder Name { get; } = new();
-            public StringBuilder Arguments { get; } = new();
-        }
     }
 }

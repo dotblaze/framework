@@ -1,6 +1,7 @@
 # Package Development
 
 - [Introduction](#introduction)
+- [Complete Example: A Discoverable Package Command](#complete-example)
 - [Creating a Package](#creating-a-package)
     - [Discovery](#discovery)
 - [Service Providers](#service-providers)
@@ -15,6 +16,60 @@
 - [Testing a Package](#testing-a-package)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example: A Discoverable Package Command
+
+Create a sibling `Acme.Courier` class-library project and use the [package project file](#creating-a-package) below, with the same DotBlaze version as the consuming app. Delete its generated empty `Class1.cs`; use this as the package's complete source (an alternative to the extended provider illustration):
+
+```csharp
+// Acme.Courier/CourierPackage.cs
+using DotBlaze;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: DotBlazePackage]
+
+namespace Acme.Courier;
+
+public sealed class CourierClient(IConfiguration config)
+{
+    public string Greeting => config["courier:greeting"] ?? "Hello";
+}
+
+public sealed class CourierServiceProvider : Provider
+{
+    public override void Register(IServiceCollection services, IConfiguration config)
+    {
+        MergeConfig(config, "courier", new { greeting = "Hello" });
+        services.AddSingleton<CourierClient>();
+    }
+}
+
+public sealed class CourierHelloCommand(CourierClient client) : Command
+{
+    public override string Signature => "courier:hello {name=world}";
+    public override Task<int> Handle()
+    {
+        Line($"{client.Greeting}, {Argument("name")}.");
+        return Task.FromResult(0);
+    }
+}
+```
+
+From the parent directory containing `Blog` and `Acme.Courier`:
+
+```shell
+dotnet add Blog reference Acme.Courier/Acme.Courier.csproj
+dotnet build Blog
+```
+
+Then, from `Blog`, run `dotblaze courier:hello Ada`. Expected: `Hello, Ada.` with no manual provider registration. Setting `courier__greeting=Welcome` before startup changes it to `Welcome, Ada.`. Without the assembly attribute, the package's commands/providers are not discovered.
+
+The [repository test package](../tests/DotBlaze.TestPackage/CourierPackage.cs) extends this pattern with a model and migration. Its [package tests](../tests/DotBlaze.Tests/PackageTest.cs) verify discovery, config overrides, commands, migrations, and translations.
+
+<a name="packages-introduction"></a>
 
 ## Introduction
 
@@ -40,7 +95,7 @@ Create a class library that references DotBlaze and the ASP.NET Core shared fram
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="DotBlaze" Version="0.1.0" />
+    <PackageReference Include="DotBlaze" Version="0.2.0" />
   </ItemGroup>
 
 </Project>
@@ -73,6 +128,10 @@ A [service provider](providers.md) is the package's entry point. Providers in a 
 
 ```csharp
 using DotBlaze;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Route = DotBlaze.Route;
 
 namespace Acme.Courier;
 
@@ -91,6 +150,8 @@ public sealed class CourierServiceProvider : Provider
     }
 }
 ```
+
+Keep the package version aligned with the consuming application. `CourierClient` and `CourierStatusController` are package-owned types; a complete executable package containing services, a command, migrations, views, and translations is linked in the [complete example](#complete-example).
 
 <a name="resources"></a>
 

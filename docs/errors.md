@@ -1,6 +1,7 @@
 # Error Handling
 
 - [Introduction](#introduction)
+- [Complete Example: Known HTTP Failure](#complete-example)
 - [Configuration](#configuration)
 - [Handling Exceptions](#handling-exceptions)
     - [Reporting Exceptions](#reporting-exceptions)
@@ -302,3 +303,31 @@ Exceptions outside of requests go through the same reporting: report callbacks, 
 
 - **Queued jobs:** each failed attempt is reported. A failure that will be retried is logged as a warning, and the final failure at the exception's level (`Error` by default). See [Queues](queues.md#dealing-with-failed-jobs).
 - **Scheduled tasks:** a failing task is reported and the other tasks keep running. See [Task Scheduling](scheduling.md).
+
+<a name="complete-example"></a>
+
+## Complete Example: Known HTTP Failure
+
+Create this controller in the [Blog template](examples.md#sample-conventions):
+
+```csharp
+// app/Http/Controllers/ErrorDemoController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class ErrorDemoController : BaseController
+{
+    public IActionResult Show() =>
+        throw new HttpException(409, "The example operation is already complete.");
+}
+```
+
+Add `Route.Get<Blog.Controllers.ErrorDemoController>("/error-demo", c => c.Show);` inside `Web.Map()`. Run `dotblaze serve`; a browser receives a 409 error page, while a request with `Accept: application/json` receives:
+
+```json
+{"message":"The example operation is already complete."}
+```
+
+The status remains 409 in both cases. For unexpected errors in production, set `app__debug=false` and use a generic client message while retaining server-side reporting. Custom error views must not render `Model.InnerException`; the [complete blog test](examples.md#automated-http-tests) demonstrates expected 403, 404, 419, and validation failures without converting them into successful responses.

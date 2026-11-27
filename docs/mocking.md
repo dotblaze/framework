@@ -1,6 +1,7 @@
 # Fakes
 
 - [Introduction](#introduction)
+- [Complete Example: Failed HTTP Response](#complete-example)
     - [Where Fakes Apply](#where-fakes-apply)
 - [Queue Fake](#queue-fake)
 - [Event Fake](#event-fake)
@@ -175,10 +176,43 @@ Config.Set("queue.retry", "5");
 Assert.Equal(5, Config.Get("queue.retry", 3));
 ```
 
-The same rules apply as for the built-in fakes: call it in the test method, and it does not reach requests served by `WebApplicationFactory`. Services you inject through constructors are not affected by `Facade.Swap`.
+The same async-flow rules apply as for built-in fakes: call it directly in the test method. DotBlaze's `TestApp` preserves the test execution context for its HTTP requests; a plain `WebApplicationFactory` does not automatically provide that behavior. Services injected through constructors are not affected by `Facade.Swap`.
 
 <a name="not-yet-available"></a>
 
 ## Not Yet Available
 
 There is no fake for `Gate` (as in Laravel, test authorization with `Gate.ForUser(user)` and real policies). `Mail.Fake()`, `Notification.Fake()`, and `Cache.Fake()` are described with their features: [Mail](mail.md#testing-mail), [Notifications](notifications.md#testing-notifications), and [Cache](cache.md#testing).
+
+<a name="complete-example"></a>
+
+## Complete Example: Failed HTTP Response
+
+Add this complete test to the [Blog test project](examples.md#automated-http-tests). It makes no network request and needs no database:
+
+```csharp
+// Blog.Tests/HttpFailureTest.cs
+using DotBlaze;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class HttpFailureTest
+{
+    [Fact]
+    public async Task A_failed_status_is_explicitly_promoted_to_an_exception()
+    {
+        Http.Fake(new()
+        {
+            ["service.example.test/profile"] = Http.Response(new { message = "Unavailable" }, 503),
+        });
+        var response = await Http.Get("https://service.example.test/profile");
+        Assert.Equal(503, response.Status);
+        Assert.Throws<HttpRequestException>(() => response.Throw());
+        Http.AssertSentCount(1);
+        Http.AssertSent(request => request.Url == "https://service.example.test/profile");
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~HttpFailureTest`. Match the exact expected URL in assertions: an unmatched `Http.Fake` request returns an empty 200, so a test that checks only “no exception” can hide a typo. A strict AI fake behaves differently and rejects unscripted requests; see [AI testing](ai-sdk.md#offline-example).

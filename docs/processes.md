@@ -1,6 +1,7 @@
 # Processes
 
 - [Introduction](#introduction)
+- [Complete Example: Process Self-Check](#complete-example)
 - [Invoking Processes](#invoking-processes)
     - [Process Options](#process-options)
     - [Process Output](#process-output)
@@ -71,10 +72,17 @@ await Process.Run("npm run build", (type, line) => Log.Info("{Type}: {Line}", ty
 `Start` does not wait for the process:
 
 ```csharp
-var process = Process.Start("php artisan queue:work");
-// ... other work
+var process = Process.Forever().Start("dotnet Blog.dll queue:work");
+// When the owning application decides to stop its worker:
 if (process.Running()) process.Kill();
-var result = await process.Wait();
+try
+{
+    var result = await process.Wait();
+}
+catch (OperationCanceledException)
+{
+    // Kill cancels the wait; it does not return a successful ProcessResult.
+}
 ```
 
 <a name="testing"></a>
@@ -97,3 +105,38 @@ processes.AssertRan(p => p.Command == "npm run build" && p.Directory == "/var/ww
 processes.AssertNotRan("rm -rf /");
 processes.AssertRanTimes("git pull", 1);
 ```
+
+<a name="complete-example"></a>
+
+## Complete Example: Process Self-Check
+
+Create this command in a [Blog application](examples.md#sample-conventions):
+
+```csharp
+// app/Commands/ProcessDemo.cs
+using DotBlaze;
+using Process = DotBlaze.Process;
+
+namespace Blog.Commands;
+
+public class ProcessDemo : Command
+{
+    public override string Signature => "demo:process";
+
+    public override async Task<int> Handle()
+    {
+        var fake = Process.Fake(new()
+        {
+            ["dotnet --version"] = Process.Result("10.0.100\n"),
+        });
+        var result = await Process.Timeout(10).Run("dotnet", ["--version"]);
+        if (!result.Successful() || result.Output().Trim() != "10.0.100")
+            throw new InvalidOperationException("Unexpected process result.");
+        fake.AssertRanTimes("dotnet --version", 1);
+        Line(result.Output().Trim());
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:process`: the fake prints `10.0.100` without starting a child process. Remove the fake to query the actual installed SDK; then expect its installed version rather than this scripted value. Use argument arrays for variable input, `Throw()` when a nonzero exit should fail the caller, and handle cancellation separately from an ordinary unsuccessful exit.

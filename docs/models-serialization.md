@@ -1,6 +1,7 @@
 # Models: Serialization
 
 - [Introduction](#introduction)
+- [Complete Example: Verify Hidden Fields](#complete-example)
 - [Serializing Models](#serializing-models)
     - [Serializing to JSON](#serializing-to-json)
     - [Returning Models From Controllers](#returning-models-from-controllers)
@@ -134,3 +135,38 @@ var json = JsonSerializer.Serialize(await Post.All(), ModelJson.Options);
 
 > [!NOTE]
 > These rules only affect JSON output. Queued jobs and events serialize models differently: they store just the model's id and fetch the model again when the job runs, see [Queues](queues.md#models-in-job-payloads).
+
+<a name="complete-example"></a>
+
+## Complete Example: Verify Hidden Fields
+
+Use the template's `User` and the [Blog test project](examples.md#automated-http-tests). No database is needed to verify serialization of an unsaved model:
+
+```csharp
+// Blog.Tests/SerializationTest.cs
+using System.Text.Json;
+using Blog.Models;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class SerializationTest
+{
+    [Fact]
+    public void Password_and_two_factor_secrets_are_not_in_json()
+    {
+        var user = new User
+        {
+            Name = "Ada", Email = "ada@example.test", Password = "private-hash",
+            TwoFactorSecret = "private-secret", RememberToken = "private-token",
+        };
+        using var json = JsonDocument.Parse(user.ToJson());
+        Assert.Equal("Ada", json.RootElement.GetProperty("name").GetString());
+        Assert.False(json.RootElement.TryGetProperty("password", out _));
+        Assert.False(json.RootElement.TryGetProperty("twoFactorSecret", out _));
+        Assert.False(json.RootElement.TryGetProperty("rememberToken", out _));
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~SerializationTest`. Expected: one passing test. Inspect property names rather than searching the JSON string for a password value. `MakeVisible("Password")` overrides this protection for that instance; it is an explicit capability, not a normal API-response pattern.

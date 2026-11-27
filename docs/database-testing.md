@@ -1,6 +1,7 @@
 # Database Testing
 
 - [Introduction](#introduction)
+- [Complete Example: Foreign-Key Behavior](#complete-example)
 - [Resetting the Database](#resetting-the-database)
 - [Creating Test Data](#creating-test-data)
 - [Running Seeders](#running-seeders)
@@ -109,3 +110,41 @@ while (await worker.RunNext("default")) { }
 ```
 
 Jobs that fail permanently end up in `failed_jobs`, which you can check with `AssertDatabaseHas("failed_jobs", ...)`. To check that a job was dispatched without running it, use [`Queue.Fake()`](mocking.md#queue-fake).
+
+<a name="complete-example"></a>
+
+## Complete Example: Foreign-Key Behavior
+
+This uses exactly the [walkthrough's model and migration](examples.md#model-and-migration), which declare cascading deletion. It does not require a post factory or an inverse `User.Posts` navigation.
+
+```csharp
+// Blog.Tests/CascadeTest.cs
+using Blog.Models;
+using DotBlaze.Testing;
+using Xunit;
+
+namespace Blog.Tests;
+
+public class CascadeTest
+{
+    [Fact]
+    public async Task Deleting_the_author_removes_their_posts()
+    {
+        using var app = new TestApp<Program>();
+        await app.RefreshDatabase();
+        var user = await app.Run(() => User.Factory().Create());
+        var post = await app.Run(async () =>
+        {
+            var value = new Post { UserId = user.Id, Title = "Owned post", Body = "Body" };
+            await value.Save();
+            return value;
+        });
+        await app.AssertModelExists(post);
+        await app.Run(() => user.Delete());
+        await app.AssertModelMissing(user);
+        await app.AssertModelMissing(post);
+    }
+}
+```
+
+Run `dotnet test Blog.Tests --filter FullyQualifiedName~CascadeTest` after creating the [test project](examples.md#automated-http-tests). Expected: one passing test against isolated SQLite. It verifies the migration's foreign key, not application-level deletion callbacks.

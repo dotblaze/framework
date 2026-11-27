@@ -1,6 +1,7 @@
 # Views
 
 - [Introduction](#introduction)
+- [Complete Example: Typed View](#complete-example)
 - [Creating and Rendering Views](#creating-and-rendering-views)
     - [View Locations](#view-locations)
     - [Passing Data to Views](#passing-data-to-views)
@@ -258,4 +259,43 @@ Components are a tag helper; the application template enables it in `resources/v
 It also renders [live component tags](live.md#rendering-components) (`<live:counter />`). Because it looks at every element, Razor's rule for tag helpers applies to every tag: C# directly inside a tag (`<button @(disabled ? "disabled" : "")>`) is not allowed. Write it as an attribute value instead: `<button disabled="@disabled">` (as in plain Razor, `false` and `null` leave the attribute out and `true` writes `disabled="disabled"`). To exclude one element, prefix it with `!`: `<!button ...>`.
 
 For components with C# logic of their own, ASP.NET Core's view components (`<vc:name>`) and tag helpers are available as usual.
+
+<a name="complete-example"></a>
+
+## Complete Example: Typed View
+
+In the [Blog template](examples.md#sample-conventions), add:
+
+```csharp
+// app/Http/Controllers/GuideController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class GuideController : BaseController
+{
+    public IActionResult Show() =>
+        View(model: new[] { "Install the template", "Run migrations", "Build a feature" });
+}
+```
+
+Add `Route.Get<Blog.Controllers.GuideController>("/guide", c => c.Show);` inside `Web.Map()`. Create:
+
+```html
+<!-- resources/views/guide/Show.blade.html -->
+@model string[]
+@extends('layouts.app')
+@section('title', "Application guide")
+@section('content')
+    <h1>Application guide</h1>
+    <ol>
+        @foreach (var step in Model)
+            <li>{{ step }}</li>
+        @endforeach
+    </ol>
+@endsection
+```
+
+Run `dotnet build` and `dotblaze serve`; `/guide` shows the three steps inside the generated layout. The filename, controller name, action, and model type must agree. `_ViewImports.cshtml` and `_ViewStart.cshtml` remain Razor even when your page is Blade. The [blog views](examples.md#blade-views) extend this to forms, validation, authorization, and flash messages.
 

@@ -1,6 +1,7 @@
 # Blade Templates
 
 - [Introduction](#introduction)
+- [Complete Example and Syntax Boundaries](#complete-example)
     - [How Blade Views Are Compiled](#how-blade-views-are-compiled)
     - [Blade and Razor Side by Side](#blade-and-razor-side-by-side)
     - [Editor Support](#editor-support)
@@ -31,6 +32,36 @@
 - [Differences From Laravel](#differences-from-laravel)
 
 <a name="introduction"></a>
+
+<a name="complete-example"></a>
+
+## Complete Example and Syntax Boundaries
+
+Build the [typed controller/view example](views.md#complete-example), then the [complete blog forms](examples.md#blade-views). Both include file paths, model types, route registration, and the generated layout requirements.
+
+Use the syntax matching the file extension:
+
+| Operation | `.blade.html` | `.cshtml` |
+|---|---|---|
+| Escaped text | `{{ Model.Title }}` | `@Model.Title` |
+| Named route | `{{ Route('posts.index') }}` | `@Route("posts.index")` |
+| Old input | `{{ Old('Title') }}` | `@Old("Title")` |
+| CSRF field | `@csrf` | `@Csrf()` |
+| PUT field | `@method('PUT')` | `@Method("PUT")` |
+| Framework HTML helper | `{{ Live.Scripts() }}` | `@Live.Scripts()` |
+| Loop | `@foreach (...) ... @endforeach` | `@foreach (...) { ... }` |
+
+For example, inside the walkthrough's Blade form:
+
+```html
+<label for="title">Title</label>
+<input id="title" name="Title" value="{{ Old('Title', Model.Title) }}" />
+<p role="alert">{{ Error('Title') }}</p>
+```
+
+Run `dotnet build` to compile templates, then submit an invalid form and inspect the rendered page. A successful build alone cannot prove that a Razor-style helper accidentally pasted into Blade was evaluated: unknown `@...` text may remain literal. Verify the final HTML contains real URLs and `__RequestVerificationToken`, not helper source text.
+
+<a name="blade-introduction"></a>
 
 ## Introduction
 
