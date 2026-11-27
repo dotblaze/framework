@@ -44,7 +44,7 @@ public class EventDemo : Command
 }
 ```
 
-Run `dotblaze demo:event` in a [Blog application](examples.md#sample-conventions). The fake checks dispatch and suppresses listeners. For real listener execution, remove the fake/assertion and add a `Listener<DocumentPreviewed>` class whose `Handle` logs the document ID; application listeners are discovered automatically. The complete real event/listener flow is in [`PostCreated.cs`](../samples/SampleApp/app/Events/PostCreated.cs) and the [sample application's listeners](../samples/SampleApp/app/Listeners).
+Run `dotblaze demo:event` in a [Blog application](examples.md#sample-conventions). The fake checks dispatch and suppresses listeners. For real listener execution, remove the fake/assertion and add a `Listener<DocumentPreviewed>` class whose `Handle` logs the document ID; application listeners are discovered automatically. See the complete broadcast event in [`PostCreated.cs`](../samples/SampleApp/app/Events/PostCreated.cs) and real queued-listener execution in [`QueueAdvancedTest.cs`](../tests/DotBlaze.Tests/QueueAdvancedTest.cs).
 
 <a name="introduction"></a>
 

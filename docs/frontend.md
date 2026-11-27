@@ -77,7 +77,7 @@ Alpine.js is loaded on every page by the layout, so you can add behaviour direct
 ```
 
 > [!WARNING]
-> Razor treats `@` as the start of C# code, so Alpine's `@click` shorthand must be escaped as `@@click` in a `.cshtml` file. The template uses the long form, `x-on:click`, which needs no escaping.
+> Razor treats `@` as the start of C# code, so Alpine's `@click` shorthand must be escaped as `@@click` in a `.cshtml` file. The long form, `x-on:click`, needs no escaping in either Razor or Blade.
 
 <a name="including-assets-in-views"></a>
 

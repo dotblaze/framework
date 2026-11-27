@@ -139,6 +139,6 @@ public async Task<IActionResult> Update(Post post, PostRequest request)
 | `$fillable` | `[Fillable]` on `Title` and `Body`. |
 | Policy | `PostPolicy : Policy<Post>` with `Update(User, Post)`. |
 | `redirect()->route()->with()` | `RedirectRoute(...).With(...)`. |
-| `@csrf` and `@method('PUT')` | `@Csrf()` and `@Method("PUT")` in the form. |
+| `@csrf` and `@method('PUT')` | The same directives in Blade; `@Csrf()` and `@Method("PUT")` in Razor. |
 
 Compile-time types replace PHP's dynamic properties; `Task` methods must be awaited. The walkthrough's test checks both the successful update and a different user's forbidden update, so copying the syntax also preserves the authorization behavior.

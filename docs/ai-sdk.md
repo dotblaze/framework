@@ -961,7 +961,14 @@ public async Task Stream(AssistantRequest request)
 }
 ```
 
-Register it as a POST with `auth` and the same throttle/CSRF protection. A fetch client must send the form token and consume the `text/event-stream` response; cancelling that request propagates to generation. This action does not use `ConversationId`. Remembered streams require full enumeration before the completed turn is stored.
+Register it inside `Web.Map()`:
+
+```csharp
+Route.Post<Blog.Controllers.AssistantController>("/assistant/stream", c => c.Stream)
+    .Name("assistant.stream").Middleware("auth", "throttle:10,1,assistant");
+```
+
+A fetch client must send the form token and consume the `text/event-stream` response; cancelling that request propagates to generation. This action does not use `ConversationId`. Remembered streams require full enumeration before the completed turn is stored.
 
 For queued agents, declare tools on the agent class, dispatch onto an explicit queue, and run `dotblaze queue:work --connection=database --queue=ai`. A separate worker needs the same provider configuration and database; broadcasts also need the backplane described in [broadcasting](broadcasting.md).
 

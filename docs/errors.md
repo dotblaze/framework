@@ -279,7 +279,7 @@ For JSON requests the response is `{ "message": "..." }`. For a 500 error the me
 To customize the page for a status, create `resources/views/errors/{status}`, as a Blade (`404.blade.html`) or Razor (`404.cshtml`) view. Its model is the `HttpException`:
 
 ```html
-@* resources/views/errors/404.blade.html *@
+{{-- resources/views/errors/404.blade.html --}}
 @model HttpException
 @extends('layouts.app')
 
