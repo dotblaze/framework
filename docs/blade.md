@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
     - [How Blade Views Are Compiled](#how-blade-views-are-compiled)
     - [Blade and Razor Side by Side](#blade-and-razor-side-by-side)
+    - [Editor Support](#editor-support)
 - [Displaying Data](#displaying-data)
     - [Unescaped Data](#unescaped-data)
     - [Blade and JavaScript Frameworks](#blade-and-javascript-frameworks)
@@ -78,6 +79,25 @@ One application can mix both kinds of views. `post/Index.blade.html` and `auth/L
 A view must be one or the other: having both `Show.blade.html` and `Show.cshtml` in the same folder is a build error (`BLADE002`).
 
 Blade views need `_ViewImports.cshtml` to declare `@inherits DotBlaze.DotBlazePage<TModel>`, as the template's does. Their `@model`, `@using`, and `@inject` lines are Razor's directives and work unchanged.
+
+<a name="editor-support"></a>
+
+### Editor Support
+
+In **VS Code**, install the [Laravel Blade Snippets](https://marketplace.visualstudio.com/items?itemName=onecentlin.laravel-blade) extension (`onecentlin.laravel-blade`) and map `.blade.html` files to its `blade` language. The application template and this repository already include the setting in `.vscode/settings.json`, and VS Code offers the extension from `.vscode/extensions.json`:
+
+```json
+{
+  "files.associations": { "*.blade.html": "blade" },
+  "emmet.includeLanguages": { "blade": "html" },
+  "tailwindCSS.includeLanguages": { "blade": "html" },
+  "[blade]": { "editor.formatOnSave": false }
+}
+```
+
+Directives, echoes, and HTML are highlighted, and Emmet and Tailwind class completion work. The extension highlights the expressions inside `{{ }}` as PHP, which works well for C# property access and strings, but there is no C# IntelliSense inside Blade views; use a Razor view where you want it. Blade formatters (such as `blade-formatter`) expect PHP, so formatting on save is turned off for Blade files.
+
+In **JetBrains Rider**, add `*.blade.html` to the Blade file type (Settings → Editor → File Types) if the Blade plugin is installed, or to HTML otherwise.
 
 <a name="displaying-data"></a>
 
