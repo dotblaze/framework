@@ -91,6 +91,7 @@ public class BladeCompilerTest
     [InlineData("@section(name)x@endsection", 1, "The section name must be a string literal, like \"scripts\".")]
     [InlineData("\n\n  {{ x", 3, "Unclosed echo: expected }}.")]
     [InlineData("@if", 1, "@if needs arguments: @if(...).")]
+    [InlineData("@if (a)\nyes@endif", 1, "@if is never closed (expected @endif). Note: an @ right after a letter or digit is text, so put a space or line break before @endif.")]
     public void Reports_errors_with_line_numbers(string blade, int line, string message)
     {
         var e = Assert.Throws<BladeException>(() => Compile(blade));

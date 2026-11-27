@@ -58,6 +58,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Validation](validation.md) | `FormRequest` | `FormRequest<TSelf>` |
 | [Views](views.md) | `view('welcome')` | `View("welcome")` (Blade or Razor) |
 | [Blade Templates](blade.md) | `@foreach ($posts as $post) {{ $post->title }} @endforeach` | `@foreach (var post in Model.Posts) {{ post.Title }} @endforeach` |
+| [Rendering Blade Strings](blade.md#rendering-templates-from-strings) | `Blade::render($template, ['user' => $user])` | `BladeTemplate.Compile(template).Render(new { user })` (sandboxed) |
 | [API Tokens](api-tokens.md) (Sanctum) | `$user->createToken('api')` | `await user.CreateToken("api")` |
 | [Broadcasting](broadcasting.md) | `broadcast(new OrderShipped($order))->toOthers()` | `await Broadcast.Send(new OrderShipped(order)).ToOthers()` |
 | [Private & Presence Channels](broadcasting.md#authorizing-channels) | `Broadcast::channel('orders.{id}', ...)` | `Broadcast.Channel("orders.{id}", ...)` |

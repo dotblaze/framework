@@ -69,6 +69,17 @@ public sealed class MailMessage
     public MailMessage Html(string html) { HtmlBody = html; return this; }
     public MailMessage Text(string text) { TextBody = text; return this; }
 
+    /// <summary>
+    /// Render a <see cref="BladeTemplate"/> from a string (one stored in the database, say) as the HTML body, and the
+    /// optional subject template as plain text. Templates run in a sandbox, so users may edit them.
+    /// </summary>
+    public MailMessage Template(string body, object? data = null, string? subject = null)
+    {
+        HtmlBody = BladeTemplate.Compile(body).Render(data);
+        if (subject != null) SubjectText = BladeTemplate.Compile(subject).RenderText(data);
+        return this;
+    }
+
     public MailMessage From(string address, string? name = null) { FromAddress = new(address, name); return this; }
     public MailMessage To(object recipients) { ToList.AddRange(MailAddress.From(recipients)); return this; }
     public MailMessage Cc(object recipients) { CcList.AddRange(MailAddress.From(recipients)); return this; }

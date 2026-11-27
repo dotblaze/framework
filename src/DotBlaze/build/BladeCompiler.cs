@@ -94,7 +94,7 @@ namespace DotBlaze.Build
             if (blocks.Count > 0)
             {
                 var open = blocks[blocks.Count - 1];
-                throw Error($"@{open.Kind} is never closed (expected @{EndOf(open.Kind)}).", open.At);
+                throw Error($"@{open.Kind} is never closed (expected @{EndOf(open.Kind)})." + Hint(EndOf(open.Kind)), open.At);
             }
 
             // Blade semantics: a view without @extends has no layout, even if _ViewStart sets one.
@@ -487,7 +487,7 @@ namespace DotBlaze.Build
             var top = Top;
             if (top == null || Array.IndexOf(kinds, top.Kind) < 0)
                 throw Error(top == null
-                    ? $"{directive} without an open @{kinds[0]}."
+                    ? $"{directive} without an open @{kinds[0]}." + Hint(kinds[0])
                     : $"{directive} found, but @{top.Kind} (line {LineOf(top.At)}) is still open.", at);
             return top;
         }
@@ -500,6 +500,11 @@ namespace DotBlaze.Build
             else if (emit) o.Append("</text>}");
             return block;
         }
+
+        /// <summary>A hint when the directive appears right after a letter, where it is plain text (like an email address).</summary>
+        string Hint(string directive) => Regex.IsMatch(src, @"\w@" + directive + @"\b")
+            ? $" Note: an @ right after a letter or digit is text, so put a space or line break before @{directive}."
+            : "";
 
         static string EndOf(string kind) => kind switch
         {

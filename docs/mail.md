@@ -7,6 +7,7 @@
 - [Writing Mailables](#writing-mailables)
     - [Mail Messages](#mail-messages)
     - [Razor Views](#razor-views)
+    - [Templates From the Database](#templates-from-the-database)
     - [Attachments](#attachments)
 - [Sending Mail](#sending-mail)
     - [Queueing Mail](#queueing-mail)
@@ -136,7 +137,34 @@ public override MailMessage ToMail(object notifiable) => new MailMessage()
 </html>
 ```
 
-Views need the web application (Razor); in code that only uses DotBlaze's core services, use lines or `Html(...)`.
+Views need the web application (Razor); in code that only uses DotBlaze's core services, use lines or `Html(...)`. A [Blade view](blade.md) (`mail/post-published.blade.html`) works the same way.
+
+<a name="templates-from-the-database"></a>
+
+### Templates From the Database
+
+When users or administrators edit email templates (stored in a table, say), render them with `Template(body, data, subject)`. The body and subject are [string templates](blade.md#rendering-templates-from-strings): Blade syntax that runs in a sandbox, so a template can show the data you pass but cannot run code.
+
+```csharp
+public class OrderPaidMail(EmailTemplate template, Order order, User user) : Mailable
+{
+    public override MailMessage Build() =>
+        new MailMessage().Template(template.Body, new { user, order }, subject: template.Subject);
+}
+
+var template = await EmailTemplate.Query().Where(t => t.Key == "order-paid").First();
+await Mail.To(user).Send(new OrderPaidMail(template!, order, user));
+```
+
+```html
+<p>Hi {{ user.Name }},</p>
+<p>We received your payment for order {{ order.Number }} ({{ order.Total | number(2) }}).</p>
+@foreach (var line in order.Lines)
+    <p>{{ line.Quantity }} &times; {{ line.Product }}</p>
+@endforeach
+```
+
+The body is HTML (`{{ }}` output is encoded); the subject is plain text. Validate a template when it is saved with `BladeTemplate.Compile(text)`, which throws `BladeTemplateException` with the line of a syntax error.
 
 <a name="attachments"></a>
 

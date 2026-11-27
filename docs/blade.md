@@ -23,6 +23,10 @@
     - [Extending a Layout](#extending-a-layout)
 - [Stacks](#stacks)
 - [Directive Reference](#directive-reference)
+- [Rendering Templates From Strings](#rendering-templates-from-strings)
+    - [The Template Language](#the-template-language)
+    - [Filters](#filters)
+    - [Errors](#errors)
 - [Differences From Laravel](#differences-from-laravel)
 
 <a name="introduction"></a>
@@ -531,6 +535,119 @@ Push content from a view, partial, or component to a named stack, and render the
 
 To see exactly what a view compiles to, open its generated file under `obj/<configuration>/<framework>/blade/`.
 
+<a name="rendering-templates-from-strings"></a>
+
+## Rendering Templates From Strings
+
+Blade views are compiled with the application. For templates that live elsewhere and change at runtime, such as email templates that administrators edit in a database table, use `BladeTemplate`:
+
+```csharp
+var template = BladeTemplate.Compile(row.Body);        // parse (cached by content); throws on a syntax error
+string html = template.Render(new { user, order });    // HTML: {{ }} output is encoded
+string text = template.RenderText(new { user, order });    // plain text: nothing is encoded (subjects, text emails)
+```
+
+For mail, `new MailMessage().Template(body, data, subject: ...)` does both; see [templates from the database](mail.md#templates-from-the-database).
+
+String templates run in a **sandbox**. Unlike a Blade view, whose expressions are C#, a string template can only read the data you pass it: no method calls, no `new`, no types, no `@php`. So it is safe to let users write them; the worst a template can do is show data you gave it, or fail. Within that data:
+
+- Properties marked `[Hidden]` (such as a model's password) cannot be read.
+- Values such as `Type`, `Assembly`, delegates, `Task`, `Stream`, and `IServiceProvider` cannot be reached.
+
+<a name="the-template-language"></a>
+
+### The Template Language
+
+```html
+<p>Hi {{ user.Name }},</p>
+
+@if (order.Status == 'Paid')
+    <p>Thanks! We received {{ order.Total | number(2) }}.</p>
+@elseif (order.DueAt != null)
+    <p>Please pay before {{ order.DueAt | date('d MMMM yyyy') }}.</p>
+@endif
+
+@forelse (var line in order.Lines)
+    <p>{{ Loop.Iteration }}. {{ line.Product }} &times; {{ line.Quantity }}</p>
+@empty
+    <p>No items.</p>
+@endforelse
+```
+
+| Syntax | Notes |
+|---|---|
+| `{{ expr }}`, `{!! expr !!}` | Echo (encoded in `Render`, never in `RenderText`), unescaped echo. |
+| `@if`, `@elseif`, `@else`, `@unless`, `@isset(x)`, `@empty(x)` | A condition is false for `null`, `false`, `0`, `""`, and an empty list. |
+| `@foreach (var item in items)`, `@forelse` … `@empty` | With `Loop` (see [the loop variable](#the-loop-variable)); `var` is optional. |
+| `@break`, `@continue`, `@break(condition)` | Inside loops. |
+| `{{-- comment --}}`, `@{{ x }}`, `@@`, `@verbatim` | As in Blade views. |
+
+Expressions:
+
+- **Data:** names from the data object (`user`, `order`). The data can be an object (an anonymous object, a model), a dictionary, or a `JsonElement` (for data stored as JSON).
+- **Access:** members (`order.Customer.Name`, `order?.Customer`) and indexes (`lines[0]`, `meta['key']`). Names ignore case, so `user.name` finds `Name`.
+- **Literals:** strings in single or double quotes, numbers, `true`, `false`, `null`.
+- **Operators:** `== != < > <= >=`, `+ - * / %` (`+` also joins text), `&&`/`and`, `||`/`or`, `!`/`not`, `??`, and `condition ? a : b`.
+- **Enums:** an enum compares with its name, so `order.Status == 'Paid'` works.
+
+Like in Blade, a directive alone on its line leaves no blank line behind, so plain-text templates come out clean.
+
+<a name="filters"></a>
+
+### Filters
+
+Format a value with `|` and a filter, optionally with arguments; filters chain from left to right:
+
+```html
+{{ user.Name | upper }}
+{{ post.Body | limit(100) }}
+{{ order.PlacedAt | date('dd/MM/yyyy') }}
+{{ order.Notes | default('-') | nl2br }}
+@if ((order.Lines | count) > 3) ... @endif
+```
+
+| Filter | Result |
+|---|---|
+| `upper`, `lower`, `title`, `trim` | Changes the text. |
+| `limit(n, end = '...')` | The first `n` characters, then `end`. |
+| `default(value)` | `value` when the input is `null` or empty. |
+| `number(decimals = 0)` | A number with thousands separators, in the current culture. |
+| `date(format = 'd')` | A date in a .NET [format](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings), in the current culture. |
+| `count` | The number of items (or characters). |
+| `join(separator = ', ')` | The items as text. |
+| `nl2br` | Encodes the text and turns line breaks into `<br>`. |
+
+Register your own filters once, at startup (a [service provider](providers.md)'s `Boot` is a good place):
+
+```csharp
+BladeTemplate.Filter("money", (value, args) => $"Rp {value:N0}");
+```
+
+```html
+{{ order.Total | money }}
+```
+
+A filter that returns `IHtmlContent` (such as `new HtmlString(...)`) is written without encoding.
+
+<a name="errors"></a>
+
+### Errors
+
+Both compiling and rendering throw `BladeTemplateException`. Its `Line` and `Column` point into the template, and `Reason` describes the problem:
+
+```csharp
+try
+{
+    BladeTemplate.Compile(input.Body);   // validate before saving
+}
+catch (BladeTemplateException e)
+{
+    return Back().WithErrors(new { body = $"Line {e.Line}: {e.Reason}" });
+}
+```
+
+Compiling catches syntax errors. Rendering catches mistakes that depend on the data: an unknown variable or property (a typo such as `user.Nmae`), a filter that does not exist, or a `@foreach` over something that is not a list. A property of `null` is `null` rather than an error, so `{{ order.Coupon.Code }}` is empty when there is no coupon.
+
 <a name="differences-from-laravel"></a>
 
 ## Differences From Laravel
@@ -540,3 +657,4 @@ To see exactly what a view compiles to, open its generated file under `obj/<conf
 - `@auth` and `@guest` do not take a guard name, and `@parent`, `@each`, `@aware`, `@props`, `@pushOnce`, `@hasSection`, `@sectionMissing`, `@dd`, and `@dump` are not available. `@inject` is Razor's form: `@inject IMetrics Metrics`.
 - Views are compiled at build time instead of on first use, so syntax errors surface when you build.
 - Custom directives (`Blade::directive`) are not supported. Write a helper method or a [component](views.md#components) instead.
+- `Blade::render($string, $data)` runs PHP; DotBlaze's [`BladeTemplate`](#rendering-templates-from-strings) runs a sandboxed subset instead, so templates from users are safe.
