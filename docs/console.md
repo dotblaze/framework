@@ -163,7 +163,7 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | Command | Description |
 |---|---|
 | `queue:work` | Process jobs until stopped. Options: `--queue=a,b` (queues in priority order, default `default`), `--connection=name`, `--sleep=3` (seconds to wait when the queues are empty), `--stop-when-empty`, `--memory=MB`, `--max-jobs=N`, `--max-time=seconds` (exit after a limit; memory exits with `12`), and `--tries`, `--backoff`, `--timeout` (defaults for jobs that set none). |
-| `queue:manager` | Run and balance many `queue:work` processes from `queue.manager` in `config/queue.json`, like Horizon. See [The Queue Manager](queues.md#the-queue-manager). |
+| `queue:manager` | Run and balance many `queue:work` processes from `queue.manager` in `config/Queue.cs`, like Horizon. See [The Queue Manager](queues.md#the-queue-manager). |
 | `queue:manager:status` | Show the running queue managers, their workers, and waiting jobs. |
 | `queue:manager:terminate` | Stop the queue managers after their workers finish the current job (run after a deploy). |
 | `queue:failed` | List failed jobs. |
@@ -377,7 +377,7 @@ var text = output.ToString();
 
 ## How Commands Run
 
-When the first argument is a command name, `Application.Create` builds the application exactly as it does for the web server: `.env` and `config/*.json` are loaded, and every [provider](providers.md) runs `Register` and `Boot`. Then, instead of starting the web server, the command runs inside its own service scope, so facades and models work as usual. Command options are not added to the application's configuration.
+When the first argument is a command name, `Application.Create` builds the application exactly as it does for the web server: `.env` and the `config/*.cs` classes are loaded, and every [provider](providers.md) runs `Register` and `Boot`. Then, instead of starting the web server, the command runs inside its own service scope, so facades and models work as usual. Command options are not added to the application's configuration.
 
 Because the web host is not started for a command, hosted services do not run. In particular, the in-app queue worker (`queue.worker: true`) never runs during a command.
 

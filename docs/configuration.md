@@ -3,6 +3,8 @@
 - [Introduction](#introduction)
 - [Configuration Files](#configuration-files)
 - [Environment Configuration](#environment-configuration)
+    - [Reading Environment Variables](#reading-environment-variables)
+    - [Environment Specific Values](#environment-specific-values)
     - [The .env File](#the-env-file)
     - [Overriding Values With Environment Variables](#overriding-values-with-environment-variables)
     - [Configuration Priority](#configuration-priority)
@@ -17,29 +19,53 @@
 
 ## Introduction
 
-All configuration files for a DotBlaze application are stored in the `config` directory. Like Laravel, each file covers one area of the framework: `app.json`, `auth.json`, `broadcasting.json`, `cache.json`, `database.json` (including Redis connections), `filesystems.json`, `mail.json`, and `queue.json` in a new application.
+All configuration of a DotBlaze application lives in the `config` directory. Like Laravel, each file covers one area of the framework: `App.cs`, `Auth.cs`, `Broadcasting.cs`, `Cache.cs`, `Database.cs` (including Redis connections), `Filesystems.cs`, `Mail.cs`, `Queue.cs`, `Services.cs`, and `Session.cs` in a new application.
 
-Under the hood, DotBlaze loads these files into ASP.NET Core's `IConfiguration`, so everything the .NET configuration system offers (environment variables, `appsettings.json`, user secrets, command line arguments) keeps working.
+The files are ordinary C# classes, compiled into your application. Unlike a JSON file, a config class may contain logic: read environment variables with typed defaults, branch on the environment, or compute a value.
+
+Under the hood, DotBlaze loads these values into ASP.NET Core's `IConfiguration`, so everything the .NET configuration system offers (environment variables, `appsettings.json`, user secrets, command line arguments) keeps working.
 
 <a name="configuration-files"></a>
 
 ## Configuration Files
 
-The file name becomes the first segment of every key in that file. Given `config/app.json`:
+A configuration file is a class that extends `ConfigFile` and returns its values from `Values()`, usually as an anonymous object. Given `config/App.cs`:
 
-```json
+```csharp
+namespace Blog.Configuration;
+
+public class AppConfig : ConfigFile
 {
-  "name": "Blog",
-  "locale": "en"
+    public override object Values() => new
+    {
+        name = "Blog",
+        url = Env("APP_URL"),
+        key = Env("APP_KEY"),
+        locale = "en",
+    };
 }
 ```
 
-the values are available as `app.name` and `app.locale`. Nested objects add more segments, so `"connections": { "sqlite": { "database": "..." } }` in `config/database.json` becomes `database.connections.sqlite.database`.
+the values are available as `app.name`, `app.url`, `app.key`, and `app.locale`. The first segment, the **section**, is the class name without the `Config` suffix, in snake case: `AppConfig` is `app`, `MyServicesConfig` is `my_services`. Override `Section` to choose another name:
 
-You may add your own files. A file at `config/services.json` is available under the `services.` prefix without any registration. Files are loaded in alphabetical order, and keys are case-insensitive.
+```csharp
+public override string Section => "payments";
+```
+
+Nested objects add more segments, so `connections = new { sqlite = new { database = "..." } }` in `DatabaseConfig` becomes `database.connections.sqlite.database`. A few more rules:
+
+- C# keywords used as keys need an `@` prefix, which is not part of the key: `@default = "sqlite"` is `database.default`.
+- Keys that are not valid C# names go in a dictionary: `supervisors = new Dictionary<string, object> { ["supervisor-1"] = new { ... } }`.
+- Arrays add an index: `queue = new[] { "high", "default" }` becomes `queue.queue.0` and `queue.queue.1`.
+- `null` values are left out, as if the key did not exist.
+- Keys are case-insensitive.
+
+You may add your own classes. A class `PaymentsConfig : ConfigFile` anywhere in the application assembly is available under the `payments.` prefix without any registration; by convention it lives in `config/Payments.cs`. Two classes with the same section are an error at startup.
+
+Configuration is loaded before the service container is built, so a config class has no dependency injection, and it needs a public parameterless constructor. Packages ship default values through [`MergeConfig`](packages.md) in their provider instead.
 
 > [!NOTE]
-> The template's project file copies `config/*.json` to the build output (`<Content Update="config/*.json" CopyToOutputDirectory="PreserveNewest" />`), so the files are also present in a published application.
+> DotBlaze no longer reads `config/*.json`. An application that still has such a file fails at startup with a message that points here. To upgrade, replace each file with a class: `"key": "value"` becomes `key = "value"`, objects become `new { ... }`, and `"${NAME}"` becomes `Env("NAME")`.
 
 <a name="environment-configuration"></a>
 
@@ -47,21 +73,58 @@ You may add your own files. A file at `config/services.json` is available under 
 
 It is often helpful to have different values per environment: a local SQLite database during development, PostgreSQL in production, a different password on every server.
 
+<a name="reading-environment-variables"></a>
+
+### Reading Environment Variables
+
+`Env` reads an environment variable inside a config class, like Laravel's `env()` helper:
+
+```csharp
+public class DatabaseConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        @default = Env("DB_CONNECTION", "sqlite"),
+        connections = new
+        {
+            pgsql = new
+            {
+                driver = "pgsql",
+                host = Env("DB_HOST", "127.0.0.1"),
+                port = Env("DB_PORT", 5432),
+                password = Env("DB_PASSWORD"),
+            },
+        },
+    };
+}
+```
+
+- `Env("NAME")` returns the value, or `null` when the variable is missing or empty (so the key is left out).
+- `Env("NAME", fallback)` returns the fallback instead, and converts the value to the fallback's type. Booleans accept `true`/`false`, `1`/`0`, `yes`/`no`, and `on`/`off`. A value that cannot be converted stops the application with an error naming the variable.
+
+<a name="environment-specific-values"></a>
+
+### Environment Specific Values
+
+Because a config class is code, it may branch on the environment. `IsDevelopment`, `IsProduction`, `IsEnvironment("Staging", "Testing")`, and `EnvironmentName` describe the current environment, and `BasePath("...")` gives a path inside the application root:
+
+```csharp
+public class AppConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        name = "Blog",
+        debug = Env("APP_DEBUG", IsDevelopment),
+        keys_path = IsProduction ? "/var/lib/blog/keys" : BasePath("storage/framework/keys"),
+    };
+}
+```
+
 <a name="the-env-file"></a>
 
 ### The .env File
 
-A config value may contain `${NAME}` placeholders. DotBlaze replaces each placeholder with the environment variable of that name when the config files are loaded:
-
-```json
-{
-  "connections": {
-    "pgsql": { "driver": "pgsql", "host": "127.0.0.1", "database": "dotblaze", "username": "postgres", "password": "${DB_PASSWORD}" }
-  }
-}
-```
-
-Before loading the config files, DotBlaze reads the `.env` file in the application root and adds its entries to the process environment, like Laravel's `.env`:
+Before running the config classes, DotBlaze reads the `.env` file in the application root and adds its entries to the process environment, like Laravel's `.env`, so `Env` sees them:
 
 ```ini
 # Lines starting with # are comments.
@@ -75,8 +138,7 @@ A few rules worth knowing:
 
 - Values may be wrapped in single or double quotes; the quotes are removed.
 - `.env` **never overwrites** a variable that already exists in the environment. A real environment variable always wins.
-- A placeholder for a variable that does not exist becomes an empty string (Laravel's `env()` would return `null`).
-- Placeholders are replaced once, at startup. Changing `.env` requires a restart.
+- The config classes run once, at startup. Changing `.env` requires a restart.
 
 Your `.env` file should not be committed to source control, since each developer and server may need a different environment. The template's `.gitignore` already excludes it; commit a `.env.example` with the variable names (and safe defaults) instead.
 
@@ -84,13 +146,13 @@ Your `.env` file should not be committed to source control, since each developer
 
 ### Overriding Values With Environment Variables
 
-Every config key can also be set directly with an environment variable, using `__` (two underscores) in place of each dot. This is standard ASP.NET Core behaviour and needs no placeholder in the JSON file:
+Every config key can also be set directly with an environment variable, using `__` (two underscores) in place of each dot. This is standard ASP.NET Core behaviour and needs no `Env` call in the config class:
 
 ```shell
-# Overrides "name" in config/app.json
+# Overrides name in config/App.cs
 export app__name="Blog (staging)"
 
-# Overrides the PostgreSQL host in config/database.json
+# Overrides the PostgreSQL host in config/Database.cs
 export database__connections__pgsql__host=db.internal
 ```
 
@@ -102,13 +164,14 @@ When the application is started as a web server, command line arguments work too
 
 ### Configuration Priority
 
-The `config/*.json` files have the **lowest** priority. From lowest to highest:
+The `config/*.cs` classes have the **lowest** priority. From lowest to highest:
 
-1. `config/*.json` (with `${NAME}` placeholders expanded).
-2. `appsettings.json` and `appsettings.{Environment}.json`, if you add them. The template does not create these files.
-3. User secrets (Development only).
-4. Environment variables, such as `app__name`.
-5. Command line arguments (web server only).
+1. Defaults from packages (`MergeConfig`).
+2. `config/*.cs`.
+3. `appsettings.json` and `appsettings.{Environment}.json`, if you add them. The template does not create these files.
+4. User secrets (Development only).
+5. Environment variables, such as `app__name`.
+6. Command line arguments (web server only).
 
 <a name="determining-the-current-environment"></a>
 
@@ -120,7 +183,7 @@ The environment name comes from ASP.NET Core's `ASPNETCORE_ENVIRONMENT` (or `DOT
 export ASPNETCORE_ENVIRONMENT=Development
 ```
 
-In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze shows an error page without details instead; the `debug` option in `config/app.json` overrides this (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
+In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze shows an error page without details instead; the `debug` option in `config/App.cs` overrides this (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
 
 <a name="accessing-configuration-values"></a>
 
@@ -156,7 +219,7 @@ public class HomeController : BaseController
 Config.Set("queue.default", "sync");
 ```
 
-The value is a string (or `null`). As in Laravel, it applies to the whole running application, not only to the current request, and it is not written back to the JSON file. Its main use is in tests.
+The value is a string (or `null`). As in Laravel, it applies to the whole running application, not only to the current request, and it is not written back to the config class. Its main use is in tests.
 
 <a name="constructor-injection"></a>
 
@@ -182,7 +245,7 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | Key | Default | Purpose |
 |---|---|---|
 | `app.name` | the assembly name | Application name; used by the welcome page and as the Data Protection application name. |
-| `app.key` | `${APP_KEY}` | The application key for encryption, cookies, CSRF, and signed URLs. Create one with `key:generate`. See [Encryption](encryption.md#configuration). |
+| `app.key` | `Env("APP_KEY")` | The application key for encryption, cookies, CSRF, and signed URLs. Create one with `key:generate`. See [Encryption](encryption.md#configuration). |
 | `app.keys_path` | `storage/framework/keys` | Without `app.key`: the folder where generated Data Protection keys are stored. See [Deployment](deployment.md#data-protection-keys). |
 | `app.locale` | `en` | The default [locale](localization.md): translations, the culture of dates and numbers, and validation messages. |
 | `auth.login` | `/login` | Where unauthenticated users are redirected. |
@@ -201,7 +264,7 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `app.fallback_locale`, `app.lang_path` | | See [Localization](localization.md#configuring-the-locale). |
 | `session.store`, `session.lifetime`, `session.cookie` | | See [Session](session.md#configuration). |
 | `auth.tokens.expiration` | (none) | Minutes after which [API tokens](api-tokens.md#token-expiration) expire. |
-| `services.*` | | Credentials of external services, e.g. [social login](socialite.md#configuration) providers (`config/services.json`). |
+| `services.*` | | Credentials of external services, e.g. [social login](socialite.md#configuration) providers (`config/Services.cs`). |
 | `app.maintenance.driver`, `app.maintenance.store` | `file` | Where the maintenance mode state lives, see below. |
 
 <a name="maintenance-mode"></a>
@@ -230,10 +293,10 @@ Static files keep working, so a custom page can load its CSS. Keep paths such as
 Maintenance.Except("/health", "/webhooks/*");
 ```
 
-The state is the file `storage/framework/down`, so it applies to one server. With several servers, keep it in a shared cache instead, in `config/app.json`:
+The state is the file `storage/framework/down`, so it applies to one server. With several servers, keep it in a shared cache instead, in `config/App.cs`:
 
-```json
-"maintenance": { "driver": "cache", "store": "redis" }
+```csharp
+maintenance = new { driver = "cache", store = "redis" },
 ```
 
 `Maintenance.Down(...)`, `Maintenance.Up()`, and `Maintenance.Active()` do the same from code.

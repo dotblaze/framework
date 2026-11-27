@@ -7,7 +7,7 @@ namespace DotBlaze;
 /// <summary>
 /// Laravel's maintenance mode: <c>dotblaze down</c> answers every request with 503 until <c>dotblaze up</c>.
 /// The state lives in <c>storage/framework/down</c>, or in the cache with <c>"maintenance": { "driver": "cache" }</c> in
-/// <c>config/app.json</c>, so every server sees it.
+/// <c>config/App.cs</c>, so every server sees it.
 /// </summary>
 public static class Maintenance
 {

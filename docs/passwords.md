@@ -49,10 +49,10 @@ There is one token per email; only its SHA-256 hash is stored, and it is deleted
 
 ### Configuration
 
-In `config/auth.json`:
+In `config/Auth.cs`:
 
-```json
-"passwords": { "expire": 60, "throttle": 60 }
+```csharp
+passwords = new { expire = 60, throttle = 60 },
 ```
 
 `expire` is how many minutes a token is valid. `throttle` is how many seconds a user must wait before requesting another link.

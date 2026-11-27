@@ -114,24 +114,131 @@ public class CoreTest
 
 public class ConfigLoaderTest
 {
+    static readonly string EnvName = "DOTBLAZE_TEST_" + Guid.NewGuid().ToString("N");
+
+    static Microsoft.Extensions.Hosting.IHostEnvironment Host(string? root = null, string name = "Development") =>
+        new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+        {
+            ContentRootPath = root ?? Directory.CreateTempSubdirectory().FullName,
+            EnvironmentName = name,
+        };
+
+    class AppConfig : ConfigFile
+    {
+        public override object Values() => new
+        {
+            name = "Demo",
+            key = "k-" + Env(EnvName),
+            missing = Env("DOTBLAZE_NOPE_" + EnvName),
+            fallback = Env("DOTBLAZE_NOPE_" + EnvName, "dipakai"),
+            debug = Env(EnvName + "_BOOL", false),
+            port = Env(EnvName + "_INT", 80),
+            env = IsDevelopment ? "dev" : "prod",
+            storage = BasePath("storage"),
+            @default = "sqlite",
+        };
+    }
+
+    class DatabaseConfig : ConfigFile
+    {
+        public override object Values() => new
+        {
+            connections = new { sqlite = new { database = "app.db" } },
+            queues = new[] { "high", "default" },
+            supervisors = new Dictionary<string, object> { ["supervisor-1"] = new { max_processes = 3 } },
+        };
+    }
+
+    class MyServicesConfig : ConfigFile
+    {
+        public override object Values() => new { enabled = true };
+    }
+
+    class RenamedConfig : ConfigFile
+    {
+        public override string Section => "my_services";
+        public override object Values() => new { enabled = false };
+    }
+
+    class BadIntConfig : ConfigFile
+    {
+        public override object Values() => new { port = Env(EnvName + "_BAD", 1) };
+    }
+
     [Fact]
-    public void Loads_files_with_prefix_and_expands_env_from_dotenv()
+    public void Loads_config_classes_under_their_section_with_env_from_dotenv()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
-        var config = Directory.CreateDirectory(Path.Combine(dir, "config")).FullName;
-        var envName = "DOTBLAZE_TEST_" + Guid.NewGuid().ToString("N");
-
-        File.WriteAllText(Path.Combine(config, "app.json"), $$"""{ "name": "Demo", "key": "k-${{{envName}}}", "missing": "${DOTBLAZE_NOPE_{{envName}}}" }""");
-        File.WriteAllText(Path.Combine(config, "database.json"), """{ "connections": { "sqlite": { "database": "app.db" } } }""");
-        File.WriteAllText(Path.Combine(dir, ".env"), $"# comment\n{envName}=\"dari-dotenv\"\n");
-
+        File.WriteAllText(Path.Combine(dir, ".env"), $"# comment\n{EnvName}=\"dari-dotenv\"\n{EnvName}_BOOL=yes\n{EnvName}_INT=8080\n");
         DotEnv.Load(Path.Combine(dir, ".env"));
-        var values = ConfigLoader.Load(config);
+
+        var values = ConfigLoader.Load([typeof(AppConfig), typeof(DatabaseConfig)], Host(dir));
 
         Assert.Equal("Demo", values["app:name"]);
         Assert.Equal("k-dari-dotenv", values["app:key"]);
-        Assert.Equal("", values["app:missing"]);
+        Assert.False(values.ContainsKey("app:missing"));
+        Assert.Equal("dipakai", values["app:fallback"]);
+        Assert.Equal("true", values["app:debug"]);
+        Assert.Equal("8080", values["app:port"]);
+        Assert.Equal("dev", values["app:env"]);
+        Assert.Equal(Path.Combine(dir, "storage"), values["app:storage"]);
+        Assert.Equal("sqlite", values["APP:DEFAULT"]);
         Assert.Equal("app.db", values["database:connections:sqlite:database"]);
+        Assert.Equal("default", values["database:queues:1"]);
+        Assert.Equal("3", values["database:supervisors:supervisor-1:max_processes"]);
+        Assert.Contains(EnvName, ConfigLoader.ReadVariables.Keys);
+    }
+
+    [Fact]
+    public void Config_classes_can_branch_on_the_environment()
+    {
+        var values = ConfigLoader.Load([typeof(AppConfig)], Host(name: "Production"));
+
+        Assert.Equal("prod", values["app:env"]);
+    }
+
+    [Fact]
+    public void Section_defaults_to_snake_case_class_name_and_can_be_overridden()
+    {
+        Assert.Equal("true", ConfigLoader.Load([typeof(MyServicesConfig)], Host())["my_services:enabled"]);
+        Assert.Equal("false", ConfigLoader.Load([typeof(RenamedConfig)], Host())["my_services:enabled"]);
+
+        var duplicate = Assert.Throws<InvalidOperationException>(() => ConfigLoader.Load([typeof(MyServicesConfig), typeof(RenamedConfig)], Host()));
+        Assert.Contains("my_services", duplicate.Message);
+    }
+
+    [Fact]
+    public void Invalid_env_values_name_the_variable()
+    {
+        Environment.SetEnvironmentVariable(EnvName + "_BAD", "abc");
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfigLoader.Load([typeof(BadIntConfig)], Host()));
+
+        Assert.Contains(EnvName + "_BAD", error.Message);
+    }
+
+    [Fact]
+    public void Old_json_config_files_are_rejected_with_a_migration_hint()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(dir, "config")).FullName, "app.json"), "{}");
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfigLoader.Load([typeof(AppConfig)], Host(dir)));
+
+        Assert.Contains("config/app.json", error.Message);
+        Assert.Contains("ConfigFile", error.Message);
+    }
+
+    [Fact]
+    public void Environment_variables_override_config_classes()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(ConfigLoader.Load([typeof(AppConfig)], Host()))
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["app:name"] = "Override" })
+            .Build();
+
+        Assert.Equal("Override", configuration["app:name"]);
+        Assert.Equal("sqlite", configuration["app:default"]);
     }
 
     [Fact]

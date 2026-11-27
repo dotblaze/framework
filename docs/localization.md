@@ -26,11 +26,11 @@ DotBlaze's localization is Laravel's: translation strings live in the `lang` dir
 
 ### Configuring the Locale
 
-In `config/app.json`:
+In `config/App.cs`:
 
-```json
-"locale": "en",
-"fallback_locale": "en"
+```csharp
+locale = "en",
+fallback_locale = "en",
 ```
 
 A string missing in the current locale is taken from the fallback locale, and failing that the key itself is shown. The `lang` directory can be moved with `app.lang_path`.
@@ -72,7 +72,7 @@ Lang.Get("messages.welcome", new { name = "Ali" });   // "Welcome, Ali"
 Lang.Get("messages.errors.not_found");
 ```
 
-The JSON files may contain comments and trailing commas. They are read once, the first time a locale is used. The template's project file copies `lang/**/*.json` to the build output, like `config/*.json`.
+The JSON files may contain comments and trailing commas. They are read once, the first time a locale is used. The template's project file copies `lang/**/*.json` to the build output.
 
 <a name="retrieving-translation-strings"></a>
 

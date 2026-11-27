@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace DotBlaze;
 
 /// <summary>
-/// OAuth login with GitHub, Google, and others (Laravel Socialite). Credentials live in <c>config/services.json</c>:
-/// <code>"github": { "client_id": "${GITHUB_CLIENT_ID}", "client_secret": "${GITHUB_CLIENT_SECRET}", "redirect": "/auth/github/callback" }</code>
+/// OAuth login with GitHub, Google, and others (Laravel Socialite). Credentials live in <c>config/Services.cs</c>:
+/// <code>github = new { client_id = Env("GITHUB_CLIENT_ID"), client_secret = Env("GITHUB_CLIENT_SECRET"), redirect = "/auth/github/callback" }</code>
 /// <code>
 /// public Task&lt;IActionResult&gt; Redirect() => Socialite.Driver("github").Redirect();
 /// public async Task&lt;IActionResult&gt; Callback() { var github = await Socialite.Driver("github").User(); ... }
@@ -25,7 +25,7 @@ public static class Socialite
     {
         var section = Facade.Resolve<IConfiguration>().GetSection("services:" + name);
         if (!drivers.TryGetValue(name, out var create)) throw new InvalidOperationException($"Unknown Socialite driver '{name}'. Register it with Socialite.Extend.");
-        if (string.IsNullOrEmpty(section["client_id"])) throw new InvalidOperationException($"Set services.{name}.client_id (and client_secret, redirect) in config/services.json.");
+        if (string.IsNullOrEmpty(section["client_id"])) throw new InvalidOperationException($"Set services.{name}.client_id (and client_secret, redirect) in config/Services.cs.");
         return create(section);
     }
 

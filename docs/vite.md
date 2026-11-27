@@ -54,12 +54,16 @@ Remove the hot file when switching back to built assets. Production ignores hot 
 
 ## Configuration
 
-Optional settings in `config/vite.json`:
+Optional settings in `config/Vite.cs`:
 
-```json
+```csharp
+public class ViteConfig : ConfigFile
 {
-    "build_directory": "build",
-    "hot_file": "wwwroot/hot"
+    public override object Values() => new
+    {
+        build_directory = "build",
+        hot_file = "wwwroot/hot",
+    };
 }
 ```
 

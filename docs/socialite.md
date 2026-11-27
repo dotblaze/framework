@@ -21,15 +21,20 @@ Social login lets users log in with an account they already have, like Laravel S
 
 ## Configuration
 
-Create an OAuth app at the provider and put its credentials in `config/services.json`. The callback URL is made absolute with `app.url`:
+Create an OAuth app at the provider and put its credentials in `config/Services.cs`. The callback URL is made absolute with `app.url`:
 
-```json
+```csharp
+public class ServicesConfig : ConfigFile
 {
-  "github": {
-    "client_id": "${GITHUB_CLIENT_ID}",
-    "client_secret": "${GITHUB_CLIENT_SECRET}",
-    "redirect": "/auth/github/callback"
-  }
+    public override object Values() => new
+    {
+        github = new
+        {
+            client_id = Env("GITHUB_CLIENT_ID"),
+            client_secret = Env("GITHUB_CLIENT_SECRET"),
+            redirect = "/auth/github/callback",
+        },
+    };
 }
 ```
 

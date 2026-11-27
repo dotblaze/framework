@@ -38,7 +38,7 @@ async function dashboard() {
       { label: "Jobs", class: "num", value: w => number(w.pending) },
       { label: "Processes", class: "num", value: w => number(w.processes) },
       { label: "Wait", class: "num", value: w => seconds(w.wait) },
-    ], workload, null, "No queues found. Configure queue.manager.supervisors in config/queue.json.")),
+    ], workload, null, "No queues found. Configure queue.manager.supervisors in config/Queue.cs.")),
     masters.length === 0
       ? card("Supervisors", el("div", { class: "empty" }, "No queue manager is running. Start one with ", el("code", {}, "dotblaze queue:manager"), "."))
       : masters.map(m => card(m.name, table([

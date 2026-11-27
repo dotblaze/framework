@@ -252,8 +252,8 @@ internal sealed class KeyGenerateCommand(IHostEnvironment env, IConfiguration co
         else lines.Insert(lines.TakeWhile(l => l.TrimStart().StartsWith('#')).Count(), $"APP_KEY={key}");
         await File.WriteAllLinesAsync(path, lines);
         Info("Application key set in .env.");
-        if (config["app:key"] is null)
-            Error("config/app.json does not read it yet: add \"key\": \"${APP_KEY}\".");
+        if (config["app:key"] is null && !ConfigLoader.ReadVariables.ContainsKey("APP_KEY"))
+            Error("config/App.cs does not read it yet: add `key = Env(\"APP_KEY\")` to AppConfig.Values().");
         return 0;
     }
 }

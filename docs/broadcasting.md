@@ -35,17 +35,21 @@ There are three kinds of channels, as in Laravel:
 
 ### Configuration
 
-`config/broadcasting.json`:
+`config/Broadcasting.cs`:
 
-```json
+```csharp
+public class BroadcastingConfig : ConfigFile
 {
-  "driver": "local",
-  "connection": "default",
-  "path": "/broadcasting"
+    public override object Values() => new
+    {
+        driver = "local",
+        connection = "default",
+        path = "/broadcasting",
+    };
 }
 ```
 
-`path` is where the hub is mapped. Browser connections live in the web process: when events are broadcast from a queue worker, or the app runs on several servers, set `"driver": "redis"` to use the [Redis backplane](redis.md#broadcasting-backplane). Presence channel members are kept in the default [cache](cache.md) store; use `redis` there too with several servers.
+`path` is where the hub is mapped. Browser connections live in the web process: when events are broadcast from a queue worker, or the app runs on several servers, set `driver = "redis"` to use the [Redis backplane](redis.md#broadcasting-backplane). Presence channel members are kept in the default [cache](cache.md) store; use `redis` there too with several servers.
 
 <a name="client-side-installation"></a>
 

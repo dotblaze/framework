@@ -1,8 +1,0 @@
-{
-  "name": "SampleApp",
-  "url": "${APP_URL}",
-  "key": "${APP_KEY}",
-  "locale": "en",
-  "fallback_locale": "en",
-  "timezone": "UTC"
-}

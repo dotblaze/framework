@@ -19,32 +19,38 @@
 
 ## Introduction
 
-The `Storage` facade gives one API for files on the local disk and on Amazon S3 (or an S3-compatible service such as MinIO), like Laravel's `Storage` facade. Disks are configured in `config/filesystems.json`.
+The `Storage` facade gives one API for files on the local disk and on Amazon S3 (or an S3-compatible service such as MinIO), like Laravel's `Storage` facade. Disks are configured in `config/Filesystems.cs`.
 
 <a name="configuration"></a>
 
 ## Configuration
 
-```json
+```csharp
+public class FilesystemsConfig : ConfigFile
 {
-  "default": "local",
-  "disks": {
-    "local": { "driver": "local", "root": "storage/app/private" },
-    "public": { "driver": "local", "root": "storage/app/public", "url": "/storage" },
-    "s3": {
-      "driver": "s3",
-      "key": "${AWS_ACCESS_KEY_ID}",
-      "secret": "${AWS_SECRET_ACCESS_KEY}",
-      "region": "us-east-1",
-      "bucket": "${AWS_BUCKET}",
-      "endpoint": "${AWS_ENDPOINT}",
-      "use_path_style_endpoint": "false"
-    }
-  }
+    public override object Values() => new
+    {
+        @default = "local",
+        disks = new
+        {
+            local = new { driver = "local", root = "storage/app/private" },
+            @public = new { driver = "local", root = "storage/app/public", url = "/storage" },
+            s3 = new
+            {
+                driver = "s3",
+                key = Env("AWS_ACCESS_KEY_ID"),
+                secret = Env("AWS_SECRET_ACCESS_KEY"),
+                region = "us-east-1",
+                bucket = Env("AWS_BUCKET"),
+                endpoint = Env("AWS_ENDPOINT"),
+                use_path_style_endpoint = false,
+            },
+        },
+    };
 }
 ```
 
-`default` names the disk used by the `Storage` facade's own methods (default `local`). `${NAME}` values are read from environment variables or `.env` (see [configuration](configuration.md)).
+`default` names the disk used by the `Storage` facade's own methods (default `local`). `Env("NAME")` reads a value from environment variables or `.env` (see [configuration](configuration.md)).
 
 <a name="the-local-driver"></a>
 
@@ -89,24 +95,25 @@ Without the package, using an `s3` disk throws an `InvalidOperationException` th
 | Key | Description |
 |---|---|
 | `key`, `secret` | Access key ID and secret access key. |
-| `bucket` | Bucket name (required). An empty value, such as an unset `${AWS_BUCKET}`, throws `S3 disk needs a "bucket"`. |
+| `bucket` | Bucket name (required). A missing value, such as an unset `AWS_BUCKET`, throws `S3 disk needs a "bucket"`. |
 | `region` | Region, default `us-east-1`. |
 | `root` | Optional key prefix; every path on the disk is stored below it. |
 | `endpoint` | Custom endpoint for MinIO or another S3-compatible service. Leave empty for AWS. |
-| `use_path_style_endpoint` | `"true"` for path-style URLs (`endpoint/bucket/key`), which MinIO needs. Default `"false"`. |
+| `use_path_style_endpoint` | `true` for path-style URLs (`endpoint/bucket/key`), which MinIO needs. Default `false`. |
 | `url` | Optional public base URL (for example a CDN) used by `Url()`. |
 
-A MinIO disk for local development:
+A MinIO disk for local development, in `disks`:
 
-```json
-"minio": {
-  "driver": "s3",
-  "endpoint": "http://localhost:9000",
-  "key": "minioadmin",
-  "secret": "minioadmin",
-  "bucket": "dotblaze",
-  "use_path_style_endpoint": "true"
-}
+```csharp
+minio = new
+{
+    driver = "s3",
+    endpoint = "http://localhost:9000",
+    key = "minioadmin",
+    secret = "minioadmin",
+    bucket = "dotblaze",
+    use_path_style_endpoint = true,
+},
 ```
 
 <a name="obtaining-disk-instances"></a>

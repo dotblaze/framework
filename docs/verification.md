@@ -122,7 +122,7 @@ An unverified user is redirected to `verification.notice`; JSON requests get `40
 
 ## Customization
 
-The link expires after `verification.expire` minutes in `config/auth.json` (default 60). To send your own email, implement `SendEmailVerificationNotification` on the user model; `EmailVerification.Url(user)` builds the signed link.
+The link expires after `verification.expire` minutes in `config/Auth.cs` (default 60). To send your own email, implement `SendEmailVerificationNotification` on the user model; `EmailVerification.Url(user)` builds the signed link.
 
 <a name="events"></a>
 

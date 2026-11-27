@@ -503,7 +503,7 @@ Paths resolve from the active host's configured roots, regardless of the process
 
 ```csharp
 BasePath();                     // IHostEnvironment.ContentRootPath
-BasePath("config/app.json");     // <content-root>/config/app.json
+BasePath("config/App.cs");       // <content-root>/config/App.cs
 AppPath("Models");              // <content-root>/app/Models
 StoragePath("logs");            // <content-root>/storage/logs
 ResourcePath("views");          // <content-root>/resources/views

@@ -39,7 +39,7 @@ public sealed class RedisPackage : IDotBlazePackage
 }
 
 /// <summary>
-/// Redis connections from config/database.json: "redis": { "default": { "host", "port", "password", "database", "prefix" } }
+/// Redis connections from config/Database.cs: <c>redis = new { @default = new { host, port, password, database, prefix } }</c>
 /// (or "url": "host:port,password=..."). One multiplexer per connection, shared by the whole process.
 /// </summary>
 public sealed class RedisConnections(IConfiguration config)
@@ -50,7 +50,7 @@ public sealed class RedisConnections(IConfiguration config)
     {
         var section = config.GetSection($"database:redis:{name}");
         if (!section.Exists())
-            throw new InvalidOperationException($"Redis connection '{name}' is not defined in config/database.json (\"redis\": {{ \"{name}\": {{ ... }} }}).");
+            throw new InvalidOperationException($"Redis connection '{name}' is not defined in config/Database.cs (redis = new {{ {name} = new {{ ... }} }}).");
         return section;
     }
 

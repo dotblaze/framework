@@ -113,11 +113,11 @@ MergeConfig(config, "courier", new
 
 These defaults have the lowest priority. The application can override any of them in:
 
-- `config/courier.json`
+- its own `config/Courier.cs` class (`CourierConfig : ConfigFile`, see [Configuration](configuration.md#configuration-files))
 - `.env` or environment variables (`courier__retries=5`)
 - command-line arguments
 
-The application does not need to copy the whole file. Read the values with `Config.Get("courier.retries")` or by injecting `IConfiguration`.
+The application's class only needs the keys it changes. Config classes are only discovered in the application assembly, so a package cannot ship one; it gives its defaults with `MergeConfig`. Read the values with `Config.Get("courier.retries")` or by injecting `IConfiguration`.
 
 <a name="migrations"></a>
 

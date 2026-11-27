@@ -313,13 +313,14 @@ Refer to the [FluentValidation documentation](https://docs.fluentvalidation.net/
 
 ## Localization
 
-FluentValidation's built-in messages follow the current culture: `app.locale` in `config/app.json` by default, or what [`Lang.SetLocale`](localization.md#changing-the-locale-per-request) chose for the request:
+FluentValidation's built-in messages follow the current culture: `app.locale` in `config/App.cs` by default, or what [`Lang.SetLocale`](localization.md#changing-the-locale-per-request) chose for the request:
 
-```json
+```csharp
+public override object Values() => new
 {
-  "name": "DotBlazeApp",
-  "locale": "id"
-}
+    name = "DotBlazeApp",
+    locale = "id",
+};
 ```
 
 Messages set with `WithMessage` are used as written; translate them with `__`, see [Localization](localization.md#validation-messages).

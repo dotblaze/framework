@@ -25,11 +25,12 @@ $pbkdf2-sha256$600000$<base64 salt>$<base64 key>
 
 ## Configuration
 
-The iteration count comes from the `iterations` key of `config/hashing.json`. The default is 600,000, the OWASP recommendation for PBKDF2-HMAC-SHA256:
+The iteration count comes from the `iterations` key of `config/Hashing.cs`. The default is 600,000, the OWASP recommendation for PBKDF2-HMAC-SHA256:
 
-```json
+```csharp
+public class HashingConfig : ConfigFile
 {
-  "iterations": 600000
+    public override object Values() => new { iterations = 600000 };
 }
 ```
 

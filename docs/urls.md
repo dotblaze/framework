@@ -49,13 +49,14 @@ The signature covers the path and query, not the host name, and is made with the
 
 ## The Application URL
 
-Inside a request, absolute URLs use the request's scheme and host. Outside a request (queue worker, console command), they use `url` in `config/app.json`:
+Inside a request, absolute URLs use the request's scheme and host. Outside a request (queue worker, console command), they use `url` in `config/App.cs`:
 
-```json
+```csharp
+public override object Values() => new
 {
-  "name": "SampleApp",
-  "url": "${APP_URL}"
-}
+    name = "SampleApp",
+    url = Env("APP_URL"),
+};
 ```
 
 Building an absolute URL outside a request without it throws an error that names the setting.

@@ -73,7 +73,7 @@ if (user.TokenCan("posts:create")) { ... }
 
 ### Token Expiration
 
-Tokens do not expire unless you say so: per token with `CreateToken(name, abilities, expiresAt: DateTime.UtcNow.AddDays(30))`, or for every token with `auth.tokens.expiration` (minutes after creation) in `config/auth.json`. `dotblaze tokens:prune-expired --hours=24` deletes tokens that expired more than a day ago; [schedule](scheduling.md) it daily.
+Tokens do not expire unless you say so: per token with `CreateToken(name, abilities, expiresAt: DateTime.UtcNow.AddDays(30))`, or for every token with `auth.tokens.expiration` (minutes after creation) in `config/Auth.cs`. `dotblaze tokens:prune-expired --hours=24` deletes tokens that expired more than a day ago; [schedule](scheduling.md) it daily.
 
 <a name="revoking-tokens"></a>
 

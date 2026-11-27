@@ -44,17 +44,22 @@ The dashboard is at `/horizon`. DotBlaze finds the package by itself; there is n
 
 ### Configuration
 
-Horizon works without configuration. To change its defaults, add `config/horizon.json`:
+Horizon works without configuration. To change its defaults, add `config/Horizon.cs`:
 
-```json
+```csharp
+public class HorizonConfig : ConfigFile
 {
-  "enabled": true,
-  "path": "horizon",
-  "trim": {
-    "recent": 60,
-    "completed": 60,
-    "failed": 10080
-  }
+    public override object Values() => new
+    {
+        enabled = true,
+        path = "horizon",
+        trim = new
+        {
+            recent = 60,
+            completed = 60,
+            failed = 10080,
+        },
+    };
 }
 ```
 
@@ -93,7 +98,7 @@ The dashboard's routes use the `web` [middleware group](middleware.md#middleware
 
 ## Running Horizon
 
-Start the workers with the queue manager. Configure its supervisors in `config/queue.json`, as described in [The Queue Manager](queues.md#the-queue-manager):
+Start the workers with the queue manager. Configure its supervisors in `config/Queue.cs`, as described in [The Queue Manager](queues.md#the-queue-manager):
 
 ```bash
 dotblaze queue:manager

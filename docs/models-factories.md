@@ -41,7 +41,7 @@ public class UserFactory : Factory<User>
 }
 ```
 
-The fake data's language follows `app.faker_locale` in `config/app.json` (for example `"id_ID"`; default `"en"`).
+The fake data's language follows `app.faker_locale` in `config/App.cs` (for example `faker_locale = "id_ID"`; default `"en"`).
 
 <a name="defining-model-factories"></a>
 

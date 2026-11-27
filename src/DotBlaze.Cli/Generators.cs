@@ -616,7 +616,7 @@ internal static partial class Generators
 
         c.Output.WriteLine("""
               Require a verified email on routes with the "verified" middleware: Route.Middleware("auth", "verified").Group(...).
-              Reset and verification links are emailed: configure config/mail.json and app.url.
+              Reset and verification links are emailed: configure config/Mail.cs and app.url.
               Add the links to your layout, for example:
                 @if (Auth.Check()) { <form method="post" action="@Route("logout")">@Csrf()<button>Log out</button></form> }
                 else { <a href="@Route("login")">Log in</a> <a href="@Route("register")">Register</a> }

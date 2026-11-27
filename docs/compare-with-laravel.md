@@ -77,7 +77,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Private & Presence Channels](broadcasting.md#authorizing-channels) | `Broadcast::channel('orders.{id}', ...)` | `Broadcast.Channel("orders.{id}", ...)` |
 | [Components](views.md#components) (Blade) | `<x-alert type="error" />` | `<x-alert type="error" />` |
 | [Cursor Pagination](pagination.md#cursor-pagination) | `Post::cursorPaginate(15)` | `await Post.Query().CursorPaginate(p => p.Id)` |
-| [Database Cache Store](cache.md) | `'driver' => 'database'` | `"driver": "database"` |
+| [Database Cache Store](cache.md) | `'driver' => 'database'` | `driver = "database"` |
 | [Job Chaining & Batching](queues.md#job-chaining) | `Bus::chain([...])->dispatch()` | `await Bus.Chain(...).Dispatch()` |
 | [Job Middleware](queues.md#job-middleware) | `new WithoutOverlapping($id)` | `new WithoutOverlapping(id)` |
 | [Unique Jobs](queues.md#unique-jobs) | `ShouldBeUnique` | `IShouldBeUnique` |

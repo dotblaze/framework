@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace SampleApp.Controllers;
 
 /// <summary>
-/// "Log in with GitHub/Google": the provider must be configured in config/services.json (client id and secret), otherwise
+/// "Log in with GitHub/Google": the provider must be configured in config/Services.cs (client id and secret), otherwise
 /// these routes answer 404. A new user is created on the first login, matched by email afterwards.
 /// </summary>
 public class SocialiteController : BaseController

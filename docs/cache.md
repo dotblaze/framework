@@ -28,16 +28,21 @@ var count = await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => P
 
 ## Configuration
 
-`config/cache.json`:
+`config/Cache.cs`:
 
-```json
+```csharp
+public class CacheConfig : ConfigFile
 {
-  "default": "memory",
-  "prefix": "cache:",
-  "stores": {
-    "memory": { "driver": "memory" },
-    "redis": { "driver": "redis", "connection": "cache" }
-  }
+    public override object Values() => new
+    {
+        @default = "memory",
+        prefix = "cache:",
+        stores = new
+        {
+            memory = new { driver = "memory" },
+            redis = new { driver = "redis", connection = "cache" },
+        },
+    };
 }
 ```
 
@@ -61,10 +66,10 @@ var count = await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => P
 
 With more than one server, use `redis` or `database`, so that `Cache.Forget`, counters, and locks mean the same thing everywhere.
 
-The `database` store's tables come with the application template (the `create_cache_table` migration). Its options are `connection` (default: the default connection), `table` (`cache`), and `lock_table` (`cache_locks`):
+The `database` store's tables come with the application template (the `create_cache_table` migration). Its options are `connection` (default: the default connection), `table` (`cache`), and `lock_table` (`cache_locks`). In `stores` of `config/Cache.cs`:
 
-```json
-"database": { "driver": "database", "table": "cache", "lock_table": "cache_locks" }
+```csharp
+database = new { driver = "database", table = "cache", lock_table = "cache_locks" },
 ```
 
 <a name="cache-usage"></a>

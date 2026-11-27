@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace DotBlaze;
 
 /// <summary>
-/// One supervisor of <c>queue:manager</c>, from <c>queue.manager.supervisors</c> in config/queue.json: a group of
+/// One supervisor of <c>queue:manager</c>, from <c>queue.manager.supervisors</c> in config/Queue.cs: a group of
 /// <c>queue:work</c> processes for some queues on one connection, like a Laravel Horizon supervisor.
 /// </summary>
 public sealed record SupervisorOptions

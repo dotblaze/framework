@@ -57,7 +57,7 @@ Then publish the application. Build the assets **first**, so `dotnet publish` co
 dotnet publish -c Release -o ./publish
 ```
 
-The output contains the compiled application (Razor views are compiled into it), `wwwroot`, and the `config/*.json` files. Copy the `publish` folder to the server, for example to `/var/www/blog`.
+The output contains the compiled application (Razor views are compiled into it), and `wwwroot`. Copy the `publish` folder to the server, for example to `/var/www/blog`.
 
 <a name="configuration-and-environment"></a>
 
@@ -168,7 +168,7 @@ Set the same `APP_KEY` on every server and queue worker, for example as an envir
 > [!WARNING]
 > Never change `APP_KEY` on a running application: every user is logged out, and data encrypted with `Crypt` can no longer be read.
 
-Without an `APP_KEY`, Data Protection generates its own keys and stores them in `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/app.json`, or `app__keys_path` in the environment). The folder must then survive deploys, and with several servers every instance must share it, or use another key store, such as Redis (`"keys_driver": "redis"` in `config/app.json`, see [Redis](redis.md#data-protection-keys)).
+Without an `APP_KEY`, Data Protection generates its own keys and stores them in `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/App.cs`, or `app__keys_path` in the environment). The folder must then survive deploys, and with several servers every instance must share it, or use another key store, such as Redis (`keys_driver = "redis"` in `config/App.cs`, see [Redis](redis.md#data-protection-keys)).
 
 To use another key store for those generated keys, extend DotBlaze's registration in a [service provider](providers.md). Calling `AddDataProtection()` again returns the builder for the same services, and the last key store registered wins. The example below stores keys in a database with the `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package; `KeysDbContext` is your own EF Core context that implements `IDataProtectionKeyContext`:
 
@@ -241,7 +241,7 @@ sudo systemctl restart 'blog-worker@*'
 ```
 
 > [!TIP]
-> Instead of one unit per worker, run a single `queue:manager` unit: it starts the workers configured in `config/queue.json`, balances them between queues, and restarts them by itself. After a deploy, `dotnet Blog.dll queue:manager:terminate` makes it stop gracefully so systemd starts it with the new code. See [The Queue Manager](queues.md#the-queue-manager).
+> Instead of one unit per worker, run a single `queue:manager` unit: it starts the workers configured in `config/Queue.cs`, balances them between queues, and restarts them by itself. After a deploy, `dotnet Blog.dll queue:manager:terminate` makes it stop gracefully so systemd starts it with the new code. See [The Queue Manager](queues.md#the-queue-manager).
 
 <a name="job-timeouts-and-retry-after"></a>
 
@@ -249,7 +249,7 @@ sudo systemctl restart 'blog-worker@*'
 
 Two settings work together, as in Laravel:
 
-- `retry_after` on the queue connection (`config/queue.json`, default `90` seconds): a job reserved longer than this is considered lost and is handed to another worker.
+- `retry_after` on the queue connection (`config/Queue.cs`, default `90` seconds): a job reserved longer than this is considered lost and is handed to another worker.
 - `Timeout` on a job class: the maximum run time per attempt. When it passes, the job's `Cancellation` token is cancelled and the attempt counts as failed. If the job is still running 10 seconds later (it ignored the token), the worker exits with code 1 as described above.
 
 ```csharp
@@ -270,16 +270,21 @@ A job's `Timeout` plus the 10-second grace period must be **shorter** than `retr
 
 ### Running the Worker Inside the Web Application
 
-For small applications you may run a worker inside the web process instead of a separate service:
+For small applications you may run a worker inside the web process instead of a separate service, in `config/Queue.cs`:
 
-```json
+```csharp
+public class QueueConfig : ConfigFile
 {
-  "default": "database",
-  "worker": true,
-  "worker_queues": "default,emails",
-  "connections": {
-    "database": { "driver": "database", "queue": "default", "retry_after": 90 }
-  }
+    public override object Values() => new
+    {
+        @default = "database",
+        worker = true,
+        worker_queues = "default,emails",
+        connections = new
+        {
+            database = new { driver = "database", queue = "default", retry_after = 90 },
+        },
+    };
 }
 ```
 
