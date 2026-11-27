@@ -3,13 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace SampleApp.Controllers;
 
 /// <summary>
-/// "Log in with GitHub/Google": the provider must be configured in config/Services.cs (client id and secret), otherwise
+/// "Log in with GitHub/Google/Microsoft": configure the provider in config/Services.cs (client id and secret), otherwise
 /// these routes answer 404. A new user is created on the first login, matched by email afterwards.
 /// </summary>
 public class SocialiteController : BaseController
 {
     const string Home = "/posts";
-    static readonly string[] Providers = ["github", "google"];
+    static readonly string[] Providers = ["github", "google", "microsoft"];
 
     static bool Available(string provider) => Providers.Contains(provider) && Socialite.Configured(provider);
 

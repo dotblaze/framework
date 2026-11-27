@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Configuration](#configuration)
+    - [Microsoft](#microsoft)
 - [Authentication](#authentication)
     - [Routing](#routing)
     - [Authentication and Storage](#authentication-and-storage)
@@ -15,7 +16,7 @@
 
 ## Introduction
 
-Social login lets users log in with an account they already have, like Laravel Socialite. DotBlaze has GitHub and Google built in, speaks OAuth 2 for any other provider, and makes its HTTP calls with the [`Http`](http-client.md) client, so they can be faked in tests.
+Social login lets users log in with an account they already have, like Laravel Socialite. DotBlaze has GitHub, Google, and Microsoft built in, speaks OAuth 2 for any other provider, and makes its HTTP calls with the [`Http`](http-client.md) client, so they can be faked in tests.
 
 <a name="configuration"></a>
 
@@ -39,6 +40,42 @@ public class ServicesConfig : ConfigFile
 ```
 
 `Socialite.Configured("github")` tells whether a client id is set; the sample's login page shows its buttons only then.
+
+<a name="microsoft"></a>
+
+### Microsoft
+
+Register an application in Microsoft Entra ID, choose its supported account types, and add a **Web** redirect URI matching your absolute callback URL (for example, `https://example.com/auth/microsoft/callback`). Create a client secret and configure:
+
+```csharp
+microsoft = new
+{
+    client_id = Env("MICROSOFT_CLIENT_ID"),
+    client_secret = Env("MICROSOFT_CLIENT_SECRET"),
+    redirect = "/auth/microsoft/callback",
+    tenant = Env("MICROSOFT_TENANT", "common"),
+},
+```
+
+Use the application's client ID and the client secret **value** in `.env`:
+
+```dotenv
+MICROSOFT_CLIENT_ID=
+MICROSOFT_CLIENT_SECRET=
+MICROSOFT_TENANT=common
+```
+
+The optional `tenant` defaults to `common` (personal Microsoft accounts and work/school accounts). Use `consumers` for personal accounts, `organizations` for work/school accounts, or a tenant ID/domain for a single tenant. The app registration's supported account types must match.
+
+```csharp
+public Task<IActionResult> ToMicrosoft() => Socialite.Driver("microsoft").Redirect();
+// In the callback:
+var microsoft = await Socialite.Driver("microsoft").User();
+```
+
+The driver uses Microsoft identity platform v2 endpoints and the delegated `User.Read` permission to retrieve the profile from Microsoft Graph `/v1.0/me`. `Id` is the Graph user ID, `Name` is `displayName`, `Nickname` is `userPrincipalName`, and `Email` uses `mail`, falling back to `userPrincipalName`. Graph does not return a public avatar URL, so `Avatar` is null.
+
+Add `.Scopes("offline_access")` when you need Microsoft to issue a refresh token. `RefreshToken` and `ExpiresIn` are populated from the token response; tokens are not refreshed automatically.
 
 <a name="authentication"></a>
 
@@ -96,7 +133,7 @@ return await Socialite.Driver("github").SetScopes("read:user").Redirect();      
 return await Socialite.Driver("google").With(new { prompt = "select_account" }).Redirect();
 ```
 
-GitHub asks for `user:email` by default (to read a private address), Google for `openid profile email`.
+GitHub asks for `user:email` by default (to read a private address), Google for `openid profile email`, and Microsoft for `User.Read`.
 
 <a name="stateless-authentication"></a>
 
@@ -108,7 +145,7 @@ GitHub asks for `user:email` by default (to read a private address), Google for 
 
 ## Retrieving User Details
 
-`SocialiteUser` has `Id`, `Name`, `Nickname`, `Email` (null when the provider has no verified address), `Avatar`, `Token`, `RefreshToken`, `ExpiresIn`, and `Raw`, the provider's own JSON.
+`SocialiteUser` has `Id`, `Name`, `Nickname`, `Email` (nullable), `Avatar`, `Token`, `RefreshToken`, `ExpiresIn`, and `Raw`, the provider's own JSON.
 
 <a name="other-providers"></a>
 

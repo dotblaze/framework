@@ -338,5 +338,5 @@ To send users to another route, name it: `password.confirm:account.confirm`.
 
 - [API tokens](api-tokens.md) for scripts and mobile apps (`Authorization: Bearer`), with abilities.
 - [Two-factor authentication](two-factor.md) with authenticator apps and recovery codes.
-- [Social login](socialite.md) with GitHub, Google, and other OAuth providers.
+- [Social login](socialite.md) with GitHub, Google, Microsoft, and other OAuth providers.
 

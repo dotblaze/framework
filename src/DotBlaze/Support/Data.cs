@@ -63,6 +63,7 @@ internal static class DataPath
         {
             var keys = target switch
             {
+                IKeyedCollection collection => collection.UntypedPairs().Select(p => CollectionValues.Text(p.Key)).ToArray(),
                 IDictionary<string, object?> dictionary => dictionary.Keys.ToArray(),
                 IReadOnlyDictionary<string, object?> dictionary => dictionary.Keys.ToArray(),
                 IDictionary dictionary => dictionary.Keys.Cast<string>().ToArray(),
@@ -99,6 +100,11 @@ internal static class DataPath
         switch (target)
         {
             case null: return false;
+            case IKeyedCollection collection:
+                var normalized = CollectionValues.Key(key);
+                foreach (var pair in collection.UntypedPairs())
+                    if (Equals(pair.Key, normalized)) { value = pair.Value; return true; }
+                return false;
             case IDictionary<string, object?> dictionary: return dictionary.TryGetValue(key, out value);
             case IReadOnlyDictionary<string, object?> dictionary: return dictionary.TryGetValue(key, out value);
             case IDictionary dictionary:
@@ -138,6 +144,7 @@ internal static class DataPath
     {
         switch (target)
         {
+            case IKeyedCollection collection: collection.PutValue(CollectionValues.Key(key), value); return;
             case IDictionary<string, object?> dictionary: dictionary[key] = value; return;
             case IDictionary dictionary: dictionary[key] = value; return;
             case IList list: list[Index(key, list.Count)] = value; return;
@@ -151,6 +158,7 @@ internal static class DataPath
     {
         switch (target)
         {
+            case IKeyedCollection collection: collection.ForgetKey(CollectionValues.Key(key)); return;
             case IDictionary<string, object?> dictionary: dictionary.Remove(key); return;
             case IDictionary dictionary: dictionary.Remove(key); return;
             case Array array: array.SetValue(Default(array.GetType().GetElementType()!), Index(key, array.Length)); return;

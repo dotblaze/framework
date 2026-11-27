@@ -102,7 +102,7 @@ public class TwoFactorTest(BlogApp app) : IClassFixture<BlogApp>
     }
 }
 
-/// <summary>GitHub login configured (with fake credentials; the HTTP calls are faked).</summary>
+/// <summary>GitHub and Microsoft login configured (with fake credentials; the HTTP calls are faked).</summary>
 public sealed class SocialBlogApp : BlogApp
 {
     protected override void Settings(IDictionary<string, string?> settings)
@@ -111,6 +111,10 @@ public sealed class SocialBlogApp : BlogApp
         settings["services:github:client_id"] = "client";
         settings["services:github:client_secret"] = "secret";
         settings["services:github:redirect"] = "/auth/github/callback";
+        settings["services:microsoft:client_id"] = "ms-client";
+        settings["services:microsoft:client_secret"] = "ms-secret";
+        settings["services:microsoft:redirect"] = "/auth/microsoft/callback";
+        settings["services:microsoft:tenant"] = "common";
     }
 }
 
@@ -145,5 +149,52 @@ public class SocialiteTest(SocialBlogApp app) : IClassFixture<SocialBlogApp>
         Assert.NotNull(user.EmailVerifiedAt);
 
         (await app.Client().Get("/auth/google/redirect")).AssertNotFound();   // not configured
+    }
+
+    [Fact]
+    public async Task Logging_in_with_microsoft_checks_state_and_creates_a_user()
+    {
+        var http = Http.Fake(new()
+        {
+            ["login.microsoftonline.com/common/oauth2/v2.0/token"] = Http.Response(new { access_token = "ms_token" }),
+            ["graph.microsoft.com/v1.0/me"] = Http.Response(new { id = "microsoft-user-id", displayName = "Microsoft User", mail = "microsoft@example.com", userPrincipalName = "other@example.com" }),
+        });
+        var browser = app.Client();
+        (await browser.Get("/login")).AssertSee("Log in with Microsoft").AssertSee("/auth/microsoft/redirect");
+
+        var redirect = (await browser.Get("/auth/microsoft/redirect"))
+            .AssertRedirectContains("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=ms-client");
+        Assert.Contains("redirect_uri=http%3A%2F%2Flocalhost%2Fauth%2Fmicrosoft%2Fcallback", redirect.Location);
+        Assert.Contains("scope=User.Read", redirect.Location);
+
+        (await browser.Get("/auth/microsoft/callback?code=abc&state=forged")).AssertRedirect("/login").AssertSessionHasErrors("Email");
+        http.AssertSentCount(0);
+        redirect = await browser.Get("/auth/microsoft/redirect");
+        var state = Regex.Match(redirect.Location!, "state=([^&]+)").Groups[1].Value;
+        Assert.NotEmpty(state);
+        (await browser.Get($"/auth/microsoft/callback?code=abc&state={state}")).AssertRedirect("/posts");
+        (await browser.Get("/posts")).AssertOk();
+
+        var user = await app.Run(() => User.Where(u => u.Email == "microsoft@example.com").FirstOrFail());
+        Assert.Equal("Microsoft User", user.Name);
+        http.AssertSent(r => r.Url.EndsWith("/oauth2/v2.0/token") && r.Body.Contains("client_secret=ms-secret") && r.Body.Contains("code=abc"));
+        http.AssertSent(r => r.Url == "https://graph.microsoft.com/v1.0/me" && r.Headers["Authorization"] == "Bearer ms_token");
+    }
+
+    [Fact]
+    public async Task Microsoft_login_without_an_email_is_rejected()
+    {
+        Http.Fake(new()
+        {
+            ["login.microsoftonline.com/common/oauth2/v2.0/token"] = Http.Response(new { access_token = "ms_token" }),
+            ["graph.microsoft.com/v1.0/me"] = Http.Response(new { id = "no-email", displayName = "No Email" }),
+        });
+        var browser = app.Client();
+        var redirect = await browser.Get("/auth/microsoft/redirect");
+        var state = Regex.Match(redirect.Location!, "state=([^&]+)").Groups[1].Value;
+
+        (await browser.Get($"/auth/microsoft/callback?code=abc&state={state}")).AssertRedirect("/login").AssertSessionHasErrors("Email");
+        (await browser.Get("/posts")).AssertRedirect("/login");
+        await app.AssertDatabaseMissing("users", new { name = "No Email" });
     }
 }

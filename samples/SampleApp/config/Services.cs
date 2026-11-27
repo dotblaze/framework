@@ -16,5 +16,12 @@ public class ServicesConfig : ConfigFile
             client_secret = Env("GOOGLE_CLIENT_SECRET"),
             redirect = "/auth/google/callback",
         },
+        microsoft = new
+        {
+            client_id = Env("MICROSOFT_CLIENT_ID"),
+            client_secret = Env("MICROSOFT_CLIENT_SECRET"),
+            redirect = "/auth/microsoft/callback",
+            tenant = Env("MICROSOFT_TENANT", "common"),
+        },
     };
 }

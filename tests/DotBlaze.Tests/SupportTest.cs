@@ -91,7 +91,7 @@ public class CollectionTest
         var totals = Collect(orders)
             .Where(o => o.Paid)
             .GroupBy(o => o.CustomerId)
-            .Map(g => new { Customer = g.Key, Total = g.Sum(o => o.Amount) })
+            .Map((g, key) => new { Customer = (int)key, Total = g.Sum(o => o.Amount) })
             .SortByDesc(x => x.Total)
             .Take(10);
 

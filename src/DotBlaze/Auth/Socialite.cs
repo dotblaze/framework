@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DotBlaze;
 
 /// <summary>
-/// OAuth login with GitHub, Google, and others (Laravel Socialite). Credentials live in <c>config/Services.cs</c>:
+/// OAuth login with GitHub, Google, Microsoft, and others (Laravel Socialite). Credentials live in <c>config/Services.cs</c>:
 /// <code>github = new { client_id = Env("GITHUB_CLIENT_ID"), client_secret = Env("GITHUB_CLIENT_SECRET"), redirect = "/auth/github/callback" }</code>
 /// <code>
 /// public Task&lt;IActionResult&gt; Redirect() => Socialite.Driver("github").Redirect();
@@ -18,6 +18,7 @@ public static class Socialite
     {
         ["github"] = c => new GitHubProvider(c),
         ["google"] = c => new GoogleProvider(c),
+        ["microsoft"] = c => new MicrosoftProvider(c),
     };
 
     /// <summary>A provider configured in <c>services.{name}</c>.</summary>
@@ -190,6 +191,31 @@ public sealed class GoogleProvider(IConfigurationSection config) : SocialiteProv
             Name = user["name"]?.GetValue<string>(),
             Email = user["email_verified"]?.GetValue<bool>() == false ? null : user["email"]?.GetValue<string>(),
             Avatar = user["picture"]?.GetValue<string>(),
+            Token = token,
+            Raw = user,
+        };
+    }
+}
+
+public sealed class MicrosoftProvider(IConfigurationSection config) : SocialiteProvider(config)
+{
+    string Tenant => Config["tenant"] is { Length: > 0 } tenant ? Uri.EscapeDataString(tenant) : "common";
+    protected override string AuthorizeUrl => $"https://login.microsoftonline.com/{Tenant}/oauth2/v2.0/authorize";
+    protected override string TokenUrl => $"https://login.microsoftonline.com/{Tenant}/oauth2/v2.0/token";
+    protected override IEnumerable<string> DefaultScopes => ["User.Read"];
+
+    protected override async Task<SocialiteUser> UserFromToken(string token, JsonNode tokenResponse)
+    {
+        var user = (await Http.WithToken(token).AcceptJson().Get("https://graph.microsoft.com/v1.0/me")).Throw().Json()!;
+        var email = user["mail"]?.GetValue<string>();
+        var principal = user["userPrincipalName"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(email)) email = principal;
+        return new SocialiteUser
+        {
+            Id = user["id"]!.GetValue<string>(),
+            Name = user["displayName"]?.GetValue<string>(),
+            Nickname = principal,
+            Email = string.IsNullOrWhiteSpace(email) ? null : email,
             Token = token,
             Raw = user,
         };

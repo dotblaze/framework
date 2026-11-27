@@ -14,13 +14,16 @@
             <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Log in</button>
         </div>
     </form>
-    @if (Socialite.Configured("github") || Socialite.Configured("google"))
+    @if (Socialite.Configured("github") || Socialite.Configured("google") || Socialite.Configured("microsoft"))
         <div class="mt-6 flex gap-2 border-t pt-6 text-sm">
             @if (Socialite.Configured("github"))
                 <a href="{{ Route('socialite.redirect', new { provider = "github" }) }}" class="rounded border px-4 py-2">Log in with GitHub</a>
             @endif
             @if (Socialite.Configured("google"))
                 <a href="{{ Route('socialite.redirect', new { provider = "google" }) }}" class="rounded border px-4 py-2">Log in with Google</a>
+            @endif
+            @if (Socialite.Configured("microsoft"))
+                <a href="{{ Route('socialite.redirect', new { provider = "microsoft" }) }}" class="rounded border px-4 py-2">Log in with Microsoft</a>
             @endif
         </div>
     @endif

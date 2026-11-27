@@ -2,9 +2,9 @@
   <!-- Shared settings and NuGet metadata for every package in src/. One version for all packages. -->
 
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
-    <Authors>DotBlaze contributors</Authors>
-    <Copyright>Copyright © DotBlaze contributors</Copyright>
+    <VersionPrefix>0.2.0</VersionPrefix>
+    <Authors>Moh Ali</Authors>
+    <Copyright>Copyright © Moh Ali</Copyright>
     <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
