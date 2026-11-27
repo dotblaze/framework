@@ -78,7 +78,7 @@ internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAcc
             return $"{request.Scheme}://{request.Host}{request.PathBase}".TrimEnd('/');
         var url = config["app:url"];
         if (string.IsNullOrEmpty(url))
-            throw new InvalidOperationException("Set the app.url config (e.g. \"url\": \"${APP_URL}\" in config/app.json) to build absolute URLs outside a request.");
+            throw new InvalidOperationException("Set the app.url config (e.g. url = Env(\"APP_URL\") in config/App.cs) to build absolute URLs outside a request.");
         return url.TrimEnd('/');
     }
 

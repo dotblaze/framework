@@ -33,13 +33,13 @@ public interface ICacheConnector
 
 /// <summary>
 /// Laravel's Cache facade: <c>await Cache.Remember("posts.count", TimeSpan.FromMinutes(5), () => Post.Query().Count())</c>.
-/// Stores are configured in config/cache.json; values are stored as JSON.
+/// Stores are configured in config/Cache.cs; values are stored as JSON.
 /// </summary>
 public static class Cache
 {
     static CacheManager Manager => Facade.Resolve<CacheManager>();
 
-    /// <summary>Another store from config/cache.json, e.g. <c>Cache.Store("redis")</c>.</summary>
+    /// <summary>Another store from config/Cache.cs, e.g. <c>Cache.Store("redis")</c>.</summary>
     public static CacheRepository Store(string? name = null) => Manager.Store(name);
 
     public static Task<T?> Get<T>(string key, T? fallback = default) => Store().Get(key, fallback);
@@ -74,7 +74,7 @@ public sealed class CacheRepository(ICacheStore store, string name = "default")
 
     public ICacheStore Raw => store;
 
-    /// <summary>The store's name in config/cache.json.</summary>
+    /// <summary>The store's name in config/Cache.cs.</summary>
     public string Name => name;
 
     // Reads and writes emit CacheHit / CacheMissed / CacheKeyWritten / CacheKeyForgotten for monitoring.
@@ -181,7 +181,7 @@ public sealed class CacheLock(ICacheStore store, string name, TimeSpan ttl, stri
     public Task<bool> Release() => store.ReleaseLock(name, owner);
 }
 
-/// <summary>Stores from config/cache.json: { "default": "memory", "prefix": "...", "stores": { "memory": { "driver": "memory" } } }.</summary>
+/// <summary>Stores from config/Cache.cs: <c>new { @default = "memory", prefix = "...", stores = new { memory = new { driver = "memory" } } }</c>.</summary>
 public sealed class CacheManager
 {
     readonly IConfiguration? config;

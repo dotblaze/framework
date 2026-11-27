@@ -56,7 +56,7 @@ public interface IQueueConnector
     IWorkableQueue Connect(string connection, IConfigurationSection config);
 }
 
-/// <summary>Picks the driver from config/queue.json: { "default": "database", "connections": { ... } }.</summary>
+/// <summary>Picks the driver from config/Queue.cs: <c>new { @default = "database", connections = new { ... } }</c>.</summary>
 internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IServiceProvider services) : IQueue
 {
     public string DefaultConnection => config["queue:default"] ?? "sync";

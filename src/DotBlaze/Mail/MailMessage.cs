@@ -85,7 +85,7 @@ public sealed class MailMessage
     public MailMessage Cc(object recipients) { CcList.AddRange(MailAddress.From(recipients)); return this; }
     public MailMessage Bcc(object recipients) { BccList.AddRange(MailAddress.From(recipients)); return this; }
     public MailMessage ReplyTo(string address, string? name = null) { ReplyToList.Add(new(address, name)); return this; }
-    /// <summary>Send through another mailer from config/mail.json.</summary>
+    /// <summary>Send through another mailer from config/Mail.cs.</summary>
     public MailMessage Mailer(string name) { MailerName = name; return this; }
 
     public MailMessage Attach(string path, string? name = null, string? contentType = null)

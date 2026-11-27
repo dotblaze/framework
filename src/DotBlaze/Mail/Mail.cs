@@ -35,7 +35,7 @@ public static class Mail
     public static PendingMail To(object recipients) => new PendingMail().To(recipients);
     public static PendingMail Cc(object recipients) => new PendingMail().Cc(recipients);
     public static PendingMail Bcc(object recipients) => new PendingMail().Bcc(recipients);
-    /// <summary>Use another mailer from config/mail.json, e.g. <c>Mail.Mailer("smtp").To(...)</c>.</summary>
+    /// <summary>Use another mailer from config/Mail.cs, e.g. <c>Mail.Mailer("smtp").To(...)</c>.</summary>
     public static PendingMail Mailer(string name) => new PendingMail().Mailer(name);
 
     /// <summary>Send a mailable whose recipients are set inside <see cref="Mailable.Build"/>.</summary>
@@ -82,7 +82,7 @@ public static class MailServiceCollectionExtensions
         services.AddKeyedSingleton<IMailTransport, T>(name);
 }
 
-/// <summary>Picks the mailer from config/mail.json: { "default": "smtp", "mailers": { ... }, "from": { ... } }.</summary>
+/// <summary>Picks the mailer from config/Mail.cs: <c>new { @default = "smtp", mailers = new { ... }, from = new { ... } }</c>.</summary>
 internal sealed class MailManager(IConfiguration config, IServiceProvider services, ArrayTransport array, ILoggerFactory logs) : IMailer
 {
     public async Task Send(Mailable mailable, MailRecipients recipients, string? mailer = null)
@@ -110,7 +110,7 @@ internal sealed class MailManager(IConfiguration config, IServiceProvider servic
         var mime = new MimeMessage();
         var from = message.FromAddress ?? (config["mail:from:address"] is { Length: > 0 } address
             ? new MailAddress(address, config["mail:from:name"] ?? appName)
-            : throw new InvalidOperationException("No sender: set mail.from.address in config/mail.json or call From() on the message."));
+            : throw new InvalidOperationException("No sender: set mail.from.address in config/Mail.cs or call From() on the message."));
         mime.From.Add(Box(from));
         mime.To.AddRange(recipients.To.Concat(message.ToList).Select(Box));
         mime.Cc.AddRange(recipients.Cc.Concat(message.CcList).Select(Box));

@@ -25,7 +25,7 @@ public sealed class Application
     public WebApplication Web { get; }
 
     /// <summary>
-    /// Build the app: load .env and config/*.json, register MVC and core services,
+    /// Build the app: load .env and the config classes (config/*.cs), register MVC and core services,
     /// run every <see cref="Provider"/> in the application assembly (Register, then Boot), then map routes.
     /// </summary>
     public static Application Create(string[] args)
@@ -36,10 +36,10 @@ public sealed class Application
         var root = builder.Environment.ContentRootPath;
 
         DotEnv.Load(Path.Combine(root, ".env"));
-        // Lowest priority: environment variables and CLI arguments can still override (e.g. app__name=...).
-        builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = ConfigLoader.Load(Path.Combine(root, "config")) });
-
         var appAssembly = Assembly.Load(new AssemblyName(builder.Environment.ApplicationName));
+        // Lowest priority: environment variables and CLI arguments can still override (e.g. app__name=...).
+        builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = ConfigLoader.Load(appAssembly, builder.Environment) });
+
         AddCore(builder.Services, builder.Configuration, appAssembly, root);
         AddWeb(builder.Services, builder.Configuration, new AppAssembly(appAssembly));
         builder.Services.AddSingleton(new RunMode(Console: command is not null));

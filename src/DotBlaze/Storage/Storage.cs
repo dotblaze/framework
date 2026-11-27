@@ -89,7 +89,7 @@ public static class Storage
     }
 }
 
-/// <summary>Disks from config/filesystems.json: { "default": "local", "disks": { "local": {...}, "public": {...}, "s3": {...} } }.</summary>
+/// <summary>Disks from config/Filesystems.cs: <c>new { @default = "local", disks = new { local = ..., @public = ..., s3 = ... } }</c>.</summary>
 public class StorageManager(IConfiguration config, IHostEnvironment env)
 {
     readonly ConcurrentDictionary<string, IFilesystem> disks = new();
@@ -121,7 +121,7 @@ public class StorageManager(IConfiguration config, IHostEnvironment env)
     {
         var section = config.GetSection($"filesystems:disks:{name}");
         var driver = section["driver"] ?? (name is "local" or "public" ? "local" : null)
-            ?? throw new InvalidOperationException($"Disk '{name}' is not defined in config/filesystems.json.");
+            ?? throw new InvalidOperationException($"Disk '{name}' is not defined in config/Filesystems.cs.");
 
         if (driver == "local")
         {

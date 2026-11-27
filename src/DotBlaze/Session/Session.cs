@@ -9,7 +9,7 @@ namespace DotBlaze;
 /// await Session.Put("cart.count", 3);
 /// var count = await Session.Get&lt;int&gt;("cart.count");
 /// </code>
-/// The data is stored in a <see cref="Cache"/> store (<c>session.store</c> in <c>config/session.json</c>, default: the default
+/// The data is stored in a <see cref="Cache"/> store (<c>session.store</c> in <c>config/Session.cs</c>, default: the default
 /// cache store), so with <c>redis</c> every server shares it. It is loaded on first use and saved before the response is sent;
 /// a request that never touches the session costs nothing. Flash data for the next request stays in <c>.With(...)</c> (TempData).
 /// </summary>

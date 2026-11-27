@@ -30,7 +30,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Update="config/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Update="lang/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="package.json;package-lock.json;node_modules/**" />
   </ItemGroup>

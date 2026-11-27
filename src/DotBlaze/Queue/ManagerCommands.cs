@@ -78,7 +78,7 @@ internal sealed record ManagerStatus(int Pid, string Environment, DateTimeOffset
 }
 
 /// <summary>
-/// Runs and balances <c>queue:work</c> processes for the supervisors in config/queue.json (<c>queue.manager</c>), like Laravel Horizon.
+/// Runs and balances <c>queue:work</c> processes for the supervisors in config/Queue.cs (<c>queue.manager</c>), like Laravel Horizon.
 /// </summary>
 internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironment env, Worker worker, ILogger<QueueManagerCommand> log) : Command
 {
@@ -93,7 +93,7 @@ internal sealed class QueueManagerCommand(IConfiguration config, IHostEnvironmen
             options = SupervisorOptions.Load(config, env.EnvironmentName);
             if (options.Count == 0)
             {
-                Error($"No supervisors for environment '{env.EnvironmentName}': add queue.manager.supervisors to config/queue.json.");
+                Error($"No supervisors for environment '{env.EnvironmentName}': add queue.manager.supervisors to config/Queue.cs.");
                 return 1;
             }
             foreach (var supervisor in options)

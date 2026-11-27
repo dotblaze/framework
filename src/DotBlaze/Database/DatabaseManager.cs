@@ -80,7 +80,7 @@ public sealed record AppAssembly(Assembly Assembly)
     }
 }
 
-/// <summary>Connection configuration from config/database.json. Singleton.</summary>
+/// <summary>Connection configuration from config/Database.cs. Singleton.</summary>
 public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, AppAssembly app)
 {
     readonly ConcurrentDictionary<string, (DbContextOptions Options, IDatabaseDriver Driver)> connections = new();
@@ -98,7 +98,7 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
     {
         var section = config.GetSection($"database:connections:{n}");
         if (!section.Exists() && n != "sqlite")
-            throw new InvalidOperationException($"Database connection '{n}' is not defined in config/database.json.");
+            throw new InvalidOperationException($"Database connection '{n}' is not defined in config/Database.cs.");
 
         var driver = DatabaseDrivers.Resolve(section["driver"] ?? n);
         var builder = new DbContextOptionsBuilder<DotBlazeDbContext>();

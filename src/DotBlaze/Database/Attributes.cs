@@ -19,7 +19,7 @@ namespace DotBlaze;
 /// <summary>Computed (get-only) property that is included in JSON serialization.</summary>
 [AttributeUsage(AttributeTargets.Property)] public sealed class AppendsAttribute : Attribute;
 
-/// <summary>Database connection of this model (name in config/database.json).</summary>
+/// <summary>Database connection of this model (name in config/Database.cs).</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class ConnectionAttribute(string name) : Attribute { public string Name => name; }
 

@@ -23,7 +23,7 @@ public sealed class S3Driver : IFilesystemDriver
         else s3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(disk["region"] ?? "us-east-1");
 
         var client = new AmazonS3Client(new BasicAWSCredentials(disk["key"], disk["secret"]), s3Config);
-        // ${AWS_BUCKET} without the env var becomes "", so check for empty too.
+        // The bucket may be set to an empty string, so check for empty too.
         var bucket = disk["bucket"] is { Length: > 0 } b ? b : throw new InvalidOperationException("S3 disk needs a \"bucket\".");
         return new S3Filesystem(client, bucket, disk["root"]?.Trim('/'), disk["url"], disk["endpoint"], s3Config.ForcePathStyle == true, disk["region"] ?? "us-east-1");
     }
