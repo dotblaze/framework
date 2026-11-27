@@ -93,7 +93,7 @@ public class BladeTemplateTest
             #vip
             No notes.
 
-            """, BladeTemplate.Compile(fixedTemplate).RenderText(Order));
+            """.ReplaceLineEndings("\n"), BladeTemplate.Compile(fixedTemplate).RenderText(Order));
     }
 
     [Fact]
