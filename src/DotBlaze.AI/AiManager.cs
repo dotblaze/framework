@@ -1,11 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.ClientModel;
-using System.ClientModel.Primitives;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using OpenAI;
 
 namespace DotBlaze.ArtificialIntelligence;
 
@@ -52,32 +49,26 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
 
     IConfigurationSection Section(string name) => config.GetSection($"ai:providers:{name}");
 
-    (IChatClient Client, IDisposable? Lifetime) Client(AiProviderChoice choice)
+    (IChatClient Client, Action? Dispose) Client(AiProviderChoice choice)
     {
         if (services.GetKeyedService<IChatClient>(choice.Provider) is { } registered) return (registered, null);
         var section = Section(choice.Provider);
         var driver = section["driver"] ?? choice.Provider;
-        if (driver is not ("openai" or "openai-compatible"))
-            throw new NotSupportedException($"AI provider '{choice.Provider}' needs a keyed IChatClient, or driver 'openai-compatible'.");
-        var model = choice.Model ?? section["models:text"] ?? (driver == "openai" ? "gpt-4.1-mini" : null);
-        if (string.IsNullOrWhiteSpace(model)) throw new InvalidOperationException($"Configure ai:providers:{choice.Provider}:models:text.");
-        var key = section["key"] ?? (driver == "openai" ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : null);
-        if (driver == "openai" && string.IsNullOrWhiteSpace(key))
-            throw new InvalidOperationException($"Configure ai:providers:{choice.Provider}:key or OPENAI_API_KEY.");
-        var endpoint = HttpAiGenerator.Endpoint(section, driver);
-        var client = http.CreateClient("DotBlaze.AI");
-        var sdk = new OpenAIClient(new ApiKeyCredential(string.IsNullOrWhiteSpace(key) ? "not-required" : key), new OpenAIClientOptions
+        var gateway = services.GetKeyedService<IAiGateway>(driver) ?? driver switch
         {
-            Endpoint = endpoint,
-            Transport = new HttpClientPipelineTransport(client),
-            RetryPolicy = new ClientRetryPolicy(0),
-        });
-        return (sdk.GetChatClient(model).AsIChatClient(), client);
+            "openai" or "openai-compatible" => new OpenAiGateway(http),
+            "anthropic" => new AnthropicGateway(http),
+            "gemini" => new GeminiGateway(http),
+            _ => null,
+        };
+        if (gateway is null)
+            throw new NotSupportedException($"Unknown AI driver '{driver}'. Register a keyed IAiGateway for the driver or IChatClient for provider '{choice.Provider}'.");
+        var chat = gateway.CreateChatClient(choice.Provider, section, choice.Model);
+        return (chat, chat.Dispose);
     }
 
     internal static bool Transient(Exception error, CancellationToken token) => !token.IsCancellationRequested && error switch
     {
-        ClientResultException e => e.Status is 408 or 429 or >= 500,
         HttpRequestException e => e.StatusCode is null || (int)e.StatusCode is 408 or 429 or >= 500,
         OperationCanceledException => true, // An HTTP timeout, not caller cancellation.
         _ => false,
@@ -98,7 +89,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var choice = choices[i];
-                var (client, lifetime) = owner.Client(choice);
+                var (client, dispose) = owner.Client(choice);
                 var started = Stopwatch.GetTimestamp();
                 try
                 {
@@ -109,7 +100,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                     return response;
                 }
                 catch (Exception e) when (i < choices.Count - 1 && Transient(e, cancellationToken)) { }
-                finally { if (lifetime is not null) { client.Dispose(); lifetime.Dispose(); } }
+                finally { dispose?.Invoke(); }
             }
         }
 
@@ -121,7 +112,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var choice = choices[i];
-                var (client, lifetime) = owner.Client(choice);
+                var (client, dispose) = owner.Client(choice);
                 var started = Stopwatch.GetTimestamp();
                 var emitted = false;
                 UsageDetails? usage = null;
@@ -152,7 +143,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                         yield return update;
                     }
                 }
-                finally { if (lifetime is not null) { client.Dispose(); lifetime.Dispose(); } }
+                finally { dispose?.Invoke(); }
             }
         }
 

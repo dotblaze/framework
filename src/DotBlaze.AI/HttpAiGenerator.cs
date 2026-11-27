@@ -36,7 +36,7 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
 
         using var http = factory.CreateClient("DotBlaze.AI");
         using var message = Request(request, model);
-        message.RequestUri = new Uri(Endpoint(config, driver), message.RequestUri!);
+        message.RequestUri = new Uri(AiHttp.Endpoint(config, driver), message.RequestUri!);
         var key = config["key"] ?? (driver switch
         {
             "openai" => Environment.GetEnvironmentVariable("OPENAI_API_KEY"),
@@ -54,21 +54,6 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         var root = document.RootElement;
         var value = Parse(request, root);
         return new((T)value, name, root.TryGetProperty("model", out var actual) ? actual.GetString() : model, Usage(root));
-    }
-
-    internal static Uri Endpoint(IConfigurationSection config, string driver)
-    {
-        var url = config["url"] ?? driver switch
-        {
-            "openai" => "https://api.openai.com/v1/",
-            "cohere" => "https://api.cohere.com/v2/",
-            _ => throw new InvalidOperationException("An openai-compatible provider requires a url."),
-        };
-        if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || !string.IsNullOrEmpty(uri.UserInfo))
-            throw new ArgumentException("AI provider url must be an HTTP(S) base URL without credentials, a query, or a fragment.");
-        return uri;
     }
 
     static HttpRequestMessage Request(AiRequest request, string? model) => request switch

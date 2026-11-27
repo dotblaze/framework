@@ -227,10 +227,10 @@ Keep the generated layout and `_ViewImports.cshtml`. Create these three views. T
     @if (TempData["status"] is string status)
         <p role="status">{{ status }}</p>
     @endif
-    <a href="@Route("posts.create")">Create a post</a>
+    <a href="{{ Route('posts.create') }}">Create a post</a>
     @forelse (var post in Model)
         <article>
-            <h2><a href="@Route("posts.show", new { post = post.Id })">{{ post.Title }}</a></h2>
+            <h2><a href="{{ Route('posts.show', new { post = post.Id }) }}">{{ post.Title }}</a></h2>
         </article>
     @empty
         <p>No posts yet.</p>
@@ -246,22 +246,22 @@ Keep the generated layout and `_ViewImports.cshtml`. Create these three views. T
 @section('content')
     <h1>{{ Model.Id == 0 ? "Create post" : "Edit post" }}</h1>
     <form method="post"
-          action="@(Model.Id == 0 ? Route("posts.store") : Route("posts.update", new { post = Model.Id }))">
-        @Csrf()
+          action="{{ Model.Id == 0 ? Route('posts.store') : Route('posts.update', new { post = Model.Id }) }}">
+        @csrf
         @if (Model.Id != 0)
-            @Method("PUT")
+            @method('PUT')
         @endif
         <label for="title">Title</label>
-        <input id="title" name="Title" value="@Old("Title", Model.Title)"
+        <input id="title" name="Title" value="{{ Old('Title', Model.Title) }}"
                maxlength="255" required aria-describedby="title-error" />
-        <p id="title-error" role="alert">@Error("Title")</p>
+        <p id="title-error" role="alert">{{ Error('Title') }}</p>
         <label for="body">Body</label>
         <textarea id="body" name="Body" maxlength="10000"
-                  required aria-describedby="body-error">@Old("Body", Model.Body)</textarea>
-        <p id="body-error" role="alert">@Error("Body")</p>
+                  required aria-describedby="body-error">{{ Old('Body', Model.Body) }}</textarea>
+        <p id="body-error" role="alert">{{ Error('Body') }}</p>
         <button type="submit">Save</button>
     </form>
-    <a href="@Route("posts.index")">Back to posts</a>
+    <a href="{{ Route('posts.index') }}">Back to posts</a>
 @endsection
 ```
 
@@ -277,20 +277,20 @@ Keep the generated layout and `_ViewImports.cshtml`. Create these three views. T
     <h1>{{ Model.Title }}</h1>
     <p style="white-space: pre-wrap">{{ Model.Body }}</p>
     @if (await Can("update", Model))
-        <a href="@Route("posts.edit", new { post = Model.Id })">Edit</a>
+        <a href="{{ Route('posts.edit', new { post = Model.Id }) }}">Edit</a>
     @endif
     @if (await Can("delete", Model))
-        <form method="post" action="@Route("posts.destroy", new { post = Model.Id })">
-            @Csrf()
-            @Method("DELETE")
+        <form method="post" action="{{ Route('posts.destroy', new { post = Model.Id }) }}">
+            @csrf
+            @method('DELETE')
             <button type="submit">Delete post</button>
         </form>
     @endif
-    <a href="@Route("posts.index")">Back to posts</a>
+    <a href="{{ Route('posts.index') }}">Back to posts</a>
 @endsection
 ```
 
-`{{ ... }}` escapes user content. `@Csrf()` protects every state-changing form. Hiding buttons is only a UI convenience: the controller enforces the policy even when someone sends a request directly.
+`{{ ... }}` escapes user content. `@csrf` protects every state-changing form. In Blade use `{{ Old('Title') }}` and `@method('PUT')`; the equivalent Razor syntax is `@Old("Title")` and `@Method("PUT")`. Hiding buttons is only a UI convenience: the controller enforces the policy even when someone sends a request directly.
 
 <a name="run-the-application"></a>
 
@@ -406,7 +406,7 @@ dotnet test Blog.Tests
 | “No service scope” | Move facade calls into a framework entry point or `TestApp.Run`. |
 | `no such table: posts` | Run `dotblaze migrate` in the same application and environment as the server. |
 | View not found | Use `resources/views/post` and matching `Index`, `Form`, and `Show` names; check case on Linux. |
-| 419 when submitting | Load the form on the same origin, retain its cookies, and submit `@Csrf()`'s hidden field. |
+| 419 when submitting | Load the form on the same origin, retain its cookies, and submit `@csrf`'s hidden field. |
 | 403 for the owner | Check `UserId` was assigned from `Auth.Id()` and that the browser is signed in as that user. |
 | Route not listed | Add the resource registration inside the existing `Web.Map`; check the provider calls it once. |
 | A new field is ignored | Update the model, migration, request rules, and explicit controller assignment; `[Fillable]` is an allowlist. |

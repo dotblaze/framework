@@ -89,7 +89,7 @@ public class AiProviderTest
         }
         else
         {
-            await Assert.ThrowsAsync<System.ClientModel.ClientResultException>(() => chat.GetResponseAsync([new(ChatRole.User, "hi")]));
+            await Assert.ThrowsAsync<HttpRequestException>(() => chat.GetResponseAsync([new(ChatRole.User, "hi")]));
             Assert.Single(http.Requests);
         }
     }

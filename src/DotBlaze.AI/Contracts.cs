@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 
 namespace DotBlaze.ArtificialIntelligence;
 
@@ -21,6 +22,13 @@ public interface IAi
 public interface IAiGenerator
 {
     Task<AiResult<T>> Generate<T>(AiRequest<T> request, string? model, CancellationToken cancellationToken);
+}
+
+/// <summary>A configurable chat driver. Register as a keyed service using the driver name.</summary>
+public interface IAiGateway
+{
+    /// <summary>Create a caller-owned client for one named provider. The agent owns tool execution and conversation storage.</summary>
+    IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null);
 }
 
 public record AiResult<T>(T Value, string Provider, string? Model = null, UsageDetails? Usage = null);

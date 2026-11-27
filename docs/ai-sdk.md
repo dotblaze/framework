@@ -3,6 +3,8 @@
 - [Installation and Configuration](#installation)
 - [Laravel-style API](#laravel-style-api)
 - [Providers](#providers)
+    - [Native HTTP Gateways](#native-gateways)
+    - [Custom Gateways](#custom-gateways)
 - [Agents](#agents)
 - [Conversations](#conversations)
 - [Structured Output and Classification](#structured-output)
@@ -28,6 +30,8 @@
 ## Installation and Configuration
 
 `DotBlaze.AI` is an optional package targeting .NET 10. Its fluent API follows the [Laravel AI SDK](https://laravel.com/framework/docs/ai-sdk), using C# method names, `Task`/`await`, and `Microsoft.Extensions.AI` chat and tool types.
+
+The built-in OpenAI, OpenAI-compatible, Anthropic, and Gemini chat gateways make HTTP requests directly. `Microsoft.Extensions.AI` supplies the common types and tool-invocation loop; no OpenAI SDK dependency is required.
 
 ```shell
 dotnet add package DotBlaze.AI
@@ -76,6 +80,18 @@ public class AiConfig : ConfigFile
                 },
             },
             cohere = new { driver = "cohere", key = Env("COHERE_API_KEY") },
+            anthropic = new
+            {
+                driver = "anthropic",
+                key = Env("ANTHROPIC_API_KEY"),
+                models = new { text = "claude-sonnet-4-5" },
+            },
+            gemini = new
+            {
+                driver = "gemini",
+                key = Env("GEMINI_API_KEY"),
+                models = new { text = "gemini-2.5-flash" },
+            },
             local = new
             {
                 driver = "openai-compatible",
@@ -87,9 +103,9 @@ public class AiConfig : ConfigFile
 }
 ```
 
-The OpenAI values above are the built-in defaults. Cohere defaults to `rerank-v3.5`. OpenAI-compatible endpoints require a URL and a model for each generation feature used; the key is optional. Models and feature availability depend on the endpoint. `url` includes the API version path, such as `/v1`; it may also override the OpenAI or Cohere base URL.
+The model values above are the built-in defaults. Cohere defaults to `rerank-v3.5`. OpenAI-compatible endpoints require a URL and a model for each generation feature used; the key is optional. Models and feature availability depend on the endpoint. `url` includes the API version path, such as `/v1`; it may also override a native provider's base URL.
 
-Environment variables such as `ai__default=local` and `ai__providers__local__models__text=llama3.2` override configuration. `OPENAI_API_KEY` and `COHERE_API_KEY` are also read directly when no configured key exists.
+Environment variables such as `ai__default=local` and `ai__providers__local__models__text=llama3.2` override configuration. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and `COHERE_API_KEY` are also read directly when no configured key exists.
 
 <a name="laravel-style-api"></a>
 
@@ -119,17 +135,119 @@ The fluent classes use the same validation, provider selection, failover, and us
 |---|---|
 | OpenAI | Chat, tools, structured output, streaming, chat-based classification, images, speech, transcription, embeddings, files, vector stores |
 | OpenAI-compatible | The same wire formats, for operations implemented by your endpoint |
+| Anthropic (native Messages API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, image/PDF inputs |
+| Gemini (native generateContent API) | Chat, function/MCP tools, structured output, streaming, chat-based classification, inline media/file URI inputs supported by the model |
 | Cohere | Reranking |
+| Keyed `IAiGateway` | Custom configurable chat drivers, reusable across named providers |
 | Keyed `IChatClient` | Chat, tools, structured output, classification, streaming, subject to the adapter's capabilities |
 | Keyed `IAiGenerator` | Custom generation/retrieval implementations |
 
-OpenAI-compatible URLs can connect to services such as Ollama, DeepSeek, or Gemini's OpenAI-compatible endpoint. Native Anthropic/Gemini adapters are not bundled. Register any `Microsoft.Extensions.AI.IChatClient` adapter in a service provider:
+OpenAI-compatible URLs can connect to services such as Ollama, DeepSeek, or Gemini's OpenAI-compatible endpoint. You may also register an existing `Microsoft.Extensions.AI.IChatClient` adapter for a particular provider:
 
 ```csharp
 services.AddKeyedSingleton<IChatClient>("custom", (sp, key) => CreateYourChatClient());
 ```
 
 Here, `CreateYourChatClient()` is your application's adapter factory. Use the registered name with `new AiOptions("custom")`. DI owns registered clients; the AI SDK does not dispose them after requests. Custom media providers implement `IAiGenerator` and are registered the same way.
+
+<a name="native-gateways"></a>
+
+### Native HTTP Gateways
+
+Use the configured provider name directly:
+
+```csharp
+var openai = await Ai.Agent("Answer concisely.")
+    .Prompt("Explain dependency injection.", provider: "openai");
+
+var claude = await Ai.Agent("Answer concisely.")
+    .Prompt("Explain dependency injection.", provider: "anthropic");
+
+var gemini = await Ai.Agent("Answer concisely.")
+    .Prompt("Explain dependency injection.", provider: "gemini");
+```
+
+These gateways use `HttpClient` against the native APIs:
+
+| Driver | Default base URL | Authentication |
+|---|---|---|
+| `openai` | `https://api.openai.com/v1/` | `Authorization: Bearer ...` |
+| `openai-compatible` | Configured `url`, including its API version path | Bearer token when a key is present |
+| `anthropic` | `https://api.anthropic.com/v1/` | `x-api-key`, with `anthropic-version: 2023-06-01` |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta/` | `x-goog-api-key` |
+
+They translate one model step at a time. The existing agent pipeline executes tools, feeds results into subsequent steps, and stores completed conversation turns. OpenAI uses Chat Completions (`chat/completions`), Anthropic uses `messages`, and Gemini uses `generateContent` / `streamGenerateContent`. Gemini tool-call thought signatures are preserved across tool steps and database conversation continuation. All gateways use the same `Prompt` / `Stream` API.
+
+`Structured<T>()` sends OpenAI's strict `response_format.json_schema`, Anthropic's `output_config.format`, or Gemini's `generationConfig.responseJsonSchema`. Use a model that supports native structured output. Anthropic requires an explicit schema; plain `ChatResponseFormat.Json` without a schema is unsupported. Some Anthropic schema constraints are expressed as descriptions because its schema subset does not accept them; the agent still performs its documented deserialization and top-level data-annotation checks.
+
+Common chat options include model, instructions, temperature, output-token limits, top-p, stop sequences, function tools, and tool choice. Anthropic/Gemini and OpenAI-compatible endpoints also map top-k; native OpenAI does not. Gemini and OpenAI map seed and frequency/presence penalties. OpenAI maps `Reasoning.Effort`; explicit reasoning configuration on Anthropic/Gemini and `Reasoning.Output` on OpenAI are unsupported.
+
+Provider continuation tokens, background responses, and `RawRepresentationFactory` are unsupported by these HTTP gateways. Use `Agent.Continue()` for database-backed continuation. OpenAI Responses API continuation is not implemented. Non-streamed `ChatResponse.RawRepresentation` contains the provider's JSON as a `JsonElement`, and HTTP failures surface as `HttpRequestException`.
+
+Native gateway support currently covers the chat operations in the matrix. Gemini image/audio/embedding generation and native file/store management are not included; select a supported generation provider or register an `IAiGenerator` for those operations.
+
+<a name="custom-gateways"></a>
+
+### Custom Gateways
+
+Implement `IAiGateway` to register a reusable chat driver, similar to Laravel's gateway boundary:
+
+```csharp
+public interface IAiGateway
+{
+    IChatClient CreateChatClient(
+        string provider,
+        IConfigurationSection configuration,
+        string? model = null);
+}
+```
+
+`provider` is the configured name, and `configuration` is its `ai:providers:{name}` section. `model` contains an explicit `AiOptions.Model` override when provided; the client should otherwise use its configuration/default and honor per-request `ChatOptions.ModelId`. Return a new, caller-owned `IChatClient`: the manager disposes it after the model step or stream ends.
+
+For example, an application gateway can reuse the native Anthropic HTTP implementation for a company proxy. Create `app/Ai/Gateways/CompanyGateway.cs`:
+
+```csharp
+using DotBlaze.ArtificialIntelligence;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+
+namespace App.Ai.Gateways;
+
+public sealed class CompanyGateway(IHttpClientFactory http) : IAiGateway
+{
+    public IChatClient CreateChatClient(
+        string provider, IConfigurationSection configuration, string? model = null)
+    {
+        return new AnthropicGateway(http)
+            .CreateChatClient(provider, configuration, model);
+    }
+}
+```
+
+Register the **driver name** in an application provider's `Register` method:
+
+```csharp
+services.AddKeyedSingleton<IAiGateway, App.Ai.Gateways.CompanyGateway>("company");
+```
+
+Then add a named provider to `AiConfig.Values()`:
+
+```csharp
+company = new
+{
+    driver = "company",
+    url = "https://ai.example.com/anthropic/v1/",
+    key = Env("COMPANY_AI_KEY"),
+    models = new { text = "claude-sonnet-4-5" },
+    headers = new Dictionary<string, string> { ["X-Tenant"] = "sales" },
+},
+```
+
+Call it with `provider: "company"`. Multiple provider entries may select the same driver with different URLs, credentials, headers, or models. All built-in chat gateways read the optional `headers` section for custom request headers. A proxy implementing the OpenAI protocol can reuse `OpenAiGateway` in the same way.
+
+For a different wire protocol, return your own `IChatClient` implementation from the gateway. The implementations in `src/DotBlaze.AI/Gateways/OpenAiGateway.cs`, `AnthropicGateway.cs`, and `GeminiGateway.cs` show message/tool mapping, JSON Schema output, SSE parsing, and usage translation. A gateway performs one provider step; it should not run tools or implement its own agent loop. Respect cancellation, preserve tool-call IDs and provider metadata needed on subsequent steps, and propagate failures instead of returning an empty successful response. Normalize transport failures to `HttpRequestException` with the HTTP status code so the manager can apply its transient-error failover rules.
+
+Resolution order is a keyed `IChatClient` for the **provider name**, a keyed `IAiGateway` for the **driver name**, then the built-in driver. Registering an `IAiGateway` under a built-in driver name replaces that driver's chat implementation. Existing failover and usage recording apply to gateway-created clients too.
 
 <a name="agents"></a>
 
