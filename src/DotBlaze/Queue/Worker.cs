@@ -219,6 +219,14 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
     static int[] Backoff(JobSerializer.Envelope? envelope, WorkerOptions options) =>
         envelope?.Backoff is { Length: > 0 } own ? own : options.Backoff is { Length: > 0 } fallback ? fallback : [0];
 
+    // Through Exceptions.Report (Sentry, DontReport, ...); a worker built without the handler just logs.
+    Task Exceptions(Exception e, Action<ILogger, LogLevel> write)
+    {
+        if (root.GetService<ExceptionHandler>() is { } handler) return handler.Report(e, write);
+        write(log, LogLevel.Error);
+        return Task.CompletedTask;
+    }
+
     async Task HandleFailure(IWorkableQueue driver, string connection, ReservedJob record, JobSerializer.Envelope? envelope, Job? job, Exception e,
         WorkerOptions options, bool retry)
     {
@@ -227,12 +235,12 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         {
             var delays = Backoff(envelope, options);
             var backoff = delays[Math.Min(record.Attempts - 1, delays.Length - 1)];
-            log.LogWarning(e, "Job #{Id} failed, retrying in {Delay} seconds", record.Id, backoff);
+            await Exceptions(e, (logger, _) => logger.LogWarning(e, "Job #{Id} failed, retrying in {Delay} seconds", record.Id, backoff));
             await driver.Release(record, backoff);
             return;
         }
 
-        log.LogError(e, "Job #{Id} failed permanently after {Attempts} attempts", record.Id, record.Attempts);
+        await Exceptions(e, (logger, level) => logger.Log(level, e, "Job #{Id} failed permanently after {Attempts} attempts", record.Id, record.Attempts));
         var uuid = envelope?.Uuid ?? Guid.NewGuid().ToString();
         await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Add(connection, record, uuid, e);
         await driver.Delete(record);

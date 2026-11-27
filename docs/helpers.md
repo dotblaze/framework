@@ -13,7 +13,7 @@
 
 DotBlaze includes a small set of static helpers modelled on Laravel's `Str` and `Arr` classes. They are plain utilities: no state, no dependency injection, and no fake, so they work anywhere, including outside a request.
 
-The helpers live in the `DotBlaze.Support` namespace, which the template imports globally. The `Collect` function comes from `DotBlaze.Support.Functions`, imported with `using static`, so it can be called like a global function.
+The helpers live in the `DotBlaze.Support` namespace, which the template imports globally. The `Collect`, `Abort`, `Report`, and `Rescue` functions come from `DotBlaze.Support.Functions`, imported with `using static`, so they can be called like global functions.
 
 <a name="available-methods"></a>
 
@@ -23,7 +23,7 @@ The helpers live in the `DotBlaze.Support` namespace, which the template imports
 
 **Arrays:** [Arr.Get](#method-arr-get), [Arr.Set](#method-arr-set), [Arr.Only](#method-arr-only), [Arr.Dot](#method-arr-dot), [Arr.Undot](#method-arr-undot), [Arr.Wrap](#method-arr-wrap)
 
-**Miscellaneous:** [Collect](#method-collect), [Url.Route](#method-url-route), [Request.WantsJson](#method-request-wants-json), [Request.File](#method-request-file)
+**Miscellaneous:** [Abort](#method-abort), [Collect](#method-collect), [Report](#method-report), [Rescue](#method-rescue), [Url.Route](#method-url-route), [Request.WantsJson](#method-request-wants-json), [Request.File](#method-request-file)
 
 <a name="strings"></a>
 
@@ -197,6 +197,19 @@ Arr.Wrap(5);                 // [5]
 
 ## Miscellaneous
 
+<a name="method-abort"></a>
+
+#### `Abort()`
+
+Stops the request with an HTTP error, which is rendered by the [exception handler](errors.md#http-exceptions). `AbortIf` and `AbortUnless` take a condition first:
+
+```csharp
+Abort(404);
+Abort(403, "You may not edit this post.");
+AbortIf(!post.Published, 404);
+AbortUnless(user.IsAdmin, 403);
+```
+
 <a name="method-collect"></a>
 
 #### `Collect()`
@@ -205,6 +218,29 @@ Creates a [collection](collections.md) from any sequence, like Laravel's `collec
 
 ```csharp
 var names = Collect(users).Where(u => u.Active).Pluck(u => u.Name);
+```
+
+<a name="method-report"></a>
+
+#### `Report()`
+
+Reports an exception through the [exception handler](errors.md#the-report-helper) (log, report callbacks) and carries on:
+
+```csharp
+catch (PaymentException e)
+{
+    await Report(e);
+}
+```
+
+<a name="method-rescue"></a>
+
+#### `Rescue()`
+
+Runs a callback and returns a fallback value if it throws. The exception is reported unless `report: false` is given:
+
+```csharp
+var rate = await Rescue(() => ExchangeRates.Fetch("EUR"), fallback: 1.0m);
 ```
 
 <a name="method-url-route"></a>

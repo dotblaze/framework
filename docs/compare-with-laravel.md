@@ -22,6 +22,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
+| [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')` | `Crypt.Encrypt("text")` |
 | [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
@@ -82,11 +83,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
-| Starter Kits with Inertia (React/Vue) | `laravel new --react` | **Not Yet** (Blade or Razor views, Tailwind, and Alpine only) |
 | Horizon (supervisors, auto-balancing) | `queue:manager`: supervisors in `config/queue.json` with `auto`/`simple`/`off` balance, min/max processes, memory, max jobs/time, tries, timeout, nice | **Available** (no dashboard) |
 | Horizon dashboard, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
 | Scout (full-text search) | `Post::search('term')` | **Not Yet** |
-| Cashier (billing) | `$user->newSubscription(...)` | **Not Yet** |
 
 <a name="only-in-dotblaze"></a>
 

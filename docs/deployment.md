@@ -149,7 +149,7 @@ Environment=ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 
 ### Error Page
 
-Outside the `Development` environment, an unhandled exception returns a plain-text `500 | Server Error` response. No `/error` route is needed. The exception is logged either way. See [Logging](logging.md).
+Outside the `Development` environment, an unhandled exception returns a `500 | Server Error` page (or `{ "message": "Server Error" }` for JSON requests) without any details. The exception is logged either way. Customize the pages with views in `resources/views/errors` (for example `404.blade.html` or `500.blade.html`), and send exceptions to a service such as Sentry with `Exceptions.Report`. See [Error Handling](errors.md).
 
 <a name="data-protection-keys"></a>
 

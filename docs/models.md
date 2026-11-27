@@ -232,7 +232,7 @@ var post = await Post.Where(p => p.Title == "Hello").First(); // Post? (null whe
 
 ### Not Found Exceptions
 
-`FindOrFail` and `FirstOrFail` throw a `ModelNotFoundException` instead of returning `null`. If it is not caught during an HTTP request, DotBlaze turns it into a `404` response:
+`FindOrFail` and `FirstOrFail` throw a `ModelNotFoundException` instead of returning `null`. If it is not caught during an HTTP request, DotBlaze turns it into a `404` response (see [Error Handling](errors.md)):
 
 ```csharp
 var post = await Post.FindOrFail(id);

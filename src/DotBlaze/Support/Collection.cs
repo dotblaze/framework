@@ -43,4 +43,48 @@ public static class Functions
 
     /// <summary>Translate with a plural form for <paramref name="count"/>, like Laravel's <c>trans_choice()</c>.</summary>
     public static string TransChoice(string key, long count, object? replace = null) => Lang.Choice(key, count, replace);
+
+    /// <summary>Stop the request with an HTTP error, like Laravel's <c>abort(404)</c>: throws an <see cref="HttpException"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    public static void Abort(int status, string? message = null, IDictionary<string, string>? headers = null) =>
+        throw new HttpException(status, message, headers);
+
+    /// <summary><see cref="Abort"/> when <paramref name="condition"/> is true, like Laravel's <c>abort_if</c>.</summary>
+    public static void AbortIf([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(true)] bool condition, int status, string? message = null,
+        IDictionary<string, string>? headers = null)
+    {
+        if (condition) throw new HttpException(status, message, headers);
+    }
+
+    /// <summary><see cref="Abort"/> unless <paramref name="condition"/> is true, like Laravel's <c>abort_unless</c>.</summary>
+    public static void AbortUnless([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, int status, string? message = null,
+        IDictionary<string, string>? headers = null)
+    {
+        if (!condition) throw new HttpException(status, message, headers);
+    }
+
+    /// <summary>Report (log) an exception and carry on, like Laravel's <c>report($e)</c>. See <see cref="Exceptions"/>.</summary>
+    public static Task Report(Exception exception) => Exceptions.Report(exception);
+
+    /// <summary>Run <paramref name="callback"/>; if it throws, report the exception and return <paramref name="fallback"/> (Laravel's <c>rescue</c>).</summary>
+    public static T Rescue<T>(Func<T> callback, T fallback = default!, bool report = true)
+    {
+        try { return callback(); }
+        catch (Exception e)
+        {
+            if (report) _ = Exceptions.Report(e);
+            return fallback;
+        }
+    }
+
+    /// <inheritdoc cref="Rescue{T}(Func{T}, T, bool)"/>
+    public static async Task<T> Rescue<T>(Func<Task<T>> callback, T fallback = default!, bool report = true)
+    {
+        try { return await callback(); }
+        catch (Exception e)
+        {
+            if (report) await Exceptions.Report(e);
+            return fallback;
+        }
+    }
 }

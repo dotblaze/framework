@@ -125,6 +125,7 @@ public sealed class Application
         services.AddSingleton<GateRegistry>();
         services.AddSingleton<CacheManager>();
         services.AddSingleton<RateLimiterStore>();
+        services.AddSingleton<ExceptionHandler>();
 
         services.AddSingleton<ArrayTransport>();
         services.AddScoped<IMailer, MailManager>();
@@ -193,16 +194,10 @@ public sealed class Application
 
     static void UsePipeline(WebApplication app)
     {
-        // In tests (the Testing environment), a failing request shows the exception and stack trace in its body.
-        if (app.Environment.IsEnvironment("Testing")) app.UseDeveloperExceptionPage();
-        // Outside Development, unhandled exceptions return a plain 500 page (details stay in the logs).
-        else if (!app.Environment.IsDevelopment())
-            app.UseExceptionHandler(error => error.Run(context =>
-            {
-                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                context.Response.ContentType = "text/plain";
-                return context.Response.WriteAsync("500 | Server Error");
-            }));
+        // Debug (app.debug, on by default in Development and Testing): unhandled exceptions show the developer exception page
+        // with the stack trace. Otherwise the exception handler below answers with an error page (details stay in the logs).
+        var exceptions = app.Services.GetRequiredService<ExceptionHandler>();
+        if (exceptions.Debug) app.UseDeveloperExceptionPage();
         app.UseStaticFiles();
 
         // Laravel's `storage:link`: files on the "public" disk are served under its url (default /storage).
@@ -227,24 +222,10 @@ public sealed class Application
             await next(context);
             await context.RequestServices.GetRequiredService<SessionManager>().Save();
         });
+        // Exceptions → error responses (errors/{status} views, JSON for API requests), reported through Exceptions.Report.
+        app.Use((context, next) => exceptions.Handle(context, () => next(context)));
         // Maintenance mode (`dotblaze down`): after static files, so the 503 page can still load its assets.
         app.Use((context, next) => MaintenanceMiddleware.Handle(context, () => next(context)));
-        app.Use(async (context, next) =>
-        {
-            try { await next(context); }
-            catch (ModelNotFoundException) when (!context.Response.HasStarted)
-            {
-                context.Response.Clear();
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-            }
-            catch (AuthorizationException e) when (!context.Response.HasStarted)
-            {
-                context.Response.Clear();
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                if (context.Request.WantsJson()) await context.Response.WriteAsJsonAsync(new { message = e.Message });
-                else await context.Response.WriteAsync("403 | " + e.Message);
-            }
-        });
         app.UseRouting();
         app.UseAuthentication();
         app.Use(async (context, next) =>
