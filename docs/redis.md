@@ -83,7 +83,7 @@ Set `"default": "redis"` in `config/cache.json`. Counters use `INCRBY` and locks
 
 ### Data Protection Keys
 
-Login cookies, CSRF tokens, `Crypt`, signed URLs, and live component snapshots are protected with the app's [Data Protection keys](deployment.md#data-protection-keys). With several servers they must share them. In `config/app.json`:
+Login cookies, CSRF tokens, `Crypt`, signed URLs, and live component snapshots are protected with the app's [Data Protection keys](deployment.md#data-protection-keys). With an `APP_KEY` (the default for new apps), every server with the same key already shares them, and this setting is not needed. Without one, the servers must share the generated keys. In `config/app.json`:
 
 ```json
 "keys_driver": "redis",

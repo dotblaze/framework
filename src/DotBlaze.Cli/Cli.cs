@@ -9,6 +9,18 @@ namespace DotBlaze.Cli;
 /// </summary>
 internal static partial class Cli
 {
+    /// <summary>Like Laravel's create-project: .env from .env.example, with a new APP_KEY.</summary>
+    internal static void CreateEnv(string directory, TextWriter output)
+    {
+        var env = Path.Combine(directory, ".env");
+        var example = Path.Combine(directory, ".env.example");
+        if (File.Exists(env) || !File.Exists(example)) return;
+        var key = "base64:" + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var lines = File.ReadAllLines(example).Select(l => l.StartsWith("APP_KEY=", StringComparison.Ordinal) ? $"APP_KEY={key}" : l);
+        File.WriteAllLines(env, lines);
+        output.WriteLine("Created .env with a new APP_KEY.");
+    }
+
     public static async Task<int> Execute(string[] args, string cwd, TextWriter output, TextWriter error)
     {
         if (args is [] or ["--help"] or ["-h"])
@@ -24,7 +36,9 @@ internal static partial class Cli
                 error.WriteLine("Usage: dotblaze new <Name> [dotnet new options]");
                 return 1;
             }
-            return await Run(cwd, ["new", "dotblaze-app", "-n", args[1], "-o", args[1], .. args[2..]]);
+            var created = await Run(cwd, ["new", "dotblaze-app", "-n", args[1], "-o", args[1], .. args[2..]]);
+            if (created == 0) CreateEnv(Path.Combine(cwd, args[1]), output);
+            return created;
         }
 
         var project = AppProject.Find(cwd);

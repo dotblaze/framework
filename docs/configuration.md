@@ -182,7 +182,8 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | Key | Default | Purpose |
 |---|---|---|
 | `app.name` | the assembly name | Application name; used by the welcome page and as the Data Protection application name. |
-| `app.keys_path` | `storage/framework/keys` | Folder where Data Protection keys are persisted. See [Deployment](deployment.md#data-protection-keys). |
+| `app.key` | `${APP_KEY}` | The application key for encryption, cookies, CSRF, and signed URLs. Create one with `key:generate`. See [Encryption](encryption.md#configuration). |
+| `app.keys_path` | `storage/framework/keys` | Without `app.key`: the folder where generated Data Protection keys are stored. See [Deployment](deployment.md#data-protection-keys). |
 | `app.locale` | `en` | The default [locale](localization.md): translations, the culture of dates and numbers, and validation messages. |
 | `auth.login` | `/login` | Where unauthenticated users are redirected. |
 | `auth.home` | `/` | Where authenticated users are redirected by the `guest` middleware. |

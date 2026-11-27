@@ -48,6 +48,23 @@ public sealed class TempApp : IDisposable
 public class GeneratorTest
 {
     [Fact]
+    public void New_apps_get_an_env_file_with_a_fresh_app_key()
+    {
+        using var app = new TempApp();
+        File.Delete(Path.Combine(app.Dir, ".env"));
+        var output = new StringWriter();
+        DotBlaze.Cli.Cli.CreateEnv(app.Dir, output);
+        var env = File.ReadAllLines(Path.Combine(app.Dir, ".env"));
+        Assert.Matches("^APP_KEY=base64:[A-Za-z0-9+/=]{44}$", env.Single(l => l.StartsWith("APP_KEY=")));
+        Assert.Contains("APP_URL=http://localhost:5000", env);
+
+        // An existing .env is left alone.
+        var before = File.ReadAllText(Path.Combine(app.Dir, ".env"));
+        DotBlaze.Cli.Cli.CreateEnv(app.Dir, output);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(app.Dir, ".env")));
+    }
+
+    [Fact]
     public async Task Finds_the_app_and_its_root_namespace()
     {
         using var app = new TempApp();

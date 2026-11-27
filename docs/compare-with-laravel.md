@@ -23,7 +23,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
 | [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
-| [Encryption](encryption.md) | `Crypt::encryptString('text')` | `Crypt.Encrypt("text")` |
+| [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
 | [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
@@ -96,5 +96,4 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | Feature | Laravel | DotBlaze |
 |---|---|---|
 | [Schema Check](console.md) | Not built in | `dotblaze db:check` compares models with the database |
-| [Shared Encryption Keys](redis.md#data-protection-keys) | One `APP_KEY` | Data Protection keys stored in Redis (`"keys_driver": "redis"`) |
 | Static Typing | Not built in | Routes, controllers, and models are checked by the C# compiler |

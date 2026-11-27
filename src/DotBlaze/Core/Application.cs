@@ -84,13 +84,12 @@ public sealed class Application
     internal static void AddCore(IServiceCollection services, IConfiguration config, Assembly appAssembly, string contentRoot)
     {
         services.AddSingleton(new AppAssembly(appAssembly));
-        // Keys are kept under storage/ (like Laravel's APP_KEY lives with the app) so a restart does not log users
-        // out or break Crypt, CSRF, and flash data. The application name is fixed so keys still match when the
-        // deploy path changes. Several servers must share this folder (or another key store).
-        var keys = config["app:keys_path"] ?? Path.Combine(contentRoot, "storage", "framework", "keys");
-        services.AddDataProtection()
-            .SetApplicationName(config["app:name"] ?? appAssembly.GetName().Name!)
-            .PersistKeysToFileSystem(new DirectoryInfo(keys));
+        // Data Protection (Crypt, the login cookie, CSRF, sessions, signed URLs) uses APP_KEY when it is set, like Laravel:
+        // every server with the same key shares the data. Without one, generated keys are kept under storage/ so a
+        // restart does not log users out. The application name is fixed so keys still match when the deploy path changes.
+        var protection = services.AddDataProtection().SetApplicationName(config["app:name"] ?? appAssembly.GetName().Name!);
+        if (!AppKey.Configure(services, config))
+            protection.PersistKeysToFileSystem(new DirectoryInfo(config["app:keys_path"] ?? Path.Combine(contentRoot, "storage", "framework", "keys")));
         services.AddHttpContextAccessor();
         services.AddHttpClient();
         services.AddSingleton<Hasher>();

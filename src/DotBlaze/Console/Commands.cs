@@ -219,3 +219,41 @@ internal static class Migrations
         return 0;
     }
 }
+
+internal sealed class KeyGenerateCommand(IHostEnvironment env, IConfiguration config) : Command
+{
+    public override string Signature => "key:generate {--show : Print the key instead of writing it} {--force : Replace a key that is already set}";
+    public override string Description => "Set APP_KEY in .env to a new random application key";
+
+    public override async Task<int> Handle()
+    {
+        var key = AppKey.Generate();
+        if (Flag("show"))
+        {
+            Info(key);
+            return 0;
+        }
+
+        var path = Path.Combine(env.ContentRootPath, ".env");
+        var example = Path.Combine(env.ContentRootPath, ".env.example");
+        var lines = File.Exists(path) ? (await File.ReadAllLinesAsync(path)).ToList()
+            : File.Exists(example) ? (await File.ReadAllLinesAsync(example)).ToList()
+            : [];
+        var index = lines.FindIndex(l => l.TrimStart().StartsWith("APP_KEY=", StringComparison.Ordinal));
+        var existing = index >= 0 ? lines[index].Split('=', 2)[1].Trim().Trim('"', '\'') : "";
+        if (existing.Length > 0 && !Flag("force"))
+        {
+            Error("APP_KEY is already set. A new key logs every user out and makes data encrypted with Crypt unreadable.");
+            Error("To replace it anyway, run `key:generate --force`.");
+            return 1;
+        }
+
+        if (index >= 0) lines[index] = $"APP_KEY={key}";
+        else lines.Insert(lines.TakeWhile(l => l.TrimStart().StartsWith('#')).Count(), $"APP_KEY={key}");
+        await File.WriteAllLinesAsync(path, lines);
+        Info("Application key set in .env.");
+        if (config["app:key"] is null)
+            Error("config/app.json does not read it yet: add \"key\": \"${APP_KEY}\".");
+        return 0;
+    }
+}
