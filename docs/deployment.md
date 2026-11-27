@@ -238,6 +238,9 @@ Workers load your application code once at startup. After each deployment, resta
 sudo systemctl restart 'blog-worker@*'
 ```
 
+> [!TIP]
+> Instead of one unit per worker, run a single `queue:manager` unit: it starts the workers configured in `config/queue.json`, balances them between queues, and restarts them by itself. After a deploy, `dotnet Blog.dll queue:manager:terminate` makes it stop gracefully so systemd starts it with the new code. See [The Queue Manager](queues.md#the-queue-manager).
+
 <a name="job-timeouts-and-retry-after"></a>
 
 ### Job Timeouts and retry_after

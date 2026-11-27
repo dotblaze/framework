@@ -173,7 +173,10 @@ internal sealed class EventDispatcher : IEventDispatcher
         // An instance only to read its options (it may take services in its constructor).
         dynamic options = ActivatorUtilities.CreateInstance(ServiceScope.Current, listener);
         if (!(bool)options.ShouldQueue((dynamic)e)) return;
-        var job = CallQueuedListener.For(listener, e, (int)options.Tries, (int[])options.Backoff);
+        // Like jobs: a listener that sets no Tries/Backoff gets the worker's defaults.
+        var job = CallQueuedListener.For(listener, e,
+            Job.Declares(listener, nameof(Listener<object>.Tries), typeof(Listener<>)) ? (int)options.Tries : null,
+            Job.Declares(listener, nameof(Listener<object>.Backoff), typeof(Listener<>)) ? (int[])options.Backoff : null);
         var pending = job.Dispatch();
         if ((string?)options.Queue is { } queue) _ = pending.OnQueue(queue);
         if ((string?)options.Connection is { } connection) _ = pending.OnConnection(connection);
@@ -224,19 +227,22 @@ public sealed class CallQueuedListener : Job, IShouldQueue
     public required string Listener { get; init; }
     public required string EventType { get; init; }
     public required JsonElement Payload { get; init; }
-    public int MaxTries { get; init; } = 1;
-    public int[] BackoffSeconds { get; init; } = [0];
+    /// <summary>The listener's Tries; null when it sets none (the worker's default applies).</summary>
+    public int? MaxTries { get; init; }
+    public int[]? BackoffSeconds { get; init; }
 
-    public override int Tries => MaxTries;
-    public override int[] Backoff => BackoffSeconds;
+    public override int Tries => MaxTries ?? 1;
+    public override int[] Backoff => BackoffSeconds ?? [0];
+    internal override bool DeclaresTries => MaxTries is not null;
+    internal override bool DeclaresBackoff => BackoffSeconds is not null;
 
-    internal static CallQueuedListener For(Type listener, object e, int tries = 1, int[]? backoff = null) => new()
+    internal static CallQueuedListener For(Type listener, object e, int? tries = null, int[]? backoff = null) => new()
     {
         Listener = listener.AssemblyQualifiedName!,
         EventType = e.GetType().AssemblyQualifiedName!,
         Payload = JsonSerializer.SerializeToElement(e, e.GetType(), JobSerializer.Options),
         MaxTries = tries,
-        BackoffSeconds = backoff ?? [0],
+        BackoffSeconds = backoff,
     };
 
     object Event() => Payload.Deserialize(Type.GetType(EventType, throwOnError: true)!, JobSerializer.Options)!;

@@ -162,7 +162,10 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 
 | Command | Description |
 |---|---|
-| `queue:work` | Process jobs until stopped. Options: `--queue=a,b` (queues in priority order, default `default`), `--connection=name`, `--sleep=3` (seconds to wait when the queues are empty), `--stop-when-empty`. |
+| `queue:work` | Process jobs until stopped. Options: `--queue=a,b` (queues in priority order, default `default`), `--connection=name`, `--sleep=3` (seconds to wait when the queues are empty), `--stop-when-empty`, `--memory=MB`, `--max-jobs=N`, `--max-time=seconds` (exit after a limit; memory exits with `12`), and `--tries`, `--backoff`, `--timeout` (defaults for jobs that set none). |
+| `queue:manager` | Run and balance many `queue:work` processes from `queue.manager` in `config/queue.json`, like Horizon. See [The Queue Manager](queues.md#the-queue-manager). |
+| `queue:manager:status` | Show the running queue managers, their workers, and waiting jobs. |
+| `queue:manager:terminate` | Stop the queue managers after their workers finish the current job (run after a deploy). |
 | `queue:failed` | List failed jobs. |
 | `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
 | `queue:flush` | Delete all failed jobs. |
