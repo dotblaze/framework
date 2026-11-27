@@ -1,3 +1,5 @@
+![DotBlaze banner](art/banner.svg)
+
 # DotBlaze
 
 A Laravel-style full-stack framework on ASP.NET Core (.NET 10): conventional folders, facades with fakes,
