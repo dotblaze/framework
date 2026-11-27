@@ -4,35 +4,35 @@ public class DatabaseConfig : ConfigFile
 {
     public override object Values() => new
     {
-        @default = "sqlite",
+        @default = Env("DB_CONNECTION", "sqlite"),
         connections = new
         {
-            sqlite = new { driver = "sqlite", database = "database/app.db" },
+            sqlite = new { driver = "sqlite", database = Env("DB_DATABASE", "database/app.db") },
             pgsql = new
             {
                 driver = "pgsql",
-                host = "127.0.0.1",
-                port = "5432",
-                database = "dotblaze",
-                username = "postgres",
+                host = Env("DB_HOST", "127.0.0.1"),
+                port = Env("DB_PORT", 5432),
+                database = Env("DB_DATABASE", "dotblaze"),
+                username = Env("DB_USERNAME", "postgres"),
                 password = Env("DB_PASSWORD"),
             },
             mysql = new
             {
                 driver = "mysql",
-                host = "127.0.0.1",
-                port = "3306",
-                database = "dotblaze",
-                username = "root",
+                host = Env("DB_HOST", "127.0.0.1"),
+                port = Env("DB_PORT", 3306),
+                database = Env("DB_DATABASE", "dotblaze"),
+                username = Env("DB_USERNAME", "root"),
                 password = Env("DB_PASSWORD"),
             },
             sqlsrv = new
             {
                 driver = "sqlsrv",
-                host = "127.0.0.1",
-                port = "1433",
-                database = "dotblaze",
-                username = "sa",
+                host = Env("DB_HOST", "127.0.0.1"),
+                port = Env("DB_PORT", 1433),
+                database = Env("DB_DATABASE", "dotblaze"),
+                username = Env("DB_USERNAME", "sa"),
                 password = Env("DB_PASSWORD"),
             },
         },

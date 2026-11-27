@@ -31,19 +31,21 @@ public class DatabaseConfig : ConfigFile
 {
     public override object Values() => new
     {
-        @default = "sqlite",
+        @default = Env("DB_CONNECTION", "sqlite"),
         connections = new
         {
-            sqlite = new { driver = "sqlite", database = "database/app.db" },
-            pgsql = new { driver = "pgsql", host = "127.0.0.1", port = "5432", database = "dotblaze", username = "postgres", password = Env("DB_PASSWORD") },
-            mysql = new { driver = "mysql", host = "127.0.0.1", port = "3306", database = "dotblaze", username = "root", password = Env("DB_PASSWORD") },
-            sqlsrv = new { driver = "sqlsrv", host = "127.0.0.1", port = "1433", database = "dotblaze", username = "sa", password = Env("DB_PASSWORD") },
+            sqlite = new { driver = "sqlite", database = Env("DB_DATABASE", "database/app.db") },
+            pgsql = new { driver = "pgsql", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 5432), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "postgres"), password = Env("DB_PASSWORD") },
+            mysql = new { driver = "mysql", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 3306), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "root"), password = Env("DB_PASSWORD") },
+            sqlsrv = new { driver = "sqlsrv", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 1433), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "sa"), password = Env("DB_PASSWORD") },
         },
     };
 }
 ```
 
-`Env("DB_PASSWORD")` reads the password from the environment or from the `.env` file, see [Configuration](configuration.md). Like any configuration value, settings can also be overridden with environment variables, for example `database__default=pgsql` or `database__connections__pgsql__host=db.internal`.
+Set `DB_CONNECTION` in `.env` to choose the default connection. `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` supply its connection details through `Env`, see [Configuration](configuration.md). Missing or empty values use the defaults in the config class, so the example `.env` leaves `DB_PORT`, `DB_DATABASE`, and `DB_USERNAME` empty.
+
+The `DB_*` variables are shared by the connection definitions. To configure connections separately, edit their values in `config/Database.cs` or use environment overrides such as `database__connections__pgsql__host=db.internal`. Like any configuration value, the default connection can also be overridden with `database__default=pgsql`.
 
 Each connection accepts these keys:
 

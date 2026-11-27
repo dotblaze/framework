@@ -92,40 +92,31 @@ dotblaze db:seed
 
 ## Initial Configuration
 
-All configuration lives in the `config` directory, one JSON file per area. Values that differ per machine, such as passwords, belong in a `.env` file. `dotblaze new` creates it from `.env.example`, with a new `APP_KEY`. If you cloned an existing application, copy the example file and generate a key:
+All configuration lives in the `config` directory, one C# class per area. Values that differ per machine, such as passwords, belong in a `.env` file. `dotblaze new` creates it from `.env.example`, with a new `APP_KEY`. If you cloned an existing application, copy the example file and generate a key:
 
 ```shell
 cp .env.example .env
 dotblaze key:generate
 ```
 
-The template's `.env.example` lists `APP_KEY`, `DB_PASSWORD` and the `AWS_*` variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_ENDPOINT`) that the config files expect. The `.env` file is ignored by git. See [Configuration](configuration.md) for how config files, `.env`, and environment variables fit together.
+The template's `.env.example` lists `APP_NAME`, `APP_KEY`, the `DB_*` connection settings, and the `AWS_*` variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_ENDPOINT`) that the config classes read through `Env`. The `.env` file is ignored by git. See [Configuration](configuration.md) for how config files, `.env`, and environment variables fit together.
 
 <a name="databases"></a>
 
 ### Databases
 
-A new application uses SQLite, with the database file at `database/app.db`. To use PostgreSQL, MySQL, or SQL Server, add the matching driver package, set `default` in `config/Database.cs`, and put the password in `.env`:
+A new application uses SQLite, with the database file at `database/app.db`. To use PostgreSQL, MySQL, or SQL Server, add the matching driver package and set `DB_CONNECTION` and the connection details in `.env`:
 
 ```shell
 dotnet add package DotBlaze.Database.Postgres
 ```
 
-```csharp
-public class DatabaseConfig : ConfigFile
-{
-    public override object Values() => new
-    {
-        @default = "pgsql",
-        connections = new
-        {
-            pgsql = new { driver = "pgsql", host = "127.0.0.1", port = "5432", database = "dotblaze", username = "postgres", password = Env("DB_PASSWORD") },
-        },
-    };
-}
-```
-
 ```ini
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=dotblaze
+DB_USERNAME=postgres
 DB_PASSWORD=secret
 ```
 

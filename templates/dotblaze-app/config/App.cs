@@ -4,7 +4,7 @@ public class AppConfig : ConfigFile
 {
     public override object Values() => new
     {
-        name = "DotBlazeApp",
+        name = Env("APP_NAME", "DotBlazeApp"),
         url = Env("APP_URL"),
         key = Env("APP_KEY"),
         locale = "en",
