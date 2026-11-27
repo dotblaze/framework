@@ -39,7 +39,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         return this;
     }
 
-    /// <summary>Use an application-defined, tenant-qualified owner key, such as "tenant:4:user:12".</summary>
+    /// <summary>Use the authenticated user's ID. The database store requires a non-negative numeric ID, such as "12".</summary>
     public Agent ForUser(string user)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(user);

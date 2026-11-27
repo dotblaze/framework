@@ -175,9 +175,9 @@ public class AiFluentTest
             events.AssertDispatched<AgentCompleted>(e => e.Response.Text == "queued");
 
             var queue = Queue.Fake();
-            await SalesCoach.Make().ContinueOrStart(null, "tenant:1:user:2")
+            await SalesCoach.Make().ContinueOrStart(null, "2")
                 .BroadcastOnQueue("review", new PrivateChannel("users.2")).OnQueue("ai");
-            queue.AssertPushedOn<QueuedAgent>("ai", job => job.Owner == "tenant:1:user:2"
+            queue.AssertPushedOn<QueuedAgent>("ai", job => job.Owner == "2"
                 && job.BroadcastChannel == "private-users.2" && job.AgentType == typeof(SalesCoach).AssemblyQualifiedName);
             Assert.Throws<InvalidOperationException>(() => SalesCoach.Make().WithTools([]).Queue("lost tools"));
         });

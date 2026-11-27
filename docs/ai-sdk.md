@@ -40,7 +40,7 @@ dotnet add package DotBlaze.AI
 dotblaze migrate
 ```
 
-DotBlaze discovers the package's service provider and conversation migration automatically. Generation without stored conversations does not need the database table.
+DotBlaze discovers the package's service provider and conversation migration automatically. Generation without stored conversations does not need the database tables.
 
 Use `DotBlaze` for the `Ai` facade, `DotBlaze.ArtificialIntelligence` for the AI classes, and `Microsoft.Extensions.AI` for chat/tool types. Constructor injection is supported through `IAi` and `IConversationStore`.
 
@@ -66,6 +66,14 @@ public class AiConfig : ConfigFile
     {
         @default = "openai",
         defaults = new { reranking = "cohere" },
+        conversations = new
+        {
+            tables = new
+            {
+                conversations = "agent_conversations",
+                messages = "agent_conversation_messages",
+            },
+        },
         providers = new
         {
             openai = new
@@ -292,19 +300,25 @@ Use named `provider` and `model` arguments on `Prompt`, `Stream`, and `Structure
 
 ```csharp
 var first = await SalesCoach.Make()
-    .ForUser("tenant:4:user:12")
+    .ForUser("12")
     .Prompt("My customer needs a lower price.");
 
 var next = await SalesCoach.Make()
-    .Continue(first.ConversationId!, "tenant:4:user:12")
+    .Continue(first.ConversationId!, "12")
     .Prompt("What should I offer?");
 ```
 
-Choose the owner key from the authenticated application context, including the tenant and participant type when needed. Stored conversations are scoped to both owner and agent class. Continuing with a different owner or class fails before contacting the provider.
+Choose the user ID from the authenticated application context. The database store accepts non-negative numeric IDs (up to `long.MaxValue`), passed as strings to `ForUser` / `Continue`, and stores them in nullable BIGINT `user_id` columns. Keys such as `"user:12"` or `"tenant:4:user:12"` are not supported by this store. Stored conversations are scoped to both user and agent class. Continuing with a different user or class fails before contacting the provider. Multi-tenant applications must use globally unique user IDs or a custom `IConversationStore` with tenant scoping.
 
 `ContinueOrStart(conversationId, asUser)` starts a conversation when the ID is null, and continues it otherwise. `ForParticipant(key)` is an alias for `ForUser(key)`.
 
-The `ai_conversations` table stores completed turns, including tool calls and results. Concurrent updates use a version check: a stale completion throws rather than overwriting another turn. A stream is stored only after full enumeration. Failed or abandoned turns are not stored; tools may already have executed, so do not blindly retry side-effecting tools.
+`agent_conversations` stores `id`, `user_id`, `title`, `version`, and timestamps. The title is the first user message truncated to 255 characters. `agent_conversation_messages` stores one row per chat message with `id`, `conversation_id`, `user_id`, `agent`, `role`, `content`, `attachments`, `steps`, `usage`, `meta`, `status`, and timestamps. Neither table uses `participant_type` or `participant_id`. JSON `steps` retain the complete .NET chat message, including tool calls, results, and provider metadata; `meta.sequence` preserves message order even when timestamps match. `attachments` contains media/file content and `usage` contains any message-level usage details.
+
+Customize the names through `ai.conversations.tables.conversations` and `ai.conversations.tables.messages` in `config/Ai.cs` (shown above). Both the store and migration, including rollback, use these settings. Set them before running `dotblaze migrate`; changing config alone does not rename existing tables.
+
+Concurrent updates retain a `version` check: a stale completion throws rather than overwriting another turn. The conversation update and all message inserts run in one transaction. A stream is stored only after full enumeration. Failed or abandoned turns are not stored; tools may already have executed, so do not blindly retry side-effecting tools.
+
+**Existing installations:** if the original `ai_conversations` migration has already run, it will not run again. Add an application migration that calls `new CreateAiConversationsTable().Up()` to create the new tables, then explicitly map old owner keys to numeric user IDs and import their history before switching traffic. Keep the old table and application version available for rollback; existing data is not converted automatically. Do not change table-name config while old and new application versions are sharing the same deployment.
 
 Without `ForUser` or `Continue`, prompts are independent. Supply explicit history with `WithMessages(IEnumerable<ChatMessage>)`, including .NET image/document content where the provider supports it. Explicit history and stored conversations cannot be combined. Use a separate agent instance for each conversation.
 
@@ -788,7 +802,7 @@ await SalesCoach.Make()
     .OnQueue("ai");
 
 await SalesCoach.Make()
-    .ForUser("tenant:4:user:12")
+    .ForUser("12")
     .BroadcastOnQueue("Review the latest transcript...", new PrivateChannel("users.12"))
     .OnQueue("ai");
 ```
@@ -904,7 +918,7 @@ public class AssistantController : BaseController
 
     public async Task<IActionResult> Store(AssistantRequest request)
     {
-        var owner = $"user:{Auth.Id()}";
+        var owner = $"{Auth.Id()}";
         var conversation = string.IsNullOrWhiteSpace(request.ConversationId)
             ? null : request.ConversationId;
         try
@@ -947,7 +961,7 @@ Route.Post<Blog.Controllers.AssistantController>("/assistant", c => c.Store)
 @endsection
 ```
 
-Run `dotblaze serve`, sign in, and visit `/assistant`. Submitting returns JSON with `text` and `conversationId`. Copy that ID into a later request to continue. A different user's conversation returns 404 before generation. For a multi-tenant app, include the trusted tenant identifier in `owner`; never accept an owner key from the form.
+Run `dotblaze serve`, sign in, and visit `/assistant`. Submitting returns JSON with `text` and `conversationId`. Copy that ID into a later request to continue. A different user's conversation returns 404 before generation. Use the authenticated user's numeric ID; never accept a user ID from the form.
 
 Provider text varies. Invalid credentials, network failures, and invalid provider responses are real errors; this example lets the framework report them rather than returning a fabricated successful answer. For streaming, add this **independent-prompt** action to the same controller:
 

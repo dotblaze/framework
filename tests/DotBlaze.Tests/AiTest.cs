@@ -11,7 +11,7 @@ namespace DotBlaze.Tests;
 [Collection("database")]
 public class AiTest
 {
-    static Task<TestApp> App(Action<IServiceCollection>? configure = null) => TestApp.Create(configure: services =>
+    static Task<TestApp> App(Action<IServiceCollection>? configure = null, Dictionary<string, string?>? settings = null) => TestApp.Create(settings, configure: services =>
     {
         new AiServiceProvider().Register(services, new ConfigurationBuilder().Build());
         configure?.Invoke(services);
@@ -42,7 +42,7 @@ public class AiTest
                 Assert.Contains("sunny", JsonSerializer.Serialize(result.Result));
                 return new(new ChatMessage(ChatRole.Assistant, "It is sunny."));
             });
-            var agent = Ai.Agent("Be helpful.").ForUser("tenant:1:user:7").UsingTools(
+            var agent = Ai.Agent("Be helpful.").ForUser("7").UsingTools(
                 AIFunctionFactory.Create((string city) => { invocations++; return city + ": sunny"; }, "weather"));
             var response = await agent.Prompt("What is the weather?");
             Assert.Equal("It is sunny.", response.Text);
@@ -50,7 +50,7 @@ public class AiTest
             Assert.NotNull(response.ConversationId);
 
             fake.Respond("Still sunny.");
-            await Ai.Agent("Be helpful.").Continue(response.ConversationId!, "tenant:1:user:7").Prompt("And tomorrow?");
+            await Ai.Agent("Be helpful.").Continue(response.ConversationId!, "7").Prompt("And tomorrow?");
             var input = (AiChatInput)fake.Calls.Last().Input;
             Assert.Equal(6, input.Messages.Count); // system, user, call, result, answer, new user
             Assert.Single(input.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>());
@@ -65,18 +65,131 @@ public class AiTest
         var app = await App();
         await app.Run(async () =>
         {
+            using var clock = Date.Freeze(DateTimeOffset.UtcNow);
             var fake = Ai.Fake("hello");
-            var response = await Ai.Agent().ForUser("tenant:1:user:1").Prompt("hi");
+            var response = await Ai.Agent().ForUser("1").Prompt("hi");
             var store = Facade.Resolve<IConversationStore>();
             var agent = typeof(Agent).FullName!;
-            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.Load(response.ConversationId!, "tenant:2:user:1", agent));
-            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.Load(response.ConversationId!, "tenant:1:user:1", "another-agent"));
-            var snapshot = await store.Load(response.ConversationId!, "tenant:1:user:1", agent);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.Load(response.ConversationId!, "2", agent));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.Load(response.ConversationId!, "1", "another-agent"));
+            var snapshot = await store.Load(response.ConversationId!, "1", agent);
             await store.Save(snapshot, snapshot.Owner, snapshot.Agent, [new(ChatRole.User, "next"), new(ChatRole.Assistant, "yes")]);
             await Assert.ThrowsAsync<InvalidOperationException>(() => store.Save(snapshot, snapshot.Owner, snapshot.Agent, [new(ChatRole.User, "stale")]));
             Assert.Equal(4, (await store.Load(snapshot.Id, snapshot.Owner, snapshot.Agent)).Messages.Count);
-            await Assert.ThrowsAsync<KeyNotFoundException>(() => Ai.Agent().Continue(snapshot.Id, "intruder").Prompt("private?"));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => Ai.Agent().Continue(snapshot.Id, "2").Prompt("private?"));
             Assert.Single(fake.Calls);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Conversation_schema_round_trips_messages_and_uses_configured_tables_for_rollback(bool custom)
+    {
+        var conversations = custom ? "chat_threads" : "agent_conversations";
+        var messages = custom ? "chat_messages" : "agent_conversation_messages";
+        var app = await App(settings: custom ? new()
+        {
+            ["ai:conversations:tables:conversations"] = conversations,
+            ["ai:conversations:tables:messages"] = messages,
+        } : null);
+        await app.Run(async () =>
+        {
+            using var clock = Date.Freeze(DateTimeOffset.UtcNow);
+            var store = Facade.Resolve<IConversationStore>();
+            var prompt = new string('a', 300);
+            var id = await store.Save(null, "12", "coach",
+            [
+                new(ChatRole.User, [new TextContent(prompt), new UriContent("https://example.test/photo.png", "image/png")]),
+                new(ChatRole.Assistant, "First answer") { MessageId = "provider-message" },
+            ]);
+            var conversation = (await DB.Table(conversations).Find(id))!;
+            Assert.Equal(12L, Convert.ToInt64(conversation["user_id"]));
+            Assert.Equal(prompt[..255], conversation["title"]);
+            Assert.DoesNotContain("participant_type", conversation.Keys);
+            Assert.DoesNotContain("participant_id", conversation.Keys);
+            Assert.DoesNotContain("owner", conversation.Keys);
+            Assert.DoesNotContain("messages", conversation.Keys);
+            var rows = await DB.Table(messages).Where("conversation_id", id).Get();
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row =>
+            {
+                Assert.Equal(12L, Convert.ToInt64(row["user_id"]));
+                Assert.Equal("coach", row["agent"]);
+                Assert.Equal("completed", row["status"]);
+                Assert.DoesNotContain("participant_type", row.Keys);
+                Assert.DoesNotContain("participant_id", row.Keys);
+                foreach (var column in new[] { "attachments", "steps", "usage", "meta" })
+                    using (JsonDocument.Parse((string)row[column]!)) { }
+            });
+            var user = rows.Single(row => (string)row["role"]! == "user");
+            Assert.Equal(prompt, user["content"]);
+            using (var attachments = JsonDocument.Parse((string)user["attachments"]!))
+                Assert.Equal(1, attachments.RootElement.GetArrayLength());
+            var snapshot = await store.Load(id, "12", "coach");
+            Assert.Equal("provider-message", snapshot.Messages[1].MessageId);
+            Assert.IsType<UriContent>(snapshot.Messages[0].Contents[1]);
+            await store.Save(snapshot, "12", "coach", [new(ChatRole.User, "Next question"), new(ChatRole.Assistant, "Next answer")]);
+            Assert.Equal([prompt, "First answer", "Next question", "Next answer"],
+                (await store.Load(id, "12", "coach")).Messages.Select(message => message.Text));
+            Assert.Equal(4, await DB.Table(messages).Where("conversation_id", id).Count());
+
+            var migrator = Facade.Resolve<Migrator>();
+            await migrator.Rollback();
+            await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => DB.Table(messages).Count());
+            await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => DB.Table(conversations).Count());
+            await migrator.Migrate();
+            Assert.Equal(0, await DB.Table(conversations).Count());
+            Assert.Equal(0, await DB.Table(messages).Count());
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Interrupted_message_inserts_roll_back_the_entire_turn(bool continuation)
+    {
+        var app = await App();
+        await app.Run(async () =>
+        {
+            var store = Facade.Resolve<IConversationStore>();
+            StoredConversation? snapshot = null;
+            if (continuation)
+            {
+                var id = await store.Save(null, "1", "coach", [new(ChatRole.User, "hi"), new(ChatRole.Assistant, "hello")]);
+                snapshot = await store.Load(id, "1", "coach");
+            }
+            using var canceled = new CancellationTokenSource();
+            using (Instrumentation.Listen<QueryExecuted>(query =>
+            {
+                if (query.Sql.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && query.Sql.Contains("agent_conversation_messages"))
+                    canceled.Cancel();
+            }))
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.Save(snapshot, "1", "coach",
+                    [new(ChatRole.User, "interrupted"), new(ChatRole.Assistant, "not saved")], canceled.Token));
+            Assert.Equal(continuation ? 1 : 0, await DB.Table("agent_conversations").Count());
+            Assert.Equal(continuation ? 2 : 0, await DB.Table("agent_conversation_messages").Count());
+            if (snapshot is not null)
+            {
+                Assert.Equal(snapshot.Version, (await store.Load(snapshot.Id, "1", "coach")).Version);
+                await store.Save(snapshot, "1", "coach", [new(ChatRole.User, "retry"), new(ChatRole.Assistant, "saved")]);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("user:1")]
+    [InlineData("-1")]
+    [InlineData("9223372036854775808")]
+    public async Task Database_conversations_reject_non_numeric_or_out_of_range_user_ids(string owner)
+    {
+        var app = await App();
+        await app.Run(async () =>
+        {
+            var store = Facade.Resolve<IConversationStore>();
+            await Assert.ThrowsAsync<ArgumentException>(() => store.Save(null, owner, "coach", [new(ChatRole.User, "hi")]));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.Load("missing", owner, "coach"));
+            Assert.Equal(0, await DB.Table("agent_conversations").Count());
         });
     }
 
@@ -89,13 +202,13 @@ public class AiTest
         await app.Run(async () =>
         {
             var fake = Ai.Fake("""{"value":8}""", """{"value":99}""", """{"label":"positive"}""", """{"label":"outside"}""");
-            var agent = Ai.Agent().ForUser("user:1");
+            var agent = Ai.Agent().ForUser("1");
             Assert.Equal(8, (await agent.Structured<Score>("score")).Value.Value);
             Assert.IsType<ChatResponseFormatJson>(((AiChatInput)fake.Calls[0].Input).Options!.ResponseFormat);
             await Assert.ThrowsAsync<ValidationException>(() => agent.Structured<Score>("invalid score"));
             Assert.Equal("positive", await agent.Classify("great", ["positive", "negative"]));
             await Assert.ThrowsAsync<JsonException>(() => agent.Classify("bad output", ["positive", "negative"]));
-            var stored = await Facade.Resolve<IConversationStore>().Load(agent.ConversationId!, "user:1", typeof(Agent).FullName!);
+            var stored = await Facade.Resolve<IConversationStore>().Load(agent.ConversationId!, "1", typeof(Agent).FullName!);
             Assert.Equal(4, stored.Messages.Count);
             Assert.DoesNotContain(stored.Messages, m => m.Text.Contains("invalid score"));
         });
@@ -109,14 +222,14 @@ public class AiTest
         {
             var fake = Ai.Fake();
             fake.RespondStream(new(ChatRole.Assistant, "Hello "), new(ChatRole.Assistant, "world"));
-            var agent = Ai.Agent().ForUser("user:1");
+            var agent = Ai.Agent().ForUser("1");
             var text = "";
             await foreach (var chunk in agent.Stream("hi")) text += chunk.Text;
             Assert.Equal("Hello world", text);
             Assert.NotNull(agent.ConversationId);
             fake.RespondStream(new(ChatRole.Assistant, "partial"), new(ChatRole.Assistant, "unused"));
             await foreach (var _ in agent.Stream("interrupted")) break;
-            var stored = await Facade.Resolve<IConversationStore>().Load(agent.ConversationId!, "user:1", typeof(Agent).FullName!);
+            var stored = await Facade.Resolve<IConversationStore>().Load(agent.ConversationId!, "1", typeof(Agent).FullName!);
             Assert.Equal(2, stored.Messages.Count);
             using var canceled = new CancellationTokenSource();
             canceled.Cancel();
@@ -163,7 +276,7 @@ public class AiTest
             var fake = Ai.Fake("ready", "queued");
             Assert.Equal("ready", (await Ai.Agent<Coach>().Prompt("direct")).Text);
             var events = Event.Fake();
-            await new QueuedAgent<Coach> { Prompt = "work", Owner = "user:1", Options = new("local", "test") }.Dispatch().OnConnection("sync");
+            await new QueuedAgent<Coach> { Prompt = "work", Owner = "1", Options = new("local", "test") }.Dispatch().OnConnection("sync");
             fake.AssertCalled("text", call => ((AiChatInput)call.Input).Messages.Last().Text == "work" && call.Options?.Provider == "local");
             events.AssertDispatched<AgentCompleted>(e => e.Response.Text == "queued" && e.Response.ConversationId is not null);
             var queue = Queue.Fake();
@@ -183,7 +296,7 @@ public class AiTest
         await app.Run(async () =>
         {
             Ai.Fake().RespondStream(new(ChatRole.Assistant, "one"), new(ChatRole.Assistant, "two"));
-            await new QueuedAgent<Coach> { Prompt = "stream", Owner = "user:1", BroadcastChannel = "private-users.1" }
+            await new QueuedAgent<Coach> { Prompt = "stream", Owner = "1", BroadcastChannel = "private-users.1" }
                 .Dispatch().OnConnection("sync");
             Assert.Equal(["ai.update", "ai.update", "ai.completed"], hub.Events.Select(e => e.GetProperty("event").GetString()));
             Assert.All(hub.Events, e => Assert.Equal("private-users.1", e.GetProperty("channel").GetString()));

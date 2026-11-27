@@ -64,7 +64,7 @@ public static class Schema
 public sealed class Blueprint(string table)
 {
     readonly List<ColumnDefinition> columns = [];
-    readonly List<(string[] Columns, bool Unique)> indexes = [];
+    readonly List<(string[] Columns, bool Unique, string? Name)> indexes = [];
     readonly List<string> drops = [];
     string[]? primary;
 
@@ -104,8 +104,9 @@ public sealed class Blueprint(string table)
     public void RememberToken() => String("remember_token", 100).Nullable();
 
     public void Primary(params string[] names) => primary = names;
-    public void Index(params string[] names) => indexes.Add((names, false));
-    public void Unique(params string[] names) => indexes.Add((names, true));
+    public void Index(params string[] names) => indexes.Add((names, false, null));
+    public void Index(string[] names, string name) => indexes.Add((names, false, name));
+    public void Unique(params string[] names) => indexes.Add((names, true, null));
     public void DropColumn(params string[] names) => drops.AddRange(names);
 
     internal IEnumerable<MigrationOperation> ToCreate(IDatabaseDriver driver)
@@ -131,12 +132,12 @@ public sealed class Blueprint(string table)
 
     IEnumerable<MigrationOperation> IndexOperations()
     {
-        var all = indexes.Concat(columns.Where(c => c.IndexKind is not null).Select(c => (new[] { c.Name }, c.IndexKind == true)));
-        foreach (var (names, unique) in all)
+        var all = indexes.Concat(columns.Where(c => c.IndexKind is not null).Select(c => (new[] { c.Name }, c.IndexKind == true, (string?)null)));
+        foreach (var (names, unique, name) in all)
             yield return new CreateIndexOperation
             {
                 Table = table,
-                Name = $"{table}_{string.Join("_", names)}_{(unique ? "unique" : "index")}",
+                Name = name ?? $"{table}_{string.Join("_", names)}_{(unique ? "unique" : "index")}",
                 Columns = names,
                 IsUnique = unique,
             };

@@ -324,9 +324,9 @@ public class AiGatewayTest
         await app.Run(async () =>
         {
             var store = Facade.Resolve<IConversationStore>();
-            var first = await new Agent(Manager(transport), store).ForUser("user:1")
+            var first = await new Agent(Manager(transport), store).ForUser("1")
                 .WithTools([AIFunctionFactory.Create((int a, int b) => a + b, "sum")]).Prompt("sum", new(Provider(driver)));
-            await new Agent(Manager(transport), store).Continue(first.ConversationId!, "user:1").Prompt("again", new(Provider(driver)));
+            await new Agent(Manager(transport), store).Continue(first.ConversationId!, "1").Prompt("again", new(Provider(driver)));
             Assert.Equal(3, requests);
             var history = transport.Requests[2].Body.GetRawText();
             Assert.Contains(driver switch
