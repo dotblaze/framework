@@ -6,7 +6,7 @@
 - [Generating Mailables](#generating-mailables)
 - [Writing Mailables](#writing-mailables)
     - [Mail Messages](#mail-messages)
-    - [Razor Views](#razor-views)
+    - [Views](#views)
     - [Templates From the Database](#templates-from-the-database)
     - [Attachments](#attachments)
 - [Sending Mail](#sending-mail)
@@ -106,18 +106,18 @@ Without `Subject(...)`, the class name becomes the subject (`OrderShipped` → "
 | `Action(text, url)` | A button; lines after it appear below it. A "copy this URL" fallback is added at the bottom. |
 | `Salutation(text)` | Closing (default "Regards," and the app name). |
 | `Error()` | Shows the button in red. |
-| `View(name, model)` | Use a [Razor view](#razor-views) as the HTML body instead. |
+| `View(name, model)` | Use a [view](#views) (Blade or Razor) as the HTML body instead. |
 | `Html(html)`, `Text(text)` | Your own HTML and/or plain-text body. |
 | `From`, `To`, `Cc`, `Bcc`, `ReplyTo` | Addresses on the message itself. |
 | `Mailer(name)` | Send through another mailer from `config/mail.json`. |
 
 Messages built from lines get a simple, responsive HTML layout and a plain-text part.
 
-<a name="razor-views"></a>
+<a name="views"></a>
 
-### Razor Views
+### Views
 
-`View("mail/post-published", model)` renders `resources/views/mail/post-published.cshtml`. Mail views are rendered without `_ViewStart`, so the site layout is not applied; write the whole HTML document. `_ViewImports` still applies, so `URL`, `Route(...)`, and your usings are available. From the sample app:
+`View("mail/post-published", model)` renders `resources/views/mail/post-published.blade.html` (or `.cshtml` for a Razor view). Mail views are rendered without `_ViewStart`, so the site layout is not applied; write the whole HTML document. `_ViewImports` still applies, so `URL`, `Route(...)`, and your usings are available. From the sample app:
 
 ```csharp
 public override MailMessage ToMail(object notifiable) => new MailMessage()
@@ -131,13 +131,13 @@ public override MailMessage ToMail(object notifiable) => new MailMessage()
 <html>
 <body style="font-family: sans-serif; color: #111827;">
     <h1 style="font-size: 18px;">Your post is live</h1>
-    <p>&ldquo;@Model.Title&rdquo; has been published.</p>
-    <p><a href="@URL.Route("posts.show", new { post = Model.Id })">Read it</a></p>
+    <p>&ldquo;{{ Model.Title }}&rdquo; has been published.</p>
+    <p><a href="{{ URL.Route('posts.show', new { post = Model.Id }) }}">Read it</a></p>
 </body>
 </html>
 ```
 
-Views need the web application (Razor); in code that only uses DotBlaze's core services, use lines or `Html(...)`. A [Blade view](blade.md) (`mail/post-published.blade.html`) works the same way.
+Views need the web application (Razor); in code that only uses DotBlaze's core services, use lines or `Html(...)`.
 
 <a name="templates-from-the-database"></a>
 

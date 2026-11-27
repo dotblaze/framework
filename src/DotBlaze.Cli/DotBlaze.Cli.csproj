@@ -32,14 +32,14 @@
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ForgotPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ForgotPasswordRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ResetPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ResetPasswordRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/routes/auth.cs" LogicalName="auth/routes/auth.cs" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/_Field.cshtml" LogicalName="auth/resources/views/_Field.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Login.cshtml" LogicalName="auth/resources/views/auth/Login.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Register.cshtml" LogicalName="auth/resources/views/auth/Register.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ForgotPassword.cshtml" LogicalName="auth/resources/views/auth/ForgotPassword.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ResetPassword.cshtml" LogicalName="auth/resources/views/auth/ResetPassword.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/VerifyEmail.cshtml" LogicalName="auth/resources/views/auth/VerifyEmail.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ConfirmPassword.cshtml" LogicalName="auth/resources/views/auth/ConfirmPassword.cshtml" />
-    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/TwoFactorChallenge.cshtml" LogicalName="auth/resources/views/auth/TwoFactorChallenge.cshtml" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/_Field.blade.html" LogicalName="auth/resources/views/_Field.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Login.blade.html" LogicalName="auth/resources/views/auth/Login.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/Register.blade.html" LogicalName="auth/resources/views/auth/Register.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ForgotPassword.blade.html" LogicalName="auth/resources/views/auth/ForgotPassword.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ResetPassword.blade.html" LogicalName="auth/resources/views/auth/ResetPassword.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/VerifyEmail.blade.html" LogicalName="auth/resources/views/auth/VerifyEmail.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/ConfirmPassword.blade.html" LogicalName="auth/resources/views/auth/ConfirmPassword.blade.html" />
+    <EmbeddedResource Include="../../samples/SampleApp/resources/views/auth/TwoFactorChallenge.blade.html" LogicalName="auth/resources/views/auth/TwoFactorChallenge.blade.html" />
   </ItemGroup>
 
 </Project>

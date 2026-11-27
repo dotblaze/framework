@@ -1,9 +1,0 @@
-@model Component
-@* A box with an optional title slot: <x-card><x-slot:title>Heading</x-slot:title>Content</x-card> *@
-<section attributes="@Model.Attributes.Merge(new { @class = "mb-6 rounded border bg-white p-6" })">
-    @if (Model.HasSlot("title"))
-    {
-        <h2 class="text-lg font-semibold">@Model["title"]</h2>
-    }
-    @Model.Slot
-</section>

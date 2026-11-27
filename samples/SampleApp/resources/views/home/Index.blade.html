@@ -1,0 +1,12 @@
+@model string
+@extends('layouts.app')
+
+@section('title', 'Home')
+
+@section('content')
+    <h1 class="text-3xl font-bold">@lang('Welcome to :app', new { app = Model })</h1>
+    <p class="mt-2 text-gray-600">@lang('A small blog built with DotBlaze.')</p>
+    <a href="{{ Route('posts.index') }}" class="mt-6 inline-block rounded bg-indigo-600 px-4 py-2 text-white">@lang('Read the posts')</a>
+    <live:post-stats lazy />
+    <live:counter-group title="Counters" />
+@endsection

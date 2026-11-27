@@ -74,7 +74,7 @@ The `DotBlaze` package adds this build step to every application that references
 
 ### Blade and Razor Side by Side
 
-One application can mix both kinds of views. `post/Index.blade.html` and `auth/Login.cshtml` can live in the same `resources/views` folder; `View("Index")` finds either. The `dotblaze-app` template and the sample app use a Blade layout (`layouts/app.blade.html`); the sample app's post pages are Blade views and its other pages are Razor views.
+One application can mix both kinds of views. `post/Index.blade.html` and `auth/Login.cshtml` can live in the same `resources/views` folder; `View("Index")` finds either. The `dotblaze-app` template, the sample app, and the views that `dotblaze make:auth` and `dotblaze make:live` create are all Blade; only `_ViewImports.cshtml` and `_ViewStart.cshtml` stay Razor files, because they configure Razor itself.
 
 A view must be one or the other: having both `Show.blade.html` and `Show.cshtml` in the same folder is a build error (`BLADE002`).
 

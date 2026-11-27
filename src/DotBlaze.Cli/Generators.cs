@@ -279,12 +279,12 @@ internal static partial class Generators
         }
         var ns = c.Root + ".LiveComponents";
         var view = Naming.Snake(name).Replace('_', '-');
-        if (!c.Write(path, $$"""
-            namespace {{ns}};
+        if (!c.Write(path, $$$"""
+            namespace {{{ns}}};
 
-            // Render it in a view with @(await Live.Render<{{name}}>()); the layout needs @Live.Scripts().
+            // Render it in a view with {{ await Live.Render<{{{name}}}>() }} or <live:{{{view}}} />; the layout needs {{ Live.Scripts() }}.
             // Public properties are its state, public methods are actions (live:click="Increment").
-            public class {{name}} : LiveComponent
+            public class {{{name}}} : LiveComponent
             {
                 public int Count { get; set; }
 
@@ -292,10 +292,10 @@ internal static partial class Generators
             }
 
             """)) return false;
-        if (!c.Write(Path.Combine("resources", "views", "live", view + ".cshtml"), $$"""
-            @model {{name}}
+        if (!c.Write(Path.Combine("resources", "views", "live", view + ".blade.html"), $$$"""
+            @model {{{name}}}
             <div>
-                <span>@Model.Count</span>
+                <span>{{ Model.Count }}</span>
                 <button type="button" live:click="Increment">+</button>
             </div>
 

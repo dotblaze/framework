@@ -3,23 +3,20 @@
     <div class="mb-6 flex items-center justify-between">
         <h1 class="text-2xl font-bold">Notifications</h1>
         @if (Model.Items.Any(n => n.Unread()))
-        {
-            <form method="post" action="@Route("notifications.read")" live:submit="MarkAllRead">
-                @Csrf()
+            <form method="post" action="{{ Route('notifications.read') }}" live:submit="MarkAllRead">
+                @csrf
                 <button type="submit" class="text-sm text-indigo-600">Mark all as read</button>
             </form>
-        }
+        @endif
     </div>
-    @if (!Model.Items.Any())
-    {
+    @empty(Model.Items)
         <p class="text-gray-500">No notifications yet.</p>
-    }
+    @endempty
     <ul class="space-y-2">
         @foreach (var notification in Model.Items)
-        {
-            <li class="rounded bg-white p-4 shadow-sm @(notification.Unread() ? "border-l-4 border-indigo-600" : "")">
-                Your post <a href="@(notification.Get<string>("url"))" class="font-semibold text-indigo-600">@(notification.Get<string>("title"))</a> is live.
+            <li @class("rounded bg-white p-4 shadow-sm", ("border-l-4 border-indigo-600", notification.Unread()))>
+                Your post <a href="{{ notification.Get<string>("url") }}" class="font-semibold text-indigo-600">{{ notification.Get<string>("title") }}</a> is live.
             </li>
-        }
+        @endforeach
     </ul>
 </div>

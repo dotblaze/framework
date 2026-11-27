@@ -1,0 +1,15 @@
+@extends('layouts.app')
+
+@section('title', 'Verify email')
+
+@section('content')
+    <h1 class="mb-2 text-2xl font-bold">Verify your email address</h1>
+    <p class="mb-6 text-sm text-gray-600">
+        Thanks for signing up! Before getting started, please click the link we just emailed to you.
+        If you didn't receive the email, we will gladly send you another.
+    </p>
+    <form method="post" action="{{ Route('verification.send') }}">
+        @csrf
+        <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Resend verification email</button>
+    </form>
+@endsection

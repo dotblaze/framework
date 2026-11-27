@@ -1,0 +1,15 @@
+@extends('layouts.app')
+
+@section('title', 'Register')
+
+@section('content')
+    <h1 class="mb-6 text-2xl font-bold">Register</h1>
+    <form method="post" action="{{ Route('register') }}" class="space-y-4">
+        @csrf
+        @include('_Field', ("Name", "Name", "text", (string?)null))
+        @include('_Field', ("Email", "Email", "email", (string?)null))
+        @include('_Field', ("Password", "Password", "password", (string?)null))
+        @include('_Field', ("PasswordConfirmation", "Confirm password", "password", (string?)null))
+        <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">Register</button>
+    </form>
+@endsection

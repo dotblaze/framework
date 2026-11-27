@@ -3,7 +3,7 @@
 <html>
 <body style="font-family: sans-serif; color: #111827;">
     <h1 style="font-size: 18px;">Your post is live</h1>
-    <p>&ldquo;@Model.Title&rdquo; has been published.</p>
-    <p><a href="@URL.Route("posts.show", new { post = Model.Id })">Read it</a></p>
+    <p>&ldquo;{{ Model.Title }}&rdquo; has been published.</p>
+    <p><a href="{{ URL.Route('posts.show', new { post = Model.Id }) }}">Read it</a></p>
 </body>
 </html>

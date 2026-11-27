@@ -79,7 +79,7 @@ Live components are part of the `DotBlaze` package. Add the script to your layou
 dotblaze make:live Counter
 ```
 
-This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and `resources/views/live/counter.cshtml`, and adds the namespace to `_ViewImports.cshtml`. A component's **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.cshtml` with the component as `@model`. Override `View` to use another view. Component classes must have unique names in the application.
+This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and a [Blade view](blade.md), `resources/views/live/counter.blade.html`, and adds the namespace to `_ViewImports.cshtml`. A component's **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.blade.html` (or `{name}.cshtml` for a Razor view) with the component as `@model`. Override `View` to use another view. Component classes must have unique names in the application.
 
 > [!NOTE]
 > The namespace is `LiveComponents`, not `Live`: a namespace called `Live` would hide the `Live` facade.

@@ -1,0 +1,12 @@
+@model (string Name, string Label, string Type, string? Value)
+<label class="block">
+    <span class="text-sm font-medium">{{ Model.Label }}</span>
+    @if (Model.Type == "textarea")
+        <textarea name="{{ Model.Name }}" rows="8" class="mt-1 w-full rounded border p-2">{{ Old(Model.Name) ?? Model.Value }}</textarea>
+    @else
+        <input type="{{ Model.Type }}" name="{{ Model.Name }}" value="{{ Model.Type == "password" ? "" : Old(Model.Name) ?? Model.Value }}" class="mt-1 w-full rounded border p-2" />
+    @endif
+    @error(Model.Name)
+        <span class="mt-1 block text-sm text-red-600">{{ message }}</span>
+    @enderror
+</label>

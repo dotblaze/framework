@@ -34,7 +34,7 @@ t.Text("two_factor_recovery_codes").Nullable();
 t.DateTime("two_factor_confirmed_at").Nullable();
 ```
 
-The secret and the recovery codes are stored encrypted with [`Crypt`](encryption.md). `dotblaze make:auth` adds the login challenge (`TwoFactorChallengeController`, `auth/TwoFactorChallenge.cshtml`, and its routes).
+The secret and the recovery codes are stored encrypted with [`Crypt`](encryption.md). `dotblaze make:auth` adds the login challenge (`TwoFactorChallengeController`, `auth/TwoFactorChallenge.blade.html`, and its routes).
 
 <a name="enabling-two-factor-authentication"></a>
 
