@@ -21,10 +21,13 @@ public class PostController : BaseController
 
 ## Getting started
 
-DotBlaze is used internally; the packages are built from this repository. See
-[docs/installation.md](docs/installation.md), then:
+The packages are on [nuget.org](https://www.nuget.org/packages/DotBlaze). Install the template and the
+`dotblaze` tool, then create an application (see [docs/installation.md](docs/installation.md)):
 
 ```shell
+dotnet new install DotBlaze.Templates
+dotnet tool install --global DotBlaze.Cli
+
 dotblaze new Blog
 cd Blog
 dotblaze make:auth

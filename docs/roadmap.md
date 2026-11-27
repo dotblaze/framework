@@ -19,7 +19,7 @@ The documentation describes only what exists today. When a page mentions a featu
 
 ## Versioning
 
-The current version of every DotBlaze package is `0.1.0`, set in one place (`src/Directory.Build.props`). DotBlaze is used **internally first**. The packages are ready to publish, but they are not on nuget.org yet, and breaking changes may happen in any release before `1.0`. See [Installation](installation.md) for how to build the packages locally, and [Releasing](contributions.md#releasing) for how they are published.
+The current version of every DotBlaze package is `0.1.0`, set in one place (`src/Directory.Build.props`). The packages are published on [nuget.org](https://www.nuget.org/packages/DotBlaze), and breaking changes may happen in any release before `1.0`. See [Installation](installation.md) for how to install them, and [Releasing](contributions.md#releasing) for how they are published.
 
 <a name="phases"></a>
 
@@ -60,7 +60,7 @@ After Phase 10, the remaining Laravel features were built:
 
 ### Planned
 
-- **Publishing to nuget.org.** Everything is prepared, using NuGet Trusted Publishing. A maintainer still has to choose a license, add the `NUGET_USER` secret, and push a version tag; see [Releasing](contributions.md#releasing).
+- **A license.** The packages on nuget.org do not declare one yet; see [Releasing](contributions.md#releasing).
 - **Declaring the API stable (`1.0`).** Use DotBlaze in internal projects first, then freeze the public API.
 
 <a name="known-gaps"></a>

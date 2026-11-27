@@ -4,12 +4,12 @@
     - [Why DotBlaze?](#why-dotblaze)
 - [Creating a DotBlaze Application](#creating-a-dotblaze-application)
     - [Requirements](#requirements)
-    - [Building the Packages](#building-the-packages)
-    - [Installing the Template](#installing-the-template)
+    - [Installing the Template and the CLI](#installing-the-template)
     - [Creating the Application](#creating-the-application)
     - [Running the Application](#running-the-application)
 - [Initial Configuration](#initial-configuration)
     - [Databases](#databases)
+    - [Optional Packages](#optional-packages)
 - [Updating DotBlaze](#updating-dotblaze)
 - [Next Steps](#next-steps)
 
@@ -17,7 +17,7 @@
 
 ## Meet DotBlaze
 
-DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are Razor (`.cshtml`) styled with Tailwind CSS, with Alpine.js for small interactions.
+DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are [Blade templates](blade.md) (`.blade.html`, compiled to Razor) or plain Razor (`.cshtml`), styled with Tailwind CSS, with Alpine.js for small interactions.
 
 <a name="why-dotblaze"></a>
 
@@ -35,53 +35,18 @@ DotBlaze does not replace ASP.NET Core. Routing, dependency injection, EF Core, 
 
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download).
 - [Node.js](https://nodejs.org) and npm, to build the CSS and JavaScript (CI uses Node.js 22).
-- A clone of the DotBlaze repository.
 
-> [!NOTE]
-> DotBlaze is used internally first, so its packages are **not published to nuget.org**. Until they are, you build them from the repository and install them from a local package folder, as shown below.
-
-<a name="building-the-packages"></a>
-
-### Building the Packages
-
-Clone the repository and pack the core package into a local folder that will serve as your package source:
-
-```shell
-git clone git@github.com:mohali-id/dotblaze.git
-cd dotblaze
-
-dotnet pack src/DotBlaze -o ~/dotblaze-feed
-```
-
-If your application will use a database other than SQLite, the S3 disk, [Redis](redis.md), [Tinker](console.md#tinker), or the [testing helpers](testing.md), pack those packages too:
-
-```shell
-dotnet pack src/DotBlaze.Database.Postgres -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Database.MySql -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Database.SqlServer -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Storage.S3 -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Redis -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Tinker -o ~/dotblaze-feed
-dotnet pack src/DotBlaze.Testing -o ~/dotblaze-feed
-```
-
-Then register the folder as a NuGet source once:
-
-```shell
-dotnet nuget add source ~/dotblaze-feed --name dotblaze-local
-```
+DotBlaze is published on [nuget.org](https://www.nuget.org/packages/DotBlaze), so you do not need the DotBlaze repository.
 
 <a name="installing-the-template"></a>
 
 ### Installing the Template and the CLI
 
-Still in the repository root, install the application template and the `dotblaze` command line tool:
+Install the application template and the `dotblaze` command line tool from nuget.org:
 
 ```shell
-dotnet new install ./templates/dotblaze-app
-
-dotnet pack src/DotBlaze.Cli -o ~/dotblaze-feed
-dotnet tool install --global DotBlaze.Cli --add-source ~/dotblaze-feed
+dotnet new install DotBlaze.Templates
+dotnet tool install --global DotBlaze.Cli
 ```
 
 The tool is optional: everything it runs in your application also works with `dotnet run -- <command>`. See [Console Commands](console.md).
@@ -99,7 +64,7 @@ cd Blog
 
 Without the CLI, run `dotnet new dotblaze-app -n Blog` instead.
 
-The new application references the `DotBlaze` package (version `0.1.0`), which NuGet restores from the `dotblaze-local` source. See [Directory Structure](structure.md) for a tour of the generated files.
+The new application references the `DotBlaze` package from nuget.org, at the same version as the template. See [Directory Structure](structure.md) for a tour of the generated files.
 
 <a name="running-the-application"></a>
 
@@ -160,20 +125,46 @@ DB_PASSWORD=secret
 
 Driver packages are loaded automatically by the driver name in the config, so no other code change is needed. See [Database: Getting Started](database.md) for details.
 
+<a name="optional-packages"></a>
+
+### Optional Packages
+
+Everything else is in the `DotBlaze` package. Add these when you need them:
+
+| Package | For |
+|---|---|
+| `DotBlaze.Database.Postgres`, `DotBlaze.Database.MySql`, `DotBlaze.Database.SqlServer` | PostgreSQL, MySQL, and SQL Server ([Database](database.md)). SQLite is built in. |
+| `DotBlaze.Storage.S3` | The S3 disk ([File Storage](filesystem.md)). |
+| `DotBlaze.Redis` | Redis for the cache, queues, and broadcasting ([Redis](redis.md)). |
+| `DotBlaze.Tinker` | The `tinker` console ([Console Commands](console.md#tinker)). |
+| `DotBlaze.Testing` | Test helpers, in your test project ([Testing](testing.md)). |
+
+```shell
+dotnet add package DotBlaze.Redis
+```
+
+Keep every DotBlaze package on the same version as `DotBlaze`.
+
 <a name="updating-dotblaze"></a>
 
 ## Updating DotBlaze
 
-Pull the latest repository changes, pack again, and reinstall the template:
+Update the packages in your application to the latest version. Run `dotnet add package` for `DotBlaze` and for every other DotBlaze package the application uses, so they all stay on the same version:
 
 ```shell
-git pull
-dotnet pack src/DotBlaze -o ~/dotblaze-feed
-dotnet new install ./templates/dotblaze-app --force
+dotnet add package DotBlaze
+dotnet add package DotBlaze.Database.Postgres
+```
+
+Update the template and the CLI too, so new applications and generated files match:
+
+```shell
+dotnet new install DotBlaze.Templates
+dotnet tool update --global DotBlaze.Cli
 ```
 
 > [!WARNING]
-> All DotBlaze packages are currently version `0.1.0`. NuGet caches a package by its version, so after re-packing the same version your application keeps using the cached copy. Clear the cache with `dotnet nuget locals global-packages --clear` (or remove only the `dotblaze` folder from the global packages folder), then restore again.
+> DotBlaze is below version `1.0`, so a new version may contain breaking changes. Run your tests after updating.
 
 <a name="next-steps"></a>
 
