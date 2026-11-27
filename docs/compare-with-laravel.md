@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
 - [Feature Comparison](#feature-comparison)
 - [Only in DotBlaze](#only-in-dotblaze)
+- [Complete Translation Example](#complete-translation-example)
 
 <a name="introduction"></a>
 
@@ -91,6 +92,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Pipelines](pipelines.md) | `Pipeline::send($value)->through([...])->thenReturn()` | `await Pipeline.Send(value).Through(...).ThenReturn()` |
 | [Calling Commands](console.md#calling-other-commands) | `Artisan::call('route:list')` | `await Artisan.Call("route:list")` |
 | [Images](images.md) | `Image` | `Image.Read(bytes).Resize(1200, 800)` (`DotBlaze.Image`) |
+| [AI SDK](ai-sdk.md) | `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` (`DotBlaze.AI`; see the provider matrix) |
 | [Vite](vite.md) | `@vite('resources/js/app.js')` | `@Vite.Assets("resources/js/app.js")` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |
@@ -112,3 +114,31 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 |---|---|---|
 | [Schema Check](console.md) | Not built in | `dotblaze db:check` compares models with the database |
 | Static Typing | Not built in | Routes, controllers, and models are checked by the C# compiler |
+
+<a name="complete-translation-example"></a>
+
+## Complete Translation Example
+
+For the complete model, request, policy, route, and view behind a controller action, follow [the blog walkthrough](examples.md). This is its update operation:
+
+```csharp
+// Method in Blog.Controllers.PostController from the walkthrough.
+public async Task<IActionResult> Update(Post post, PostRequest request)
+{
+    await Authorize("update", post);
+    await post.Update(new { request.Title, request.Body });
+    return RedirectRoute("posts.show", new { post = post.Id })
+        .With("status", "Post updated.");
+}
+```
+
+| Laravel concept | What to implement in this example |
+|---|---|
+| Route model binding | `{post}` and `Post post` must have matching names. |
+| Form request | A typed `PostRequest : FormRequest<PostRequest>` with `Rules`. |
+| `$fillable` | `[Fillable]` on `Title` and `Body`. |
+| Policy | `PostPolicy : Policy<Post>` with `Update(User, Post)`. |
+| `redirect()->route()->with()` | `RedirectRoute(...).With(...)`. |
+| `@csrf` and `@method('PUT')` | `@Csrf()` and `@Method("PUT")` in the form. |
+
+Compile-time types replace PHP's dynamic properties; `Task` methods must be awaited. The walkthrough's test checks both the successful update and a different user's forbidden update, so copying the syntax also preserves the authorization behavior.

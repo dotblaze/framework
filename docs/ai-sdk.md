@@ -1,0 +1,724 @@
+# AI SDK
+
+- [Installation and Configuration](#installation)
+- [Laravel-style API](#laravel-style-api)
+- [Providers](#providers)
+- [Agents](#agents)
+- [Conversations](#conversations)
+- [Structured Output and Classification](#structured-output)
+- [Tools and MCP](#tools)
+    - [Defining a Tool Class](#defining-a-tool-class)
+    - [Registering Tools on an Agent](#registering-agent-tools)
+    - [Calling an Agent with Tools](#calling-agent-tools)
+    - [Asynchronous Tools and Dependency Injection](#async-tools)
+    - [Arguments, Validation, and Errors](#tool-validation)
+    - [Runtime Tool Overrides](#runtime-tools)
+    - [Queueing Agents with Tools](#queueing-tools)
+    - [Testing Tool Calls](#testing-tool-calls)
+    - [MCP Tools](#mcp-tools)
+- [Streaming](#streaming)
+- [Images, Audio, and Retrieval](#generation)
+- [Files and Vector Stores](#files)
+- [Queues and Broadcasting](#queues)
+- [Failover and Usage](#failover)
+- [Testing](#testing)
+
+<a name="installation"></a>
+
+## Installation and Configuration
+
+`DotBlaze.AI` is an optional package targeting .NET 10. Its fluent API follows the [Laravel AI SDK](https://laravel.com/framework/docs/ai-sdk), using C# method names, `Task`/`await`, and `Microsoft.Extensions.AI` chat and tool types.
+
+```shell
+dotnet add package DotBlaze.AI
+dotblaze migrate
+```
+
+DotBlaze discovers the package's service provider and conversation migration automatically. Generation without stored conversations does not need the database table.
+
+Use `DotBlaze` for the `Ai` facade, `DotBlaze.ArtificialIntelligence` for the AI classes, and `Microsoft.Extensions.AI` for chat/tool types. Constructor injection is supported through `IAi` and `IConversationStore`.
+
+```csharp
+using DotBlaze;
+using DotBlaze.ArtificialIntelligence;
+using Microsoft.Extensions.AI;
+using Image = DotBlaze.ArtificialIntelligence.Image;
+```
+
+The `Image` alias distinguishes AI generation from the raster-processing `DotBlaze.Image` class when both optional packages are installed.
+
+Create `config/Ai.cs`:
+
+```csharp
+using DotBlaze;
+
+namespace App.Configuration;
+
+public class AiConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        @default = "openai",
+        defaults = new { reranking = "cohere" },
+        providers = new
+        {
+            openai = new
+            {
+                driver = "openai",
+                key = Env("OPENAI_API_KEY"),
+                models = new
+                {
+                    text = "gpt-4.1-mini",
+                    images = "gpt-image-1",
+                    audio = "gpt-4o-mini-tts",
+                    transcription = "whisper-1",
+                    embeddings = "text-embedding-3-small",
+                },
+            },
+            cohere = new { driver = "cohere", key = Env("COHERE_API_KEY") },
+            local = new
+            {
+                driver = "openai-compatible",
+                url = "http://localhost:11434/v1",
+                models = new { text = "llama3.2", embeddings = "nomic-embed-text" },
+            },
+        },
+    };
+}
+```
+
+The OpenAI values above are the built-in defaults. Cohere defaults to `rerank-v3.5`. OpenAI-compatible endpoints require a URL and a model for each generation feature used; the key is optional. Models and feature availability depend on the endpoint. `url` includes the API version path, such as `/v1`; it may also override the OpenAI or Cohere base URL.
+
+Environment variables such as `ai__default=local` and `ai__providers__local__models__text=llama3.2` override configuration. `OPENAI_API_KEY` and `COHERE_API_KEY` are also read directly when no configured key exists.
+
+<a name="laravel-style-api"></a>
+
+## Laravel-style API
+
+| Laravel | DotBlaze |
+|---|---|
+| `SalesCoach::make()->prompt('...')` | `await SalesCoach.Make().Prompt("...")` |
+| `(new SalesCoach)->prompt('...')` | `await new SalesCoach().Prompt("...")` |
+| `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` |
+| `Image::of('...')->landscape()->generate()` | `await Image.Of("...").Landscape().Generate()` |
+| `Audio::of('...')->voice('coral')->generate()` | `await Audio.Of("...").Voice("coral").Generate()` |
+| `Transcription::fromStorage('audio.mp3')->generate()` | `await Transcription.FromStorage("audio.mp3").Generate()` |
+| `Embeddings::for($texts)->dimensions(1536)->generate()` | `await Embeddings.For(texts).Dimensions(1536).Generate()` |
+| `Reranking::of($documents)->limit(5)->rerank('query')` | `await Reranking.Of(documents).Limit(5).Rerank("query")` |
+| `Document::fromPath('notes.txt')->put()` | `await Files.Document.FromPath("notes.txt").Put()` |
+| `Stores::create('Knowledge')` | `await Stores.Create("Knowledge")` |
+| `SalesCoach::fake(['Answer'])` | `SalesCoach.Fake("Answer")` |
+
+The fluent classes use the same validation, provider selection, failover, and usage tracking as `Ai.Generate(new GenerateImages(...))` and the injectable `IAi` service. Those lower-level request APIs are also available.
+
+<a name="providers"></a>
+
+## Providers
+
+| Connection | Supported operations |
+|---|---|
+| OpenAI | Chat, tools, structured output, streaming, chat-based classification, images, speech, transcription, embeddings, files, vector stores |
+| OpenAI-compatible | The same wire formats, for operations implemented by your endpoint |
+| Cohere | Reranking |
+| Keyed `IChatClient` | Chat, tools, structured output, classification, streaming, subject to the adapter's capabilities |
+| Keyed `IAiGenerator` | Custom generation/retrieval implementations |
+
+OpenAI-compatible URLs can connect to services such as Ollama, DeepSeek, or Gemini's OpenAI-compatible endpoint. Native Anthropic/Gemini adapters are not bundled. Register any `Microsoft.Extensions.AI.IChatClient` adapter in a service provider:
+
+```csharp
+services.AddKeyedSingleton<IChatClient>("custom", (sp, key) => CreateYourChatClient());
+```
+
+Here, `CreateYourChatClient()` is your application's adapter factory. Use the registered name with `new AiOptions("custom")`. DI owns registered clients; the AI SDK does not dispose them after requests. Custom media providers implement `IAiGenerator` and are registered the same way.
+
+<a name="agents"></a>
+
+## Agents
+
+```csharp
+var response = await Ai.Agent("You are a concise sales coach.")
+    .Prompt("How should I follow up after a demo?");
+
+var text = response.Text;
+var usage = response.Usage;
+```
+
+Define a named agent using the same self-typed pattern as DotBlaze models:
+
+```csharp
+public sealed class SalesCoach : Agent<SalesCoach>
+{
+    public override string Instructions { get; init; } =
+        "Analyze sales conversations and suggest the next action.";
+}
+
+var response = await SalesCoach.Make().Prompt(
+    "Review this transcript...", provider: "openai", model: "gpt-4.1-mini");
+```
+
+`SalesCoach.Make()` and `Ai.Agent<SalesCoach>()` create a new instance through DI. You may pass constructor arguments to `Make(...)`; remaining dependencies come from the container. Agents without constructor dependencies can also be instantiated with `new SalesCoach()`. Services are resolved from the current scope when used. Explicit `IAi` and `IConversationStore` constructor injection is still supported.
+
+Use named `provider` and `model` arguments on `Prompt`, `Stream`, and `Structured<T>`. Pass `AiOptions` for failover and `ChatOptions` for temperature, output limits, or other .NET chat settings. Named provider/model arguments override `AiOptions`, and its model overrides `ChatOptions.ModelId`. Async methods accept a cancellation token.
+
+<a name="conversations"></a>
+
+## Conversations
+
+```csharp
+var first = await SalesCoach.Make()
+    .ForUser("tenant:4:user:12")
+    .Prompt("My customer needs a lower price.");
+
+var next = await SalesCoach.Make()
+    .Continue(first.ConversationId!, "tenant:4:user:12")
+    .Prompt("What should I offer?");
+```
+
+Choose the owner key from the authenticated application context, including the tenant and participant type when needed. Stored conversations are scoped to both owner and agent class. Continuing with a different owner or class fails before contacting the provider.
+
+`ContinueOrStart(conversationId, asUser)` starts a conversation when the ID is null, and continues it otherwise. `ForParticipant(key)` is an alias for `ForUser(key)`.
+
+The `ai_conversations` table stores completed turns, including tool calls and results. Concurrent updates use a version check: a stale completion throws rather than overwriting another turn. A stream is stored only after full enumeration. Failed or abandoned turns are not stored; tools may already have executed, so do not blindly retry side-effecting tools.
+
+Without `ForUser` or `Continue`, prompts are independent. Supply explicit history with `WithMessages(IEnumerable<ChatMessage>)`, including .NET image/document content where the provider supports it. Explicit history and stored conversations cannot be combined. Use a separate agent instance for each conversation.
+
+<a name="structured-output"></a>
+
+## Structured Output and Classification
+
+```csharp
+public sealed record Review(string Feedback, int Score);
+
+var result = await SalesCoach.Make().Structured<Review>("Review this call...");
+Console.WriteLine(result.Value.Feedback);
+
+var label = await Classification.Of("The delivery was excellent.")
+    .Labels("positive", "neutral", "negative")
+    .Classify(provider: "openai");
+```
+
+Structured output sends a JSON Schema derived from the C# type, deserializes with required constructor parameters and nullable annotations enforced, and checks top-level data annotations such as `[Range]`. Invalid output is not added to conversation history.
+
+Classification uses a chat model with a constrained label schema and rejects labels outside the supplied set. It returns one label; Laravel's experimental probability-based Boolean/Choice/Score question API is not implemented.
+
+<a name="tools"></a>
+
+## Tools and MCP
+
+Tools give the model access to your application's code. A tool is an ordinary C# method wrapped with `AIFunctionFactory.Create`. The wrapper exposes its name, description, and argument schema to the model; the agent invokes the method when the model requests it.
+
+The examples below use this application layout. Replace `App` with your application's root namespace:
+
+```text
+app/
+  Ai/
+    Agents/
+      MathAgent.cs
+      WeatherAgent.cs
+    Tools/
+      SumTool.cs
+      GetWeatherTool.cs
+  Providers/
+    WeatherToolsProvider.cs
+```
+
+`MathAgent` and `SumTool` form a complete, dependency-free tool example. The weather files demonstrate an asynchronous tool with an injected HTTP client.
+
+<a name="defining-a-tool-class"></a>
+
+### Defining a Tool Class
+
+Create `app/Ai/Tools/SumTool.cs`:
+
+```csharp
+using System.ComponentModel;
+
+namespace App.Ai.Tools;
+
+public sealed class SumTool
+{
+    [Description("Add two integers and return their sum.")]
+    public int Handle(
+        [Description("The first integer.")] int a,
+        [Description("The second integer.")] int b)
+    {
+        return checked(a + b);
+    }
+}
+```
+
+`Handle` is a naming convention: you can wrap any suitable method. The method's `[Description]` describes the tool, and parameter descriptions help the model supply useful arguments. The factory derives the input JSON Schema from the parameter names and C# types. Here, `a` and `b` are required integers.
+
+Return the tool's result directly: a string, number, serializable object, or collection. The pipeline serializes it for the model. Use `Task<T>` or `ValueTask<T>` for asynchronous work.
+
+<a name="registering-agent-tools"></a>
+
+### Registering Tools on an Agent
+
+Create `app/Ai/Agents/MathAgent.cs`:
+
+```csharp
+using App.Ai.Tools;
+using DotBlaze.ArtificialIntelligence;
+using Microsoft.Extensions.AI;
+
+namespace App.Ai.Agents;
+
+public sealed class MathAgent : Agent<MathAgent>
+{
+    public override string Instructions { get; init; } =
+        "Use the sum tool for addition. Report the tool's result.";
+
+    public override IEnumerable<AITool> Tools() =>
+    [
+        AIFunctionFactory.Create(new SumTool().Handle, name: "sum"),
+    ];
+}
+```
+
+`Tools()` declares the tools this agent exposes. Add more `AIFunctionFactory.Create(...)` entries to expose more methods, using a distinct, stable name for each. Creating a `.cs` file alone does not expose its methods to the model.
+
+The `SumTool` instance above has no dependencies, so the agent constructs it directly. For tools with dependencies, use the [DI pattern below](#async-tools).
+
+<a name="calling-agent-tools"></a>
+
+### Calling an Agent with Tools
+
+Call the agent inside a DotBlaze request, controller, command, or job:
+
+```csharp
+using App.Ai.Agents;
+
+var response = await MathAgent.Make().Prompt(
+    "Use sum to calculate 12 + 30.",
+    provider: "openai",
+    model: "gpt-4.1-mini");
+
+Console.WriteLine(response.Text);
+```
+
+`MathAgent.Make()` constructs the agent through the container. This agent can also be instantiated with `new MathAgent()`, since it has no constructor dependencies. In standalone/background code, establish a scope using `ServiceScope.Run(services, ...)`.
+
+A tool-enabled prompt proceeds as follows:
+
+1. The agent sends its instructions, messages, and tool definitions to the provider.
+2. The model may request `sum` with arguments such as `{"a":12,"b":30}`.
+3. The pipeline binds those arguments and invokes `SumTool.Handle(12, 30)`.
+4. It sends the result, `42`, back to the model.
+5. The model returns a final answer or requests another tool.
+
+The model decides whether a tool is needed; merely providing a tool does not guarantee a call. The provider/model must support tool calling.
+
+`Stream(...)` uses the same tool pipeline:
+
+```csharp
+await foreach (var update in MathAgent.Make().Stream(
+    "Use sum to calculate 12 + 30.",
+    cancellationToken: cancellationToken))
+{
+    Console.Write(update.Text);
+}
+```
+
+`cancellationToken` is the caller's token, such as `HttpContext.RequestAborted`. Inspect `update.Contents` for tool-related content rather than expecting every update to contain text.
+
+<a name="async-tools"></a>
+
+### Asynchronous Tools and Dependency Injection
+
+For an HTTP-backed tool, inject `IHttpClientFactory` and accept a `CancellationToken` in the handler.
+
+Create `app/Ai/Tools/GetWeatherTool.cs`:
+
+```csharp
+using System.ComponentModel;
+using System.Text.Json;
+
+namespace App.Ai.Tools;
+
+public sealed record WeatherReading(
+    double Latitude, double Longitude, double TemperatureCelsius);
+
+public sealed class GetWeatherTool(IHttpClientFactory clients)
+{
+    [Description("Get the current temperature in Celsius for geographic coordinates.")]
+    public async Task<WeatherReading> Handle(
+        [Description("Latitude between -90 and 90.")] double latitude,
+        [Description("Longitude between -180 and 180.")] double longitude,
+        CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(latitude) || latitude is < -90 or > 90)
+            throw new ArgumentOutOfRangeException(nameof(latitude));
+        if (!double.IsFinite(longitude) || longitude is < -180 or > 180)
+            throw new ArgumentOutOfRangeException(nameof(longitude));
+
+        using var client = clients.CreateClient("weather");
+        var url = FormattableString.Invariant(
+            $"forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m&temperature_unit=celsius");
+        using var response = await client.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var json = await JsonDocument.ParseAsync(
+            stream, cancellationToken: cancellationToken);
+        var temperature = json.RootElement
+            .GetProperty("current")
+            .GetProperty("temperature_2m")
+            .GetDouble();
+
+        return new WeatherReading(latitude, longitude, temperature);
+    }
+}
+```
+
+Register the tool and its named HTTP client in `app/Providers/WeatherToolsProvider.cs`:
+
+```csharp
+using App.Ai.Tools;
+using DotBlaze;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace App.Providers;
+
+public sealed class WeatherToolsProvider : Provider
+{
+    public override void Register(IServiceCollection services, IConfiguration config)
+    {
+        services.AddHttpClient("weather", client =>
+        {
+            client.BaseAddress = new Uri("https://api.open-meteo.com/v1/");
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
+        services.AddScoped<GetWeatherTool>();
+    }
+}
+```
+
+DotBlaze discovers application [service providers](providers.md) automatically. The weather example calls Open-Meteo over HTTP; its timeout and HTTP failures are handled by the tool pipeline.
+
+Create `app/Ai/Agents/WeatherAgent.cs`:
+
+```csharp
+using App.Ai.Tools;
+using DotBlaze.ArtificialIntelligence;
+using Microsoft.Extensions.AI;
+
+namespace App.Ai.Agents;
+
+public sealed class WeatherAgent(GetWeatherTool weather) : Agent<WeatherAgent>
+{
+    public override string Instructions { get; init; } =
+        "Use get_weather for temperatures. Ask for coordinates if they are unknown.";
+
+    public override IEnumerable<AITool> Tools() =>
+    [
+        AIFunctionFactory.Create(weather.Handle, name: "get_weather"),
+    ];
+}
+```
+
+Then use `Make()` so the container supplies `GetWeatherTool`:
+
+```csharp
+using App.Ai.Agents;
+
+var response = await WeatherAgent.Make().Prompt(
+    "What is the temperature at latitude -6.2, longitude 106.8?",
+    cancellationToken: cancellationToken);
+```
+
+The .NET pipeline supplies the handler's `CancellationToken`; it is not a model-supplied argument and is excluded from the input schema. Pass it to the tool's asynchronous operations.
+
+The same constructor-injection pattern works for database or application services. Keep credentials and authenticated-user/tenant context in those services rather than accepting them as model-supplied arguments.
+
+<a name="tool-validation"></a>
+
+### Arguments, Validation, and Errors
+
+- **Schema:** method parameter names, types, and descriptions define the model-facing arguments. Inspect the generated schema with `AIFunctionFactory.Create(tool.Handle, name: "...").JsonSchema`.
+- **Validation:** validate domain constraints inside the handler. A description such as “latitude between -90 and 90” explains the rule but does not enforce it. `GetWeatherTool` checks that range before making a request; `SumTool` uses `checked` to reject integer overflow.
+- **Results:** return the data the model needs. A record such as `WeatherReading` is serialized as structured tool-result data.
+- **Errors:** handler failures use the .NET pipeline's non-detailed tool-error responses, allowing the model to react. Provider failures and caller cancellation can still terminate the operation.
+- **Execution:** tools run sequentially. The default limit is ten model iterations, including tool follow-up requests. Override `MaxToolSteps` on the agent to set another limit.
+
+For example, add this property to an agent to limit its model iterations:
+
+```csharp
+public override int MaxToolSteps => 5;
+```
+
+<a name="runtime-tools"></a>
+
+### Runtime Tool Overrides
+
+Use `WithTools(...)` to replace the tools declared by one agent instance:
+
+```csharp
+using App.Ai.Agents;
+using App.Ai.Tools;
+using Microsoft.Extensions.AI;
+
+var response = await MathAgent.Make()
+    .WithTools([AIFunctionFactory.Create(new SumTool().Handle, name: "sum")])
+    .Prompt("Use sum to calculate 12 + 30.");
+```
+
+For an anonymous agent, supply the tools the same way:
+
+```csharp
+var response = await Ai.Agent("Use sum for addition.")
+    .WithTools([AIFunctionFactory.Create(new SumTool().Handle, name: "sum")])
+    .Prompt("Use sum to calculate 12 + 30.");
+```
+
+`WithTools` replaces the declared list rather than appending to it. To retain declared tools, include them explicitly, for example `.WithTools([.. agent.Tools(), extraTool])`. `WithInstructions(...)` overrides instructions for that instance.
+
+<a name="queueing-tools"></a>
+
+### Queueing Agents with Tools
+
+Named agents declaring their tools in `Tools()` can run through the existing queue:
+
+```csharp
+await MathAgent.Make()
+    .Queue("Use sum to calculate 12 + 30.")
+    .OnQueue("ai");
+```
+
+For the asynchronous example, the worker resolves `WeatherAgent` and `GetWeatherTool` from its own service scope:
+
+```csharp
+await WeatherAgent.Make()
+    .BroadcastOnQueue(
+        "What is the temperature at latitude -6.2, longitude 106.8?",
+        new PrivateChannel("weather.1"))
+    .OnQueue("ai");
+```
+
+The worker must load the same application and service-provider registrations. Tool instances and delegates are recreated by `Tools()`; they are not serialized into the queue payload. Runtime tool overrides through `WithTools` or `UsingTools` are rejected when queueing. See [Queues and Broadcasting](#queues) for completion events and channel setup.
+
+<a name="testing-tool-calls"></a>
+
+### Testing Tool Calls
+
+Fake the model's tool-call request and its final answer to exercise the real handler without contacting an AI provider. A plain fake text answer only tests the prompt; it does not exercise a tool.
+
+This complete xUnit example assumes the application classes above are referenced by your test project:
+
+```csharp
+using System.Text.Json;
+using App.Ai.Agents;
+using DotBlaze;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+public sealed class MathAgentTests
+{
+    [Fact]
+    public async Task Model_tool_call_executes_sum_and_returns_the_result()
+    {
+        using var services = new ServiceCollection().BuildServiceProvider();
+
+        await ServiceScope.Run(services, async () =>
+        {
+            var fake = MathAgent.Fake();
+            fake.Respond(new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("call-1", "sum",
+                    new Dictionary<string, object?> { ["a"] = 12, ["b"] = 30 }),
+            ])));
+            fake.Respond(input =>
+            {
+                var result = Assert.Single(input.Messages
+                    .SelectMany(message => message.Contents)
+                    .OfType<FunctionResultContent>());
+                Assert.Equal("call-1", result.CallId);
+                Assert.Equal(42, JsonSerializer.SerializeToElement(result.Result).GetInt32());
+
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, "42"));
+            });
+
+            var response = await MathAgent.Make().Prompt("Use sum to calculate 12 + 30.");
+
+            Assert.Equal("42", response.Text);
+            Assert.Equal(2, fake.Calls.Count);
+            MathAgent.AssertPromptedTimes(1);
+        });
+    }
+}
+```
+
+The test needs no AI credentials or conversation database because the model is faked and the agent does not remember a conversation. There are two underlying model calls but one agent invocation. For HTTP-backed tools, also replace the HTTP handler or injected service in the test container: an AI fake still executes the real tool.
+
+<a name="mcp-tools"></a>
+
+### MCP Tools
+
+The official `ModelContextProtocol` client SDK exposes `McpClientTool` as an `AIFunction`, so its tools work directly:
+
+```csharp
+// mcp is a connected ModelContextProtocol.Client.McpClient owned by your app.
+var tools = await mcp.ListToolsAsync();
+var response = await Ai.Agent("Use the available knowledge tools.")
+    .WithTools(tools)
+    .Prompt("Find the release notes.");
+```
+
+Keep the MCP client alive until generation finishes. Install the MCP client SDK in the application when using it; `DotBlaze.AI` does not bundle an MCP server.
+
+<a name="streaming"></a>
+
+## Streaming
+
+```csharp
+await foreach (var update in Ai.Agent().Stream("Explain embeddings."))
+    Console.Write(update.Text);
+```
+
+Updates are .NET `ChatResponseUpdate` objects: inspect `Contents` for text, tool calls, results, and usage. In an ASP.NET Core endpoint, use the platform's SSE result:
+
+```csharp
+return TypedResults.ServerSentEvents(
+    Ai.Agent().Stream(prompt, cancellationToken: httpContext.RequestAborted));
+```
+
+For remembered streams, the agent's `ConversationId` becomes available after full enumeration.
+
+<a name="generation"></a>
+
+## Images, Audio, and Retrieval
+
+Use a feature's entry point, configure it fluently, and await generation:
+
+```csharp
+var image = await Image.Of("A mountain at sunrise")
+    .Quality("high").Landscape().Timeout(120)
+    .Generate(provider: "openai");
+await image.StoreAs("sunrise.png");
+
+var audio = await Audio.Of("Welcome back.")
+    .Voice("coral").Format("mp3").Instructions("Speak warmly.")
+    .Generate();
+await audio.StoreAs("welcome.mp3");
+
+var transcript = await Transcription.FromStorage("meeting.wav")
+    .Language("en").Generate();
+var embeddings = await Embeddings.For(["first text", "second text"])
+    .Dimensions(1536).Generate();
+var ranked = await Reranking.Of(documents).Limit(3)
+    .Rerank("installation", provider: "cohere");
+
+Console.WriteLine(transcript.Text);
+Console.WriteLine(embeddings.Embeddings[0].Length);
+Console.WriteLine(ranked.First().Document);
+```
+
+Responses expose `Images`/`FirstImage()`, `Audio`, `Text`, `Embeddings`, or `Results`, as appropriate. All generation responses also have `Value`, `Provider`, `Model`, and nullable `Usage`.
+
+Image builders support `Square`, `Portrait`, `Landscape`, `Size`, `Count`, and `Quality`. Audio builders support `Voice`, `Format`, and `Instructions`. Transcription accepts `FromPath`, `FromStorage`, `FromUpload`, or `FromBytes(bytes, filename)`. Embeddings are returned in input order, with counts, indexes, dimensions, and finite values checked. Reranking preserves the original document and index beside its score.
+
+All generation builders support `Timeout(seconds)` for a deadline covering input loading and generation. Caller cancellation also propagates. Use the `Generate(AiOptions)` / `Rerank(query, AiOptions)` overloads for failover.
+
+Image and audio responses provide `Store()` with a generated filename and `StoreAs(path, disk)` using DotBlaze's [filesystem](filesystem.md). Image storage requires inline `Data`; provider URLs must be downloaded explicitly.
+
+<a name="files"></a>
+
+## Files and Vector Stores
+
+```csharp
+var file = await Files.Document.FromString("The refund period is 30 days.")
+    .As("notes.txt").Put(provider: "openai");
+var store = await Stores.Create("Knowledge", provider: "openai");
+await store.Add(file.Id);
+
+var status = await Stores.Get(store.Id, provider: "openai");
+if (status.Ready)
+{
+    var matches = await status.Search("refund policy");
+}
+
+await store.Remove(file.Id);
+await file.Delete();
+await store.Delete();
+```
+
+Indexing is asynchronous at the provider: inspect store status before searching. Each match includes its file ID, filename, text, and score.
+
+`Files.Document` supports `FromPath`, `FromStorage`, `FromUpload`, `FromBytes`, and `FromString`. Use `As(filename)` and `Purpose(value)` before `Put()`. Retrieve an existing file with `Files.Document.FromId(id).Get(provider: ...)`, or call `Download` / `Delete` on that reference.
+
+`store.Add(Files.Document.FromPath("manual.pdf"))` uploads and attaches a document using the store's provider. Removing a file from a store does not delete the upload unless you pass `deleteFile: true`.
+
+Store and uploaded-file instances retain their provider for subsequent operations. When starting from a remote ID, supply the provider/account that created it.
+
+<a name="queues"></a>
+
+## Queues and Broadcasting
+
+```csharp
+await SalesCoach.Make()
+    .Queue("Review the latest transcript...", provider: "openai")
+    .OnQueue("ai");
+
+await SalesCoach.Make()
+    .ForUser("tenant:4:user:12")
+    .BroadcastOnQueue("Review the latest transcript...", new PrivateChannel("users.12"))
+    .OnQueue("ai");
+```
+
+The existing [queue](queues.md) serializes instructions, explicit history, provider options, and conversation identity; the worker constructs a fresh agent from DI. Use `Continue` before queueing to continue a conversation. Agent constructor state is not serialized: queue agents whose constructor dependencies can be resolved by the worker. Declare queued tools in `Tools()`; runtime tool overrides are rejected because tool delegates cannot be serialized.
+
+`Queue` dispatches `AgentCompleted` when finished. `BroadcastOnQueue` sends `ai.update` for each streamed update, then `ai.completed` containing the conversation ID. Terminal job failure sends `ai.failed` with a generic message. These use DotBlaze's [broadcasting](broadcasting.md), including channel authorization and a backplane for separate workers. Handle completion through the event dispatcher; serialized PHP-style `Then`/`Catch` closures are not supported.
+
+<a name="failover"></a>
+
+## Failover and Usage
+
+```csharp
+var response = await Ai.Agent().Prompt("Summarize this...",
+    new AiOptions("openai", Failover: [new AiProviderChoice("local", "llama3.2")]));
+```
+
+Failover handles connection errors, HTTP timeouts, and status codes 408, 429, and 5xx. Authentication errors, invalid requests, and caller cancellation propagate. Fallbacks use their own model configuration unless explicitly overridden.
+
+Streams can fail over only before their first update, avoiding duplicate output or tool execution. Files and vector-store operations never fail over, because their IDs and mutations belong to one provider.
+
+Usage is available on responses when supplied by the provider. Observe successful underlying requests with:
+
+```csharp
+Instrumentation.Listen<AiUsageRecorded>(usage =>
+    Log.Info($"AI {usage.Provider}/{usage.Operation}: {usage.Usage?.TotalTokenCount} tokens"));
+```
+
+Events include model and duration; each tool-loop model call has its own event. They do not estimate monetary cost or automatically persist billing records.
+
+<a name="testing"></a>
+
+## Testing
+
+Inside a DotBlaze service scope:
+
+```csharp
+SalesCoach.Fake("A scripted answer.");
+var response = await SalesCoach.Make().Prompt("Help me.");
+SalesCoach.AssertPrompted("Help me.");
+SalesCoach.AssertPromptedTimes(1);
+SalesCoach.AssertNotPrompted("Something else.");
+
+Image.Fake(imageBytes);
+await Image.Of("sunrise").Landscape().Generate();
+Image.AssertGenerated(prompt => prompt.Prompt.Contains("sunrise") && prompt.Size == "1536x1024");
+
+Embeddings.Fake((IReadOnlyList<float[]>)[new float[] { 0.1f, 0.2f }]);
+var embeddings = await Embeddings.For(["hello"]).Dimensions(2).Generate();
+Embeddings.AssertGenerated(prompt => prompt.Dimensions == 2);
+```
+
+Each named agent and feature has an independent fake. `Audio`, `Transcription`, `Embeddings`, and `Reranking` accept their typed responses in `Fake(...)`; `Classification.Fake(...)` accepts labels. Use `AssertGenerated` / `AssertNotGenerated` / `AssertNothingGenerated` for media, `AssertReranked` for reranking, and `AssertClassified` for classification.
+
+`Files.Fake()` and `Stores.Fake()` return a recorder on which you script typed responses with `Respond(...)`. `Stores.Fake()` also installs a file fake. File assertions include `AssertStored` and `AssertDeleted`; store assertions include `AssertCreated`, `AssertDeleted`, and instance-level `AssertAdded` / `AssertRemoved`.
+
+The returned `AiFake` also supports `Respond(ChatResponse)` for tool calls, `Respond(Func<AiChatInput, ChatResponse>)` to inspect chat input, and `RespondStream(...)`. Each scripted response is consumed once; all fakes are strict, including `Fake()` with no responses. Unscripted requests throw without network access.
+
+`Ai.Fake(...)` fakes the whole SDK. `Calls` captures provider requests and `Prompts` captures agent invocations (one entry per prompt, including a tool loop). Fakes are isolated per async flow. For constructor-injected code, register an `AiFake` as `IAi` in the test container.

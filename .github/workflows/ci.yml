@@ -46,11 +46,14 @@ jobs:
 
       # Smoke test through the packed tool and template: a new app must build with make:auth, migrate, and build its CSS.
       - run: |
-          dotnet pack src/DotBlaze -o "$RUNNER_TEMP/feed"
-          dotnet pack src/DotBlaze.Cli -o "$RUNNER_TEMP/feed"
+          # Use this checkout's packages even when another version is published or cached.
+          VERSION="$(dotnet msbuild src/DotBlaze/DotBlaze.csproj -getProperty:Version)-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          dotnet pack src/DotBlaze -p:Version="$VERSION" -o "$RUNNER_TEMP/feed"
+          dotnet pack src/DotBlaze.Cli -p:Version="$VERSION" -o "$RUNNER_TEMP/feed"
+          sed -i -E "s|(<PackageReference Include=\"DotBlaze\" Version=\")[^\"]+|\1${VERSION}|" templates/dotblaze-app/DotBlazeApp.csproj
           dotnet nuget add source "$RUNNER_TEMP/feed" --name dotblaze-local
           dotnet new install ./templates/dotblaze-app
-          dotnet tool install --global DotBlaze.Cli --add-source "$RUNNER_TEMP/feed"
+          dotnet tool install --global DotBlaze.Cli --version "$VERSION" --add-source "$RUNNER_TEMP/feed"
       - working-directory: ${{ runner.temp }}
         run: dotblaze new SmokeApp
       - working-directory: ${{ runner.temp }}/SmokeApp

@@ -9,6 +9,7 @@
     - [Shortcuts](#shortcuts)
 - [Documentation](#documentation)
 - [Releasing](#releasing)
+- [Documenting a Complete Example](#documenting-a-complete-example)
 
 <a name="introduction"></a>
 
@@ -33,6 +34,7 @@ src/
   DotBlaze.Testing/                # HTTP, database, and live component test helpers
   DotBlaze.Tinker/                 # `dotblaze tinker` (brings Roslyn, so it is optional)
   DotBlaze.Image/                  # raster image processing (brings Magick.NET, so it is optional)
+  DotBlaze.AI/                     # AI agents, media generation and retrieval (optional)
 templates/
   dotblaze-app/                    # the `dotnet new dotblaze-app` template
   DotBlaze.Templates.csproj        # packs the template
@@ -106,6 +108,8 @@ DOTBLAZE_TEST_REDIS=127.0.0.1 dotnet test tests/DotBlaze.Tests
 
 If you change the template, make sure the smoke test still passes.
 
+`templates/Directory.Build.targets` makes the template project in this checkout reference the local framework and its Blade build targets. Generated applications use the NuGet reference in `templates/dotblaze-app/DotBlazeApp.csproj`.
+
 <a name="coding-style"></a>
 
 ## Coding Style
@@ -139,7 +143,7 @@ The rules for these pages are in [docs/readme.md](readme.md). In short: one topi
 
 ## Releasing
 
-All packages share one version, set in `src/Directory.Build.props`. The template package (`templates/DotBlaze.Templates.csproj`) uses the same version. The `Publish` workflow (`.github/workflows/publish.yml`) does the following:
+All packages share one version, set in `src/Directory.Build.props`. Keep the version in `templates/DotBlaze.Templates.csproj` and the framework reference in `templates/dotblaze-app/DotBlazeApp.csproj` aligned when bumping it. The `Publish` workflow (`.github/workflows/publish.yml`) overrides these with the release version and does the following:
 
 1. Runs the tests on SQLite.
 2. Packs every package (`.nupkg` with a `.snupkg` symbol package, Source Link, and XML docs) and the template.
@@ -160,3 +164,23 @@ Still open: choose a license and set `PackageLicenseExpression` in `src/Director
 The packages' README is the repository's `README.md`. nuget.org does not resolve relative links or images, and shows images only from [trusted domains](https://learn.microsoft.com/nuget/nuget-org/package-readme-on-nuget-org#allowed-domains-for-images-and-badges), so links into this private repository do not work there.
 
 A version on nuget.org cannot be replaced, only unlisted, so check the manual run's packages first.
+
+<a name="documenting-a-complete-example"></a>
+
+## Documenting a Complete Example
+
+Use [the complete application](examples.md) as the format for a multi-file example:
+
+1. State the target runtime, application namespace, package requirements, and existing files it depends on.
+2. Show full file contents for new types. For additions to existing classes, name the exact method where the code belongs.
+3. Include route/provider registration, schema changes, configuration, and a form or request that actually invokes the feature.
+4. Give commands and expected output, including one relevant invalid-input or authorization result.
+5. Link the implementation and an executable test. If a check needs an external service, distinguish it from the fake-based check.
+
+For example, the source of the blog's validation rules is [`PostRequest.cs`](../samples/SampleApp/app/Http/Requests/PostRequest.cs), while [`TestingPackageTest.cs`](../tests/SampleApp.Tests/TestingPackageTest.cs) demonstrates HTTP validation assertions. From the repository root, run that focused test class:
+
+```shell
+dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~TestingPackageTest
+```
+
+Do not present pseudocode such as `CreateYourClient()`, an undeclared `user`, or `...` as a complete application. Such excerpts can remain in API reference sections when the surrounding text identifies the application-owned pieces. Document the current C# API rather than mechanically translating a Laravel example.

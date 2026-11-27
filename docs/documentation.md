@@ -4,6 +4,7 @@
     - [Contribution Guide](/docs/{{version}}/contributions)
 - ## Getting Started
     - [Installation](/docs/{{version}}/installation)
+    - [Complete Application Example](/docs/{{version}}/examples)
     - [Configuration](/docs/{{version}}/configuration)
     - [Directory Structure](/docs/{{version}}/structure)
     - [Frontend](/docs/{{version}}/frontend)
@@ -73,6 +74,7 @@
     - [Serialization](/docs/{{version}}/models-serialization)
     - [Factories](/docs/{{version}}/models-factories)
 - ## Packages
+    - [AI SDK](/docs/{{version}}/ai-sdk)
     - [Images](/docs/{{version}}/images)
     - [Horizon](/docs/{{version}}/horizon)
     - [Pulse](/docs/{{version}}/pulse)

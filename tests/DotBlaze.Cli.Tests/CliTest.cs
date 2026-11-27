@@ -22,8 +22,8 @@ public sealed class TempApp : IDisposable
         }
         var csproj = Path.Combine(Dir, "Blog.csproj");
         var framework = Path.Combine(repo, "src", "DotBlaze", "DotBlaze.csproj");
-        File.WriteAllText(csproj, File.ReadAllText(csproj)
-            .Replace("<PackageReference Include=\"DotBlaze\" Version=\"0.1.0\" />", $"<ProjectReference Include=\"{framework}\" />")
+        File.WriteAllText(csproj, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(csproj),
+                """<PackageReference Include="DotBlaze" Version="[^"]+" />""", _ => $"<ProjectReference Include=\"{framework}\" />")
             // The package imports build/DotBlaze.targets (Blade views); a project reference does not.
             .Replace("</Project>", $"  <Import Project=\"{Path.Combine(repo, "src", "DotBlaze", "build", "DotBlaze.targets")}\" />\n</Project>"));
     }

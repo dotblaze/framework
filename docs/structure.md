@@ -16,6 +16,7 @@
     - [The Providers Directory](#the-providers-directory)
     - [Directories You May Add](#directories-you-may-add)
 - [Namespaces](#namespaces)
+- [Complete Feature File Map](#complete-feature-file-map)
 
 <a name="introduction"></a>
 
@@ -191,3 +192,28 @@ The template's project file adds these global usings, so application code can us
 The `Route` alias is needed because a web project's implicit usings include `Microsoft.AspNetCore.Routing`, which has its own `Route` class. Without the alias, `Route.Get(...)` would be ambiguous.
 
 Controllers live in the `DotBlazeApp.Controllers` namespace, **not** `DotBlazeApp.Http.Controllers`. A namespace segment named `Http` would hide DotBlaze's `Http` client facade inside every controller, so `Http.Get(...)` would no longer compile. The folder is still `app/Http/Controllers`, as in Laravel; only the namespace is shorter. For the same reason, avoid namespaces named after other facades, such as `Storage` or `Queue`.
+
+<a name="complete-feature-file-map"></a>
+
+## Complete Feature File Map
+
+The [complete blog example](examples.md) adds this feature to a generated `Blog` project:
+
+```text
+Blog/
+  app/Models/Post.cs                       # Blog.Models.Post
+  app/Http/Requests/PostRequest.cs          # Blog.Requests.PostRequest
+  app/Http/Controllers/PostController.cs   # Blog.Controllers.PostController
+  app/Policies/PostPolicy.cs               # Blog.Policies.PostPolicy
+  database/migrations/CreatePostsTable.cs  # Blog.Database.Migrations.CreatePostsTable
+  resources/views/post/Index.blade.html
+  resources/views/post/Form.blade.html
+  resources/views/post/Show.blade.html
+  routes/web.cs                            # add to the existing Web.Map()
+Blog.Tests/
+  PostTest.cs                              # sibling project, references Blog
+```
+
+Model, migration, request, and policy discovery is based on compiled types. Route registration still needs the existing provider's call to `Web.Map()`. Views are found by their paths. In particular, `PostController` resolves `View("Form", post)` to `resources/views/post/Form.blade.html`.
+
+Build from `Blog` with `dotnet build`; run migrations with `dotblaze migrate`; run the sibling test project from the parent directory with `dotnet test Blog.Tests`. A namespace change does not rename a table: use `[Table]` when the class-name convention differs from your schema.

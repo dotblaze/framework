@@ -9,6 +9,7 @@
     - [Web Server or Console Command](#web-server-or-console-command)
 - [The Middleware Pipeline](#the-middleware-pipeline)
 - [The Service Scope](#the-service-scope)
+- [Complete Example: Observe a Request](#complete-example)
 
 <a name="introduction"></a>
 
@@ -96,3 +97,42 @@ Middleware you add with `app.Use(...)` in a provider's `Boot` method runs after 
 Facades need to know which services to use. ASP.NET Core creates a dependency injection scope per request; step 4 of the pipeline stores it in `ServiceScope`, an `AsyncLocal` value that flows with the request's async code. Every facade call during that request resolves its service from that scope, so scoped services (such as the database context) are shared within one request and disposed when it ends.
 
 Outside a request, such as in a queue job, a console command, or a seeder, DotBlaze creates a scope with `ServiceScope.Run(...)` before running your code. Your own background code does the same. See [Facades](facades.md#facades-outside-requests).
+
+<a name="complete-example"></a>
+
+## Complete Example: Observe a Request
+
+Create this provider in a [Blog application](examples.md#sample-conventions). It has a unique name so it can coexist with the generated providers:
+
+```csharp
+// app/Providers/RequestTraceProvider.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Builder;
+
+namespace Blog.Providers;
+
+public class RequestTraceProvider : Provider
+{
+    public override void Boot(WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            var id = context.TraceIdentifier;
+            DotBlaze.Context.Add("request_id", id);
+            Log.Info($"Starting {context.Request.Method} {context.Request.Path} [{id}]");
+            try
+            {
+                await next(context);
+            }
+            finally
+            {
+                Log.Info($"Leaving request pipeline [{id}]");
+            }
+        });
+    }
+}
+```
+
+Run `dotblaze serve` and open `/`. Expect two log messages with the same identifier around the action. A second request receives a different identifier and a new context repository. Requests completed by earlier middleware (for example static assets or a guest rejected by `auth`) do not reach this provider middleware.
+
+The `finally` message describes leaving this middleware, not a guaranteed successful response: an exception can still be rendered by the outer exception handler. This is why application services and facade calls belong inside the request delegate, while service registrations belong in `Register`.

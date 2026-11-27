@@ -12,6 +12,7 @@
     - [Optional Packages](#optional-packages)
 - [Updating DotBlaze](#updating-dotblaze)
 - [Next Steps](#next-steps)
+- [First Working Feature](#first-working-feature)
 
 <a name="meet-dotblaze"></a>
 
@@ -135,6 +136,8 @@ Everything else is in the `DotBlaze` package. Add these when you need them:
 | `DotBlaze.Redis` | Redis for the cache, queues, and broadcasting ([Redis](redis.md)). |
 | `DotBlaze.Tinker` | The `tinker` console ([Console Commands](console.md#tinker)). |
 | `DotBlaze.Image` | Resize, crop, convert, and optimize raster images ([Images](images.md)). |
+| `DotBlaze.AI` | Agents, streaming, structured output, media, and retrieval ([AI SDK](ai-sdk.md)). |
+| `DotBlaze.Horizon`, `DotBlaze.Telescope`, `DotBlaze.Pulse` | Queue, debugging, and performance dashboards. See their individual installation pages. |
 | `DotBlaze.Testing` | Test helpers, in your test project ([Testing](testing.md)). |
 
 ```shell
@@ -177,3 +180,37 @@ Now that you have an application running, you may want to read:
 - [Routing](routing.md)
 - [Database: Getting Started](database.md)
 - [Deployment](deployment.md)
+
+<a name="first-working-feature"></a>
+
+## First Working Feature
+
+Follow the [complete application walkthrough](examples.md) after installation. It includes file-by-file code rather than assuming a `Post` model or controller already exists.
+
+Before adding a feature, confirm the base application works:
+
+```shell
+dotnet --version
+dotnet build
+dotblaze migrate
+dotblaze db:check
+dotblaze route:list
+```
+
+Expected: an SDK version starting with `10.`, a successful build, applied migrations, matching model/table definitions, and the home route in the route list. Run these commands in the application directory containing its `.csproj`.
+
+For local development, set the environment in the same terminal before starting the server.
+
+```powershell
+# PowerShell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotblaze serve
+```
+
+```bash
+# Bash / zsh
+export ASPNETCORE_ENVIRONMENT=Development
+dotblaze serve
+```
+
+If `dotblaze` is not on `PATH`, application commands also work as `dotnet run -- migrate`, `dotnet run -- route:list`, and `dotnet run` for the web server. A missing stylesheet means the npm build has not produced `wwwroot/build`; it is separate from `dotnet build`.

@@ -1,0 +1,9 @@
+<Project>
+  <!-- The template in this checkout builds against source; generated apps use the NuGet reference. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'DotBlazeApp'">
+    <PackageReference Remove="DotBlaze" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/DotBlaze/DotBlaze.csproj" />
+  </ItemGroup>
+
+  <Import Project="../src/DotBlaze/build/DotBlaze.targets" Condition="'$(MSBuildProjectName)' == 'DotBlazeApp'" />
+</Project>

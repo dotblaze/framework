@@ -14,6 +14,7 @@
     - [Constructor Injection](#constructor-injection)
 - [Framework Configuration Keys](#framework-configuration-keys)
 - [Maintenance Mode](#maintenance-mode)
+- [Complete Example: A Configured Endpoint](#complete-example)
 
 <a name="introduction"></a>
 
@@ -300,4 +301,52 @@ maintenance = new { driver = "cache", store = "redis" },
 ```
 
 `Maintenance.Down(...)`, `Maintenance.Up()`, and `Maintenance.Active()` do the same from code.
+
+<a name="complete-example"></a>
+
+## Complete Example: A Configured Endpoint
+
+In the [Blog template application](examples.md#sample-conventions), create a new, uniquely named config section and a controller:
+
+```csharp
+// config/Reading.cs
+using DotBlaze;
+
+namespace Blog.Configuration;
+
+public class ReadingConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        heading = Env("READING_HEADING", "Recommended reading"),
+        page_size = Env("READING_PAGE_SIZE", 10),
+    };
+}
+```
+
+```csharp
+// app/Http/Controllers/ReadingController.cs
+using DotBlaze;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Blog.Controllers;
+
+public class ReadingController : BaseController
+{
+    public IActionResult Index() => Json(new
+    {
+        heading = Config.Get("reading.heading", "Recommended reading"),
+        pageSize = Config.Get("reading.page_size", 10),
+    });
+}
+```
+
+Inside `routes/web.cs`'s existing `Web.Map()`, add:
+
+```csharp
+Route.Get<Blog.Controllers.ReadingController>("/reading", c => c.Index)
+    .Name("reading.index");
+```
+
+Add `READING_PAGE_SIZE=5` to `.env`, restart with `dotblaze serve`, and open `/reading`. Expected JSON: `{"heading":"Recommended reading","pageSize":5}`. A direct `reading__page_size=7` environment variable wins over the config class and produces `7`. An invalid `READING_PAGE_SIZE=abc` fails startup instead of silently choosing a page size.
 

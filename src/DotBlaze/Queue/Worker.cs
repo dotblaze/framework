@@ -141,7 +141,7 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
                 $"The worker timeout ({fallback.TotalSeconds:0}s, +{TimeoutGrace.TotalSeconds:0}s grace) must be shorter than retry_after " +
                 $"({retryAfter.TotalSeconds:0}s) of queue connection '{name}', otherwise a running job is picked up twice.");
         var tooLong = app.Types(typeof(Job))
-            .Where(t => t.GetConstructor(Type.EmptyTypes) is not null)
+            .Where(t => !t.ContainsGenericParameters && t.GetConstructor(Type.EmptyTypes) is not null)
             .Select(t => (Type: t, Timeout: ((Job)Activator.CreateInstance(t)!).Timeout))
             .Where(x => x.Timeout is { } timeout && timeout + TimeoutGrace >= retryAfter)
             .ToList();
