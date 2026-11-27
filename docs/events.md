@@ -16,8 +16,6 @@
 - [Framework Events](#framework-events)
 - [Testing](#testing)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Dispatch and Record
@@ -48,7 +46,7 @@ public class EventDemo : Command
 
 Run `dotblaze demo:event` in a [Blog application](examples.md#sample-conventions). The fake checks dispatch and suppresses listeners. For real listener execution, remove the fake/assertion and add a `Listener<DocumentPreviewed>` class whose `Handle` logs the document ID; application listeners are discovered automatically. The complete real event/listener flow is in [`PostCreated.cs`](../samples/SampleApp/app/Events/PostCreated.cs) and the [sample application's listeners](../samples/SampleApp/app/Listeners).
 
-<a name="events-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

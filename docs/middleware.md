@@ -25,8 +25,6 @@
 - [The Request Pipeline](#the-request-pipeline)
 - [Not Yet Available](#not-yet-available)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Route Middleware
@@ -70,7 +68,7 @@ public class MiddlewareDemoProvider : Provider
 
 Run `dotblaze serve` and request `/middleware-demo`. Expect HTTP 200, body `Middleware reached the action.`, and `X-Documentation: example`. The provider is auto-discovered and registers both the alias and its route. Set headers before `next`: the action may start writing the response. For access control, return a refusal without calling `next`, or use the built-in `auth`/policy middleware rather than merely setting a header.
 
-<a name="middleware-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

@@ -15,8 +15,6 @@
 - [Testing](#testing)
 - [Custom Drivers](#custom-drivers)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Cache Miss, Hit, and Invalidation
@@ -51,7 +49,7 @@ public class CacheDemo : Command
 
 Run `dotblaze demo:cache`. Expected output is the line above; no shared cache is changed. Use the same invalidation key after successful writes in real application code. Include the tenant/user identity in a key when the cached data is private. `Remember` caches a result; it does not make arbitrary callback side effects exactly-once.
 
-<a name="cache-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

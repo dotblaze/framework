@@ -19,8 +19,6 @@
 - [Available Validation Rules](#available-validation-rules)
 - [Localization](#localization)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Request, Form, and Assertions
@@ -57,7 +55,7 @@ public class ValidationDemo : Command
 
 Run `dotblaze demo:validation`. This returns validation results; it does not produce redirects or 422 responses by itself. Those HTTP behaviors belong to the form-request filter.
 
-<a name="validation-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

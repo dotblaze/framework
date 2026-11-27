@@ -22,8 +22,6 @@
     - [Exit Codes](#exit-codes)
 - [Not Yet Available](#not-yet-available)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: A Validating Command
@@ -56,7 +54,7 @@ public class GreetDemo : Command
 
 Run `dotblaze demo:greet Ada --times=2`: two `Hello, Ada.` lines and exit code 0. `--times=abc` returns 1 with the validation message. `dotblaze demo:greet --help` shows usage. Runtime fallback: `dotnet run -- demo:greet Ada`; `make:*` generators themselves belong to the CLI rather than the application's runtime command registry.
 
-<a name="console-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

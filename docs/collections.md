@@ -24,8 +24,6 @@ var totals = Collect(orders)
 
 Most transformations return a new collection. The original is changed only by mutating methods such as `Push`, `Put`, `Forget`, and `Transform`.
 
-<a name="creating-collections"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Collection Report
@@ -57,7 +55,7 @@ public class CollectionDemo : Command
 
 Run `dotblaze demo:collection`; expected output: `[40,60]`. Without `Values()`, filtered numeric keys can produce a JSON object instead of an array. For large database datasets, apply query predicates before `Get()` rather than loading all rows merely to filter a collection.
 
-<a name="collection-creation-reference"></a>
+<a name="creating-collections"></a>
 
 ## Creating Collections
 

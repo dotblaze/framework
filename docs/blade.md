@@ -31,8 +31,6 @@
     - [Errors](#errors)
 - [Differences From Laravel](#differences-from-laravel)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example and Syntax Boundaries
@@ -61,7 +59,7 @@ For example, inside the walkthrough's Blade form:
 
 Run `dotnet build` to compile templates, then submit an invalid form and inspect the rendered page. A successful build alone cannot prove that a Razor-style helper accidentally pasted into Blade was evaluated: unknown `@...` text may remain literal. Verify the final HTML contains real URLs and `__RequestVerificationToken`, not helper source text.
 
-<a name="blade-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

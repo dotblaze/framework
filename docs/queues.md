@@ -40,8 +40,6 @@
     - [Retrying Failed Jobs](#retrying-failed-jobs)
 - [Testing](#testing)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Dispatch and Process a Job
@@ -97,7 +95,7 @@ Expected: dispatch prints a relative receipt path; the worker creates it under t
 
 Keep the job timeout below the connection's `retry_after`, and configure the same storage path/driver in separate web/worker processes. `Queue.Fake()` proves dispatch only; it cannot prove that `Handle` executed. See [`QueueTest.cs`](../tests/DotBlaze.Tests/QueueTest.cs) for real worker tests.
 
-<a name="queues-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

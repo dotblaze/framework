@@ -11,8 +11,6 @@
 - [Miscellaneous](#miscellaneous)
 - [Application Paths](#application-paths)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Slug and Preview
@@ -43,7 +41,7 @@ public class HelperDemo : Command
 
 Run `dotblaze demo:helpers`; expected output: `hello-world: Hello...`. A slug is formatting, not uniqueness: add a unique database index and an application collision policy when using it as an identifier. `Str.Limit` returns text, not trusted HTML; render it with escaped Blade braces.
 
-<a name="helpers-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

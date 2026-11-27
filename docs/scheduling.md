@@ -16,8 +16,6 @@
     - [Running the Scheduler Locally](#running-the-scheduler-locally)
 - [Task Hooks](#task-hooks)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Schedule a Real Command
@@ -42,7 +40,7 @@ Expected: the direct call greets Ada; the schedule list contains `* * * * *`; `s
 
 If the real command must not overlap, configure a shared cache first, then append `.WithoutOverlapping(5)`. A cron-created process cannot reuse another process's memory lock. Use a suitable lock expiry for the command's maximum duration. Explicit `.Timezone("UTC")` also makes list/test output independent of the application's default timezone.
 
-<a name="scheduling-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

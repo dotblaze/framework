@@ -15,8 +15,6 @@
     - [Commands](#commands)
 - [Testing a Package](#testing-a-package)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: A Discoverable Package Command
@@ -69,7 +67,7 @@ Then, from `Blog`, run `dotblaze courier:hello Ada`. Expected: `Hello, Ada.` wit
 
 The [repository test package](../tests/DotBlaze.TestPackage/CourierPackage.cs) extends this pattern with a model and migration. Its [package tests](../tests/DotBlaze.Tests/PackageTest.cs) verify discovery, config overrides, commands, migrations, and translations.
 
-<a name="packages-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 

@@ -11,8 +11,6 @@
 - [Failed Jobs](#failed-jobs)
 - [Clearing Recorded Jobs](#clearing-recorded-jobs)
 
-<a name="introduction"></a>
-
 <a name="complete-example"></a>
 
 ## Complete Example: Authorized Queue Dashboard
@@ -44,7 +42,7 @@ Run `dotblaze demo:queue`, then `dotblaze queue:work --connection=database --que
 
 Records are buffered. In a test use `await Horizon.Flush()` before asserting, as [`DashboardsTest.cs`](../tests/SampleApp.Tests/DashboardsTest.cs) does, rather than adding arbitrary delays.
 
-<a name="horizon-introduction"></a>
+<a name="introduction"></a>
 
 ## Introduction
 
