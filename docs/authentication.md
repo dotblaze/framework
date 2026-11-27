@@ -28,16 +28,20 @@ Related pages: [Authorization](authorization.md) (Gate and policies), [Resetting
 
 ### Configuration
 
-Authentication is configured in `config/auth.json`:
+Authentication is configured in `config/Auth.cs`:
 
-```json
+```csharp
+public class AuthConfig : ConfigFile
 {
-  "home": "/",
-  "login": "/login",
-  "lifetime": 120,
-  "remember_days": 400,
-  "passwords": { "expire": 60, "throttle": 60 },
-  "verification": { "expire": 60 }
+    public override object Values() => new
+    {
+        home = "/",
+        login = "/login",
+        lifetime = 120,
+        remember_days = 400,
+        passwords = new { expire = 60, throttle = 60 },
+        verification = new { expire = 60 },
+    };
 }
 ```
 
@@ -91,7 +95,7 @@ public class Member : Model<Member>, IAuthenticatable
 }
 ```
 
-DotBlaze finds the user type automatically when exactly one type in your application implements `IAuthenticatable`. With more than one, set `model` in `config/auth.json` to the full type name (for example `"DotBlazeApp.Models.User"`).
+DotBlaze finds the user type automatically when exactly one type in your application implements `IAuthenticatable`. With more than one, set `model` in `config/Auth.cs` to the full type name (for example `model = "DotBlazeApp.Models.User"`).
 
 <a name="authentication-quickstart"></a>
 

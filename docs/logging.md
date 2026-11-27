@@ -85,16 +85,21 @@ A category does not choose a destination on its own: messages from every categor
 
 ### Log Levels
 
-Log levels use ASP.NET Core's standard `Logging` configuration section. Since DotBlaze config file names become key prefixes and keys are case-insensitive, a `config/logging.json` file maps to that section:
+Log levels use ASP.NET Core's standard `Logging` configuration section. Since a config class's name becomes its key prefix and keys are case-insensitive, a `LoggingConfig` class in `config/Logging.cs` maps to that section. Category names with dots go in a dictionary:
 
-```json
+```csharp
+public class LoggingConfig : ConfigFile
 {
-  "LogLevel": {
-    "Default": "Information",
-    "Microsoft.AspNetCore": "Warning",
-    "App": "Debug",
-    "payments": "Warning"
-  }
+    public override object Values() => new
+    {
+        LogLevel = new Dictionary<string, object>
+        {
+            ["Default"] = "Information",
+            ["Microsoft.AspNetCore"] = "Warning",
+            ["App"] = "Debug",
+            ["payments"] = "Warning",
+        },
+    };
 }
 ```
 

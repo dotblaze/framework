@@ -105,18 +105,23 @@ The template's `.env.example` lists `APP_KEY`, `DB_PASSWORD` and the `AWS_*` var
 
 ### Databases
 
-A new application uses SQLite, with the database file at `database/app.db`. To use PostgreSQL, MySQL, or SQL Server, add the matching driver package, set `default` in `config/database.json`, and put the password in `.env`:
+A new application uses SQLite, with the database file at `database/app.db`. To use PostgreSQL, MySQL, or SQL Server, add the matching driver package, set `default` in `config/Database.cs`, and put the password in `.env`:
 
 ```shell
 dotnet add package DotBlaze.Database.Postgres
 ```
 
-```json
+```csharp
+public class DatabaseConfig : ConfigFile
 {
-  "default": "pgsql",
-  "connections": {
-    "pgsql": { "driver": "pgsql", "host": "127.0.0.1", "port": "5432", "database": "dotblaze", "username": "postgres", "password": "${DB_PASSWORD}" }
-  }
+    public override object Values() => new
+    {
+        @default = "pgsql",
+        connections = new
+        {
+            pgsql = new { driver = "pgsql", host = "127.0.0.1", port = "5432", database = "dotblaze", username = "postgres", password = Env("DB_PASSWORD") },
+        },
+    };
 }
 ```
 

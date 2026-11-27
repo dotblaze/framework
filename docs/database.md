@@ -24,21 +24,26 @@ DotBlaze talks to databases through [Entity Framework Core](https://learn.micros
 
 ### Configuration
 
-The database configuration lives in `config/database.json`. `default` names the connection used when nothing else is specified, and `connections` defines every connection:
+The database configuration lives in `config/Database.cs`. `default` names the connection used when nothing else is specified, and `connections` defines every connection:
 
-```json
+```csharp
+public class DatabaseConfig : ConfigFile
 {
-  "default": "sqlite",
-  "connections": {
-    "sqlite": { "driver": "sqlite", "database": "database/app.db" },
-    "pgsql": { "driver": "pgsql", "host": "127.0.0.1", "port": "5432", "database": "dotblaze", "username": "postgres", "password": "${DB_PASSWORD}" },
-    "mysql": { "driver": "mysql", "host": "127.0.0.1", "port": "3306", "database": "dotblaze", "username": "root", "password": "${DB_PASSWORD}" },
-    "sqlsrv": { "driver": "sqlsrv", "host": "127.0.0.1", "port": "1433", "database": "dotblaze", "username": "sa", "password": "${DB_PASSWORD}" }
-  }
+    public override object Values() => new
+    {
+        @default = "sqlite",
+        connections = new
+        {
+            sqlite = new { driver = "sqlite", database = "database/app.db" },
+            pgsql = new { driver = "pgsql", host = "127.0.0.1", port = "5432", database = "dotblaze", username = "postgres", password = Env("DB_PASSWORD") },
+            mysql = new { driver = "mysql", host = "127.0.0.1", port = "3306", database = "dotblaze", username = "root", password = Env("DB_PASSWORD") },
+            sqlsrv = new { driver = "sqlsrv", host = "127.0.0.1", port = "1433", database = "dotblaze", username = "sa", password = Env("DB_PASSWORD") },
+        },
+    };
 }
 ```
 
-`${DB_PASSWORD}` is read from the environment or from the `.env` file, see [Configuration](configuration.md). Like any configuration value, settings can also be overridden with environment variables, for example `database__default=pgsql` or `database__connections__pgsql__host=db.internal`.
+`Env("DB_PASSWORD")` reads the password from the environment or from the `.env` file, see [Configuration](configuration.md). Like any configuration value, settings can also be overridden with environment variables, for example `database__default=pgsql` or `database__connections__pgsql__host=db.internal`.
 
 Each connection accepts these keys:
 
@@ -148,7 +153,7 @@ For simple `WHERE`/`ORDER BY` queries without writing SQL, see the [query builde
 
 ### Using Multiple Database Connections
 
-`DB.Connection(name)` returns a `DatabaseConnection` with the same methods (`Select`, `Statement`, `Table`, `Transaction`) for a connection defined in `config/database.json`:
+`DB.Connection(name)` returns a `DatabaseConnection` with the same methods (`Select`, `Statement`, `Table`, `Transaction`) for a connection defined in `config/Database.cs`:
 
 ```csharp
 var users = await DB.Connection("pgsql").Select("SELECT * FROM users");

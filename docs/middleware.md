@@ -43,13 +43,13 @@ These aliases are available out of the box. `csrf` and `trim-strings` are alread
 `auth` lets authenticated users through. For everyone else:
 
 - A request that [wants JSON](requests.md#content-negotiation) gets an empty `401 Unauthorized`.
-- Any other request is redirected to the login page (the `login` key in `config/auth.json`, default `/login`). For `GET` requests the original URL is remembered so the login action can send the user back with `Intended()` (see [authentication](authentication.md#redirecting-to-the-intended-url)).
+- Any other request is redirected to the login page (the `login` key in `config/Auth.cs`, default `/login`). For `GET` requests the original URL is remembered so the login action can send the user back with `Intended()` (see [authentication](authentication.md#redirecting-to-the-intended-url)).
 
 <a name="redirect-if-authenticated"></a>
 
 ### Redirect If Authenticated (`guest`)
 
-`guest` is for pages such as login and register. An authenticated user is redirected to the `home` key in `config/auth.json` (default `/`).
+`guest` is for pages such as login and register. An authenticated user is redirected to the `home` key in `config/Auth.cs` (default `/`).
 
 <a name="ensure-email-is-verified"></a>
 
@@ -62,14 +62,6 @@ These aliases are available out of the box. `csrf` and `trim-strings` are alread
 ### Validate Signature (`signed`)
 
 `signed` returns `403` unless the URL carries a valid, unexpired signature from [`URL.SignedRoute`](urls.md#signed-urls).
-
-```json
-{
-  "home": "/",
-  "login": "/login",
-  "lifetime": 120
-}
-```
 
 <a name="validate-csrf-token"></a>
 

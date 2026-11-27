@@ -26,12 +26,10 @@ DotBlaze handles exceptions in one place, like Laravel. An exception thrown whil
 
 ## Configuration
 
-The `debug` option in `config/app.json` controls how much the browser sees about an error. It is on by default in the `Development` and `Testing` environments and off in every other environment, so production needs nothing:
+The `debug` option in `config/App.cs` controls how much the browser sees about an error. It is on by default in the `Development` and `Testing` environments and off in every other environment, so production needs nothing:
 
-```json
-{
-  "debug": false
-}
+```csharp
+debug = false,
 ```
 
 - **Debug on:** an unhandled exception shows ASP.NET Core's developer exception page, with the stack trace.

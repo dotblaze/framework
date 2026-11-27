@@ -24,28 +24,34 @@ DotBlaze sends email with [MailKit](https://github.com/jstedfast/MailKit). Like 
 
 ### Configuration
 
-Mail is configured in `config/mail.json`:
+Mail is configured in `config/Mail.cs`:
 
-```json
+```csharp
+public class MailConfig : ConfigFile
 {
-  "default": "log",
-  "mailers": {
-    "smtp": {
-      "transport": "smtp",
-      "host": "${MAIL_HOST}",
-      "port": 1025,
-      "username": "${MAIL_USERNAME}",
-      "password": "${MAIL_PASSWORD}",
-      "encryption": ""
-    },
-    "log": { "transport": "log" },
-    "array": { "transport": "array" }
-  },
-  "from": { "address": "hello@example.com", "name": "SampleApp" }
+    public override object Values() => new
+    {
+        @default = "log",
+        mailers = new
+        {
+            smtp = new
+            {
+                transport = "smtp",
+                host = Env("MAIL_HOST"),
+                port = 1025,
+                username = Env("MAIL_USERNAME"),
+                password = Env("MAIL_PASSWORD"),
+                encryption = "",
+            },
+            log = new { transport = "log" },
+            array = new { transport = "array" },
+        },
+        from = new { address = "hello@example.com", name = "SampleApp" },
+    };
 }
 ```
 
-`default` names the mailer used when you do not pick one (`log` when it is missing). `from` is the sender for every message that does not call `From(...)`; without either, sending throws. Mail views and links built with [`URL`](urls.md) outside a request (for example in a queue worker) use the `url` key of `config/app.json`, so set `APP_URL`.
+`default` names the mailer used when you do not pick one (`log` when it is missing). `from` is the sender for every message that does not call `From(...)`; without either, sending throws. Mail views and links built with [`URL`](urls.md) outside a request (for example in a queue worker) use the `url` key of `config/App.cs`, so set `APP_URL`.
 
 <a name="mail-transports"></a>
 
@@ -109,7 +115,7 @@ Without `Subject(...)`, the class name becomes the subject (`OrderShipped` → "
 | `View(name, model)` | Use a [view](#views) (Blade or Razor) as the HTML body instead. |
 | `Html(html)`, `Text(text)` | Your own HTML and/or plain-text body. |
 | `From`, `To`, `Cc`, `Bcc`, `ReplyTo` | Addresses on the message itself. |
-| `Mailer(name)` | Send through another mailer from `config/mail.json`. |
+| `Mailer(name)` | Send through another mailer from `config/Mail.cs`. |
 
 Messages built from lines get a simple, responsive HTML layout and a plain-text part.
 
