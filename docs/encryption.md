@@ -16,12 +16,26 @@ The `Crypt` facade encrypts and decrypts values with authenticated encryption on
 
 ## Configuration
 
-There is no `APP_KEY`. Keys are created and rotated automatically by ASP.NET Core Data Protection. DotBlaze persists them to `storage/framework/keys` under the content root (change the folder with the `app.keys_path` config value) and uses `app.name` as the application name, so restarts do not log users out or make encrypted values undecryptable. The same key ring also protects the authentication cookie, CSRF tokens, and flash data.
+Like Laravel, encryption uses the application key, `APP_KEY` in your `.env` file:
+
+```ini
+APP_KEY=base64:2fl+Ktvkfl+Fuz4Qp/A75G2RTiWVA/ZoKZvp6fiiM10=
+```
+
+`dotblaze new` creates `.env` with a fresh key. To make one yourself, run `key:generate`, which writes it to `.env` (`--show` only prints it):
+
+```bash
+dotblaze key:generate
+```
+
+A key is `base64:` followed by 32 random bytes, or any string of at least 32 characters. Every server and worker with the same `APP_KEY` can decrypt each other's values. The same key also protects the authentication cookie, CSRF tokens, sessions, flash data, signed URLs, and live components.
 
 > [!WARNING]
-> When you run several servers, they must share the key folder, or you must configure another key store.
+> Keep `APP_KEY` secret and out of source control. Changing it logs every user out and makes values encrypted with the old key unreadable. `key:generate` therefore refuses to replace a key unless you pass `--force`.
 
-To use another key store, call the standard Data Protection API in a [service provider](providers.md):
+Under the hood, DotBlaze derives an ASP.NET Core [Data Protection](https://learn.microsoft.com/aspnet/core/security/data-protection/introduction) key from `APP_KEY` and uses `app.name` as the application name. Without an `APP_KEY`, Data Protection creates and rotates its own keys and stores them in `storage/framework/keys` (change the folder with `app.keys_path`); several servers then have to share that folder.
+
+To keep Data Protection's own keys in another store instead, leave `APP_KEY` empty and call the standard Data Protection API in a [service provider](providers.md):
 
 ```csharp
 using Microsoft.AspNetCore.DataProtection;

@@ -92,13 +92,14 @@ dotnet run -- db:seed
 
 ## Initial Configuration
 
-All configuration lives in the `config` directory, one JSON file per area. Values that differ per machine, such as passwords, belong in a `.env` file. Copy the example file to start:
+All configuration lives in the `config` directory, one JSON file per area. Values that differ per machine, such as passwords, belong in a `.env` file. `dotblaze new` creates it from `.env.example`, with a new `APP_KEY`. If you cloned an existing application, copy the example file and generate a key:
 
 ```shell
 cp .env.example .env
+dotblaze key:generate
 ```
 
-The template's `.env.example` lists `DB_PASSWORD` and the `AWS_*` variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_ENDPOINT`) that the config files expect. The `.env` file is ignored by git. See [Configuration](configuration.md) for how config files, `.env`, and environment variables fit together.
+The template's `.env.example` lists `APP_KEY`, `DB_PASSWORD` and the `AWS_*` variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_ENDPOINT`) that the config files expect. The `.env` file is ignored by git. See [Configuration](configuration.md) for how config files, `.env`, and environment variables fit together.
 
 <a name="databases"></a>
 

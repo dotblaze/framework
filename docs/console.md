@@ -217,6 +217,7 @@ The dashboard packages add their own commands:
 
 | Command | Description |
 |---|---|
+| `key:generate` | Write a new `APP_KEY` to `.env` (from `.env.example` if there is no `.env` yet). Refuses to replace a key without `--force`; `--show` only prints a key. See [Encryption](encryption.md#configuration). |
 | `route:list` | List all registered routes with their HTTP methods, URI, name, controller action, and middleware. |
 
 <a name="cache-commands"></a>

@@ -155,7 +155,7 @@ Outside the `Development` environment, an unhandled exception returns a `500 | S
 
 ## Data Protection Keys
 
-Several DotBlaze features rely on ASP.NET Core [Data Protection](https://learn.microsoft.com/aspnet/core/security/data-protection/introduction), which plays the role of Laravel's `APP_KEY`:
+Several DotBlaze features rely on ASP.NET Core [Data Protection](https://learn.microsoft.com/aspnet/core/security/data-protection/introduction), keyed by the application key (`APP_KEY`), like in Laravel:
 
 - `Crypt.Encrypt` / `Crypt.Decrypt` (see [Encryption](encryption.md)),
 - the authentication cookie (see [Authentication](authentication.md)),
@@ -163,12 +163,14 @@ Several DotBlaze features rely on ASP.NET Core [Data Protection](https://learn.m
 - signed URLs (see [URL generation](urls.md)) and the "remember me" cookie,
 - the signed snapshots of [live components](live.md) and their temporary upload references.
 
-DotBlaze persists the keys by default to `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/app.json`, or `app__keys_path` in the environment) and fixes the application name to `app.name`, so restarts no longer log users out.
+Set the same `APP_KEY` on every server and queue worker, for example as an environment variable. Generate one with `dotblaze key:generate --show`. With an `APP_KEY`, nothing is written to disk, and servers can be replaced freely.
 
 > [!WARNING]
-> With several servers (web servers and queue workers), every instance must share the same key folder, or use another key store, such as Redis (`"keys_driver": "redis"` in `config/app.json`, see [Redis](redis.md#data-protection-keys)). Keep the folder out of source control.
+> Never change `APP_KEY` on a running application: every user is logged out, and data encrypted with `Crypt` can no longer be read.
 
-To use another key store, extend DotBlaze's registration in a [service provider](providers.md). Calling `AddDataProtection()` again returns the builder for the same services, and the last key store registered wins. The example below stores keys in a database with the `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package; `KeysDbContext` is your own EF Core context that implements `IDataProtectionKeyContext`:
+Without an `APP_KEY`, Data Protection generates its own keys and stores them in `storage/framework/keys` under the content root (override the folder with `app.keys_path` in `config/app.json`, or `app__keys_path` in the environment). The folder must then survive deploys, and with several servers every instance must share it, or use another key store, such as Redis (`"keys_driver": "redis"` in `config/app.json`, see [Redis](redis.md#data-protection-keys)).
+
+To use another key store for those generated keys, extend DotBlaze's registration in a [service provider](providers.md). Calling `AddDataProtection()` again returns the builder for the same services, and the last key store registered wins. The example below stores keys in a database with the `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package; `KeysDbContext` is your own EF Core context that implements `IDataProtectionKeyContext`:
 
 ```csharp
 using Microsoft.AspNetCore.DataProtection;
@@ -320,7 +322,7 @@ Restart it after each deployment, like the workers. On several servers, either r
 
 When the application runs on more than one server:
 
-- Share [Data Protection keys](#data-protection-keys) between all servers and workers.
+- Set the same [`APP_KEY`](#data-protection-keys) on all servers and workers.
 - Use a database server rather than SQLite.
 - Use the `s3` disk (or another shared disk) instead of `local`/`public` for uploaded files. See [File Storage](filesystem.md).
 - Run migrations once per deployment, from one machine.
