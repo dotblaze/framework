@@ -40,7 +40,14 @@ const stamp = Date.now();
   await page.waitForSelector('h2:has-text("Live title")'); log('live:model.live');
 
   // register + verify via the logged mail
-  await page.goto(base + '/register');
+  await page.evaluate(() => {
+    window.navigationMarker = true;
+    document.querySelector('a[href="/register"]').setAttribute('live:navigate', '');
+  });
+  await page.click('a[href="/register"]');
+  await page.waitForSelector('[name=PasswordConfirmation]');
+  if (!(await page.evaluate(() => window.navigationMarker))) throw new Error('live:navigate reloaded the runtime');
+  log('navigated to registration without a reload');
   await page.fill('[name=Name]', 'Eve'); await page.fill('[name=Email]', 'eve' + Date.now() + '@example.com');
   await page.fill('[name=Password]', 'password123'); await page.fill('[name=PasswordConfirmation]', 'password123');
   await page.click('button[type=submit]');
@@ -65,11 +72,12 @@ const stamp = Date.now();
   await page.goto(base + '/posts');
   await page.fill('input[type=search]', 'zzz-none');
   await page.waitForSelector('text=No posts match your search.'); log('live search');
+  if (new URL(page.url()).searchParams.get('search') !== 'zzz-none') throw new Error('search missing from URL');
   await page.fill('input[type=search]', String(stamp));
   await page.waitForSelector(`a:has-text("From the browser ${stamp}")`); log('search finds post');
   page.once('dialog', d => d.accept());
   await page.click(`article:has-text("From the browser ${stamp}") button:has-text("Delete")`);
-  await page.waitForSelector('text=No posts match your search.'); log('delete with Alpine confirm');
+  await page.waitForSelector('text=No posts match your search.'); log('delete with live:confirm');
 
   // A second tab of the same user: the presence channel counts the user once, and a new post is broadcast to its list.
   const tab = await context.newPage();

@@ -33,6 +33,21 @@ public sealed class LiveFile
 
     public Stream OpenRead() => File.OpenRead(TempPath);
 
+    /// <summary>A signed URL for previewing a temporary PNG, JPEG, GIF, or WebP image. Expires with this upload.</summary>
+    public string TemporaryUrl() => "/_live/preview?token=" + Uri.EscapeDataString(Token);
+
+    internal string? PreviewContentType()
+    {
+        using var stream = OpenRead();
+        Span<byte> header = stackalloc byte[12];
+        var read = stream.Read(header);
+        if (read >= 8 && header[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (read >= 3 && header[0] == 255 && header[1] == 216 && header[2] == 255) return "image/jpeg";
+        if (read >= 6 && (header[..6].SequenceEqual("GIF87a"u8) || header[..6].SequenceEqual("GIF89a"u8))) return "image/gif";
+        if (read >= 12 && header[..4].SequenceEqual("RIFF"u8) && header[8..12].SequenceEqual("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
     /// <summary>Store under a random name in <paramref name="directory"/> on a disk; returns the path on the disk.</summary>
     public Task<string> Store(string directory, string? disk = null) => StoreAs(directory, Str.Random(40) + SafeExtension(), disk);
 

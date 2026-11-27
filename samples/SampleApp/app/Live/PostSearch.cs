@@ -5,8 +5,8 @@ namespace SampleApp.LiveComponents;
 /// <summary>The posts list: live search, pagination, and deleting your own posts without a page load.</summary>
 public class PostSearch : LiveComponent
 {
-    public string Search { get; set; } = "";
-    public int Page { get; set; } = 1;
+    [Url("search", History = true)] public string Search { get; set; } = "";
+    [Url("page", History = true)] public int Page { get; set; } = 1;
 
     /// <summary>Loaded before each render; not state (no public setter).</summary>
     public Paginator<Post> Results { get; private set; } = null!;

@@ -129,6 +129,22 @@ public sealed class LiveValidationException() : Exception("The given data was in
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class LockedAttribute : Attribute;
 
+/// <summary>Keep a property in the URL query string. Defaults are omitted from the URL.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class UrlAttribute(string? name = null) : Attribute
+{
+    public string? Name => name;
+    public bool History { get; set; }
+}
+
+/// <summary>Refresh this child property when its parent passes a different value. Browser writes are refused.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ReactiveAttribute : Attribute;
+
+/// <summary>The child property bound to its parent's <c>live:model</c>. At most one per component.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ModelableAttribute : Attribute;
+
 /// <summary>Call this method when the event is dispatched (by a component or by <c>Live.dispatch</c> in JavaScript).</summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class OnAttribute(string eventName) : Attribute
@@ -151,6 +167,9 @@ internal sealed class LiveState
     public string? Redirect { get; set; }
     public bool SkipRender { get; set; }
     public ITempDataDictionary? TempData { get; set; }
+    public System.Text.Json.Nodes.JsonObject UrlDefaults { get; set; } = new();
+    public LiveModelBinding? Model { get; set; }
 }
 
 internal sealed record LiveChild(string Id, string Tag);
+internal sealed record LiveModelBinding(string Parent, string Property, string ChildProperty);

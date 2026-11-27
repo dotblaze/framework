@@ -19,14 +19,15 @@ public static class Live
     /// <summary>
     /// Render a component. <paramref name="parameters"/> set its public properties before Mount().
     /// <paramref name="key"/> identifies a child inside another live component across re-renders (default: its position).
-    /// <paramref name="lazy"/>: render <see cref="LiveComponent.Placeholder"/> first and load the component right after the page.
+    /// <paramref name="lazy"/>: render <see cref="LiveComponent.Placeholder"/> first and load when it enters the viewport.
+    /// <paramref name="model"/>: bind the child's [Modelable] property to this property path in its parent.
     /// </summary>
-    public static Task<IHtmlContent> Render<T>(object? parameters = null, string? key = null, bool lazy = false) where T : LiveComponent =>
-        Manager.RenderTag(typeof(T), parameters, key, lazy);
+    public static Task<IHtmlContent> Render<T>(object? parameters = null, string? key = null, bool lazy = false, string? model = null) where T : LiveComponent =>
+        Manager.RenderTag(typeof(T), parameters, key, lazy, model);
 
     /// <summary>Render a component by name, e.g. "contact-form".</summary>
-    public static Task<IHtmlContent> Render(string name, object? parameters = null, string? key = null, bool lazy = false) =>
-        Manager.RenderTag(Manager.Registry.TypeOf(name) ?? throw new InvalidOperationException($"Unknown live component '{name}'."), parameters, key, lazy);
+    public static Task<IHtmlContent> Render(string name, object? parameters = null, string? key = null, bool lazy = false, string? model = null) =>
+        Manager.RenderTag(Manager.Registry.TypeOf(name) ?? throw new InvalidOperationException($"Unknown live component '{name}'."), parameters, key, lazy, model);
 
     /// <summary>
     /// Middleware aliases that are not run again on live updates. Every other middleware of the page's route is
@@ -71,12 +72,28 @@ internal sealed class LiveType
     public PropertyInfo[] Properties { get; }
     public Dictionary<string, MethodInfo> Actions { get; }
     public Dictionary<string, MethodInfo[]> Listeners { get; }
+    public PropertyInfo? Modelable { get; }
 
     LiveType(Type type)
     {
         Properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.GetMethod is { IsPublic: true } && p.SetMethod is { IsPublic: true } && p.GetIndexParameters().Length == 0 && !IsBase(p.DeclaringType!))
             .ToArray();
+        var modelable = Properties.Where(p => p.IsDefined(typeof(ModelableAttribute))).ToArray();
+        if (modelable.Length > 1) throw new InvalidOperationException($"{type.Name} may have only one [Modelable] property.");
+        Modelable = modelable.SingleOrDefault();
+        if (Modelable is not null && (IsLocked(Modelable) || Modelable.IsDefined(typeof(ReactiveAttribute))))
+            throw new InvalidOperationException("A [Modelable] property must be writable.");
+        foreach (var p in Properties.Where(p => p.IsDefined(typeof(UrlAttribute))))
+        {
+            if (IsLocked(p) || p.IsDefined(typeof(ReactiveAttribute)))
+                throw new InvalidOperationException($"URL property {p.Name} must be writable.");
+            var valueType = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+            if (valueType != typeof(string) && valueType != typeof(bool) && (valueType.IsEnum || Type.GetTypeCode(valueType) is < TypeCode.SByte or > TypeCode.Decimal))
+                throw new InvalidOperationException($"URL property {p.Name} must be a string, boolean, or number.");
+        }
+        if (Properties.Where(p => p.IsDefined(typeof(UrlAttribute))).GroupBy(p => p.GetCustomAttribute<UrlAttribute>()!.Name ?? p.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            throw new InvalidOperationException($"{type.Name} has duplicate URL parameter names.");
         var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Where(m => !m.IsSpecialName && !m.IsGenericMethod && !IsBase(m.GetBaseDefinition().DeclaringType!) && !Reserved.Contains(m.Name)
                         && !m.Name.StartsWith("Updating") && !m.Name.StartsWith("Updated")
@@ -97,46 +114,84 @@ internal sealed class LiveType
 }
 
 /// <summary>The request the browser sends to /_live/update.</summary>
-internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls);
+internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls, string? Parent = null);
 internal sealed record LiveCall(string Method, List<JsonElement>? Params);
+internal sealed record LiveParentUpdate(string Id, Dictionary<string, JsonElement> Values);
+internal sealed record LiveBatchRequest(LiveRequest[] Components);
 
 internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
 {
     public LiveRegistry Registry => registry;
     readonly IDataProtector signer = protection.CreateProtector("DotBlaze.Live.Snapshot");
+    readonly IDataProtector parentSigner = protection.CreateProtector("DotBlaze.Live.Parent");
 
     // Children rendered by the component that is currently rendering (an update re-render keeps existing children).
     static readonly AsyncLocal<RenderScope?> scope = new();
-    sealed class RenderScope(Dictionary<string, LiveChild> previous)
+    sealed class RenderScope(LiveComponent component)
     {
-        public Dictionary<string, LiveChild> Previous { get; } = previous;
+        public LiveComponent Component { get; } = component;
+        public Dictionary<string, LiveChild> Previous { get; } = component.State.Children;
         public Dictionary<string, LiveChild> Children { get; } = [];
         public int Position;
     }
 
     // ---- first render ----
 
-    public async Task<IHtmlContent> RenderTag(Type type, object? parameters, string? key, bool lazy)
+    public async Task<IHtmlContent> RenderTag(Type type, object? parameters, string? key, bool lazy, string? model = null)
     {
         var parent = scope.Value;
+        var metadata = LiveType.Of(type);
+        var values = new Dictionary<string, object?>(Naming.ToDictionary(parameters), StringComparer.OrdinalIgnoreCase);
+        LiveModelBinding? binding = null;
+        if (model is not null)
+        {
+            if (parent is null || metadata.Modelable is null) throw new InvalidOperationException("live:model on a child needs a parent and a [Modelable] property.");
+            binding = new(parent.Component.Id, model, metadata.Modelable.Name);
+            values[metadata.Modelable.Name] = LiveBinding.Read(parent.Component, model);
+        }
         key ??= parent is null ? null : "p" + parent.Position++;
         if (parent is not null && key is not null && parent.Previous.TryGetValue(key, out var existing))
         {
             // Already on the page: the browser keeps it (and its state) when the parent is patched.
             parent.Children[key] = existing;
-            return new HtmlString($"<{existing.Tag} live:id=\"{existing.Id}\"></{existing.Tag}>");
+            var props = new Dictionary<string, object?>();
+            foreach (var (name, value) in values)
+            {
+                var prop = metadata.Property(name) ?? throw new ArgumentException($"{type.Name} has no public property '{name}'.");
+                if (prop.IsDefined(typeof(ReactiveAttribute)) || binding?.ChildProperty == prop.Name)
+                    props[prop.Name] = Values.To(value, prop.PropertyType);
+            }
+            var attributes = "";
+            if (props.Count > 0)
+            {
+                var json = JsonSerializer.Serialize(new { Id = existing.Id, Values = props }, LiveJson.Options);
+                attributes = $" live:props=\"{WebUtility.HtmlEncode(JsonSerializer.Serialize(new { values = props, token = parentSigner.Protect(json) }, LiveJson.Options))}\"";
+            }
+            return new HtmlString($"<{existing.Tag} live:id=\"{existing.Id}\"{attributes}></{existing.Tag}>");
         }
 
         var component = Create(type);
         component.State.Id = Str.Random(20);
         component.State.Route = RouteInfo();
-        foreach (var (name, value) in Naming.ToDictionary(parameters))
+        component.State.Model = binding;
+        foreach (var (name, value) in values)
         {
             var prop = LiveType.Of(type).Property(name) ?? throw new ArgumentException($"{type.Name} has no public property '{name}'.");
             prop.SetValue(component, Values.To(value, prop.PropertyType));
         }
 
         await component.Boot();
+        foreach (var prop in metadata.Properties)
+        {
+            if (prop.GetCustomAttribute<UrlAttribute>() is not { } url) continue;
+            component.State.UrlDefaults[prop.Name] = JsonSerializer.SerializeToNode(prop.GetValue(component), prop.PropertyType, LiveJson.Options);
+            if (accessor.HttpContext?.Request.Query.TryGetValue(url.Name ?? prop.Name, out var query) == true)
+            {
+                try { prop.SetValue(component, Values.To(query.ToString(), prop.PropertyType)); }
+                catch (Exception e) when (e is FormatException or ArgumentException or InvalidCastException or OverflowException)
+                { throw new LiveException($"Invalid URL value for {prop.Name}."); }
+            }
+        }
         string html;
         if (lazy)
         {
@@ -159,6 +214,9 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     public async Task<IResult> Update(LiveRequest request)
     {
+        accessor.HttpContext!.Items.Remove(RouteKey);
+        if (string.IsNullOrEmpty(request.Snapshot) || string.IsNullOrEmpty(request.Checksum))
+            throw new LiveException("Missing component snapshot.");
         var root = Verify(request.Snapshot, request.Checksum);
         if (root["memo"]?["route"] is JsonObject route)
         {
@@ -172,8 +230,22 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
         try
         {
+            if (request.Parent is not null)
+            {
+                LiveParentUpdate update;
+                try { update = JsonSerializer.Deserialize<LiveParentUpdate>(parentSigner.Unprotect(request.Parent), LiveJson.Options)!; }
+                catch (Exception e) when (e is CryptographicException or JsonException) { throw new LiveException("Invalid parent update.", 403); }
+                if (update is null || update.Id != component.Id) throw new LiveException("Invalid parent update.", 403);
+                foreach (var (name, value) in update.Values)
+                {
+                    var prop = type.Property(name);
+                    if (prop is null || !prop.IsDefined(typeof(ReactiveAttribute)) && !prop.IsDefined(typeof(ModelableAttribute)))
+                        throw new LiveException("Invalid parent property.", 403);
+                    await ApplyUpdate(component, name, value, fromParent: true);
+                }
+            }
             foreach (var (name, value) in request.Updates ?? [])
-                await ApplyUpdate(component, type, name, value);
+                await ApplyUpdate(component, name, value);
 
             foreach (var call in request.Calls ?? [])
                 await Call(component, type, call);
@@ -326,29 +398,26 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     static string TypeName(Type type) => $"{type.FullName}, {type.Assembly.GetName().Name}";
 
-    async Task ApplyUpdate(LiveComponent component, LiveType type, string name, JsonElement value)
+    async Task ApplyUpdate(LiveComponent component, string name, JsonElement value, bool fromParent = false)
     {
-        var prop = type.Property(name) ?? throw new LiveException($"{component.GetType().Name} has no public property '{name}'.");
-        if (LiveType.IsLocked(prop)) throw new LiveException($"The {prop.Name} property is locked and cannot be updated from the browser.", StatusCodes.Status403Forbidden);
-
+        PropertyInfo prop;
         object? parsed;
         try
         {
-            parsed = value.ValueKind == JsonValueKind.String && value.GetString() == "" && (Nullable.GetUnderlyingType(prop.PropertyType) is not null)
-                ? null
-                : value.Deserialize(prop.PropertyType, LiveJson.Options);
+            (prop, parsed) = LiveBinding.Parse(component, name, value, fromParent);
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
         {
-            component.ResetErrors(prop.Name);
-            component.AddError(prop.Name, $"The {Naming.Snake(prop.Name).Replace('_', ' ')} field is invalid.");
+            component.ResetErrors(name);
+            component.AddError(name, $"The {Naming.Snake(name).Replace('_', ' ')} field is invalid.");
             return;
         }
 
-        await component.Updating(prop.Name, parsed);
+        var changed = name.Contains('.') ? name : prop.Name;
+        await component.Updating(changed, parsed);
         await InvokeHook(component, "Updating" + prop.Name, parsed);
         prop.SetValue(component, parsed);
-        await component.Updated(prop.Name);
+        await component.Updated(changed);
         await InvokeHook(component, "Updated" + prop.Name, parsed);
     }
 
@@ -419,6 +488,15 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             ["children"] = JsonSerializer.SerializeToNode(component.State.Children),
             ["listeners"] = JsonSerializer.SerializeToNode(type.Listeners.Keys.ToArray()),
             ["lazy"] = component.State.Lazy,
+            ["url"] = JsonSerializer.SerializeToNode(type.Properties.Where(p => p.IsDefined(typeof(UrlAttribute))).ToDictionary(p => p.Name, p => new
+            {
+                name = p.GetCustomAttribute<UrlAttribute>()!.Name ?? p.Name,
+                history = p.GetCustomAttribute<UrlAttribute>()!.History,
+                defaultValue = component.State.UrlDefaults[p.Name],
+                type = (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType) == typeof(bool) ? "boolean" : p.PropertyType == typeof(string) ? "string" : "number",
+            })),
+            ["urlDefaults"] = component.State.UrlDefaults.DeepClone(),
+            ["model"] = JsonSerializer.SerializeToNode(component.State.Model),
         };
         if (component.State.Route is { } route) memo["route"] = route.DeepClone();
         var snapshot = new JsonObject { ["data"] = data, ["memo"] = memo }.ToJsonString();
@@ -448,6 +526,8 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         component.State.Children = memo["children"].Deserialize<Dictionary<string, LiveChild>>() ?? [];
         component.State.Lazy = memo["lazy"]?.GetValue<bool>() ?? false;
         component.State.Route = memo["route"]?.DeepClone().AsObject();
+        component.State.UrlDefaults = memo["urlDefaults"]?.DeepClone().AsObject() ?? new();
+        component.State.Model = memo["model"]?.Deserialize<LiveModelBinding>();
 
         var type = LiveType.Of(componentType);
         var data = root["data"]!.AsObject();
@@ -464,7 +544,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
     async Task<string> RenderView(LiveComponent component)
     {
         var previous = scope.Value;
-        var current = new RenderScope(component.State.Children);
+        var current = new RenderScope(component);
         scope.Value = current;
         try
         {
@@ -526,7 +606,7 @@ internal static class LiveAssets
             using var reader = new StreamReader(assembly.GetManifestResourceStream("DotBlaze.Live." + name)!);
             return reader.ReadToEnd();
         }
-        return Encoding.UTF8.GetBytes(Read("morphdom.min.js") + "\n" + Read("live.js"));
+        return Encoding.UTF8.GetBytes(Read("morphdom.min.js") + "\n" + Read("live.js") + "\n" + Read("navigate.js"));
     }
 }
 
@@ -553,6 +633,48 @@ internal static class LiveEndpoints
             catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
         });
 
+        app.MapPost("/_live/batch", async (HttpContext context, IAntiforgery antiforgery, LiveManager live, ILogger<LiveManager> logger) =>
+        {
+            if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
+            LiveBatchRequest? batch;
+            try { batch = await context.Request.ReadFromJsonAsync<LiveBatchRequest>(); }
+            catch (JsonException) { batch = null; }
+            if (batch?.Components is not { Length: > 0 and <= 50 } requests || requests.Any(r => r is null))
+                return Results.BadRequest(new { message = "A batch must contain 1 to 50 components." });
+            var results = new List<object>();
+            var body = context.Response.Body;
+            try
+            {
+                foreach (var request in requests)
+                {
+                    context.Response.StatusCode = 200;
+                    context.Response.ContentLength = null;
+                    context.Response.ContentType = null;
+                    await using var buffer = new MemoryStream();
+                    context.Response.Body = buffer;
+                    IResult result;
+                    try { result = await live.Update(request); }
+                    catch (Exception e) when (!context.RequestAborted.IsCancellationRequested)
+                    {
+                        var error = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
+                        var status = error switch { LiveException l => l.Status, AuthorizationException => 403, ModelNotFoundException => 404, HttpException h => h.StatusCode, _ => 500 };
+                        if (status == 500) logger.LogError(error, "Live component update failed");
+                        result = Results.Json(new { message = status == 500 ? "The component update failed." : error.Message }, statusCode: status);
+                    }
+                    await result.ExecuteAsync(context);
+                    results.Add(new { status = context.Response.StatusCode, body = Encoding.UTF8.GetString(buffer.ToArray()) });
+                }
+            }
+            finally
+            {
+                context.Response.Body = body;
+                context.Response.StatusCode = 200;
+                context.Response.ContentType = null;
+                context.Response.ContentLength = null;
+            }
+            return Results.Json(new { components = results });
+        });
+
         app.MapPost("/_live/upload", async (HttpContext context, IAntiforgery antiforgery, LiveUploads uploads, LiveManager live) =>
         {
             if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
@@ -567,6 +689,15 @@ internal static class LiveEndpoints
             foreach (var file in form.Files) tokens.Add((await uploads.Save(file)).Token);
             return Results.Json(new { tokens });
         }).DisableAntiforgery();
+
+        app.MapGet("/_live/preview", (string token, LiveUploads uploads, HttpContext context) =>
+        {
+            var file = uploads.Find(token);
+            if (file is null || file.PreviewContentType() is not { } contentType) return Results.NotFound();
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(file.OpenRead(), contentType);
+        });
     }
 
     static async Task<bool> Csrf(HttpContext context, IAntiforgery antiforgery)

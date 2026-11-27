@@ -8,6 +8,7 @@
 - [Properties](#properties)
     - [Locked Properties](#locked-properties)
     - [Computed Values](#computed-values)
+    - [URL State](#url-state)
 - [Actions](#actions)
     - [Calling Actions](#calling-actions)
     - [Magic Actions](#magic-actions)
@@ -21,10 +22,15 @@
 - [Lifecycle Hooks](#lifecycle-hooks)
 - [Events](#events)
 - [Loading States](#loading-states)
+- [Dirty, Offline, and Confirmation](#ui-state)
 - [Polling](#polling)
 - [Lazy Loading](#lazy-loading)
 - [Nesting Components](#nesting-components)
+    - [Reactive and Modelable Properties](#reactive-properties)
+- [Keys in Lists](#keys)
 - [Redirecting and Flash Data](#redirecting)
+- [Page Navigation](#navigation)
+- [Ignoring DOM Updates (`live:ignore`)](#ignoring-dom-updates)
 - [Alpine.js](#alpine)
 - [JavaScript API](#javascript-api)
 - [How It Works](#how-it-works)
@@ -69,7 +75,7 @@ Live components are part of the `DotBlaze` package. Add the script to your layou
 </head>
 ```
 
-`@Live.Scripts()` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client together with [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it.
+`@Live.Scripts()` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client, navigation, and [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it.
 
 <a name="creating-components"></a>
 
@@ -96,7 +102,7 @@ The view must have **one root element**; DotBlaze adds its attributes to it.
 <live:post-stats lazy />
 ```
 
-The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key` and `lazy`. The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.cshtml`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
+The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key`, `lazy`, and `live:model` (a [parent binding](#reactive-properties)). The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.cshtml`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
 
 ```html
 @(await Live.Render<Counter>())
@@ -153,6 +159,21 @@ public override async Task Rendering()
         .Paginate(10, Page);
 }
 ```
+
+<a name="url-state"></a>
+
+### URL State
+
+Mark string, boolean, or numeric properties (including nullable ones) with `[Url]` to initialize them from the query string and keep the URL in sync after updates:
+
+```csharp
+[Url("search", History = true)] public string Search { get; set; } = "";
+[Url("page", History = true)] public int Page { get; set; } = 1;
+```
+
+`?search=hello&page=2` loads those values before `Mount()`. The name defaults to the property name; give each URL-bound property on the page a unique query name. Values equal to their initial defaults are omitted. Other query parameters and the URL fragment are preserved.
+
+By default changes replace the current history entry. `History = true` pushes an entry, so Back/Forward restore the component's properties and re-render it. Locked and reactive properties cannot be URL-bound.
 
 <a name="actions"></a>
 
@@ -253,6 +274,27 @@ Components rendered during an update (new children) keep the checks of the page 
 
 Like Livewire 3, plain `live:model` is deferred: the value is kept in the browser and sent with the next action, so typing costs no requests. Numbers typed into inputs arrive as strings and are converted to the property type; a value that cannot be converted adds a validation error to that property instead of failing the request.
 
+Property paths can address initialized DTOs, lists/arrays, and dictionaries with string keys:
+
+```html
+<input live:model="Form.Title" />
+<input live:model="Items.0.Name" />
+<input live:model="Preferences.Theme" />
+```
+
+DTO properties need public getters and setters. List indexes must exist; intermediate objects cannot be null. Nested `[Locked]` properties and model references remain protected, including when an entire containing object is replaced. The general `Updating`/`Updated` hooks receive the full path; the property's `UpdatingForm`/`UpdatedForm` hooks receive the updated root value if they take a parameter.
+
+Several checkboxes can bind to a list or array; their `value` attributes become the selected values. A checkbox bound to a boolean continues to use `true`/`false`:
+
+```csharp
+public List<string> Roles { get; set; } = [];
+```
+
+```html
+<input type="checkbox" value="editor" live:model="Roles" /> Editor
+<input type="checkbox" value="author" live:model="Roles" /> Author
+```
+
 <a name="forms-and-validation"></a>
 
 ## Forms and Validation
@@ -334,6 +376,20 @@ public async Task Save()
 
 When a file is chosen it is uploaded at once to `/_live/upload` and kept in `storage/app/live-tmp`; the property holds a signed, expiring reference (24 hours) to it. `Name`, `Size`, `ContentType`, `Extension`, `IsImage`, and `OpenRead()` describe it; `Store(directory, disk)` and `StoreAs(directory, name, disk)` move it to a [disk](filesystem.md). The browser's file name is not trusted: `Store` keeps only a short alphanumeric extension. Uploads larger than `live.upload_max_kb` (default 12288) are refused with `413`, and the browser fires a `live:upload-error` window event. An upload carries its component's signed snapshot, and passes the page's [persistent middleware](#persistent-middleware) like any update; an upload without one is refused.
 
+`Cover.TemporaryUrl()` returns a signed preview URL that expires with the upload. The preview endpoint checks the file's bytes and serves PNG, JPEG, GIF, and WebP only; SVG/HTML and invalid tokens are refused. Treat the URL as a temporary bearer link. Storing the upload removes the temporary file and invalidates its preview.
+
+Upload events bubble from the file input to `window`: `live:upload-start`, `live:upload-progress` (`detail.progress`, 0–100), `live:upload-finish`, `live:upload-cancel`, and `live:upload-error` (`detail.message`). Every event includes `detail.name` and `detail.component`.
+
+```html
+<div x-data="{ progress: 0 }" x-on:live:upload-progress="progress = $event.detail.progress">
+    <input type="file" live:model="Cover" />
+    <progress max="100" x-bind:value="progress"></progress>
+    <button type="button" x-on:click="$live.$cancelUpload('Cover')">Cancel upload</button>
+</div>
+```
+
+From ordinary JavaScript use `Live.find(id).cancelUpload("Cover")`. Cancellation leaves the previous property value intact. Selecting another file for the same property cancels the previous transfer; any temporary file already received by the server is cleaned up by the normal expiry cleanup.
+
 <a name="lifecycle-hooks"></a>
 
 ## Lifecycle Hooks
@@ -392,6 +448,21 @@ Elements with `live:loading` are hidden and shown only while the component is wa
 <span live:loading live:target="Save,Cover">...</span>       <!-- only for these actions or properties -->
 ```
 
+<a name="ui-state"></a>
+
+## Dirty, Offline, and Confirmation
+
+`live:dirty` shows an element while local state differs from the accepted server state. `live:target` limits it to specific properties (including nested paths). `live:offline` shows an element while the browser reports it is offline. Both support `.remove`, `.class`, `.class.remove`, and `.attr`:
+
+```html
+<span live:dirty live:target="Form.Title">Unsaved changes</span>
+<button live:dirty.attr="disabled">Available when clean</button>
+<span live:offline>Connection lost</span>
+<button live:click="Delete(7)" live:confirm="Delete this post?">Delete</button>
+```
+
+`live:confirm` uses the browser's confirmation dialog before an action. Cancel prevents the action and the element's default behavior. Offline detection uses `navigator.onLine`; a server error still raises `live:error`. Failed updates retain local changes for the next explicit attempt; actions are not automatically retried.
+
 <a name="polling"></a>
 
 ## Polling
@@ -409,7 +480,7 @@ Polling pauses while the browser tab is hidden. The sample's notification bell p
 
 ## Lazy Loading
 
-A slow component can render a placeholder first and load right after the page:
+A slow component can render a placeholder first and load when that placeholder enters the viewport:
 
 ```html
 @(await Live.Render<PostStats>(lazy: true))
@@ -426,7 +497,7 @@ public class PostStats : LiveComponent
 }
 ```
 
-`Mount()` runs in the follow-up request, not during the page render. The placeholder must have one root element.
+`Mount()` runs in the follow-up request, not during the page render. The placeholder must have one root element. Give it enough size for the browser to observe it. Each lazy component loads once; removing it before it is visible cancels observation.
 
 <a name="nesting-components"></a>
 
@@ -441,7 +512,61 @@ A component's view can render other components. When the parent re-renders, chil
 }
 ```
 
-Parameters reach a child only when it is first rendered; later changes in the parent do not update it (dispatch an event instead).
+Ordinary parameters reach a child only when it is first rendered. Use a reactive property or dispatch an event for later parent changes.
+
+<a name="reactive-properties"></a>
+
+### Reactive and Modelable Properties
+
+Mark child properties with `[Reactive]` to accept subsequent parent values:
+
+```csharp
+public class Results : LiveComponent
+{
+    [Reactive] public string Search { get; set; } = "";
+}
+```
+
+```html
+@(await Live.Render<Results>(new { Search = Model.Search }, key: "results"))
+```
+
+After the parent renders, a changed value triggers a child update. Parent-to-child updates are signed for that child; direct browser writes to `[Reactive]` properties are refused.
+
+For a two-way input component, mark exactly one writable child property with `[Modelable]`:
+
+```csharp
+public class Picker : LiveComponent
+{
+    [Modelable] public string Value { get; set; } = "";
+}
+```
+
+```html
+<!-- Parent view: Selected is a writable parent property. -->
+<live:picker key="picker" live:model="Selected" />
+<!-- Equivalent C# rendering: -->
+@(await Live.Render<Picker>(key: "picker", model: "Selected"))
+<!-- Inside Picker's view: -->
+<input live:model.live="Value" />
+```
+
+Parent changes update the child, and accepted child changes update and commit the parent. This uses normal component requests, validation, and hooks. A modelable property cannot also be locked or reactive.
+
+<a name="keys"></a>
+
+## Keys in Lists
+
+Give repeated HTML elements stable, unique `live:key` values so reordering preserves the correct DOM node and widget state:
+
+```html
+@foreach (var item in Model.Items)
+{
+    <div live:key="item-@item.Id">@item.Name</div>
+}
+```
+
+Keys should identify records, not their current indexes, and be unique within their owning component. Child component roots are matched by `live:id`; other elements use `live:key`, falling back to the HTML `id`. Continue passing `key` to `Live.Render` or `<live:...>` for nested components.
 
 <a name="redirecting"></a>
 
@@ -453,6 +578,42 @@ RedirectRoute("posts.show", new { post = post.Id });   // or Redirect("/posts")
 ```
 
 The browser navigates after the response. `Flash` stores [flash data](responses.md#flash-data) for the next page. `SkipRender()` updates the state without sending new HTML.
+
+<a name="navigation"></a>
+
+## Page Navigation
+
+Add `live:navigate` to same-origin links to fetch and display the next page without reloading the JavaScript runtime:
+
+```html
+<a href="/posts" live:navigate>Posts</a>
+```
+
+`Live.navigate("/posts")` does the same from JavaScript. Both pages need `@Live.Scripts()`. Navigation updates the title, head, body, CSRF token, and browser history. Back/Forward between pages fetches the destination again. Components, timers, uploads, and Alpine state on the previous page are cleaned up.
+
+External scripts already loaded are reused; new external scripts and the destination's inline scripts run. Put one-time application initialization in an external script, and release page-specific global listeners or connections on `live:navigating`. `live:navigating` is a cancelable document event; `live:navigated` fires after the new page initializes. Both expose `detail.url`. Modifier-clicks, downloads, and links targeting another window retain normal browser behavior. External destinations, incompatible runtime versions, or failed HTML fetches use a normal page navigation.
+
+<a name="ignoring-dom-updates"></a>
+
+## Ignoring DOM Updates (`live:ignore`)
+
+Use `live:ignore` around DOM managed by a JavaScript widget (such as a rich-text editor or a custom select). Like Livewire's `wire:ignore`, it keeps the element's attributes and all its contents intact when the component's HTML is patched:
+
+```html
+<div live:ignore>
+    <div id="editor"></div>
+</div>
+```
+
+Use `live:ignore.self` to preserve only the element's own attributes (for example, a modal's client-managed class or style), while letting its children update normally:
+
+```html
+<div live:ignore.self class="modal">
+    <span>@Model.Count</span>
+</div>
+```
+
+Both directives work on the component's root too. They only control HTML morphing: event handlers and explicit directives such as `live:model` and `live:loading` still work. An ignored element can still be removed if it is no longer rendered by the server.
 
 <a name="alpine"></a>
 
@@ -474,6 +635,16 @@ Reading a property returns its value, assigning sets it for the next request (li
 <button live:click="Delete(@post.Id)" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()">Delete</button>
 ```
 
+For shared Alpine state use `$live.$entangle("Name")`, or `.live` to commit changes immediately:
+
+```html
+<div x-data="{ title: $live.$entangle('Title').live }">
+    <input x-model="title" />
+</div>
+```
+
+The value is initialized from the component and stays synchronized in both directions. Without `.live`, local changes are sent with the next component request. Entanglements are released when Alpine removes the element.
+
 <a name="javascript-api"></a>
 
 ## JavaScript API
@@ -482,19 +653,38 @@ Reading a property returns its value, assigning sets it for the next request (li
 |---|---|
 | `Live.dispatch(name, data, to)` | Dispatch an event to listening components (and as a window event). |
 | `Live.find(id)`, `Live.all()` | Component objects (`data`, `memo`, `commit(calls)`). |
+| `Live.find(id).get(path)`, `.set(path, value)` | Read state including pending edits, or set a value for the next commit. |
+| `Live.find(id).cancelUpload(property)` | Cancel an in-progress upload for that property. |
+| `Live.navigate(url)` | Navigate to another same-origin page without reloading the runtime. |
+| `Live.init(element)` | Initialize freshly inserted component markup containing signed snapshots. |
+| `Live.hook(name, callback)` | Subscribe to a lifecycle hook; returns an unsubscribe function. |
 | `live:error` window event | A request failed (`detail.status`, `detail.body`). |
 | `live:upload-error` window event | An upload was refused (`detail.message`). |
+
+`live:init` fires on `document` after the JavaScript API is ready, before the first components initialize. Hooks receive `{ component }`; morph hooks also receive `{ el }`:
+
+```html
+<script>
+document.addEventListener("live:init", () => {
+    Live.hook("component.init", ({ component }) => initializeWidgets(component.el));
+    Live.hook("morph.updated", ({ el }) => initializeWidgets(el));
+    Live.hook("component.destroy", ({ component }) => disposeWidgets(component.el));
+});
+</script>
+```
+
+Available hooks are `component.init`, `component.destroy`, `morph.updating`, and `morph.updated`. Widget initialization should be idempotent. The morph hooks surround a component's entire DOM update.
 
 <a name="how-it-works"></a>
 
 ## How It Works
 
 1. The first render runs `Boot` and `Mount`, renders the view, and adds `live:id`, `live:snapshot` (the state and some bookkeeping as JSON), and `live:checksum` (a signature made with the app's [Data Protection keys](encryption.md)) to the root element.
-2. An action sends the snapshot, the checksum, the changed properties, and the calls to `POST /_live/update`, with the CSRF token in the `RequestVerificationToken` header.
+2. An action sends the snapshot, the checksum, the changed properties, and the calls to `POST /_live/update`, with the CSRF token in the `RequestVerificationToken` header. Independent components committing in the same browser turn are bundled into `POST /_live/batch` (up to 50 per batch).
 3. The server checks the signature, restores the component (models are fetched again), applies the updates with their hooks, runs the actions, renders the view, and returns the HTML, a new snapshot, and the effects (events, redirect).
 4. live.js patches the DOM with morphdom, keeping the focused input and child components, and fires the events.
 
-A request runs through the normal pipeline, so `Auth`, the database, and every facade work in components. Requests of one component are sent one at a time, in order. Because the signature uses the Data Protection keys, every server must share them (see [deployment](deployment.md)).
+A request runs through the normal pipeline, so `Auth`, the database, and every facade work in components. Requests of one component are sent one at a time, in order. Each entry in a batch still verifies its own signature and persistent middleware, and returns its own status; a batch is not a transaction. Because the signature uses the Data Protection keys, every server must share them (see [deployment](deployment.md)).
 
 <a name="testing"></a>
 
@@ -512,4 +702,4 @@ await form.Set(new { Title = "" });
 form.AssertHasErrors("Title");
 ```
 
-See [Testing Live Components](http-tests.md#testing-live-components) for every method. To test the JavaScript side too, run the app in a real browser; `tests/Browser/live.e2e.js` does that for the sample with Playwright (job `browser` in CI).
+See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures (using the sample's built Alpine asset). `live.e2e.js` drives the running sample end to end. All three run with `npm test` in `tests/Browser` (job `browser` in CI).

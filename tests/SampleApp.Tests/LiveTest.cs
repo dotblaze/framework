@@ -98,6 +98,51 @@ public sealed class LiveDriver
 public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
 {
     [Fact]
+    public async Task Batches_keep_component_results_isolated_and_still_require_csrf()
+    {
+        var browser = app.Browser();
+        var components = await LiveDriver.On(browser, "/");
+        var counter = components.First(c => (string?)c.Memo["name"] == "counter");
+        var html = await browser.GetStringAsync("/");
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "<meta name=\"live-token\" content=\"([^\"]+)\"").Groups[1].Value);
+        var body = new
+        {
+            components = new object[]
+            {
+                new { snapshot = counter.Snapshot, checksum = counter.Checksum, calls = new[] { new { method = "Increment" } } },
+                new { snapshot = counter.Snapshot, checksum = counter.Checksum, updates = new { Step = 999 } },
+                new { snapshot = counter.Snapshot, checksum = "forged", calls = new[] { new { method = "Increment" } } },
+            },
+        };
+        Assert.Equal((HttpStatusCode)419, (await browser.PostAsJsonAsync("/_live/batch", body)).StatusCode);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/_live/batch") { Content = JsonContent.Create(body) };
+        request.Headers.Add("RequestVerificationToken", token);
+        var response = await browser.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var results = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("components");
+        Assert.Equal(new[] { 200, 403, 403 }, results.EnumerateArray().Select(r => r.GetProperty("status").GetInt32()));
+        var saved = JsonDocument.Parse(results[0].GetProperty("body").GetString()!).RootElement;
+        Assert.Equal(1, (int)JsonNode.Parse(saved.GetProperty("snapshot").GetString()!)!["data"]!["Count"]!);
+    }
+
+    [Fact]
+    public async Task Temporary_previews_verify_tokens_and_image_bytes()
+    {
+        var browser = await app.SignUp("preview@example.com");
+        var form = await LiveDriver.Find(browser, "/posts/create", "post-form");
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        var token = await form.Upload("preview.png", png, "text/html");
+        var response = await browser.GetAsync("/_live/preview?token=" + Uri.EscapeDataString(token));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/png", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/_live/preview?token=forged")).StatusCode);
+        var svg = await form.Upload("unsafe.png", "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"u8.ToArray(), "image/png");
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/_live/preview?token=" + Uri.EscapeDataString(svg))).StatusCode);
+    }
+
+    [Fact]
     public async Task Counter_increments_and_keeps_state_between_requests()
     {
         var page = await LiveDriver.On(app.Browser(), "/");

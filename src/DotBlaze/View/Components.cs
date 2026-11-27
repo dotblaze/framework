@@ -149,6 +149,7 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
     {
         var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         string? key = null;
+        string? model = null;
         var lazy = false;
         foreach (var attribute in output.Attributes)
         {
@@ -156,11 +157,12 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
             switch (attribute.Name)
             {
                 case "key": key = value; break;
+                case "live:model": model = value; break;
                 case "lazy": lazy = value is null or "" or "true" or "lazy"; break;
                 default: parameters[Pascal(attribute.Name)] = value; break;
             }
         }
-        var rendered = await Live.Render(name, parameters, key, lazy);
+        var rendered = await Live.Render(name, parameters, key, lazy, model);
         output.TagName = null;
         output.Attributes.Clear();
         output.Content.SetHtmlContent(rendered);
