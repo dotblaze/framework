@@ -85,7 +85,7 @@ public class CreatePostsTable : Migration
 
 ### Setting the Migration Connection
 
-A migration runs on the default connection. Override `Connection` to run it on another connection from `config/database.json`:
+A migration runs on the default connection. Override `Connection` to run it on another connection from `config/Database.cs`:
 
 ```csharp
 public override string? Connection => "pgsql";

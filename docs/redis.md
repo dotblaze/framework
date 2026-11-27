@@ -31,13 +31,14 @@ Nothing else: DotBlaze loads the package when a setting uses the `redis` driver.
 
 ## Configuration
 
-Connections are defined in `config/database.json`, next to the database connections:
+Connections are defined in `config/Database.cs`, next to the database connections:
 
-```json
-"redis": {
-  "default": { "host": "${REDIS_HOST}", "port": 6379, "password": "${REDIS_PASSWORD}", "database": 0 },
-  "cache": { "host": "${REDIS_HOST}", "port": 6379, "password": "${REDIS_PASSWORD}", "database": 1 }
-}
+```csharp
+redis = new
+{
+    @default = new { host = Env("REDIS_HOST"), port = 6379, password = Env("REDIS_PASSWORD"), database = 0 },
+    cache = new { host = Env("REDIS_HOST"), port = 6379, password = Env("REDIS_PASSWORD"), database = 1 },
+},
 ```
 
 | Key | Description |
@@ -59,35 +60,41 @@ Each connection is one multiplexed TCP connection per process, shared by everyth
 
 ### Queues
 
-```json
-"connections": {
-  "redis": { "driver": "redis", "connection": "default", "queue": "default", "retry_after": 90 }
-}
+In `config/Queue.cs`:
+
+```csharp
+connections = new
+{
+    redis = new { driver = "redis", connection = "default", queue = "default", retry_after = 90 },
+},
 ```
 
-Set `"default": "redis"` in `config/queue.json` (or dispatch with `.OnConnection("redis")`). The layout is Laravel's: a list `queues:{name}` of ready jobs and sorted sets `queues:{name}:delayed` and `queues:{name}:reserved`. Taking a job is a Lua script that moves it from the list to `reserved` and counts the attempt in one step, so any number of `queue:work` processes can share a queue without running a job twice. A job whose worker dies is handed out again after `retry_after` seconds. Failed jobs still go to the `failed_jobs` table of the default database, so `queue:failed`, `queue:retry`, and `queue:flush` work the same. See [Queues](queues.md).
+Set `@default = "redis"` there (or dispatch with `.OnConnection("redis")`). The layout is Laravel's: a list `queues:{name}` of ready jobs and sorted sets `queues:{name}:delayed` and `queues:{name}:reserved`. Taking a job is a Lua script that moves it from the list to `reserved` and counts the attempt in one step, so any number of `queue:work` processes can share a queue without running a job twice. A job whose worker dies is handed out again after `retry_after` seconds. Failed jobs still go to the `failed_jobs` table of the default database, so `queue:failed`, `queue:retry`, and `queue:flush` work the same. See [Queues](queues.md).
 
 <a name="cache"></a>
 
 ### Cache
 
-```json
-"stores": {
-  "redis": { "driver": "redis", "connection": "cache" }
-}
+In `config/Cache.cs`:
+
+```csharp
+stores = new
+{
+    redis = new { driver = "redis", connection = "cache" },
+},
 ```
 
-Set `"default": "redis"` in `config/cache.json`. Counters use `INCRBY` and locks `SET NX`, so both are atomic across servers. The [rate limiter](rate-limiting.md) uses the cache too, so login throttling then counts across servers. See [Cache](cache.md).
+Set `@default = "redis"` there. Counters use `INCRBY` and locks `SET NX`, so both are atomic across servers. The [rate limiter](rate-limiting.md) uses the cache too, so login throttling then counts across servers. See [Cache](cache.md).
 
 <a name="data-protection-keys"></a>
 
 ### Data Protection Keys
 
-Login cookies, CSRF tokens, `Crypt`, signed URLs, and live component snapshots are protected with the app's [Data Protection keys](deployment.md#data-protection-keys). With an `APP_KEY` (the default for new apps), every server with the same key already shares them, and this setting is not needed. Without one, the servers must share the generated keys. In `config/app.json`:
+Login cookies, CSRF tokens, `Crypt`, signed URLs, and live component snapshots are protected with the app's [Data Protection keys](deployment.md#data-protection-keys). With an `APP_KEY` (the default for new apps), every server with the same key already shares them, and this setting is not needed. Without one, the servers must share the generated keys. In `config/App.cs`:
 
-```json
-"keys_driver": "redis",
-"keys_connection": "default"
+```csharp
+keys_driver = "redis",
+keys_connection = "default",
 ```
 
 The keys are stored under the key `dotblaze:data-protection-keys` (after the connection's prefix). Every server must also use the same `app.name`.
@@ -96,14 +103,15 @@ The keys are stored under the key `dotblaze:data-protection-keys` (after the con
 
 ### Broadcasting Backplane
 
-[Broadcast events](broadcasting.md) and [notifications](notifications.md#broadcast-notifications) go to browsers through SignalR connections held by the web process. With a backplane, an event sent by any process (another web server, or `queue:work`) reaches them. Presence channel members are kept in the default cache store, so set that to `redis` as well. In `config/broadcasting.json`:
+[Broadcast events](broadcasting.md) and [notifications](notifications.md#broadcast-notifications) go to browsers through SignalR connections held by the web process. With a backplane, an event sent by any process (another web server, or `queue:work`) reaches them. Presence channel members are kept in the default cache store, so set that to `redis` as well. In `config/Broadcasting.cs`:
 
-```json
+```csharp
+public override object Values() => new
 {
-  "driver": "redis",
-  "connection": "default",
-  "path": "/broadcasting"
-}
+    driver = "redis",
+    connection = "default",
+    path = "/broadcasting",
+};
 ```
 
 <a name="interacting-with-redis"></a>

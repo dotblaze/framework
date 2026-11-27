@@ -30,7 +30,7 @@ app/
   Providers/AppServiceProvider.cs
   Providers/RouteServiceProvider.cs
 config/
-  app.json  auth.json  broadcasting.json  cache.json  database.json  filesystems.json  mail.json  queue.json
+  App.cs  Auth.cs  Broadcasting.cs  Cache.cs  Database.cs  Filesystems.cs  Mail.cs  Queue.cs  Services.cs  Session.cs
 database/
   migrations/CreateUsersTable.cs  migrations/CreateJobsTable.cs
   factories/UserFactory.cs
@@ -62,7 +62,7 @@ The `app` directory contains the core code of your application: controllers, mod
 
 ### The Config Directory
 
-The `config` directory contains one JSON file per area of the framework. The file name is the key prefix: `config/app.json` holds the `app.*` keys. See [Configuration](configuration.md).
+The `config` directory contains one C# class per area of the framework. The class name is the key prefix: `AppConfig` in `config/App.cs` holds the `app.*` keys. See [Configuration](configuration.md).
 
 <a name="the-database-directory"></a>
 
@@ -116,7 +116,7 @@ See [Routing](routing.md).
 
 ### The Storage Directory
 
-The `storage` directory does not exist in a fresh application; it is created on first use. With the default `config/filesystems.json`, the `local` disk stores files in `storage/app/private` and the `public` disk in `storage/app/public`. Files on the `public` disk are served under the `/storage` URL automatically, so there is no `storage:link` step. See [File Storage](filesystem.md).
+The `storage` directory does not exist in a fresh application; it is created on first use. With the default `config/Filesystems.cs`, the `local` disk stores files in `storage/app/private` and the `public` disk in `storage/app/public`. Files on the `public` disk are served under the `/storage` URL automatically, so there is no `storage:link` step. See [File Storage](filesystem.md).
 
 <a name="the-wwwroot-directory"></a>
 

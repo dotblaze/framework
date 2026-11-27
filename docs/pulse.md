@@ -46,26 +46,31 @@ The dashboard is at `/pulse`. DotBlaze finds the package by itself; there is not
 
 ### Configuration
 
-To change Pulse's defaults, add `config/pulse.json`:
+To change Pulse's defaults, add `config/Pulse.cs`:
 
-```json
+```csharp
+public class PulseConfig : ConfigFile
 {
-  "enabled": true,
-  "path": "pulse",
-  "ignore_paths": ["pulse*", "telescope*", "horizon*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico"],
-  "trim_days": 7,
-  "recorders": {
-    "servers": { "enabled": true, "interval": 15, "directories": ["/"] },
-    "user_requests": { "enabled": true },
-    "user_jobs": { "enabled": true },
-    "slow_requests": { "enabled": true, "threshold": 1000 },
-    "slow_queries": { "enabled": true, "threshold": 1000 },
-    "slow_jobs": { "enabled": true, "threshold": 1000 },
-    "slow_outgoing_requests": { "enabled": true, "threshold": 1000 },
-    "exceptions": { "enabled": true },
-    "queues": { "enabled": true },
-    "cache_interactions": { "enabled": true }
-  }
+    public override object Values() => new
+    {
+        enabled = true,
+        path = "pulse",
+        ignore_paths = new[] { "pulse*", "telescope*", "horizon*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
+        trim_days = 7,
+        recorders = new
+        {
+            servers = new { enabled = true, interval = 15, directories = new[] { "/" } },
+            user_requests = new { enabled = true },
+            user_jobs = new { enabled = true },
+            slow_requests = new { enabled = true, threshold = 1000 },
+            slow_queries = new { enabled = true, threshold = 1000 },
+            slow_jobs = new { enabled = true, threshold = 1000 },
+            slow_outgoing_requests = new { enabled = true, threshold = 1000 },
+            exceptions = new { enabled = true },
+            queues = new { enabled = true },
+            cache_interactions = new { enabled = true },
+        },
+    };
 }
 ```
 
@@ -149,7 +154,7 @@ dotblaze pulse:check
 
 ### Recorders
 
-Pulse records from DotBlaze's [framework events](events.md#framework-events), in every process (the web app, `queue:work`, `queue:manager`'s workers, and commands). Turn a recorder off with `"enabled": false` in its section.
+Pulse records from DotBlaze's [framework events](events.md#framework-events), in every process (the web app, `queue:work`, `queue:manager`'s workers, and commands). Turn a recorder off with `enabled = false` in its section.
 
 To record a value of your own, use `Pulse.Record`. Read it back from the `pulse_entries` table:
 

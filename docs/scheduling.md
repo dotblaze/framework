@@ -106,7 +106,7 @@ Schedule.Command("backups:run").Days(DayOfWeek.Monday, DayOfWeek.Thursday).At("2
 
 ### Timezones
 
-Schedules are evaluated in UTC, or in `app.timezone` from `config/app.json` when it is set. One task can use another zone:
+Schedules are evaluated in UTC, or in `app.timezone` from `config/App.cs` when it is set. One task can use another zone:
 
 ```csharp
 Schedule.Command("report:generate").Timezone("Asia/Jakarta").DailyAt("7:00");

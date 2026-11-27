@@ -45,17 +45,22 @@
 
 Queues move slow work, such as sending email or calling an external API, out of the HTTP request. DotBlaze has its own queue engine, modelled on Laravel's: jobs are serialized to JSON, stored by a queue driver, and run by a worker process.
 
-The configuration lives in `config/queue.json`:
+The configuration lives in `config/Queue.cs`:
 
-```json
+```csharp
+public class QueueConfig : ConfigFile
 {
-  "default": "database",
-  "worker": false,
-  "connections": {
-    "sync": { "driver": "sync" },
-    "database": { "driver": "database", "queue": "default", "retry_after": 90 },
-    "redis": { "driver": "redis", "connection": "default", "queue": "default", "retry_after": 90 }
-  }
+    public override object Values() => new
+    {
+        @default = "database",
+        worker = false,
+        connections = new
+        {
+            sync = new { driver = "sync" },
+            database = new { driver = "database", queue = "default", retry_after = 90 },
+            redis = new { driver = "redis", connection = "default", queue = "default", retry_after = 90 },
+        },
+    };
 }
 ```
 
@@ -317,7 +322,7 @@ await DB.Transaction(async () =>
 });
 ```
 
-Make it the default for a job with `public override bool AfterCommit => true;`, or for a whole connection with `"after_commit": true` in `config/queue.json`; `BeforeCommit()` then opts one dispatch out. Without a transaction, the job is pushed right away.
+Make it the default for a job with `public override bool AfterCommit => true;`, or for a whole connection with `after_commit = true` in `config/Queue.cs`; `BeforeCommit()` then opts one dispatch out. Without a transaction, the job is pushed right away.
 
 <a name="unique-jobs"></a>
 
@@ -483,7 +488,7 @@ dotblaze queue:work
 | Option | Description |
 |---|---|
 | `--queue=emails,default` | Queues to process, in priority order. Defaults to `default`. |
-| `--connection=name` | Queue connection from `config/queue.json`. Defaults to the configured `default`. |
+| `--connection=name` | Queue connection from `config/Queue.cs`. Defaults to the configured `default`. |
 | `--sleep=3` | Seconds to wait when every queue is empty. |
 | `--stop-when-empty` | Exit once the queues are empty, instead of waiting. |
 | `--memory=0` | Exit after a job once the process uses this many megabytes (0 = no limit). The exit code is `12`. |
@@ -512,15 +517,16 @@ dotblaze queue:work --queue=high,default
 
 ### Running the Worker Inside the Web App
 
-For small apps, set `"worker": true` in `config/queue.json` to run a worker as a background service of the web app. It processes the queues in `worker_queues` on the default connection, checking every 3 seconds when they are empty:
+For small apps, set `worker = true` in `config/Queue.cs` to run a worker as a background service of the web app. It processes the queues in `worker_queues` on the default connection, checking every 3 seconds when they are empty:
 
-```json
+```csharp
+public override object Values() => new
 {
-  "default": "database",
-  "worker": true,
-  "worker_queues": "high,default",
-  "connections": { "database": { "driver": "database", "retry_after": 90 } }
-}
+    @default = "database",
+    worker = true,
+    worker_queues = "high,default",
+    connections = new { database = new { driver = "database", retry_after = 90 } },
+};
 ```
 
 It stops with the app, and cannot recover from a job that ignores its timeout (see [Timeouts](#timeouts)). For anything heavier, run `queue:work` as a separate process.
@@ -550,7 +556,7 @@ To run several workers and balance them between queues automatically, use the [q
 
 ## The Queue Manager
 
-`queue:manager` runs and watches many `queue:work` processes for you, like Laravel Horizon. For Horizon's dashboard, add the [`DotBlaze.Horizon`](horizon.md) package. You describe groups of workers, called supervisors, in `config/queue.json`; the manager starts them as child processes, moves workers between queues by workload, restarts workers that stop, and passes on Ctrl+C or `SIGTERM` so every worker finishes its current job.
+`queue:manager` runs and watches many `queue:work` processes for you, like Laravel Horizon. For Horizon's dashboard, add the [`DotBlaze.Horizon`](horizon.md) package. You describe groups of workers, called supervisors, in `config/Queue.cs`; the manager starts them as child processes, moves workers between queues by workload, restarts workers that stop, and passes on Ctrl+C or `SIGTERM` so every worker finishes its current job.
 
 Each worker is a separate process, so a job that ignores its timeout or leaks memory only takes its own worker down; the manager starts a fresh one.
 
@@ -558,35 +564,42 @@ Each worker is a separate process, so a job that ignores its timeout or leaks me
 
 ### Configuring Supervisors
 
-```json
+```csharp
+public override object Values() => new
 {
-  "default": "redis",
-  "connections": { "redis": { "driver": "redis", "connection": "default", "retry_after": 90 } },
-  "manager": {
-    "supervisors": {
-      "supervisor-1": {
-        "connection": "redis",
-        "queue": ["default"],
-        "balance": "auto",
-        "auto_scaling_strategy": "time",
-        "min_processes": 1,
-        "max_processes": 10,
-        "balance_max_shift": 1,
-        "balance_cooldown": 3,
-        "memory": 512,
-        "tries": 3,
-        "timeout": 60,
-        "backoff": [10, 60],
-        "nice": 0
-      },
-      "supervisor-2": {
-        "queue": ["agent", "terminal"],
-        "max_processes": 4
-      }
-    }
-  }
-}
+    @default = "redis",
+    connections = new { redis = new { driver = "redis", connection = "default", retry_after = 90 } },
+    manager = new
+    {
+        supervisors = new Dictionary<string, object>
+        {
+            ["supervisor-1"] = new
+            {
+                connection = "redis",
+                queue = new[] { "default" },
+                balance = "auto",
+                auto_scaling_strategy = "time",
+                min_processes = 1,
+                max_processes = 10,
+                balance_max_shift = 1,
+                balance_cooldown = 3,
+                memory = 512,
+                tries = 3,
+                timeout = 60,
+                backoff = new[] { 10, 60 },
+                nice = 0,
+            },
+            ["supervisor-2"] = new
+            {
+                queue = new[] { "agent", "terminal" },
+                max_processes = 4,
+            },
+        },
+    },
+};
 ```
+
+Supervisor names such as `supervisor-1` are not valid C# names, so `supervisors` is a dictionary.
 
 | Key | Default | Description |
 |---|---|---|
@@ -607,7 +620,7 @@ Each worker is a separate process, so a job that ignores its timeout or leaks me
 | `nice` | `0` | Process priority of the workers, from `-20` (highest) to `19` (lowest). A negative value needs root. On Windows, it maps to a priority class. |
 | `sleep` | `3` | Seconds a worker waits when its queues are empty. |
 
-The keys match Horizon's options in snake_case: `maxProcesses` is `max_processes`, `autoScalingStrategy` is `auto_scaling_strategy`, and so on. `"balance": false` is the same as `"off"`.
+The keys match Horizon's options in snake_case: `maxProcesses` is `max_processes`, `autoScalingStrategy` is `auto_scaling_strategy`, and so on. `balance = false` is the same as `"off"`.
 
 The manager checks every supervisor when it starts and refuses to run with a message naming the problem, for example an unknown `balance` or a `max_processes` smaller than `min_processes` × queues.
 
@@ -627,16 +640,25 @@ Scaling down asks the newest workers to stop: each one finishes its current job 
 
 `environments` overrides supervisor keys per environment (the `ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT` name; `local` also matches `Development`). When the current environment has a section, only the supervisors named in it run; otherwise every supervisor runs with its defaults:
 
-```json
-"manager": {
-  "supervisors": {
-    "supervisor-1": { "queue": ["default"], "max_processes": 3 }
-  },
-  "environments": {
-    "production": { "supervisor-1": { "max_processes": 10, "balance_max_shift": 2 } },
-    "local": { "supervisor-1": { "max_processes": 2 } }
-  }
-}
+```csharp
+manager = new
+{
+    supervisors = new Dictionary<string, object>
+    {
+        ["supervisor-1"] = new { queue = new[] { "default" }, max_processes = 3 },
+    },
+    environments = new
+    {
+        production = new Dictionary<string, object>
+        {
+            ["supervisor-1"] = new { max_processes = 10, balance_max_shift = 2 },
+        },
+        local = new Dictionary<string, object>
+        {
+            ["supervisor-1"] = new { max_processes = 2 },
+        },
+    },
+},
 ```
 
 <a name="running-the-queue-manager"></a>

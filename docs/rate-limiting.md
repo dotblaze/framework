@@ -18,7 +18,7 @@ The `RateLimiter` facade is Laravel's rate limiter: it counts attempts per key w
 
 ### Cache Configuration
 
-Attempts are stored in the [cache](cache.md): the store named by `limiter` in `config/cache.json`, or the default store. With the `memory` store each server counts on its own; with `redis` the counts are shared by every server, and incrementing is atomic.
+Attempts are stored in the [cache](cache.md): the store named by `limiter` in `config/Cache.cs`, or the default store. With the `memory` store each server counts on its own; with `redis` the counts are shared by every server, and incrementing is atomic.
 
 <a name="basic-usage"></a>
 

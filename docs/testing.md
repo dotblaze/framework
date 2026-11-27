@@ -91,7 +91,7 @@ In the `Testing` environment, a request that throws answers `500` with the excep
 
 ### Changing Settings
 
-Derive from `TestApp<Program>` and override `Settings`. Keys use `:` between levels and override `config/*.json`:
+Derive from `TestApp<Program>` and override `Settings`. Keys use `:` between levels and override the `config/*.cs` classes:
 
 ```csharp
 public class BlogApp : TestApp<Program>, IAsyncLifetime
@@ -174,7 +174,7 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
 
 ### Testing Against Other Databases
 
-The `BlogApp` fixture above reads the driver from the `DOTBLAZE_TEST_DB` environment variable. Connection settings come from environment variables, which override `config/database.json`:
+The `BlogApp` fixture above reads the driver from the `DOTBLAZE_TEST_DB` environment variable. Connection settings come from environment variables, which override `config/Database.cs`:
 
 ```shell
 DOTBLAZE_TEST_DB=pgsql \

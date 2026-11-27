@@ -53,32 +53,37 @@ Its migration then only exists in Debug builds too, so run `migrate` from a Debu
 
 ### Configuration
 
-To change Telescope's defaults, add `config/telescope.json`:
+To change Telescope's defaults, add `config/Telescope.cs`:
 
-```json
+```csharp
+public class TelescopeConfig : ConfigFile
 {
-  "enabled": true,
-  "path": "telescope",
-  "ignore_paths": ["telescope*", "horizon*", "pulse*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico"],
-  "ignore_commands": ["queue:work", "queue:manager", "schedule:work", "pulse:check", "list", "migrate*", "telescope:*", "tinker"],
-  "slow_queries": 100,
-  "log_level": "Information",
-  "response_size_limit": 64,
-  "watchers": {
-    "requests": true,
-    "commands": true,
-    "schedule": true,
-    "jobs": true,
-    "exceptions": true,
-    "logs": true,
-    "queries": true,
-    "events": true,
-    "mail": true,
-    "notifications": true,
-    "cache": true,
-    "gates": true,
-    "http_client": true
-  }
+    public override object Values() => new
+    {
+        enabled = true,
+        path = "telescope",
+        ignore_paths = new[] { "telescope*", "horizon*", "pulse*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
+        ignore_commands = new[] { "queue:work", "queue:manager", "schedule:work", "pulse:check", "list", "migrate*", "telescope:*", "tinker" },
+        slow_queries = 100,
+        log_level = "Information",
+        response_size_limit = 64,
+        watchers = new
+        {
+            requests = true,
+            commands = true,
+            schedule = true,
+            jobs = true,
+            exceptions = true,
+            logs = true,
+            queries = true,
+            events = true,
+            mail = true,
+            notifications = true,
+            cache = true,
+            gates = true,
+            http_client = true,
+        },
+    };
 }
 ```
 

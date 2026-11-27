@@ -19,13 +19,17 @@ The session keeps data about a visitor between requests, like Laravel's: a cart,
 
 ### Configuration
 
-`config/session.json`:
+`config/Session.cs`:
 
-```json
+```csharp
+public class SessionConfig : ConfigFile
 {
-  "store": "",
-  "lifetime": 120,
-  "cookie": ".dotblaze.session"
+    public override object Values() => new
+    {
+        store = "",
+        lifetime = 120,
+        cookie = ".dotblaze.session",
+    };
 }
 ```
 

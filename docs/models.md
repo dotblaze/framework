@@ -132,7 +132,7 @@ If the model has a `DateTime` or `DateTime?` property named `CreatedAt` and/or `
 
 ### Database Connections
 
-Models use the default connection from `config/database.json`. Use `[Connection]` to put a model on another connection:
+Models use the default connection from `config/Database.cs`. Use `[Connection]` to put a model on another connection:
 
 ```csharp
 [Connection("pgsql")]
