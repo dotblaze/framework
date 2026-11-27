@@ -16,7 +16,12 @@
 
 ## Introduction
 
-DotBlaze uses Razor (`.cshtml`) views from ASP.NET Core MVC in place of Blade. Layouts, sections, and partials are standard Razor. DotBlaze adds a base page class, `DotBlazePage<TModel>`, with Blade-style helpers such as `@Route`, `@Csrf`, `@Method`, `@Old`, and `@Error`.
+DotBlaze views come in two syntaxes, and one application can mix them:
+
+- **[Blade templates](blade.md)** (`.blade.html`): Blade's `{{ }}`, `@if … @endif`, `@foreach`, `@extends`, `@section`, `@yield`, and `@push`, with C# expressions. The application template's layout and home page are Blade views.
+- **Razor views** (`.cshtml`) from ASP.NET Core MVC, described on this page. Layouts, sections, and partials are standard Razor.
+
+Both compile with the application and share everything on this page: view locations, models, the helpers, and components. DotBlaze adds a base page class, `DotBlazePage<TModel>`, with Blade-style helpers such as `@Route`, `@Csrf`, `@Method`, `@Old`, and `@Error`.
 
 <a name="creating-and-rendering-views"></a>
 
@@ -46,7 +51,7 @@ Views are compiled with your application. After changing one, rebuild (or use `d
 
 ### View Locations
 
-Views live in `resources/views`. DotBlaze searches these locations, in order (`{1}` is the controller name without `Controller`, `{0}` the view name):
+Views live in `resources/views`. A Blade view (`Show.blade.html`) is found at the same place as a Razor view with the same name (`Show.cshtml`). DotBlaze searches these locations, in order (`{1}` is the controller name without `Controller`, `{0}` the view name):
 
 ```
 resources/views/{1}/{0}.cshtml       e.g. resources/views/post/Show.cshtml
@@ -92,7 +97,7 @@ For small extra values, use `ViewData`, as the views do for the page title. Razo
 
 ## Layouts
 
-`_ViewStart.cshtml` sets the default layout for every view:
+`_ViewStart.cshtml` sets the default layout for every Razor view (a [Blade view](blade.md#layouts-using-template-inheritance) chooses its layout with `@extends`):
 
 ```html
 @* resources/views/_ViewStart.cshtml *@
@@ -101,7 +106,7 @@ For small extra values, use `ViewData`, as the views do for the page title. Razo
 }
 ```
 
-The name `app` resolves to `resources/views/layouts/app.cshtml`, which renders the page with `@RenderBody()`:
+The name `app` resolves to `resources/views/layouts/app.cshtml`, or `app.blade.html`. The application template's layout is a Blade view that shows a Razor view's body with `@yield('content')` (see [Blade layouts](blade.md#layouts-using-template-inheritance)). Written in Razor, a layout renders the page with `@RenderBody()`:
 
 ```html
 <!DOCTYPE html>

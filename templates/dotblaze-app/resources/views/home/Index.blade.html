@@ -1,0 +1,12 @@
+@model string
+@extends('layouts.app')
+
+@section('title', Model)
+
+@section('content')
+    <h1 class="text-3xl font-bold">Welcome to {{ Model }}</h1>
+    <p class="mt-2 text-gray-600">Built with DotBlaze.</p>
+    <div x-data="{ count: 0 }" class="mt-6">
+        <button type="button" class="rounded bg-indigo-600 px-4 py-2 text-white" @click="count++">Alpine clicks: <span x-text="count">0</span></button>
+    </div>
+@endsection

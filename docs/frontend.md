@@ -12,7 +12,7 @@
 
 ## Introduction
 
-DotBlaze renders HTML on the server with Razor views, DotBlaze's counterpart to Blade (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
+DotBlaze renders HTML on the server with [Blade templates](blade.md) and Razor views (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
 
 The build is intentionally small: there is no bundler. The Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`.
 
@@ -82,7 +82,7 @@ Alpine.js is loaded on every page by the layout, so you can add behaviour direct
 
 ## Including Assets in Views
 
-The layout at `resources/views/layouts/app.cshtml` includes both files:
+The layout at `resources/views/layouts/app.blade.html` includes both files:
 
 ```html
 <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />

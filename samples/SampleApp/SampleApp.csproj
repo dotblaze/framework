@@ -31,4 +31,7 @@
     <Content Remove="package.json;package-lock.json;node_modules/**" />
   </ItemGroup>
 
+  <!-- Blade views (.blade.html). Apps that reference the DotBlaze package get this automatically. -->
+  <Import Project="../../src/DotBlaze/build/DotBlaze.targets" />
+
 </Project>

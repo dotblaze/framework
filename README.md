@@ -2,7 +2,8 @@
 
 A Laravel-style full-stack framework on ASP.NET Core (.NET 10): conventional folders, facades with fakes,
 Eloquent-style models on EF Core, hand-written migrations, queues, mail and notifications, a `dotblaze` CLI
-like Artisan, and Livewire-style live components. Views are Razor with Tailwind CSS and Alpine.js.
+like Artisan, and Livewire-style live components. Views are Blade templates (`.blade.html`, with C#
+expressions) or Razor, with Tailwind CSS and Alpine.js.
 
 ```csharp
 public class PostController : BaseController

@@ -39,7 +39,7 @@ lang/
 resources/
   css/app.css
   views/_ViewImports.cshtml  views/_ViewStart.cshtml
-  views/layouts/app.cshtml  views/home/Index.cshtml
+  views/layouts/app.blade.html  views/home/Index.blade.html
 routes/
   web.cs  api.cs  console.cs  channels.cs
 .env.example  .gitignore  package.json  Program.cs  DotBlazeApp.csproj
@@ -90,7 +90,7 @@ The `resources` directory contains your Razor [views](views.md) and the uncompil
 /resources/views/layouts/{view}.cshtml
 ```
 
-`_ViewImports.cshtml` makes every view inherit `DotBlazePage<TModel>`, which adds Laravel-style helpers such as `@Csrf()` and `@Route("name")`. `_ViewStart.cshtml` sets the default layout to `layouts/app.cshtml`.
+`_ViewImports.cshtml` makes every view inherit `DotBlazePage<TModel>`, which adds Laravel-style helpers such as `@Csrf()` and `@Route("name")`. `_ViewStart.cshtml` sets the default layout of Razor views to `layouts/app`. The layout and the home page are [Blade templates](blade.md) (`.blade.html`); Razor views (`.cshtml`) work alongside them.
 
 <a name="the-routes-directory"></a>
 

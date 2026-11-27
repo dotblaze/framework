@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Blade views: resources/views/**/*.blade.html is translated to Razor (.cshtml) under obj/ before Razor compiles the
+    views. A generated view keeps the path of its source (resources/views/post/Show.blade.html is compiled as
+    resources/views/post/Show.cshtml), so View("Show") finds it like any other view. Set DotBlazeBlade to false to
+    turn this off.
+  -->
+  <PropertyGroup>
+    <DotBlazeBlade Condition="'$(DotBlazeBlade)' == ''">true</DotBlazeBlade>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(DotBlazeBlade)' == 'true'">
+    <BladeView Include="resources/views/**/*.blade.html" />
+    <Content Remove="@(BladeView)" />
+    <None Remove="@(BladeView)" />
+    <None Include="@(BladeView)" />
+    <!-- dotnet watch rebuilds, and Visual Studio's up-to-date check notices, when a Blade view changes. -->
+    <Watch Include="@(BladeView)" />
+    <UpToDateCheckInput Include="@(BladeView)" />
+  </ItemGroup>
+
+  <UsingTask TaskName="DotBlazeCompileBlade" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)BladeCompiler.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="DotBlazeCompileBlade"
+          AfterTargets="ResolveRazorGenerateInputs"
+          BeforeTargets="AssignRazorGenerateTargetPaths"
+          Condition="'$(DotBlazeBlade)' == 'true'">
+    <DotBlazeCompileBlade Sources="@(BladeView)" ProjectDirectory="$(MSBuildProjectDirectory)" OutputDirectory="$(IntermediateOutputPath)blade">
+      <Output TaskParameter="Generated" ItemName="_BladeGenerated" />
+    </DotBlazeCompileBlade>
+    <ItemGroup>
+      <RazorGenerate Include="@(_BladeGenerated)" />
+      <FileWrites Include="@(_BladeGenerated)" />
+    </ItemGroup>
+  </Target>
+</Project>

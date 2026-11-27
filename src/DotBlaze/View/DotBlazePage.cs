@@ -44,4 +44,13 @@ public abstract class DotBlazePage<TModel> : RazorPage<TModel>
     public Task<bool> Cannot(string ability, params object?[] arguments) => Gate.Denies(ability, arguments);
 
     public bool HasErrors() => Flash.Errors(TempData, consume: true).Count > 0;
+
+    BladeRuntime? blade;
+
+    /// <summary>Runtime support for Blade views (.blade.html); used by the generated code.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public BladeRuntime Blade => blade ??= new BladeRuntime(this, Error, PushWriter, PopWriter);
+
+    /// <summary>The current loop inside a Blade <c>@foreach</c> or <c>@forelse</c>, like Blade's <c>$loop</c>.</summary>
+    public BladeLoop Loop => Blade.Loop ?? throw new InvalidOperationException("Loop is only available inside @foreach or @forelse.");
 }

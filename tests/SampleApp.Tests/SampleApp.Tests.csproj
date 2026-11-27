@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -24,5 +24,11 @@
     <ProjectReference Include="..\..\samples\SampleApp\SampleApp.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Testing\DotBlaze.Testing.csproj" />
   </ItemGroup>
+
+  <!-- Blade views compiled into this assembly for BladeTest (resources/views/blade-test). -->
+  <PropertyGroup>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+  <Import Project="../../src/DotBlaze/build/DotBlaze.targets" />
 
 </Project>

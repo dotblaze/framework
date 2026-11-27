@@ -51,7 +51,7 @@ After Phase 10, the remaining Laravel features were built:
 | Database | The [query builder](queries.md) (joins, grouping, raw expressions, upserts, chunking); [simple and cursor pagination](pagination.md); bulk updates and deletes; [observers](models.md#observers); [model factories](models-factories.md); the [database cache store](cache.md). |
 | Events and queues | [Wildcard listeners and subscribers](events.md); events dispatched after commit; [job chaining, batching](queues.md#job-chaining), [job middleware](queues.md#job-middleware), and [unique jobs](queues.md#unique-jobs); the [task scheduler](scheduling.md); [broadcasting](broadcasting.md) of events on public, private, and presence channels. |
 | Auth | [API tokens](api-tokens.md), [two-factor authentication](two-factor.md), and [social login](socialite.md). |
-| Tooling | [`DotBlaze.Testing`](testing.md) (HTTP, database, and live component tests); [Blade-style components](views.md#components) and `<live:counter />` tags; [`Process`](processes.md); `Str.Ulid()`; [package development](packages.md); [Tinker](console.md#tinker); NuGet packaging, a template package, and a [release workflow](contributions.md#releasing); an API review that made the framework's plumbing internal. |
+| Tooling | [`DotBlaze.Testing`](testing.md) (HTTP, database, and live component tests); [Blade templates](blade.md) (`.blade.html`, compiled to Razor at build time) and sandboxed [string templates](blade.md#rendering-templates-from-strings) for templates stored in the database; [Blade-style components](views.md#components) and `<live:counter />` tags; [`Process`](processes.md); `Str.Ulid()`; [package development](packages.md); [Tinker](console.md#tinker); NuGet packaging, a template package, and a [release workflow](contributions.md#releasing); an API review that made the framework's plumbing internal. |
 
 > [!NOTE]
 > Locally, the tests run on SQLite and the local disk. The CI workflow (`.github/workflows/ci.yml`) also runs them on PostgreSQL, MySQL, and SQL Server, against an S3-compatible server (moto), Mailpit (SMTP), and Redis, and runs the live components in Chromium; all of these jobs pass.
@@ -69,7 +69,7 @@ After Phase 10, the remaining Laravel features were built:
 
 These Laravel features are not built and are not planned yet:
 
-- Inertia starter kits (React or Vue). DotBlaze's front end is Razor, Tailwind, and Alpine, with [live components](live.md).
+- Inertia starter kits (React or Vue). DotBlaze's front end is Blade or Razor views, Tailwind, and Alpine, with [live components](live.md).
 - Dashboards like Horizon, Telescope, and Pulse.
 - First-party packages like Scout (full-text search) and Cashier (billing).
 - Interactive prompts (`ask`, `confirm`), tables, and progress bars in console commands.

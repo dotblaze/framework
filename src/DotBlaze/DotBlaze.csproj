@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>DotBlaze</PackageId>
     <Description>Laravel-style web framework on top of ASP.NET Core.</Description>
+    <!-- build/BladeCompiler.cs is also compiled by MSBuild as the Blade task; this hides the task part here. -->
+    <DefineConstants>$(DefineConstants);DOTBLAZE_RUNTIME</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +20,11 @@
     <InternalsVisibleTo Include="DotBlaze.Testing" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Blade views: build/DotBlaze.targets is imported by apps that reference the package. -->
+    <None Include="build/DotBlaze.targets;build/BladeCompiler.cs" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
 
 </Project>

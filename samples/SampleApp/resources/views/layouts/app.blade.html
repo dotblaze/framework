@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="{{ Lang.Locale }}">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {{-- Blade views set the title with @section('title', ...); Razor views with ViewData["Title"]. --}}
+    <title>@yield('title', ViewData["Title"]) · {{ Config.Get<string>("app.name") }}</title>
+    <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
+    {{ Live.Scripts() }}
+    <script defer src="~/build/alpine.js" asp-append-version="true"></script>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900">
+    <nav class="border-b bg-white">
+        <div class="mx-auto flex max-w-3xl items-center justify-between p-4">
+            <a href="{{ Route("home") }}" class="font-bold">{{ Config.Get<string>("app.name") }}</a>
+            <div class="flex items-center gap-4 text-sm">
+                @auth
+                    <a href="{{ Route("posts.index") }}">@lang('Posts')</a>
+                    <a href="{{ Route("settings") }}">@lang('Settings')</a>
+                    {{ await Live.Render<NotificationBell>() }}
+                    <span class="text-gray-500">{{ Auth.User<User>()!.Name }}</span>
+                    {{-- Presence channel: who else is online right now. --}}
+                    <span class="text-xs text-green-700" x-data="{ online: [] }"
+                          x-init="Echo.join('online').here(u => online = u).joining(u => online.push(u)).leaving(u => online = online.filter(x => x.id !== u.id))"
+                          x-text="online.length + ' online'"></span>
+                    <form method="post" action="{{ Route("logout") }}">
+                        @csrf
+                        <button type="submit" class="text-red-600">@lang('Log out')</button>
+                    </form>
+                @else
+                    <a href="{{ Route("login") }}">@lang('Log in')</a>
+                    <a href="{{ Route("register") }}">@lang('Register')</a>
+                @endauth
+                <span class="text-gray-400"><a href="?lang=en" @class(("font-semibold text-gray-900", Lang.IsLocale("en")))>EN</a> · <a href="?lang=id" @class(("font-semibold text-gray-900", Lang.IsLocale("id")))>ID</a></span>
+            </div>
+        </div>
+    </nav>
+    <main class="mx-auto max-w-3xl p-6">
+        @if (TempData["status"] is string status)
+            <x-alert type="success" dismissible>{{ status }}</x-alert>
+        @endif
+        @yield('content')
+    </main>
+    @auth
+        {{-- Broadcasting: SignalR connects to /broadcasting with the login cookie. Notifications refresh the live bell and list;
+             new posts (the public "posts" channel) refresh open post lists. --}}
+        <script src="~/build/signalr.js" asp-append-version="true"></script>
+        {{ Broadcast.Scripts() }}
+        <script>
+            window.Echo = new DotBlazeEcho();
+            Echo.notification(n => Live.dispatch("notification-received", n));
+            Echo.channel("posts").listen("PostCreated", e => Live.dispatch("post-created", e));
+        </script>
+    @endauth
+    @stack('scripts')
+</body>
+</html>

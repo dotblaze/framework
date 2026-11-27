@@ -56,7 +56,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Testing](http-tests.md) | `$this->get('/posts')->assertOk()` | `(await client.Get("/posts")).AssertOk()` |
 | [URL Generation](urls.md) | `URL::signedRoute('unsubscribe', ...)` | `URL.SignedRoute("unsubscribe", ...)` |
 | [Validation](validation.md) | `FormRequest` | `FormRequest<TSelf>` |
-| [Views](views.md) (Blade) | `view('welcome')` | `View("welcome")` (Razor) |
+| [Views](views.md) | `view('welcome')` | `View("welcome")` (Blade or Razor) |
+| [Blade Templates](blade.md) | `@foreach ($posts as $post) {{ $post->title }} @endforeach` | `@foreach (var post in Model.Posts) {{ post.Title }} @endforeach` |
+| [Rendering Blade Strings](blade.md#rendering-templates-from-strings) | `Blade::render($template, ['user' => $user])` | `BladeTemplate.Compile(template).Render(new { user })` (sandboxed) |
 | [API Tokens](api-tokens.md) (Sanctum) | `$user->createToken('api')` | `await user.CreateToken("api")` |
 | [Broadcasting](broadcasting.md) | `broadcast(new OrderShipped($order))->toOthers()` | `await Broadcast.Send(new OrderShipped(order)).ToOthers()` |
 | [Private & Presence Channels](broadcasting.md#authorizing-channels) | `Broadcast::channel('orders.{id}', ...)` | `Broadcast.Channel("orders.{id}", ...)` |
@@ -80,7 +82,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
-| Starter Kits with Inertia (React/Vue) | `laravel new --react` | **Not Yet** (Razor, Tailwind, and Alpine only) |
+| Starter Kits with Inertia (React/Vue) | `laravel new --react` | **Not Yet** (Blade or Razor views, Tailwind, and Alpine only) |
 | Horizon, Telescope, Pulse | Dashboards for queues and requests | **Not Yet** |
 | Scout (full-text search) | `Post::search('term')` | **Not Yet** |
 | Cashier (billing) | `$user->newSubscription(...)` | **Not Yet** |
