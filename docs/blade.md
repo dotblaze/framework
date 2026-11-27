@@ -84,7 +84,7 @@ Blade views need `_ViewImports.cshtml` to declare `@inherits DotBlaze.DotBlazePa
 
 ### Editor Support
 
-In **VS Code**, install the [Laravel Blade Snippets](https://marketplace.visualstudio.com/items?itemName=onecentlin.laravel-blade) extension (`onecentlin.laravel-blade`) and map `.blade.html` files to its `blade` language. The application template and this repository already include the setting in `.vscode/settings.json`, and VS Code offers the extension from `.vscode/extensions.json`:
+In **VS Code**, install the [Laravel Blade Snippets](https://marketplace.visualstudio.com/items?itemName=onecentlin.laravel-blade) extension (`onecentlin.laravel-blade`) and map `.blade.html` files to its `blade` language. The application template and the sample app already include the setting in `.vscode/settings.json`, and VS Code offers the extension from `.vscode/extensions.json` when you open the application's folder:
 
 ```json
 {
