@@ -1,0 +1,20 @@
+name: Update documentation website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - .github/workflows/website-docs.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild-website:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request a website build with the latest documentation
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_DEPLOY_TOKEN }}
+        run: gh workflow run deploy.yml --repo dotblaze/dotblaze.github.io --ref main
