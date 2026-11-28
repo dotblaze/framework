@@ -174,12 +174,17 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                         break;
                     default:
                         if (message.Role == ChatRole.Tool) throw new NotSupportedException("Tool messages must contain FunctionResultContent.");
-                        parts.Add(Part(content));
+                        parts.Add(message.Role == ChatRole.Assistant ? AssistantPart(content) : Part(content));
                         break;
                 }
             }
             Flush();
         }
+
+        // Responses input only accepts output_text (or refusal) content on assistant messages; input_* parts are rejected.
+        static JsonNode AssistantPart(AIContent content) => content is TextContent text
+            ? new JsonObject { ["type"] = "output_text", ["text"] = text.Text }
+            : throw new NotSupportedException($"OpenAI Responses does not accept {content.GetType().Name} in assistant messages.");
 
         static JsonNode Part(AIContent content) => content switch
         {

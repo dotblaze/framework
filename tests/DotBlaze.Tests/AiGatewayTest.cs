@@ -655,6 +655,35 @@ data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}
     }
 
     [Fact]
+    public async Task Responses_sends_assistant_history_as_output_text()
+    {
+        using var transport = new Transport(_ => Json(TextReply("openai", "mango")));
+        using var client = Manager(transport).Chat(new("gpt"));
+        await client.GetResponseAsync([new(ChatRole.User, "My fruit is mango."), new(ChatRole.Assistant, "Noted."), new(ChatRole.User, "Which fruit?")]);
+        var input = transport.Requests[0].Body.GetProperty("input");
+        Assert.Equal("input_text", input[0].GetProperty("content")[0].GetProperty("type").GetString());
+        Assert.Equal("assistant", input[1].GetProperty("role").GetString());
+        Assert.Equal("output_text", input[1].GetProperty("content")[0].GetProperty("type").GetString());
+        Assert.Equal("Noted.", input[1].GetProperty("content")[0].GetProperty("text").GetString());
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.GetResponseAsync(
+            [new(ChatRole.Assistant, [new DataContent(new byte[] { 1 }, "image/png")]), new(ChatRole.User, "hi")]));
+    }
+
+    [Fact]
+    public async Task HTTP_errors_include_the_provider_message_and_keep_the_status_code()
+    {
+        using var transport = new Transport(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":{"message":"Invalid value: 'input_text'.","type":"invalid_request_error"}}""", Encoding.UTF8, "application/json"),
+        });
+        using var client = Manager(transport).Chat(new("gpt"));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetResponseAsync([new(ChatRole.User, "hi")]));
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.Contains("400", error.Message);
+        Assert.Contains("Invalid value: 'input_text'.", error.Message);
+    }
+
+    [Fact]
     public async Task A_stalled_response_body_obeys_the_HTTP_timeout_and_can_fail_over()
     {
         using var transport = new Transport(request =>

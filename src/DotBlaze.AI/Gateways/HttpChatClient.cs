@@ -60,7 +60,7 @@ internal abstract class HttpChatClient : IChatClient
         cancellationToken = deadline.Token;
         using var request = Prepare(messages, options, stream: false);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await AiHttp.EnsureSuccess(response, cancellationToken);
         using var data = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         AiHttp.ThrowError(data.RootElement);
         var result = ParseResponse(data.RootElement, options);
@@ -81,7 +81,7 @@ internal abstract class HttpChatClient : IChatClient
         cancellationToken = deadline.Token;
         using var request = Prepare(messages, options, stream: true);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await AiHttp.EnsureSuccess(response, cancellationToken);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new InvalidDataException("The AI provider did not return a server-sent event stream.");
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -208,6 +208,45 @@ internal static class AiHttp
             || !string.IsNullOrEmpty(uri.UserInfo))
             throw new ArgumentException("AI provider url must be an HTTP(S) base URL without credentials, a query, or a fragment.");
         return uri;
+    }
+
+    /// <summary>
+    /// Like <see cref="HttpResponseMessage.EnsureSuccessStatusCode"/>, but appends the provider's error message
+    /// (for example "Invalid value for 'size'") so failures are diagnosable. The status code is preserved for failover.
+    /// </summary>
+    internal static async Task EnsureSuccess(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode) return;
+        string? detail = null;
+        try
+        {
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken));
+            var buffer = new char[16 * 1024];
+            var body = new string(buffer, 0, await reader.ReadBlockAsync(buffer, cancellationToken)).Trim();
+            detail = ErrorMessage(body) ?? (body.Length > 0 && body[0] is not ('{' or '[' or '<') ? body : null);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { }
+        if (detail is { Length: > 1000 }) detail = detail[..1000] + "...";
+        throw new HttpRequestException($"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase})."
+            + (string.IsNullOrWhiteSpace(detail) ? "" : " " + detail), null, response.StatusCode);
+    }
+
+    static string? ErrorMessage(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement.ValueKind == JsonValueKind.Array && document.RootElement.GetArrayLength() > 0
+                ? document.RootElement[0] : document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            var error = root.TryGetProperty("error", out var e) ? e : root;
+            if (error.ValueKind == JsonValueKind.String) return error.GetString();
+            if (error.ValueKind != JsonValueKind.Object) return null;
+            foreach (var name in new[] { "message", "detail" })
+                if (error.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String) return value.GetString();
+            return null;
+        }
+        catch (JsonException) { return null; }
     }
 
     internal static void ThrowError(JsonElement root)
