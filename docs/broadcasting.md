@@ -69,9 +69,11 @@ Then load it and DotBlaze's client in the layout, and create the connection. The
 <script src="~/build/signalr.js"></script>
 @Broadcast.Scripts()
 <script>
-    window.Echo = new DotBlazeEcho();   // or new DotBlazeEcho({ url: "/broadcasting" })
+    window.Echo ??= new DotBlazeEcho();   // or new DotBlazeEcho({ url: "/broadcasting" })
 </script>
 ```
+
+`??=` keeps a single connection when [live page navigation](live.md#navigation) runs the layout's inline scripts again.
 
 <a name="defining-broadcast-events"></a>
 
@@ -186,7 +188,7 @@ Echo.private(`orders.${orderId}`)
     .error(e => console.warn("not allowed", e));
 ```
 
-With [live components](live.md), forward the event to them; the sample app refreshes its post list this way:
+With [live components](live.md), forward the event to them; the sample app refreshes its post list this way (see [listening for broadcasts](live.md#listening-for-broadcasts) for event data, page-specific private channels, and page navigation):
 
 ```js
 Echo.channel("posts").listen("PostCreated", e => Live.dispatch("post-created", e));
