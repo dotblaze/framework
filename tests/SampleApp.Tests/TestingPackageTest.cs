@@ -51,6 +51,18 @@ public class TestingPackageTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Layout_marks_the_current_section_with_RouteIs()
+    {
+        var user = await app.Run(() => User.Factory().Create());
+        var client = app.Client().ActingAs(user);
+        const string active = "class=\"font-semibold text-blue-700\">Posts</a>";
+
+        (await client.Get("/posts")).AssertOk().AssertSee(active, escape: false);
+        (await client.Get("/posts/create")).AssertOk().AssertSee(active, escape: false);   // "posts.*"
+        (await client.Get("/notifications")).AssertOk().AssertDontSee(active, escape: false);
+    }
+
+    [Fact]
     public async Task Guests_unverified_users_and_the_json_api()
     {
         await app.RefreshDatabase();

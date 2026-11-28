@@ -49,6 +49,15 @@ public static class Route
         }
     }
 
+    /// <summary>Name of the route that matched the current request (<c>Route::currentRouteName()</c>), or null when it has none.</summary>
+    public static string? CurrentRouteName() => RouteNames.Current(Facade.Resolve<IHttpContextAccessor>().HttpContext);
+
+    /// <summary>
+    /// True if the current route's name matches any pattern, where <c>*</c> matches anything (<c>Route::is()</c>):
+    /// <c>Route.Is("admin.*")</c>, <c>Route.Is("posts.index", "posts.show")</c>.
+    /// </summary>
+    public static bool Is(params string[] patterns) => RouteNames.Is(Facade.Resolve<IHttpContextAccessor>().HttpContext, patterns);
+
     public static RouteGroupBuilder Prefix(string prefix) => new RouteGroupBuilder().Prefix(prefix);
     public static RouteGroupBuilder Middleware(params string[] middleware) => new RouteGroupBuilder().Middleware(middleware);
     public static RouteGroupBuilder Name(string namePrefix) => new RouteGroupBuilder().Name(namePrefix);
@@ -226,6 +235,7 @@ internal sealed class RouteRegistry
                 {
                     b.Metadata.Add(new HttpMethodMetadata(route.Methods));
                     if (middleware.Length > 0) b.Metadata.Add(new RouteMiddlewareMetadata(middleware));
+                    if (route.RouteName is { } name) b.Metadata.Add(new RouteNameIs(name));
                     foreach (var can in route.Abilities) b.Metadata.Add(can);
                 });
         }
@@ -283,6 +293,34 @@ internal sealed class ControllerTypeConvention : Microsoft.AspNetCore.Mvc.Applic
 internal sealed record RouteMiddlewareEntry(string Name, string Alias, Type Type, string[] Parameters);
 
 internal sealed record RouteMiddlewareMetadata(RouteMiddlewareEntry[] Middleware);
+
+/// <summary>The name given with <c>.Name(...)</c>, so a request can ask which named route matched it.</summary>
+internal sealed record RouteNameIs(string Name);
+
+/// <summary>Laravel's <c>routeIs</c>: matches the current route name against patterns where <c>*</c> matches any characters.</summary>
+internal static class RouteNames
+{
+    public static string? Current(HttpContext? context) => context?.GetEndpoint()?.Metadata.GetMetadata<RouteNameIs>()?.Name;
+
+    public static bool Is(HttpContext? context, string[] patterns) =>
+        Current(context) is { } name && patterns.Any(pattern => Matches(pattern, name));
+
+    /// <summary>Case-sensitive like Laravel's <c>Str::is</c>; <c>*</c> also matches dots, so "admin.*" matches "admin.users.edit".</summary>
+    internal static bool Matches(string pattern, string name)
+    {
+        if (!pattern.Contains('*')) return pattern == name;
+        var parts = pattern.Split('*');
+        if (!name.StartsWith(parts[0], StringComparison.Ordinal)) return false;
+        var position = parts[0].Length;
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            var found = name.IndexOf(parts[i], position, StringComparison.Ordinal);
+            if (found < 0) return false;
+            position = found + parts[i].Length;
+        }
+        return name.Length - position >= parts[^1].Length && name.EndsWith(parts[^1], StringComparison.Ordinal);
+    }
+}
 
 internal static class RouteMiddlewarePipeline
 {

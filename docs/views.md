@@ -175,6 +175,7 @@ Use the `<partial>` tag helper (in a Blade view, [`@include`](blade.md#including
 | Helper | Description |
 |---|---|
 | `@Route(name, values)` | URL of a [named route](routing.md#named-routes). |
+| `RouteIs(patterns)` | `true` if the current route's name matches any pattern (`*` is a wildcard), for active menu links: `@class(("active", RouteIs("posts.*")))`. See [inspecting the current route](routing.md#inspecting-the-current-route). |
 | `@Csrf()` | Hidden CSRF token input. Required in every POST form with an `action` attribute; see [CSRF protection](csrf.md). |
 | `@Method("PUT")` | Hidden `_method` input for [method spoofing](routing.md#form-method-spoofing). |
 | `@Old(field, fallback)` | Flashed input after a failed validation, or the fallback. |
