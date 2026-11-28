@@ -14,7 +14,7 @@
 
 ## Introduction
 
-The session keeps data about a visitor between requests, like Laravel's: a cart, a chosen language, the time a password was last confirmed. The visitor's browser holds only an encrypted session id in a cookie; the data itself is stored on the server.
+The session keeps the authenticated user and visitor data between requests, like Laravel's: a cart, a chosen language, the time a password was last confirmed. With `memory`, `redis`, or `database`, the browser holds only a protected session id; the data is stored on the server. With `cookie`, the encrypted, authenticated payload is stored in the browser instead.
 
 <a name="configuration"></a>
 
@@ -27,7 +27,9 @@ public class SessionConfig : ConfigFile
 {
     public override object Values() => new
     {
-        store = "",
+        driver = "memory", // memory, redis, database, cookie
+        connection = "",   // default database / Redis connection
+        table = "sessions",
         lifetime = 120,
         cookie = ".dotblaze.session",
     };
@@ -36,11 +38,50 @@ public class SessionConfig : ConfigFile
 
 | Key | |
 |---|---|
-| `store` | The [cache store](cache.md) that holds the data. Empty: the default store. Use a `redis` store when there are several servers, or when sessions must survive a restart (the `memory` store is emptied when the app stops). |
+| `driver` | `memory` (default), `redis`, `database`, or `cookie`. Independent of the application cache. |
+| `connection` | For `database`: a connection in `database.connections` (empty uses `database.default`). For `redis`: a connection in `database.redis` (empty uses `default`). |
+| `table` | Database session table, default `sessions`; separate from `cache`. |
+| `prefix` | Redis key prefix, default `session:`; appended to the Redis connection's prefix. |
 | `lifetime` | Minutes of inactivity after which the session expires. Each request that uses the session renews it. |
 | `cookie` | The cookie name. |
 
-The session is loaded the first time a request uses it, and saved before the response is sent. A request that never touches the session reads and writes nothing.
+The session is loaded the first time a request uses it, and saved before the response is sent. Authentication reads an existing session on each request. A guest without a session cookie causes no session storage I/O.
+
+#### Drivers
+
+- **memory**: process-local; sessions are lost on restart and cannot be shared between servers. Suitable for local development and tests.
+- **redis**: install `DotBlaze.Redis`, configure the connection in `config/Database.cs`, and set `driver = "redis"`. Session keys have a sliding TTL and are separate from cache keys. Use the same connection, prefix, and encryption keys on all servers.
+- **database**: set `driver = "database"` and run `dotblaze migrate`. The sample/template includes `CreateSessionsTable`; existing apps must add this migration. Rows contain `id`, `user_id`, `ip_address`, `user_agent`, `payload`, and `last_activity`. The `user_id` column is a nullable string to support non-numeric identifiers. Expired rows are rejected on read; a 2% cleanup lottery on writes prunes expired rows.
+- **cookie**: encrypted and tamper-protected session data lives entirely in the browser. Expiry is checked inside the protected payload. Large cookies are chunked, but browser/proxy header limits still apply; keep session data small. There is no server-side record to delete or revoke: a copied cookie can be replayed after logout until expiry (password changes still invalidate login). Prefer Redis/database when revocation matters.
+
+For existing apps, the database migration is:
+
+```csharp
+[Migration("2026_11_28_000001_create_sessions_table")]
+public class CreateSessionsTable : Migration
+{
+    public override void Up() => Schema.Create("sessions", t =>
+    {
+        t.String("id", 40);
+        t.Primary("id");
+        t.String("user_id").Nullable().Index();
+        t.String("ip_address", 45).Nullable();
+        t.Text("user_agent").Nullable();
+        t.Text("payload");
+        t.BigInteger("last_activity").Index();
+    });
+
+    public override void Down() => Schema.DropIfExists("sessions");
+}
+```
+
+Use the configured database connection for the migration if it differs from the application's default. Treat the session table as sensitive: its payload contains session data, not encrypted application secrets.
+
+#### Authentication and upgrading
+
+`Auth.Login` stores the user id and password stamp in the session, rotates its id, and preserves other data. `Auth.Logout` invalidates the session and clears authentication. Deleting a database session row or Redis session key denies subsequent requests with that id. A valid `.dotblaze.remember` cookie can still create a new login session; revoke the user's remember token too when that is not wanted.
+
+Replace the old `session.store` setting with `session.driver` and its connection/table settings. `session.store` and `auth.lifetime` no longer control login: `session.lifetime` controls both auth and session expiry. The old `.dotblaze.auth` cookie is no longer accepted, and old cache-backed session data is not migrated. Users must log in again unless their remember cookie is still valid. Update custom ASP.NET authentication scheme references from `Cookies` to `Session`.
 
 <a name="interacting-with-the-session"></a>
 
@@ -152,4 +193,4 @@ Route.Post<Blog.Controllers.ReadingProgressController>("/progress", c => c.Store
 @endsection
 ```
 
-Run `dotblaze serve` and visit `/progress`. Save chapter `4`: the redirect displays `4` and the status message. Refresh: `4` remains, while the flash message disappears. A new browser session defaults to `1`. With the template's memory cache, restarting the server also resets session data; choose a persistent shared cache when that is not desired.
+Run `dotblaze serve` and visit `/progress`. Save chapter `4`: the redirect displays `4` and the status message. Refresh: `4` remains, while the flash message disappears. A browser without the session cookie defaults to `1`. With the template's memory session driver, restarting the server also resets session data; choose Redis or database when that is not desired.

@@ -4,7 +4,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.DataProtection;
 using DotBlaze;
 using SampleApp.Models;
 
@@ -66,13 +66,14 @@ public class SecurityRegressionTest(BlogApp app) : IClassFixture<BlogApp>
     {
         var user = await app.Run(() => User.Factory().Create());
         var scheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        var options = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(scheme);
+        var format = new TicketDataFormat(app.Services.GetRequiredService<IDataProtectionProvider>()
+            .CreateProtector("Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationMiddleware", scheme, "v2"));
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())], scheme));
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties {
             IssuedUtc = Date.UtcNow, ExpiresUtc = Date.UtcNow.AddHours(1),
         }, scheme);
         var client = app.Server.CreateClient();
-        client.DefaultRequestHeaders.Add("Cookie", options.Cookie.Name + "=" + options.TicketDataFormat.Protect(ticket));
+        client.DefaultRequestHeaders.Add("Cookie", ".dotblaze.auth=" + format.Protect(ticket));
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/user")).StatusCode);
     }

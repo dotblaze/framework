@@ -16,13 +16,13 @@ internal static class Packages
 {
     /// <summary>
     /// Load DotBlaze.Redis when a setting names the redis driver. Queue connections and cache stores are only listed in
-    /// config, so without the package they fail when used; the key store and broadcasting fail at startup instead
+    /// config, so without the package they fail when used; sessions, the key store, and broadcasting fail at startup instead
     /// (silently falling back would log users out or lose broadcasts).
     /// </summary>
     public static void Register(IServiceCollection services, IConfiguration config)
     {
         static bool Redis(string? value) => value == "redis";
-        var required = Redis(config["app:keys_driver"]) || Redis(config["broadcasting:driver"]);
+        var required = Redis(config["app:keys_driver"]) || Redis(config["broadcasting:driver"]) || Redis(config["session:driver"]);
         var listed = config.GetSection("queue:connections").GetChildren().Any(c => Redis(c["driver"]))
                      || config.GetSection("cache:stores").GetChildren().Any(c => Redis(c["driver"]));
         if (!required && !listed) return;

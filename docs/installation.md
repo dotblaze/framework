@@ -24,7 +24,7 @@ DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET
 
 ### Why DotBlaze?
 
-DotBlaze does not replace ASP.NET Core. Routing, dependency injection, EF Core, Razor, cookie authentication, and Data Protection all do the real work; DotBlaze is a layer of conventions and Laravel-style APIs on top of them. You can use static facades (`Config.Get(...)`, `Log.Info(...)`) the Laravel way, or inject the same services through constructors the .NET way.
+DotBlaze does not replace ASP.NET Core. Routing, dependency injection, EF Core, Razor, authentication, and Data Protection all do the real work; DotBlaze is a layer of conventions and Laravel-style APIs on top of them. You can use static facades (`Config.Get(...)`, `Log.Info(...)`) the Laravel way, or inject the same services through constructors the .NET way.
 
 <a name="creating-a-dotblaze-application"></a>
 

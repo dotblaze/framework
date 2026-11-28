@@ -7,7 +7,7 @@ using StackExchange.Redis.KeyspaceIsolation;
 
 namespace DotBlaze.Drivers;
 
-/// <summary>Loaded by DotBlaze when a setting uses the redis driver (queue, cache, app.keys_driver, broadcasting.driver).</summary>
+/// <summary>Loaded by DotBlaze when a setting uses the redis driver (queue, cache, session, app.keys_driver, broadcasting.driver).</summary>
 public sealed class RedisPackage : IDotBlazePackage
 {
     public void Register(IServiceCollection services, IConfiguration config)

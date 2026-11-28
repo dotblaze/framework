@@ -191,7 +191,7 @@ public static class Payment
 
 | Facade | Service resolved | Fake | Documentation |
 |---|---|---|---|
-| `Auth` | `AuthManager` (cookie authentication) | – | [Authentication](authentication.md) |
+| `Auth` | `AuthManager` (session authentication) | – | [Authentication](authentication.md) |
 | `Config` | `IConfiguration` | `Facade.Swap<IConfiguration>`, `Config.Set` | [Configuration](configuration.md) |
 | `Crypt` | `IDataProtectionProvider` | – | [Encryption](encryption.md) |
 | `DB` | `DatabaseManager` (EF Core) | – (use a SQLite test database) | [Database](database.md) |

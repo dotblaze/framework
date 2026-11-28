@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 
@@ -23,7 +21,7 @@ public interface IAuthenticatable
         ?? throw new InvalidOperationException($"{GetType().Name} needs a RememberToken property (t.RememberToken() in the users migration) to use \"remember me\".");
 }
 
-/// <summary>Laravel-style auth on top of ASP.NET Core cookie authentication.</summary>
+/// <summary>Laravel-style authentication backed by the configured session driver.</summary>
 public static class Auth
 {
     static AuthManager Manager => Facade.Resolve<AuthManager>();
@@ -69,7 +67,8 @@ public sealed class AuthOptions(AppAssembly app, IConfiguration config)
 internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions options, IDataProtectionProvider protection)
 {
     const string UserKey = "dotblaze.auth.user";
-    const string PasswordStampClaim = "dotblaze.password_stamp";
+    internal const string SessionUserKey = "auth.user_id";
+    const string PasswordStampKey = "auth.password_stamp";
     static string PasswordStamp(IAuthenticatable user) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())));
     internal const string RememberCookie = ".dotblaze.remember";
@@ -108,9 +107,6 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     public async Task Login(IAuthenticatable user, bool remember)
     {
-        // A new session id on login, against session fixation (like Laravel).
-        if (Context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Regenerate();
-        // The session cookie always ends with the browser session / auth.lifetime; "remember me" is a separate long-lived cookie.
         await SignIn(user);
         if (remember)
         {
@@ -128,13 +124,17 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     async Task SignIn(IAuthenticatable user)
     {
-        var identity = new ClaimsIdentity([
+        await Session.Regenerate();
+        await Session.Put(SessionUserKey, user.GetAuthIdentifier().ToString()!);
+        await Session.Put(PasswordStampKey, PasswordStamp(user));
+        SetUser(user);
+    }
+
+    void SetUser(IAuthenticatable user)
+    {
+        Context.User = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!),
-            new Claim(PasswordStampClaim, PasswordStamp(user)),
-        ], CookieAuthenticationDefaults.AuthenticationScheme);
-        var principal = new ClaimsPrincipal(identity);
-        await Context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
-        Context.User = principal;
+        ], "Session"));
         Context.Items[UserKey] = user;
     }
 
@@ -142,7 +142,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     {
         // Like Laravel: a new token on logout invalidates "remember me" cookies on every device.
         if (User is { } user && HasRememberToken(user) && !string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
-        await Context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Context.User = new ClaimsPrincipal(new ClaimsIdentity());
         Context.Response.Cookies.Delete(RememberCookie);
         Context.Items.Remove(UserKey);
         if (Context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
@@ -151,16 +151,15 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     /// <summary>Middleware: load the user from the session cookie, or log in again from the "remember me" cookie.</summary>
     internal async Task LoadUser(HttpContext context)
     {
-        var id = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var id = await Session.Get<string>(SessionUserKey);
         if (id is not null)
         {
             var user = await FindBy(null, id);
-            if (user is not null && context.User.FindFirstValue(PasswordStampClaim) is { } stamp && FixedEquals(stamp, PasswordStamp(user)))
-                context.Items[UserKey] = user;
+            if (user is not null && await Session.Get<string>(PasswordStampKey) is { } stamp && FixedEquals(stamp, PasswordStamp(user)))
+                SetUser(user);
             else
             {
                 // Old tickets or changed credentials must not remain authenticated (including ASP.NET authorization).
-                await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 context.User = new ClaimsPrincipal(new ClaimsIdentity());
                 if (context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
             }

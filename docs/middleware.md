@@ -374,7 +374,7 @@ For reference, this is the order in which DotBlaze handles a request:
 2. Static files from `wwwroot`, then files of the `public` disk at its relative `url`, `/storage` by default (see [file storage](filesystem.md#the-public-disk)).
 3. HTTP method override from the `_method` form field (see [method spoofing](routing.md#form-method-spoofing)).
 4. The [exception handler](errors.md): a missing [bound model](routing.md#route-model-binding) becomes a `404`, `Abort(...)` its status, and other exceptions a `500` page outside debug mode.
-5. Routing, authentication (the `.dotblaze.auth` cookie), and loading the current user.
+5. Routing, session-backed authentication (the `.dotblaze.session` cookie), and loading the current user.
 6. Route middleware: the route's groups (`web`: `trim-strings`, `csrf`; or `api`), then its own (`auth`, `verified`, `throttle`, your aliases).
 7. MVC: model binding, then filters, including [form request validation](validation.md#form-request-validation) and `.Can` checks, then your controller action.
 

@@ -112,7 +112,7 @@ Route.Middleware("auth").Group(() =>
 });
 ```
 
-`Authorize("update", post)` checks the `PostPolicy` with the [Gate](authorization.md#via-controller-helpers) and ends the request with `403` when it is denied (Laravel's `$this->authorize()`). Prefer it to MVC's own `Forbid()`, which issues an authentication challenge that cookie authentication turns into a redirect.
+`Authorize("update", post)` checks the `PostPolicy` with the [Gate](authorization.md#via-controller-helpers) and ends the request with `403` when it is denied (Laravel's `$this->authorize()`). MVC's `Forbid()` also returns `403` with the session authentication scheme.
 
 <a name="action-parameters"></a>
 

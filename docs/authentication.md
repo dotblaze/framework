@@ -21,7 +21,7 @@
 
 ## Introduction
 
-DotBlaze's authentication is modelled on Laravel's session guard and Breeze, built on ASP.NET Core cookie authentication. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth`, `guest`, and `verified` middleware, "remember me" tokens, the [`Password`](passwords.md) broker, and password [hashing](hashing.md); the controllers and views are your own code. Run `dotblaze make:auth` to add a complete, tested implementation to your application: it copies the sample blog's login, registration, [password reset](passwords.md), and [email verification](verification.md) controllers, requests, views, and `routes/auth.cs`, and registers the routes in `RouteServiceProvider` (see [console](console.md#authentication-scaffolding)).
+DotBlaze's authentication is modelled on Laravel's session guard and Breeze, integrated with ASP.NET Core authentication using the `Session` scheme. It does not use ASP.NET Core Identity. The framework provides the `Auth` facade, the `auth`, `guest`, and `verified` middleware, "remember me" tokens, the [`Password`](passwords.md) broker, and password [hashing](hashing.md); the controllers and views are your own code. Run `dotblaze make:auth` to add a complete, tested implementation to your application: it copies the sample blog's login, registration, [password reset](passwords.md), and [email verification](verification.md) controllers, requests, views, and `routes/auth.cs`, and registers the routes in `RouteServiceProvider` (see [console](console.md#authentication-scaffolding)).
 
 Related pages: [Authorization](authorization.md) (Gate and policies), [Resetting Passwords](passwords.md), [Email Verification](verification.md), and [Rate Limiting](rate-limiting.md) (login throttling).
 
@@ -38,7 +38,6 @@ public class AuthConfig : ConfigFile
     {
         home = "/",
         login = "/login",
-        lifetime = 120,
         remember_days = 400,
         passwords = new { expire = 60, throttle = 60 },
         verification = new { expire = 60 },
@@ -50,14 +49,13 @@ public class AuthConfig : ConfigFile
 |---|---|---|
 | `home` | `/` | Where the `guest` middleware sends users who are already logged in. |
 | `login` | `/login` | Where the `auth` middleware sends guests. |
-| `lifetime` | `120` | Cookie lifetime in minutes. The expiry slides: it is renewed while the user is active. |
 | `remember_days` | `400` | How long the "remember me" cookie lasts. |
 | `passwords.expire`, `passwords.throttle` | `60`, `60` | Reset token lifetime (minutes) and the wait between reset emails (seconds). See [passwords](passwords.md#configuration). |
 | `verification.expire` | `60` | Lifetime of email verification links in minutes. |
 | `password_timeout` | `10800` | Seconds a [password confirmation](#password-confirmation) lasts. |
 | `model` | (auto) | Full type name of the user model, only needed if several types implement `IAuthenticatable`. |
 
-The authentication cookie is named `.dotblaze.auth`; the "remember me" cookie `.dotblaze.remember`.
+Login uses the [session driver](session.md#configuration) in `config/Session.cs`: `memory`, `redis`, `database`, or `cookie`. The session cookie defaults to `.dotblaze.session`; the "remember me" cookie is `.dotblaze.remember`. `session.lifetime` controls the sliding lifetime of both session data and login. There is no separate `.dotblaze.auth` ticket. See [session upgrading notes](session.md#authentication-and-upgrading) when migrating an existing app.
 
 <a name="the-user-model"></a>
 

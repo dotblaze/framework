@@ -9,8 +9,8 @@ namespace DotBlaze;
 /// await Session.Put("cart.count", 3);
 /// var count = await Session.Get&lt;int&gt;("cart.count");
 /// </code>
-/// The data is stored in a <see cref="Cache"/> store (<c>session.store</c> in <c>config/Session.cs</c>, default: the default
-/// cache store), so with <c>redis</c> every server shares it. It is loaded on first use and saved before the response is sent;
+/// The driver in <c>config/Session.cs</c> is memory, redis, database, or cookie (default: memory).
+/// Authentication uses the same session. It is loaded on first use and saved before the response is sent;
 /// a request that never touches the session costs nothing. Flash data for the next request stays in <c>.With(...)</c> (TempData).
 /// </summary>
 public static class Session
@@ -64,7 +64,7 @@ public static class Session
 }
 
 /// <summary>The session of the current request. Scoped.</summary>
-internal sealed class SessionManager(IHttpContextAccessor accessor, IConfiguration config, IDataProtectionProvider protection)
+internal sealed class SessionManager(IHttpContextAccessor accessor, IConfiguration config, IDataProtectionProvider protection, SessionStore store)
 {
     readonly IDataProtector protector = protection.CreateProtector("DotBlaze.Session");
     Dictionary<string, JsonElement>? data;
@@ -72,9 +72,10 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
     bool dirty, started, loaded, cookieRegistered, saved;
 
     string CookieName => config["session:cookie"] ?? ".dotblaze.session";
-    TimeSpan Lifetime => TimeSpan.FromMinutes(config.GetValue("session:lifetime", 120));
-    CacheRepository Store => Cache.Store(config["session:store"] is { Length: > 0 } store ? store : null);
-    static string Key(string id) => "session:" + id;
+    TimeSpan Lifetime => store.Lifetime;
+    bool CookieDriver => store.Driver == "cookie";
+    readonly Microsoft.AspNetCore.Authentication.Cookies.ChunkingCookieManager cookies = new();
+    sealed record CookieSession(string Id, long Expires, Dictionary<string, JsonElement> Data);
 
     HttpContext Context => accessor.HttpContext ?? throw new InvalidOperationException("The session is only available during an HTTP request.");
 
@@ -85,14 +86,22 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
     {
         if (loaded) return data!;
         loaded = true;
-        if (Context.Request.Cookies[CookieName] is { Length: > 0 } cookie && Unprotect(cookie) is { } existing
-            && await Store.Get<Dictionary<string, JsonElement>>(Key(existing)) is { } stored)
+        if (cookies.GetRequestCookie(Context, CookieName) is { Length: > 0 } cookie && Unprotect(cookie) is { } existing)
         {
-            id = existing;
-            data = stored;
-            Start();
+            if (CookieDriver)
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<CookieSession>(existing) is { } session
+                        && session.Expires > Date.UtcNow.ToUnixTimeSeconds())
+                        (id, data) = (session.Id, session.Data);
+                }
+                catch (JsonException) { }
+            }
+            else if (await store.Read(existing) is { } stored) (id, data) = (existing, stored);
         }
-        else data = [];
+        data ??= [];
+        if (id is not null) Start();
         return data;
     }
 
@@ -130,9 +139,8 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
 
     public async Task Regenerate()
     {
-        if (!Exists) return;
         var values = await Data();
-        if (id is not null) await Store.Forget(Key(id));
+        if (id is not null && !CookieDriver) await store.Delete(id);
         id = null;
         data = values;
         Changed();
@@ -142,7 +150,7 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
     {
         if (!Exists) return;
         await Data();
-        if (id is not null) await Store.Forget(Key(id));
+        if (id is not null && !CookieDriver) await store.Delete(id);
         id = null;
         data = [];
         Changed();
@@ -165,7 +173,10 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
         {
             await ServiceScope.Use(context.RequestServices, Save);
             // Sliding expiry: the cookie and the stored data last for the lifetime after the last request.
-            context.Response.Cookies.Append(CookieName, protector.Protect(id!), new CookieOptions
+            var value = CookieDriver
+                ? JsonSerializer.Serialize(new CookieSession(id!, Date.UtcNow.Add(Lifetime).ToUnixTimeSeconds(), data ?? []))
+                : id!;
+            cookies.AppendResponseCookie(context, CookieName, protector.Protect(value), new CookieOptions
             {
                 HttpOnly = true,
                 SameSite = SameSiteMode.Lax,
@@ -180,7 +191,7 @@ internal sealed class SessionManager(IHttpContextAccessor accessor, IConfigurati
     public async Task Save()
     {
         if (!started || id is null || (saved && !dirty)) return;
-        await Store.Put(Key(id), data ?? [], Lifetime);   // the first save also renews the lifetime
+        if (!CookieDriver) await store.Write(id, data ?? [], Context);   // the first save also renews the lifetime
         (dirty, saved) = (false, true);
     }
 

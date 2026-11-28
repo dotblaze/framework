@@ -47,7 +47,7 @@ public partial class Program;
 1. Loads `.env` from the application root into the process environment (existing variables are not overwritten).
 2. Runs every `ConfigFile` class (the `config/*.cs` files) and adds the result as the lowest-priority configuration source. See [Configuration](configuration.md).
 3. Registers DotBlaze's services: Data Protection, `IHttpClientFactory`, hashing, the database manager, migrator and seeder runner, the event dispatcher, the queue and worker, storage, routing, and authentication.
-4. Registers MVC with DotBlaze's conventions: views under `resources/views`, the model binder for `Model<T>` route parameters, the `FormRequest` validation filter, automatic CSRF validation, JSON settings for models, and cookie authentication.
+4. Registers MVC with DotBlaze's conventions: views under `resources/views`, the model binder for `Model<T>` route parameters, the `FormRequest` validation filter, automatic CSRF validation, JSON settings for models, and session-backed authentication.
 
 <a name="service-providers"></a>
 

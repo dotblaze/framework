@@ -207,7 +207,7 @@ Use the `Config` facade anywhere in your application. Like Laravel's `config()` 
 var name = Config.Get<string>("app.name");
 
 // With a fallback when the key is missing:
-var lifetime = Config.Get("auth.lifetime", 120);
+var lifetime = Config.Get("session.lifetime", 120);
 ```
 
 `Get<T>` converts the value to `T` (configuration values are stored as strings), and returns `default(T)` when the key is missing. The overload with a fallback infers `T` from the fallback.
@@ -262,7 +262,7 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `app.locale` | `en` | The default [locale](localization.md): translations, the culture of dates and numbers, and validation messages. |
 | `auth.login` | `/login` | Where unauthenticated users are redirected. |
 | `auth.home` | `/` | Where authenticated users are redirected by the `guest` middleware. |
-| `auth.lifetime` | `120` | Auth cookie lifetime in minutes (sliding). |
+| `session.lifetime` | `120` | Session and login lifetime in minutes (sliding). |
 | `auth.model` | the only `IAuthenticatable` class | Full type name of the user model; needed only when the app has more than one. |
 | `hashing.iterations` | `600000` | PBKDF2 iterations used by `Hash.Make`. See [Hashing](hashing.md). |
 | `database.default`, `database.connections.*` | | See [Database](database.md). |
@@ -274,7 +274,7 @@ These are the keys DotBlaze itself reads. The database, queue, and storage pages
 | `app.timezone` | UTC | The time zone [scheduled tasks](scheduling.md#timezones) are evaluated in. |
 | `app.faker_locale` | `en` | The language of [factory](models-factories.md) fake data. |
 | `app.fallback_locale`, `app.lang_path` | | See [Localization](localization.md#configuring-the-locale). |
-| `session.store`, `session.lifetime`, `session.cookie` | | See [Session](session.md#configuration). |
+| `session.driver`, `session.connection`, `session.table`, `session.prefix`, `session.cookie` | | See [Session](session.md#configuration). |
 | `auth.tokens.expiration` | (none) | Minutes after which [API tokens](api-tokens.md#token-expiration) expire. |
 | `services.*` | | Credentials of external services, e.g. [social login](socialite.md#configuration) providers (`config/Services.cs`). |
 | `app.maintenance.driver`, `app.maintenance.store` | `file` | Where the maintenance mode state lives, see below. |

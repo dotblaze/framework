@@ -7,7 +7,7 @@ internal sealed class RedisCacheConnector(RedisConnections connections) : ICache
 {
     public ICacheStore Connect(string store, IConfigurationSection config, string prefix)
     {
-        var name = config["connection"] ?? "default";
+        var name = config["connection"] is { Length: > 0 } connection ? connection : "default";
         return new RedisCacheStore(connections.Multiplexer(name), connections.Database(name), connections.Prefix(name) + prefix);
     }
 }

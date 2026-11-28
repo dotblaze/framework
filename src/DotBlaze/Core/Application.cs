@@ -1,6 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.Extensions.Configuration.Memory;
@@ -139,6 +139,7 @@ public sealed class Application
         services.AddSingleton<ScheduleRunner>();
         services.AddSingleton<MaintenanceStore>();
         services.AddSingleton<Translator>();
+        services.AddSingleton<SessionStore>();
         services.AddScoped<SessionManager>();
         services.AddSingleton<ChannelRegistry>();
         services.AddSingleton<PresenceStore>();
@@ -208,15 +209,7 @@ public sealed class Application
             o.ViewLocationExpanders.Add(new PackageViewLocationExpander());
         });
 
-        services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
-        {
-            o.Cookie.Name = ".dotblaze.auth";
-            o.LoginPath = config["auth:login"] ?? "/login";
-            o.ExpireTimeSpan = TimeSpan.FromMinutes(config.GetValue("auth:lifetime", 120));
-            o.SlidingExpiration = true;
-        });
-        services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme,
-            o => o.TimeProvider = new AuthenticationClock());
+        services.AddAuthentication("Session").AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
         services.AddAuthorization();
         services.AddSignalR();
         services.AddSingleton<IViewRenderer, ViewRenderer>();
@@ -282,18 +275,7 @@ public sealed class Application
         app.Use((context, next) => MaintenanceMiddleware.Handle(context, () => next(context)));
         app.UseRouting();
         app.UseAuthentication();
-        app.Use(async (context, next) =>
-        {
-            await context.RequestServices.GetRequiredService<AuthManager>().LoadUser(context);
-            await next(context);
-        });
         app.UseAuthorization();
         app.Use((context, next) => RouteMiddlewarePipeline.Run(context, () => next(context)));
     }
-}
-
-// Cookie authentication must observe the same per-flow clock as framework expiration checks.
-internal sealed class AuthenticationClock : TimeProvider
-{
-    public override DateTimeOffset GetUtcNow() => Date.UtcNow;
 }
