@@ -125,6 +125,30 @@ public class AiFluentTest
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task File_provider_options_preserve_Purpose_and_flow_through_Put(bool purposeFirst)
+    {
+        var app = await App();
+        await app.Run(async () =>
+        {
+            var fake = Files.Fake();
+            fake.Respond(new AiFile("f", "training.jsonl", 5, "fine-tune"));
+            var options = new Dictionary<string, object?> { ["purpose"] = "fine-tune" };
+            var document = Files.Document.FromString("hello").As("training.jsonl");
+            if (purposeFirst) document.Purpose("assistants");
+            document.WithProviderOptions(options);
+            if (!purposeFirst) document.Purpose("assistants");
+            options["purpose"] = "changed";
+            await document.Put(provider: "openai");
+            Files.AssertStored(r => r.Purpose == "assistants" && Equals(r.ProviderOptions["purpose"], "fine-tune")
+                && r.Filename == "training.jsonl" && Encoding.UTF8.GetString(r.Data) == "hello");
+            Assert.Equal("openai", Assert.Single(fake.Calls).Options!.Provider);
+            Assert.Throws<ArgumentNullException>(() => document.WithProviderOptions(null!));
+        });
+    }
+
     [Fact]
     public async Task Stores_pin_file_operations_to_their_provider_and_keep_delete_optional()
     {

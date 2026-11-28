@@ -187,6 +187,7 @@ public sealed record RankedDocument(int Index, string Document, double Score);
 
 public sealed record UploadAiFile(byte[] Data, string Filename, string Purpose = "assistants") : AiRequest<AiFile>
 {
+    public IReadOnlyDictionary<string, object?> ProviderOptions { get; init; } = new Dictionary<string, object?>();
     public override string Operation => "files";
     public override void Validate()
     {
@@ -194,6 +195,14 @@ public sealed record UploadAiFile(byte[] Data, string Filename, string Purpose =
         ArgumentOutOfRangeException.ThrowIfZero(Data.Length);
         Required(Filename, nameof(Filename));
         Required(Purpose, nameof(Purpose));
+        ArgumentNullException.ThrowIfNull(ProviderOptions);
+        foreach (var key in ProviderOptions.Keys)
+        {
+            Required(key, nameof(ProviderOptions));
+            var field = key.Split('[')[0];
+            if (field.Equals("file", StringComparison.OrdinalIgnoreCase) || field.Equals("filename", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Use the document source and As(filename) to set the uploaded file.", nameof(ProviderOptions));
+        }
     }
 }
 

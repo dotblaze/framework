@@ -1152,6 +1152,26 @@ Gemini providers support uploads (`Put`), `Get`, and `Delete` through the Gemini
 
 `Files.Document` supports `FromPath`, `FromStorage`, `FromUpload`, `FromBytes`, and `FromString`. Use `As(filename)` and `Purpose(value)` before `Put()`. Retrieve an existing file with `Files.Document.FromId(id).Get(provider: ...)`, or call `Download` / `Delete` on that reference.
 
+Pass provider-specific upload fields with `WithProviderOptions` (OpenAI, Azure, and OpenAI-compatible drivers):
+
+```csharp
+var file = await Files.Document.FromPath("training.jsonl")
+    .Purpose("fine-tune")
+    .WithProviderOptions(new Dictionary<string, object?>
+    {
+        ["expires_after"] = new Dictionary<string, object?>
+        {
+            ["anchor"] = "created_at",
+            ["seconds"] = 3600
+        }
+    })
+    .Put(provider: "openai");
+```
+
+`Purpose` remains available and defaults to `"assistants"`. An explicit `purpose` in `WithProviderOptions` overrides it regardless of method order. Each `WithProviderOptions` call replaces the previous options. For low-level requests, set `UploadAiFile.ProviderOptions`.
+
+Options are sent as multipart fields: nested objects use bracket keys (`expires_after[seconds]`), arrays use indexed keys, booleans/numbers use JSON scalar formatting, and null becomes an empty field. Empty objects/arrays are rejected rather than silently omitted. `file` and `filename` are reserved, including bracket-prefixed variants: use the source methods and `As` instead. Other fields are forwarded for the provider to validate; supported fields and values depend on its API. Gemini rejects nonempty upload options with `NotSupportedException`; uploads without options are unchanged. Provider callbacks are not supported.
+
 `store.Add(Files.Document.FromPath("manual.pdf"))` uploads and attaches a document using the store's provider. Removing a file from a store does not delete the upload unless you pass `deleteFile: true`.
 
 Store and uploaded-file instances retain their provider for subsequent operations. When starting from a remote ID, supply the provider/account that created it.

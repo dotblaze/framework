@@ -92,7 +92,7 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         GenerateEmbeddings { ContentInputs: not null } => throw new NotSupportedException("Multimodal embeddings require the Gemini driver or a custom generator."),
         GenerateEmbeddings r => Post("embeddings", new { model, input = r.Inputs, dimensions = r.Dimensions, encoding_format = "float" }),
         RerankDocuments r => Post("rerank", new { model, query = r.Query, documents = r.Documents, top_n = r.Top }),
-        UploadAiFile r => Multipart("files", r.Data, r.Filename, new() { ["purpose"] = r.Purpose }),
+        UploadAiFile r => Upload(r),
         GetAiFile r => new(HttpMethod.Get, "files/" + Id(r.Id)),
         DownloadAiFile r => new(HttpMethod.Get, "files/" + Id(r.Id) + "/content"),
         DeleteAiFile r => new(HttpMethod.Delete, "files/" + Id(r.Id)),
@@ -125,6 +125,40 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
             content.Add(bytes, "image[]", Path.GetFileName(image.Name ?? "image" + extension));
         }
         return new(HttpMethod.Post, "images/edits") { Content = content };
+    }
+
+    static HttpRequestMessage Upload(UploadAiFile request)
+    {
+        var fields = new Dictionary<string, string?>();
+        if (!request.ProviderOptions.ContainsKey("purpose")) fields["purpose"] = request.Purpose;
+        foreach (var (key, value) in request.ProviderOptions)
+            AddField(key, JsonSerializer.SerializeToElement(value));
+        return Multipart("files", request.Data, request.Filename, fields);
+
+        void AddField(string key, JsonElement value)
+        {
+            switch (value.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (!value.EnumerateObject().Any()) throw new ArgumentException($"Upload option '{key}' cannot be an empty object.");
+                    foreach (var property in value.EnumerateObject()) AddField($"{key}[{property.Name}]", property.Value);
+                    break;
+                case JsonValueKind.Array:
+                    if (value.GetArrayLength() == 0) throw new ArgumentException($"Upload option '{key}' cannot be an empty array.");
+                    var index = 0;
+                    foreach (var item in value.EnumerateArray()) AddField($"{key}[{index++}]", item);
+                    break;
+                case JsonValueKind.Null:
+                    fields[key] = "";
+                    break;
+                case JsonValueKind.String:
+                    fields[key] = value.GetString();
+                    break;
+                default:
+                    fields[key] = value.GetRawText();
+                    break;
+            }
+        }
     }
 
     static HttpRequestMessage Multipart(string path, byte[] bytes, string filename, Dictionary<string, string?> fields)

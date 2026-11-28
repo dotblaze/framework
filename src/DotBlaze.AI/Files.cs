@@ -70,13 +70,21 @@ public sealed class PendingFile
     readonly BinarySource source;
     string filename;
     string purpose = "assistants";
+    IReadOnlyDictionary<string, object?> providerOptions = new Dictionary<string, object?>();
     internal PendingFile(BinarySource source) { this.source = source; filename = source.Filename; }
     public PendingFile As(string name) { filename = name; return this; }
     public PendingFile Purpose(string value) { purpose = value; return this; }
+    public PendingFile WithProviderOptions(IReadOnlyDictionary<string, object?> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        providerOptions = new Dictionary<string, object?>(options);
+        return this;
+    }
     public async Task<DataContent> ToContent(string mediaType, CancellationToken cancellationToken = default) =>
         new(await source.Read(cancellationToken), mediaType) { Name = filename };
     public async Task<StoredFile> Put(string? provider = null, CancellationToken cancellationToken = default) =>
-        new(await Ai.Generate(new UploadAiFile(await source.Read(cancellationToken), filename, purpose), new(provider), cancellationToken));
+        new(await Ai.Generate(new UploadAiFile(await source.Read(cancellationToken), filename, purpose)
+            { ProviderOptions = providerOptions }, new(provider), cancellationToken));
 }
 
 public sealed class FileReference(string id)

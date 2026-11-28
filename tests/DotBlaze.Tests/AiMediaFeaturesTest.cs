@@ -120,6 +120,83 @@ public partial class AiProviderTest
     }
 
     [Fact]
+    public async Task File_provider_options_override_purpose_and_encode_nested_multipart_fields()
+    {
+        using var http = new HttpStub(_ => Json("""{"id":"f","filename":"notes.txt","bytes":5,"purpose":"fine-tune"}"""));
+        var ai = Manager(http);
+        await ai.Generate(new UploadAiFile(Encoding.UTF8.GetBytes("hello"), "notes.txt")
+        {
+            ProviderOptions = new Dictionary<string, object?>
+            {
+                ["purpose"] = "fine-tune",
+                ["expires_after"] = new Dictionary<string, object?> { ["anchor"] = "created_at", ["seconds"] = 3600 },
+                ["tags"] = new[] { "one", "two" }, ["enabled"] = true, ["weight"] = 1.5m, ["optional"] = null,
+            },
+        });
+        var body = Assert.Single(http.Requests).Body;
+        Assert.Contains("name=purpose\r\n\r\nfine-tune", body);
+        Assert.DoesNotContain("assistants", body);
+        Assert.Contains("name=\"expires_after[anchor]\"\r\n\r\ncreated_at", body);
+        Assert.Contains("name=\"expires_after[seconds]\"\r\n\r\n3600", body);
+        Assert.Contains("name=\"tags[1]\"\r\n\r\ntwo", body);
+        Assert.Contains("name=enabled\r\n\r\ntrue", body);
+        Assert.Contains("name=weight\r\n\r\n1.5", body);
+        Assert.Contains("name=optional\r\n\r\n\r\n", body);
+        Assert.Contains("filename=notes.txt", body);
+        Assert.Contains("\r\n\r\nhello\r\n", body);
+
+        await ai.Generate(new UploadAiFile([1], "notes.txt", "fine-tune"));
+        Assert.Contains("name=purpose\r\n\r\nfine-tune", http.Requests[1].Body);
+        await ai.Generate(new UploadAiFile([1], "notes.txt"));
+        Assert.Contains("name=purpose\r\n\r\nassistants", http.Requests[2].Body);
+    }
+
+    [Theory]
+    [InlineData("file")]
+    [InlineData("File")]
+    [InlineData("file[content]")]
+    [InlineData("filename")]
+    [InlineData("")]
+    public async Task File_provider_options_cannot_replace_the_file(string key)
+    {
+        using var http = new HttpStub(_ => throw new InvalidOperationException("Must not send."));
+        await Assert.ThrowsAsync<ArgumentException>(() => Manager(http).Generate(new UploadAiFile([1], "notes.txt")
+        {
+            ProviderOptions = new Dictionary<string, object?> { [key] = "replacement" },
+        }));
+        Assert.Empty(http.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_structured_file_options_are_rejected_instead_of_dropped(bool array)
+    {
+        using var http = new HttpStub(_ => throw new InvalidOperationException("Must not send."));
+        await Assert.ThrowsAsync<ArgumentException>(() => Manager(http).Generate(new UploadAiFile([1], "notes.txt")
+        {
+            ProviderOptions = new Dictionary<string, object?> { ["empty"] = array ? Array.Empty<string>() : new Dictionary<string, object?>() },
+        }));
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task Gemini_rejects_file_provider_options_before_sending()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ai:default"] = "google", ["ai:providers:google:driver"] = "gemini", ["ai:providers:google:key"] = "secret",
+        }).Build();
+        using var http = new HttpStub(_ => throw new InvalidOperationException("Must not send."));
+        using var services = new ServiceCollection().BuildServiceProvider();
+        await Assert.ThrowsAsync<NotSupportedException>(() => new AiManager(config, http, services).Generate(new UploadAiFile([1], "notes.txt")
+        {
+            ProviderOptions = new Dictionary<string, object?> { ["purpose"] = "fine-tune" },
+        }));
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
     public async Task Embedding_cache_keys_include_input_model_dimensions_and_never_charge_cached_usage()
     {
         using var services = new ServiceCollection().AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())

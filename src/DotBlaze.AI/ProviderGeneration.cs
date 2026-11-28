@@ -164,6 +164,8 @@ internal static class GeminiStorage
 
     static HttpRequestMessage Upload(UploadAiFile request)
     {
+        if (request.ProviderOptions.Count > 0)
+            throw new NotSupportedException("Provider options for Gemini file uploads are not supported.");
         var metadata = JsonContent.Create(new { file = new { display_name = Path.GetFileName(request.Filename) } });
         var bytes = new ByteArrayContent(request.Data);
         bytes.Headers.ContentType = new MediaTypeHeaderValue(MediaType(request.Filename));
