@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Feature Comparison](#feature-comparison)
+- [AI SDK Comparison](#ai-sdk-comparison)
 - [Only in DotBlaze](#only-in-dotblaze)
 - [Complete Translation Example](#complete-translation-example)
 
@@ -105,6 +106,37 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Telescope](telescope.md) | `/telescope`, `Telescope::filter(...)` | `/telescope`, `Telescope.Filter(...)` (`DotBlaze.Telescope`) |
 | [Pulse](pulse.md) | `php artisan pulse:check`, `/pulse` | `dotblaze pulse:check`, `/pulse` (`DotBlaze.Pulse`) |
 | Scout (full-text search) | `Post::search('term')` | **Not Yet** |
+
+<a name="ai-sdk-comparison"></a>
+
+## AI SDK Comparison
+
+`DotBlaze.AI` follows the Laravel AI SDK's concepts with C# types and asynchronous APIs. Provider/model support varies: this is an API correspondence, not a claim that every provider supports every operation. See the [provider matrix](ai-sdk.md#providers) for details.
+
+| Feature | Laravel AI SDK | DotBlaze |
+|---|---|---|
+| [Named agents](ai-sdk.md#agents) | `SalesCoach::make()->prompt('...')` | `await SalesCoach.Make().Prompt("...")` |
+| [Agent configuration](ai-sdk.md#agent-configuration) | Provider, model, temperature, token/step limits, timeout, cheapest/smartest attributes | `[Provider]`, `[Model]`, `[Temperature]`, `[MaxTokens]`, `[MaxSteps]`, `[Timeout]`, `[UseCheapestModel]`, `[UseSmartestModel]` |
+| [Conversations](ai-sdk.md#conversations) | Remember and continue conversations | `ForUser(...)`, `Continue(...)`, owner-scoped listing, pagination, and deletion |
+| [Structured output](ai-sdk.md#structured-output) | Agent output schemas | `Structured<T>()`, JSON Schema and recursive data-annotation validation |
+| [Classification](ai-sdk.md#structured-output) | Boolean, choice, and score questions | `Classification.Of(...).Boolean(...)`, `.Choice(...)`, `.Score(...)`, plus label classification |
+| [Tools and MCP clients](ai-sdk.md#tools) | Agent tools and external MCP tools | `Tools()`, `AIFunctionFactory.Create(...)`, MCP `AIFunction` integration |
+| [Provider-hosted tools](ai-sdk.md#provider-tools) | Web search, web fetch, file search | `HostedWebSearchTool`, `HostedWebFetchTool`, `HostedFileSearchTool`; also hosted code execution where supported |
+| [Similarity search](ai-sdk.md#similarity-search-tool) | `SimilaritySearch::usingModel(...)` | `SimilaritySearch.UsingModel<T>(...)`, `.UsingTable(...)`, or a custom search function |
+| [Database vector search](ai-sdk.md#vector-search) | `whereVectorSimilarTo(...)` with pgvector | `WhereVectorSimilarTo(...)`, vector distance selection/ordering, pgvector columns/indexes |
+| [Middleware](ai-sdk.md#agent-middleware) | Agent prompt middleware | `Middleware()` with `DelegatingChatClient` wrappers |
+| [Streaming](ai-sdk.md#streaming) | Streamed responses and Vercel data protocol | `Stream(...)`, `UsingVercelDataProtocol()`, `UsingAgentUserInteractionProtocol()` |
+| [Images](ai-sdk.md#generation) | `Image::of(...)->generate()` | `Image.Of(...).Generate()`, including reference-image edits |
+| [Audio and transcription](ai-sdk.md#generation) | Speech generation and transcription | `Audio.Of(...)`, `Transcription.FromStorage(...)`, speaker diarization |
+| [Embeddings and reranking](ai-sdk.md#generation) | Embeddings, caching, reranking | `Embeddings.For(...)`, `.Cache(...)`, multimodal inputs, `Reranking.Of(...)` |
+| [Files and vector stores](ai-sdk.md#files) | Uploaded documents and hosted retrieval stores | `Files.Document.FromPath(...).Put()`, `Stores.Create(...)`, metadata-filtered search |
+| [Queue and broadcast](ai-sdk.md#queues) | Queue/broadcast agent responses | `Queue(...)`, `BroadcastOnQueue(...)`, `QueueStructured<T>(...)`, `QueueClassify(...)` |
+| [Completion callbacks](ai-sdk.md#queues) | `then(...)` / `catch(...)` | Stream callbacks; serializable queue handler classes with `Then<THandler>()` / `Catch<THandler>()` |
+| [Lifecycle events](ai-sdk.md#events) | Prompt, tool, and generation events | `Event.Listen<AgentPrompted>(...)`, tool events, generation events |
+| [Fakes](ai-sdk.md#testing) | Agent and generation fakes | `SalesCoach.Fake(...)`, per-feature fakes, prompt/generation assertions |
+| [Generators](console.md) | `make:agent`, `make:tool` | `dotblaze make:agent`, `dotblaze make:tool` |
+
+Additional capabilities documented in DotBlaze include estimated context-token budgets with optional summarization, provider-specific reasoning controls, and OpenAI remote history/background polling and stream resumption through `Ai.Chat()`. These do not imply identical Laravel APIs. Queue callbacks use handler classes rather than serialized closures; classification probabilities are model estimates, not calibrated confidence. The planned MCP server package is separate from the external MCP tools already usable by agents.
 
 <a name="only-in-dotblaze"></a>
 

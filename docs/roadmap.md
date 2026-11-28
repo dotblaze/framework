@@ -1,7 +1,6 @@
 # Roadmap
 
 - [Planned](#planned)
-- [Implemented](#implemented)
 - [Known Gaps](#known-gaps)
 - [Using Available APIs Today](#using-available-apis-today)
 
@@ -15,21 +14,6 @@
     - Model Context Protocol servers over HTTP and local stdio, exposing tools, resources, resource templates, and prompts.
     - JSON Schema input/output definitions, argument validation, dependency injection, authentication/authorization, and streaming responses.
     - Client connections to external MCP servers, CLI generators, MCP Inspector integration, and testing helpers.
-
-<a name="implemented"></a>
-
-## Implemented
-
-- [x] **[AI SDK package](ai-sdk.md).** `DotBlaze.AI`, using [laravel/ai](https://github.com/laravel/ai) as the feature reference.
-    - Laravel-style named agents, fluent feature builders, and per-feature fakes; see the [API correspondence](ai-sdk.md#laravel-style-api).
-    - Multi-provider agents, database conversations, structured output, .NET/MCP tools, and streaming.
-    - Images, speech/transcription, embeddings, Cohere reranking, chat-based classification, files, and vector stores.
-    - Queue/broadcast integration, transient-error failover, usage events, and strict testing fakes.
-    - Prompt/queue attachments, bounded conversation context, owner-scoped pagination/deletion, agent middleware, and Vercel/AG-UI output streams.
-    - Provider-hosted search/code tools, image edits, speaker transcripts, cached/multimodal embeddings, Gemini media, metadata-filtered retrieval, and `make:agent`/`make:tool`.
-    - Agent configuration attributes (provider/failover, model, cheapest/smartest tiers, temperature, tokens, steps, timeout), lifecycle events, stream and queue `Then`/`Catch`, probability classification, Anthropic prompt caching and `pause_turn` resumption, and cost estimates.
-    - Azure OpenAI, xAI, Groq, Mistral, DeepSeek, OpenRouter, Ollama, ElevenLabs, Jina, and Voyage AI drivers, Cohere embeddings, and Gemini files/file search stores.
-    - See the [provider matrix](ai-sdk.md#providers) for built-in connections and .NET adapter support.
 
 <a name="known-gaps"></a>
 
