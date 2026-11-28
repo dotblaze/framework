@@ -94,7 +94,7 @@ Create a class library that references DotBlaze and the ASP.NET Core shared fram
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="DotBlaze" Version="1.0.0" />
+    <PackageReference Include="DotBlaze" Version="1.1.0" />
   </ItemGroup>
 
 </Project>
