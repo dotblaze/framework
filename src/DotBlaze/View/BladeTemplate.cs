@@ -474,7 +474,7 @@ public sealed class BladeTemplate
     {
         static readonly HashSet<string> Unsupported =
         [
-            "php", "include", "includeIf", "includeWhen", "includeUnless", "extends", "section", "yield", "push", "prepend", "stack",
+            "csharp", "php", "include", "includeIf", "includeWhen", "includeUnless", "extends", "section", "yield", "push", "prepend", "stack",
             "once", "for", "while", "switch", "csrf", "method", "json", "class", "style", "can", "cannot", "auth", "guest", "env",
             "production", "error", "lang", "choice", "checked", "selected", "disabled", "readonly", "required",
         ];

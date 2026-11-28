@@ -32,6 +32,8 @@ public class BladeCompilerTest
     [InlineData("<div @class('p-4', (\"font-bold\", on))>", "<div class=\"@(Blade.Class(\"p-4\", (\"font-bold\", on)))\">")]
     [InlineData("@json(Model)", "@(Blade.Json(Model))")]
     [InlineData("@lang('Posts')", "@(global::DotBlaze.Support.Functions.__(\"Posts\"))")]
+    [InlineData("@csharp(var x = 1)", "@{ var x = 1; }")]
+    [InlineData("@csharp var s = @\"a\"; @endcsharp", "@{ var s = @\"a\"; }")]
     [InlineData("@php(var x = 1)", "@{ var x = 1; }")]
     [InlineData("@php var s = @\"a\"; @endphp", "@{ var s = @\"a\"; }")]
     [InlineData("@verbatim {{ x }} @if @endverbatim", " {{ x }} @@if ")]
@@ -83,6 +85,7 @@ public class BladeCompilerTest
 
     [Theory]
     [InlineData("@if (a)\nx", 1, "@if is never closed (expected @endif).")]
+    [InlineData("@csharp\nvar x = 1;", 1, "@csharp is never closed (expected @endcsharp).")]
     [InlineData("x\n@endif", 2, "@endif without an open @if.")]
     [InlineData("@if (a)\n@foreach (var x in y)\n@endif", 3, "@endif found, but @foreach (line 2) is still open.")]
     [InlineData("@foreach ($users as $user)@endforeach", 1, "@foreach needs \"declaration in items\". Use C# syntax: @foreach (var user in users).")]

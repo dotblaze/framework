@@ -411,15 +411,17 @@ An included view gets the current view's model. Pass a second argument to give i
 
 ### Raw C#
 
-`@php` runs C# statements (the name is Blade's; the code is C#):
+`@csharp` runs C# statements:
 
 ```html
-@php
+@csharp
     var total = Model.Items.Sum(i => i.Price);
-@endphp
+@endcsharp
 
-@php(var counter = 1)
+@csharp(var counter = 1)
 ```
+
+Blade's `@php` … `@endphp` still works as another name for the same directive, so views written with Laravel habits compile unchanged.
 
 <a name="comments"></a>
 
@@ -577,7 +579,7 @@ Push content from a view, partial, or component to a named stack, and render the
 | `@csrf`, `@method('PUT')` | `Csrf()`, `Method("PUT")` |
 | `@json(x)`, `@class(...)`, `@style(...)`, `@checked(c)`, ... | DotBlaze helpers |
 | `@lang('key')`, `@choice('key', n)` | `__("key")`, `TransChoice("key", n)` |
-| `@php` … `@endphp`, `@php(stmt)` | `@{ … }` |
+| `@csharp` … `@endcsharp`, `@csharp(stmt)` (or Blade's `@php`) | `@{ … }` |
 | `@verbatim` … `@endverbatim`, `@{{ x }}`, `@@` | literal text |
 | `{{-- comment --}}` | removed |
 | `@model`, `@using`, `@inject`, `@inherits` | unchanged (Razor directives) |
@@ -598,7 +600,7 @@ string text = template.RenderText(new { user, order });    // plain text: nothin
 
 For mail, `new MailMessage().Template(body, data, subject: ...)` does both; see [templates from the database](mail.md#templates-from-the-database).
 
-String templates run in a **sandbox**. Unlike a Blade view, whose expressions are C#, a string template can only read the data you pass it: no method calls, no `new`, no types, no `@php`. So it is safe to let users write them; the worst a template can do is show data you gave it, or fail. Within that data:
+String templates run in a **sandbox**. Unlike a Blade view, whose expressions are C#, a string template can only read the data you pass it: no method calls, no `new`, no types, no `@csharp`. So it is safe to let users write them; the worst a template can do is show data you gave it, or fail. Within that data:
 
 - Properties marked `[Hidden]` (such as a model's password) cannot be read.
 - Values such as `Type`, `Assembly`, delegates, `Task`, `Stream`, and `IServiceProvider` cannot be reached.
@@ -703,6 +705,7 @@ Compiling catches syntax errors. Rendering catches mistakes that depend on the d
 
 - Expressions are C#: `Model.Title`, not `$post->title`; `@foreach (var p in posts)`, not `@foreach ($posts as $p)`. The view's data is its model (`@model Post`), not an array of variables.
 - `@include` passes a model, not an array that is merged with the parent's variables.
+- Raw code blocks are [`@csharp` … `@endcsharp`](#raw-csharp); Blade's `@php` … `@endphp` is accepted as another name.
 - `@auth` and `@guest` do not take a guard name, and `@parent`, `@each`, `@aware`, `@props`, `@pushOnce`, `@hasSection`, `@sectionMissing`, `@dd`, and `@dump` are not available. `@inject` is Razor's form: `@inject IMetrics Metrics`.
 - Views are compiled at build time instead of on first use, so syntax errors surface when you build.
 - Custom directives (`Blade::directive`) are not supported. Write a helper method or a [component](views.md#components) instead.
