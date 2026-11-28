@@ -89,6 +89,28 @@ To seed a test user (`test@example.com`, password `password`), run the seeder th
 dotblaze db:seed
 ```
 
+<a name="hot-reload"></a>
+
+### Hot Reload
+
+For local development, start the server with .NET's built-in file watcher and hot reload:
+
+```shell
+dotblaze serve --watch
+# Without the DotBlaze CLI:
+dotnet watch run
+```
+
+`dotblaze serve` and `dotnet run` without watch still run normally, without watching for changes. Extra arguments are preserved, for example:
+
+```shell
+dotblaze serve --watch -- --urls http://localhost:5050
+```
+
+Save a C# file and .NET applies supported edits to the running app. Changes that cannot be hot-reloaded may prompt for a restart; follow the watch output. Blade files (`resources/views/**/*.blade.html`) are also watch inputs and pass through the Blade/Razor build pipeline. This does not guarantee every view edit can be applied without restarting. Stop watching with `Ctrl+C`.
+
+The .NET SDK is required. Watch mode is for development, not production. It does not run your frontend build: rebuild CSS/JavaScript separately with `npm run build` (or the frontend watcher configured in your project). Changes to startup configuration or `.env` may require a manual restart.
+
 <a name="initial-configuration"></a>
 
 ## Initial Configuration

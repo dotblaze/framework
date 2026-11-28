@@ -48,7 +48,7 @@ internal static partial class Cli
             return 1;
         }
 
-        if (args[0] == "serve") return await Run(project.Directory, ["run", "--project", project.Path, .. args[1..]]);
+        if (args[0] == "serve") return await Run(project.Directory, ServeArguments(project.Path, args[1..]));
 
         if (Generators.All.TryGetValue(args[0], out var builtIn))
             return builtIn.Run(project, args[1..], output, error);
@@ -59,11 +59,19 @@ internal static partial class Cli
             // After the app's list, whose ungrouped commands come first.
             output.WriteLine(" dotblaze");
             output.WriteLine($"  {"new",-20} Create a new application");
-            output.WriteLine($"  {"serve",-20} Run the web server");
+            output.WriteLine($"  {"serve",-20} Run the web server (--watch for hot reload)");
             output.WriteLine(" make");
             foreach (var (name, generator) in Generators.All) output.WriteLine($"  {name,-20} {generator.Description}");
         }
         return code;
+    }
+
+    internal static string[] ServeArguments(string project, string[] args)
+    {
+        var separator = Array.IndexOf(args, "--");
+        var watch = Array.IndexOf(args, "--watch", 0, separator < 0 ? args.Length : separator);
+        if (watch < 0) return ["run", "--project", project, .. args];
+        return ["watch", "--project", project, "run", .. args.Take(watch), .. args.Skip(watch + 1)];
     }
 
     const string Help = """
@@ -72,6 +80,7 @@ internal static partial class Cli
         Usage:
           dotblaze new <Name>          Create a new application
           dotblaze serve               Run the web server (dotnet run)
+          dotblaze serve --watch       Run with hot reload (dotnet watch run)
           dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators
           dotblaze <command> [args]    Run an application command, e.g. migrate, queue:work, route:list
         """;

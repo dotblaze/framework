@@ -61,6 +61,28 @@ public sealed class TempApp : IDisposable
 public class GeneratorTest
 {
     [Fact]
+    public void Serve_watch_uses_dotnet_watch_and_preserves_forwarded_arguments()
+    {
+        const string project = "app with spaces/Blog.csproj";
+        Assert.Equal(["run", "--project", project], Cli.ServeArguments(project, []));
+        Assert.Equal(["watch", "--project", project, "run"], Cli.ServeArguments(project, ["--watch"]));
+        Assert.Equal(["run", "--project", project, "--urls", "http://localhost:5050"],
+            Cli.ServeArguments(project, ["--urls", "http://localhost:5050"]));
+        Assert.Equal(["watch", "--project", project, "run", "--no-launch-profile", "--", "--urls", "http://localhost:5050"],
+            Cli.ServeArguments(project, ["--no-launch-profile", "--watch", "--", "--urls", "http://localhost:5050"]));
+        Assert.Equal(["run", "--project", project, "--", "--watch"], Cli.ServeArguments(project, ["--", "--watch"]));
+        Assert.Equal(["watch", "--project", project, "run", "--", "--watch"], Cli.ServeArguments(project, ["--watch", "--", "--watch"]));
+    }
+
+    [Fact]
+    public async Task Help_documents_hot_reload()
+    {
+        var output = new StringWriter();
+        Assert.Equal(0, await Cli.Execute(["--help"], Path.GetTempPath(), output, TextWriter.Null));
+        Assert.Contains("dotblaze serve --watch", output.ToString());
+    }
+
+    [Fact]
     public void New_apps_get_an_env_file_with_a_fresh_app_key()
     {
         using var app = new TempApp();
