@@ -13,7 +13,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
         new Client(http, provider, configuration, model);
 
     sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model)
-        : HttpChatClient(http, provider, config, "gemini", "gemini-2.5-flash", model)
+        : HttpChatClient(http, provider, config, "gemini", "gemini-3.5-flash", model)
     {
         const string SignatureKey = "dotblaze.gemini.thoughtSignature";
         const string CallIdKey = "dotblaze.gemini.callId";

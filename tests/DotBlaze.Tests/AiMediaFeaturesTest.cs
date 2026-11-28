@@ -183,4 +183,34 @@ public partial class AiProviderTest
         await Assert.ThrowsAsync<NotSupportedException>(() => ai.Generate(new GenerateSpeech("bad mp3")));
         Assert.Equal(4, http.Requests.Count);
     }
+
+    [Fact]
+    public async Task Gemini_speech_accepts_WAV_from_newer_TTS_models()
+    {
+        // RIFF/WAVE with 16-bit mono PCM, followed by a provenance chunk like Gemini's C2PA block.
+        static byte[] Wave()
+        {
+            using var stream = new MemoryStream();
+            using var w = new BinaryWriter(stream);
+            w.Write("RIFF"u8); w.Write(0); w.Write("WAVE"u8);
+            w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(24000); w.Write(48000); w.Write((short)2); w.Write((short)16);
+            w.Write("data"u8); w.Write(4); w.Write(new byte[] { 1, 2, 3, 4 });
+            w.Write("C2PA"u8); w.Write(3); w.Write(new byte[] { 9, 9, 9, 0 });
+            return stream.ToArray();
+        }
+        var wave = Wave();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ai:default"] = "google", ["ai:providers:google:driver"] = "gemini", ["ai:providers:google:key"] = "secret",
+        }).Build();
+        var mime = "audio/wav";
+        using var http = new HttpStub(_ => Json($$$"""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"mimeType":"{{{mime}}}","data":"{{{Convert.ToBase64String(wave)}}}"}}]}}]}"""));
+        var ai = new AiManager(config, http, new ServiceCollection().BuildServiceProvider());
+        Assert.Equal(wave, (await ai.Generate(new GenerateSpeech("hi", Voice: "Kore", Format: "wav"))).Value);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, (await ai.Generate(new GenerateSpeech("hi", Voice: "Kore", Format: "pcm"))).Value);
+        wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVE"u8];
+        await Assert.ThrowsAsync<JsonException>(() => ai.Generate(new GenerateSpeech("hi", Voice: "Kore", Format: "wav")));
+        mime = "audio/mpeg";
+        await Assert.ThrowsAsync<NotSupportedException>(() => ai.Generate(new GenerateSpeech("hi", Voice: "Kore", Format: "wav")));
+    }
 }

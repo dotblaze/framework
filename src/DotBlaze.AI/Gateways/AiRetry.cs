@@ -49,7 +49,7 @@ internal sealed record AiRetry(int Times, TimeSpan Delay, TimeSpan MaxDelay)
                 }
             }
             if (response.IsSuccessStatusCode || attempt >= Times || !Retryable(response.StatusCode, sideEffects)
-                || Wait(response, attempt) is not { } delay)
+                || await Wait(response, attempt, cancellationToken) is not { } delay)
                 return response;
             response.Dispose();
             await Task.Delay(delay, cancellationToken);
@@ -60,11 +60,32 @@ internal sealed record AiRetry(int Times, TimeSpan Delay, TimeSpan MaxDelay)
         ? status == HttpStatusCode.TooManyRequests
         : (int)status is 408 or 429 or 500 or 502 or 503 or 504 or 529;
 
-    /// <summary>The provider's requested wait, or exponential backoff. Null when the provider asks for longer than <see cref="MaxDelay"/>.</summary>
-    internal TimeSpan? Wait(HttpResponseMessage response, int attempt)
+    /// <summary>
+    /// The provider's requested wait (Retry-After, retry-after-ms, or Google's RetryInfo), or exponential backoff.
+    /// Null when the provider asks for longer than <see cref="MaxDelay"/>.
+    /// </summary>
+    internal async Task<TimeSpan?> Wait(HttpResponseMessage response, int attempt, CancellationToken cancellationToken)
     {
-        if (RetryAfter(response) is not { } requested) return Backoff(attempt);
+        if ((RetryAfter(response) ?? await BodyRetryDelay(response, cancellationToken)) is not { } requested) return Backoff(attempt);
         return requested <= MaxDelay ? requested : null;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex retryDelay =
+        new("\"retryDelay\"\\s*:\\s*\"(\\d+(?:\\.\\d+)?)s\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Google APIs send the wait as a google.rpc.RetryInfo detail in the error body (for example "retryDelay": "9219s" once a daily
+    /// quota is spent) rather than a Retry-After header. The body is buffered so the caller can still read the error afterwards.
+    /// </summary>
+    static async Task<TimeSpan?> BodyRetryDelay(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await response.Content.LoadIntoBufferAsync(64 * 1024, cancellationToken);
+            var match = retryDelay.Match(await response.Content.ReadAsStringAsync(cancellationToken));
+            return match.Success ? TimeSpan.FromSeconds(double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)) : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or IOException) { return null; }
     }
 
     TimeSpan Backoff(int attempt)

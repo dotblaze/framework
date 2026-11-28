@@ -38,9 +38,11 @@ internal static class AiProviders
             new Dictionary<string, string> { ["text"] = "claude-sonnet-4-5" }, "claude-haiku-5-5", "claude-opus-5-5"),
         new AiDriver("gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta/", "x-goog-api-key", true, new Dictionary<string, string>
         {
-            ["text"] = "gemini-2.5-flash", ["images"] = "gemini-2.5-flash-image", ["audio"] = "gemini-2.5-flash-preview-tts",
-            ["transcription"] = "gemini-2.5-flash", ["embeddings"] = "gemini-embedding-2",
-        }, "gemini-2.5-flash-lite", "gemini-2.5-pro"),
+            // Google closed gemini-2.5-flash/-lite/-pro to new users. gemini-2.5-flash-preview-tts intermittently
+            // finishes with OTHER and no audio; gemini-3.8-flash-tts is GA and returns WAV.
+            ["text"] = "gemini-3.5-flash", ["images"] = "gemini-2.5-flash-image", ["audio"] = "gemini-3.8-flash-tts",
+            ["transcription"] = "gemini-3.5-flash", ["embeddings"] = "gemini-embedding-2",
+        }, "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"),
         new AiDriver("openai-compatible", "chat-completions", null, "bearer", false, none),
         // Azure OpenAI v1 API: model names are deployment names, so none are assumed.
         new AiDriver("azure", "chat-completions", null, "api-key", true, none),
