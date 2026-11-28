@@ -16,6 +16,10 @@
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="Bogus" Version="35.6.5" />
+    <PackageReference Include="AnyAscii" Version="0.3.3" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="AngleSharp" Version="1.11.0" />
+    <PackageReference Include="Humanizer.Core" Version="3.0.10" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
     <InternalsVisibleTo Include="DotBlaze.Testing" />
     <!-- First-party monitoring packages, versioned and released together with DotBlaze. -->

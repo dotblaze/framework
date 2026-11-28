@@ -79,7 +79,7 @@ The helpers live in the `DotBlaze.Support` namespace, which the template imports
 
 #### `Str.Slug()`
 
-Generates a URL-friendly "slug" from a string. Accents are removed, letters are lowercased, and every run of other characters becomes the separator:
+Generates a URL-friendly slug using transliteration, lowercase letters and normalized separators. Punctuation is removed; whitespace becomes the separator. `language: null` preserves non-ASCII letters. The default dictionary expands `@` to `at`; provide a dictionary to customize substitutions.
 
 ```csharp
 Str.Slug("Hello World!");           // "hello-world"
@@ -92,7 +92,7 @@ Str.Slug("Hello World", '_');       // "hello_world"
 
 #### `Str.Limit()`
 
-Truncates a string to the given length and appends an ending (default `...`) when it was cut:
+Truncates a string to the given display width (default 100) and appends an ending (default `...`) when it was cut. Surrogate pairs remain intact. Pass `preserveWords: true` to avoid cutting the final word. Negative limits throw; zero returns only the ending for nonempty input.
 
 ```csharp
 Str.Limit("Hello world", 5);        // "Hello..."
@@ -126,11 +126,16 @@ var id = Str.Uuid();   // "e3c2b7a0-..."
 
 #### `Str.OrderedUuid()`
 
-Generates a time-ordered (version 7) UUID, so ids created later sort after earlier ones; database indexes like that better than random UUIDs:
+Generates a timestamp-first version 4 COMB UUID, matching Laravel's ordered UUID layout. The prefix stores time in 10-microsecond units. IDs within the same timestamp have random ordering; clock rollback can also affect ordering.
 
 ```csharp
-var id = Str.OrderedUuid();   // "019a7c3e-..."
+var ordered = Str.OrderedUuid();
+var version7 = Str.Uuid7();
+var dated = Str.Uuid7(DateTimeOffset.UtcNow);
+Str.IsUuid(version7, version: 7); // true
 ```
+
+**Migration:** `OrderedUuid()` previously returned UUID v7. Use `Uuid7()` to retain that format. Existing stored identifiers are not modified.
 
 <a name="method-str-ulid"></a>
 
@@ -160,7 +165,9 @@ Str.Headline("hello_world");           // "Hello World"
 
 #### `Str.Before()`, `Str.After()`, and `Str.Between()`
 
-Extract text around the first matching delimiters. Matching is ordinal and case-sensitive. Empty or missing delimiters return the original string; `Between` requires both delimiters, with the closing delimiter after the opening one:
+Matching is ordinal and case-sensitive. `Before` / `After` use the first delimiter; `BeforeLast` / `AfterLast` use the last. `Between` applies `After` then `BeforeLast`; `BetweenFirst` applies `After` then `Before`. Each extraction leaves its input unchanged when its delimiter is missing or empty.
+
+**Migration:** `Between("[a][b]", "[", "]")` now returns `"a][b"` like Laravel, rather than `"a"`; use `BetweenFirst` for the first pair. A missing closing delimiter now retains the text after the opening delimiter, e.g. `Between("[open", "[", "]")` returns `"open"`.
 
 ```csharp
 Str.Before("name@example.test", "@");  // "name"
@@ -195,7 +202,9 @@ Str.Mask("123456789", "*", -4);          // "12345****"
 
 #### `Str.Plural()` and `Str.Singular()`
 
-Apply the framework's existing simple English naming rules, preserving the original stem's case. These handle suffixes such as `y` / `ies`, `box` / `boxes`, and `post` / `posts`; they do not support irregular or uncountable words:
+Apply Humanizer's English inflection rules, including irregular and uncountable words, preserving casing. `PluralStudly` inflects the final word of a StudlyCase name. `Counted(value, count)` and `Plural(value, count, prependCount: true)` prefix the count formatted using the current culture. Counts `1` and `-1` retain the singular.
+
+**Migration:** this improves the public string helper only; database table naming rules are unchanged. Inflection and slug output can change for inputs the older simple rules did not handle.
 
 ```csharp
 Str.Plural("Category");                // "Categories"
@@ -213,7 +222,58 @@ Str.Singular("posts");                 // "post"
 var slug = Str.Of("  New Title ").Trim().Lower().Replace(" ", "-").ToString();   // "new-title"
 ```
 
-A `Stringable` supports `Trim()`, `Lower()`, `Upper()`, `Replace(search, replace)`, `Slug(separator)`, and `Limit(limit, end)`, plus all the case conversion, extraction, `Words`, `Mask`, `Plural`, and `Singular` methods above with the same arguments except the input string. Call `ToString()` or assign it to a `string` (there is an implicit conversion) to get the result.
+`Stringable` is immutable. Transformations return another `Stringable`; `Value`, `ToString()` or implicit conversion to `string` return the text. Predicates return `bool`, measurements return numbers, and splitting/matching returns the existing `Collection<T>` type. A default `Stringable` behaves like an empty string; an explicitly null input throws.
+
+```csharp
+var words = Str.Of("foo bar baz").Explode(" "); // Collection<string>: foo, bar, baz
+var upper = words.Map(word => word.ToUpperInvariant());
+var segments = Str.Of("one, two, three").Split(@"[\s,]+");
+var formatted = Str.Of("hello").WhenStartsWith("h", s => s.Title()).Append("!");
+var count = Str.Of("hello").Tap(s => Console.WriteLine(s.Value)).Pipe(s => s.Length());
+```
+
+`Explode(delimiter, limit)` preserves empty segments. A positive limit retains the remainder in the final segment; a negative limit drops that many trailing segments; zero behaves as one. Empty delimiters throw. `Split` uses a .NET regular expression. `Scan` parses a format such as `%[^.].%s` into a `Collection<object?>`. It supports numeric conversions, scansets, widths, suppression (`%*d`), `%n`, literal `%%`, and positional fields (`%2$s %1$d`). Signed integers use `long`, unsigned integers `ulong`, and floating-point fields `double`; overflow throws. Widths and `%n` count UTF-16 units, not PHP bytes. Unmatched fields are `null`. Invalid formats, mixed/duplicate/gapped positions and unsupported C length modifiers throw rather than silently guessing.
+
+#### String method reference
+
+The following operations are available on static `Str` and fluent strings unless marked otherwise. Static transformation methods generally take the input string first. Regex matching uses `Str.Match(pattern, value)`, `Str.MatchAll(pattern, value)`, `Str.IsMatch(pattern, value)` and wildcard matching uses `Str.Is(pattern, value)`; fluent versions only need the pattern.
+
+| Group | Methods |
+| --- | --- |
+| Casing | `Lower`, `Upper`, `Lcfirst`, `Ucfirst`, `Ucwords`, `Title`, `Apa`, `Initials`, `Camel`, `Studly`, `Snake`, `Kebab`, `Headline` |
+| Transliteration | `Ascii`, `Transliterate`, `Slug` |
+| Extraction | `Before`, `BeforeLast`, `After`, `AfterLast`, `Between`, `BetweenFirst`, `CharAt`, `Substr`, `Take`, `Excerpt`, `Limit`, `Words` |
+| Whitespace and boundaries | `Trim`, `Ltrim`, `Rtrim`, `Squish`, `Deduplicate`, `ChopStart`, `ChopEnd`, `Start`, `Finish`, `Wrap`, `Unwrap` |
+| Replacement | `Replace`, `ReplaceArray`, `ReplaceFirst`, `ReplaceLast`, `ReplaceStart`, `ReplaceEnd`, `ReplaceMatches`, `SubstrReplace`, `Swap`, `Remove` |
+| Formatting | `PadLeft`, `PadRight`, `PadBoth`, `Repeat`, `Reverse`, `Mask`, `WordWrap` |
+| Inflection | `Plural`, `PluralStudly`, `Singular`, `Counted` |
+| Search | `Contains`, `ContainsAll`, `DoesntContain`, `StartsWith`, `EndsWith`, `DoesntStartWith`, `DoesntEndWith`, `Is`, `IsMatch` |
+| Validation | `IsAscii`, `IsJson`, `IsUrl`, `IsUuid`, `IsUlid` |
+| Measurement | `Length`, `Position`, `WordCount`; static-only `SubstrCount` |
+| Parsing | `Match`, `MatchAll`, `Explode`, `Split`, `Ucsplit`, `Scan` |
+| Paths | `Basename`, `Dirname`, `ClassBasename` |
+| Encoding/rendering | `ToBase64`, `FromBase64`, `Markdown`, `InlineMarkdown`, `StripTags`, `Hash` |
+| Generators (static only) | `Random`, `Password`, `Uuid`, `Uuid7`, `OrderedUuid`, `Ulid` |
+| Fluent only | `Append`, `Prepend`, `NewLine`, `Exactly`, `IsEmpty`, `IsNotEmpty`, `IsBlank`, `IsNotBlank`, `Test`, `Pipe`, `Tap`, `Encrypt`, `Decrypt`, `ToHtmlString`, `ToUri` |
+
+Conditional fluent methods accept a transformation and optional fallback transformation:
+
+`When`, `WhenContains`, `WhenContainsAll`, `WhenStartsWith`, `WhenEndsWith`, `WhenDoesntStartWith`, `WhenDoesntEndWith`, `WhenEmpty`, `WhenNotEmpty`, `WhenExactly`, `WhenNotExactly`, `WhenIs`, `WhenIsAscii`, `WhenIsUlid`, `WhenIsUuid`, `WhenTest`.
+
+`When` accepts a boolean or `Func<Stringable, bool>`. Conditional callbacks return `Stringable` to keep a statically typed chain; use `Tap` for side effects. `Pipe` wraps string results back into `Stringable` for continued chaining, while `Pipe<TResult>` can change the result type.
+
+#### Security and compatibility
+
+- Regex patterns and replacement syntax are **.NET**, without PHP `/.../` delimiters. User-supplied regex execution is time-bounded and can throw `RegexMatchTimeoutException`.
+- `Length`, positions, substrings and padding count Unicode code points. `Mask` retains its existing grapheme-cluster behavior. `Limit` counts display columns; Unicode width tables can differ from PHP/ICU versions.
+- `CharAt`, `Position` and `Excerpt` return `null` when not found. `Match` returns an empty string when unmatched. `Excerpt` is terminal, rather than returning another fluent string.
+- Markdown uses Markdig with raw HTML stripped and unsafe links disabled **by default**. `htmlInput` accepts `strip`, `escape` or `allow`; enable raw HTML/unsafe links only for trusted content. `StripTags` is not an HTML sanitizer, especially with allowed tags. `ToHtmlString` explicitly bypasses Blade escaping and must only wrap trusted HTML.
+- Transliteration uses AnyAscii, with German language substitutions, rather than Laravel's language dictionaries/ICU. Results across languages and Unicode versions are not guaranteed identical. English inflection uses Humanizer; database naming stays unchanged.
+- `IsUrl` uses .NET absolute URI validation, requires a host and `://`, and permits custom schemes unless `protocols` restricts them. Validation is not SSRF protection. `ToUri` returns `System.Uri` and accepts relative or absolute URIs.
+- `FromBase64` requires valid Base64 containing UTF-8 text and throws for invalid input. `Hash` produces a hex digest (default SHA-256), **not** a password hash; use the framework `Hash.Make` facade for passwords.
+- `Encrypt` / `Decrypt` use DotBlaze `Crypt` and require an active service scope and configured key. Payloads are not interoperable with Laravel encryption.
+- `Password` uses cryptographic randomness and includes each selected character category when the requested length permits. Enabling no categories or requesting a negative length throws.
+- This is the documented Laravel 13 method surface adapted to C#, not binary compatibility or a PHP runtime emulation. Existing compiled consumers should rebuild after upgrading optional-parameter signatures.
 
 ```csharp
 string title = Str.Of("user_categories").Headline().Singular(); // "User Category"

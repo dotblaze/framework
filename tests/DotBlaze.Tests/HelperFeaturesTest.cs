@@ -31,17 +31,18 @@ public class StringHelpersTest
     }
 
     [Fact]
-    public void Extraction_uses_first_ordinal_delimiters_and_preserves_missing_boundaries()
+    public void Extraction_uses_ordinal_delimiters_and_laravel_between_boundaries()
     {
         Assert.Equal("a", Str.Before("a:b:c", ":"));
         Assert.Equal("b:c", Str.After("a:b:c", ":"));
-        Assert.Equal("first", Str.Between("[first][second]", "[", "]"));
+        Assert.Equal("first][second", Str.Between("[first][second]", "[", "]"));
+        Assert.Equal("first", Str.BetweenFirst("[first][second]", "[", "]"));
         foreach (var delimiter in new[] { "", "missing", "A" })
         {
             Assert.Equal("a:b", Str.Before("a:b", delimiter));
             Assert.Equal("a:b", Str.After("a:b", delimiter));
         }
-        Assert.Equal("[open", Str.Between("[open", "[", "]"));
+        Assert.Equal("open", Str.Between("[open", "[", "]"));
         Assert.Equal("abc", Str.Between("abc", "", "c"));
         Assert.Equal("x", Str.Of("prefix[x]suffix").After("prefix").Before("suffix").Between("[", "]").ToString());
     }
