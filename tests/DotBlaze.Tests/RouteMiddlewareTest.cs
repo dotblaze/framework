@@ -267,7 +267,7 @@ public class BuiltInMiddlewareTest
         };
 
         Assert.Equal(["trim-strings", "csrf", "auth"], Names(registry.ResolveMiddleware(Route("auth").EffectiveMiddlewareNames, "/x")));
-        Assert.Equal(["trim-strings", "throttle:api", "auth"], Names(registry.ResolveMiddleware(Route("api", "auth").EffectiveMiddlewareNames, "/x")));
+        Assert.Equal(["trim-strings", "csrf.api", "throttle:api", "auth"], Names(registry.ResolveMiddleware(Route("api", "auth").EffectiveMiddlewareNames, "/x")));
         Assert.Equal(["trim-strings", "auth"], Names(registry.ResolveMiddleware(Route("auth").EffectiveMiddlewareNames, "/x", ["csrf"])));
 
         registry.MiddlewareGroups["admin"] = ["web", "auth", "tag"];

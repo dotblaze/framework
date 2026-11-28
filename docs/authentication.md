@@ -282,6 +282,8 @@ Like Laravel, the login cookie itself still ends with the browser session (or af
 
 A user model without a `RememberToken` property throws when `remember` is `true`.
 
+Login tickets also contain a fingerprint of the password hash. Each HTTP request checks it against the current user: changing or resetting the password invalidates existing login tickets and clears their session on the next request. Tickets issued before this protection was added are rejected too; plan for users to sign in again after upgrading. This does not revoke personal API tokens or disconnect already-open WebSocket connections.
+
 <a name="logging-in-a-user-instance"></a>
 
 ### Logging In a User Instance

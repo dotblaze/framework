@@ -93,7 +93,7 @@ await user.CurrentAccessToken()!.Delete();                  // the one making th
 The `auth` middleware accepts a token as well as the login cookie. Check abilities with `abilities` (all of them) or `ability` (any of them):
 
 ```csharp
-// routes/api.cs, in the "api" group (no CSRF check, rate limited)
+// routes/api.cs, in the "api" group (CSRF for cookie-authenticated writes, rate limited)
 Route.Middleware("auth").Group(() =>
 {
     Route.Get<TokenController>("/user", c => c.Me);
@@ -117,6 +117,8 @@ public async Task<IActionResult> Store([FromBody] TokenRequest request)
 {
     if (await Auth.Validate(new { request.Email, request.Password }) is not User user)
         return UnprocessableEntity(new { message = "The provided credentials are incorrect." });
+    if (TwoFactor.Enabled(user))
+        return StatusCode(403, new { message = "Complete two-factor authentication before issuing a token." });
     var token = await user.CreateToken(request.DeviceName, request.Abilities);
     return Json(new { token = token.PlainTextToken });
 }
@@ -124,7 +126,7 @@ public async Task<IActionResult> Store([FromBody] TokenRequest request)
 
 `Auth.Validate` checks the credentials without logging anyone in. Throttle the route (`throttle:6,1`).
 
-The password-only exchange above is a low-level illustration. Applications requiring two-factor authentication must complete that challenge before issuing a bearer token; do not let token issuance bypass the login policy. Choose permitted abilities on the server instead of trusting arbitrary requested scopes.
+The sample rejects password-only token issuance for accounts with two-factor authentication enabled. Applications requiring two-factor authentication must complete that challenge before issuing a bearer token; do not let token issuance bypass the login policy. Choose permitted abilities on the server instead of trusting arbitrary requested scopes.
 
 <a name="testing"></a>
 

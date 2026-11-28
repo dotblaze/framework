@@ -69,6 +69,9 @@ public sealed class AuthOptions(AppAssembly app, IConfiguration config)
 internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions options, IDataProtectionProvider protection)
 {
     const string UserKey = "dotblaze.auth.user";
+    const string PasswordStampClaim = "dotblaze.password_stamp";
+    static string PasswordStamp(IAuthenticatable user) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())));
     internal const string RememberCookie = ".dotblaze.remember";
 
     readonly IDataProtector rememberProtector = protection.CreateProtector("DotBlaze.Remember");
@@ -125,9 +128,13 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     async Task SignIn(IAuthenticatable user)
     {
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!)],
-            CookieAuthenticationDefaults.AuthenticationScheme);
-        await Context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+        var identity = new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!),
+            new Claim(PasswordStampClaim, PasswordStamp(user)),
+        ], CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = new ClaimsPrincipal(identity);
+        await Context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        Context.User = principal;
         Context.Items[UserKey] = user;
     }
 
@@ -148,8 +155,15 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         if (id is not null)
         {
             var user = await FindBy(null, id);
-            if (user is not null) context.Items[UserKey] = user;
-            else await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);   // user has been deleted
+            if (user is not null && context.User.FindFirstValue(PasswordStampClaim) is { } stamp && FixedEquals(stamp, PasswordStamp(user)))
+                context.Items[UserKey] = user;
+            else
+            {
+                // Old tickets or changed credentials must not remain authenticated (including ASP.NET authorization).
+                await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                context.User = new ClaimsPrincipal(new ClaimsIdentity());
+                if (context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
+            }
             return;
         }
 

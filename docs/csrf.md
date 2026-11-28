@@ -77,7 +77,7 @@ public class WebhookController : BaseController
 }
 ```
 
-Routes in the `api` group (`routes/api.cs`) are not CSRF-checked at all.
+Routes in the `api` group (`routes/api.cs`) require CSRF tokens for cookie-authenticated writes. Bearer-only and anonymous requests do not require a CSRF token. A login cookie takes precedence over a bearer header, so adding that header does not bypass the cookie check.
 
 <a name="javascript-requests"></a>
 

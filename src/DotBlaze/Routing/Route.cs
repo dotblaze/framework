@@ -72,7 +72,7 @@ public static class Route
 
     /// <summary>
     /// Define (or replace) a middleware group, used like an alias: <c>.Middleware("admin-area")</c>.
-    /// Built in: <c>web</c> (trim-strings, csrf), the default for every route, and <c>api</c> (trim-strings, throttle:api).
+    /// Built in: <c>web</c> (trim-strings, csrf), the default for every route, and <c>api</c> (trim-strings, csrf.api, throttle:api).
     /// </summary>
     public static void MiddlewareGroup(string name, params string[] middleware) => Registry.MiddlewareGroups[name] = [.. middleware];
 
@@ -182,6 +182,7 @@ internal sealed class RouteRegistry
         ["verified"] = typeof(EnsureEmailIsVerified),
         ["signed"] = typeof(ValidateSignature),
         ["csrf"] = typeof(ValidateCsrfToken),
+        ["csrf.api"] = typeof(ValidateApiCsrfToken),
         ["trim-strings"] = typeof(TrimStrings),
         ["throttle"] = typeof(ThrottleRequests),
         ["cache.headers"] = typeof(SetCacheHeaders),
@@ -192,7 +193,7 @@ internal sealed class RouteRegistry
     internal Dictionary<string, List<string>> MiddlewareGroups { get; } = new()
     {
         ["web"] = ["trim-strings", "csrf"],
-        ["api"] = ["trim-strings", "throttle:api"],
+        ["api"] = ["trim-strings", "csrf.api", "throttle:api"],
     };
 
     internal List<string> Group(string name) =>

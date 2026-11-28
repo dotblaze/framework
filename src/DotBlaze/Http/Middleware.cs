@@ -30,6 +30,15 @@ public sealed class ValidateCsrfToken(IAntiforgery antiforgery) : IRouteMiddlewa
     }
 }
 
+/// <summary>API cookie authentication needs CSRF too; bearer-only and anonymous requests do not.</summary>
+public sealed class ValidateApiCsrfToken(IAntiforgery antiforgery) : IRouteMiddleware
+{
+    public Task Handle(HttpContext context, Func<Task> next) =>
+        Auth.Check() && ApiTokens.Current is null
+            ? new ValidateCsrfToken(antiforgery).Handle(context, next)
+            : next();
+}
+
 /// <summary>
 /// Middleware "trim-strings" (in the <c>web</c> and <c>api</c> groups): trims whitespace from query string values, form
 /// fields, and string values in a JSON body, like Laravel's TrimStrings. Password fields are left alone; add more with

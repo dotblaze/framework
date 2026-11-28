@@ -33,7 +33,7 @@ The lambda is never executed against a real controller; DotBlaze only reads whic
 
 ### The Default Route Files
 
-Routes are defined in C# in `routes/web.cs` and `routes/api.cs`, static classes that are called while the application boots. Routes in `web.cs` get the `web` [middleware group](middleware.md#middleware-groups) (CSRF protection, trimmed input); routes in `api.cs` are under `/api` and get the `api` group instead (no CSRF check, rate limited). The application template registers both from `app/Providers/RouteServiceProvider.cs`:
+Routes are defined in C# in `routes/web.cs` and `routes/api.cs`, static classes that are called while the application boots. Routes in `web.cs` get the `web` [middleware group](middleware.md#middleware-groups) (CSRF protection, trimmed input); routes in `api.cs` are under `/api` and get the `api` group instead (CSRF for cookie-authenticated writes, rate limited). The application template registers both from `app/Providers/RouteServiceProvider.cs`:
 
 ```csharp
 // routes/web.cs

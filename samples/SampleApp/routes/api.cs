@@ -2,7 +2,7 @@ namespace SampleApp.Routes;
 
 /// <summary>
 /// API routes under /api, registered by app/Providers/RouteServiceProvider. They use the "api" middleware group instead
-/// of "web": no CSRF check, and the "api" rate limiter (60 requests per minute per user or IP address).
+/// of "web": CSRF for cookie-authenticated writes, and the "api" rate limiter (60 requests per minute per user or IP address).
 /// </summary>
 public static class Api
 {

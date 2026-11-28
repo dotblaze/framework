@@ -12,6 +12,8 @@ public class TokenController : BaseController
     {
         if (await Auth.Validate(new { request.Email, request.Password }) is not User user)
             return UnprocessableEntity(new { message = "The provided credentials are incorrect.", errors = new { email = new[] { "The provided credentials are incorrect." } } });
+        if (TwoFactor.Enabled(user))
+            return StatusCode(403, new { message = "Two-factor authentication is required. Password-only token issuance is disabled for this account." });
         var token = await user.CreateToken(request.DeviceName, request.Abilities);
         return Json(new { token = token.PlainTextToken, abilities = token.AccessToken.AbilityList });
     }

@@ -110,7 +110,7 @@ These aliases are available out of the box. `csrf` and `trim-strings` are alread
 
 ### Validate CSRF Token (`csrf`)
 
-In the `web` group. A `POST`, `PUT`, `PATCH`, or `DELETE` request without a valid CSRF token gets the `419 | Page Expired` [error page](errors.md#custom-http-error-pages) (JSON: `{ "message": "CSRF token mismatch." }`). See [CSRF protection](csrf.md).
+In the `web` group. A `POST`, `PUT`, `PATCH`, or `DELETE` request without a valid CSRF token gets the `419 | Page Expired` [error page](errors.md#custom-http-error-pages) (JSON: `{ "message": "CSRF token mismatch." }`). The `api` group uses `csrf.api`: the same check for cookie-authenticated writes, but not bearer-only or anonymous requests. See [CSRF protection](csrf.md).
 
 <a name="trim-strings"></a>
 
@@ -194,7 +194,7 @@ Several of Laravel's default middleware are covered by ASP.NET Core or by DotBla
 | `ConvertEmptyStringsToNull` | Model binding (see above). |
 | `SubstituteBindings` | [Route model binding](routing.md#route-model-binding). |
 | `ValidatePostSize` | Kestrel's request body limit (30 MB by default, `Kestrel:Limits:MaxRequestBodySize`). |
-| `TrustProxies` | ASP.NET Core's `UseForwardedHeaders`, in a provider. |
+| `TrustProxies`, `TrustHosts` | Global middleware registered with `services.AddTrustProxies(...)` then `services.AddTrustHosts(...)` in a provider's `Register`. See [deployment](deployment.md#reverse-proxy). |
 | `HandleCors` | ASP.NET Core's `AddCors`/`UseCors`, in a provider. |
 | `PreventRequestsDuringMaintenance` | Built in: [maintenance mode](configuration.md#maintenance-mode) (`dotblaze down`) runs before routing for every request. |
 | `Authorize` (`can:update,post`) | `.Can("update", "post")` on the route, see [authorization](authorization.md#via-middleware). |
@@ -321,7 +321,7 @@ A group is a name for several middleware, used like an alias. Two are built in:
 | Group | Middleware | Used by |
 |---|---|---|
 | `web` | `trim-strings`, `csrf` | Every route, unless it names `web` or `api` |
-| `api` | `trim-strings`, `throttle:api` | Routes that name it, normally those in `routes/api.cs` |
+| `api` | `trim-strings`, `csrf.api`, `throttle:api` | Routes that name it, normally those in `routes/api.cs` |
 
 Group middleware runs first, in the group's order, then the route's own. A middleware listed twice (by a group and a route) runs once. Change the groups or define your own in a provider's `Boot` method:
 

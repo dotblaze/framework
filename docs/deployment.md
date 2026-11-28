@@ -147,11 +147,23 @@ server {
 }
 ```
 
-DotBlaze does not process `X-Forwarded-*` headers by itself. To let the application see the original scheme and client IP, set ASP.NET Core's built-in switch on the web service:
+The template and sample install global `TrustProxies` and `TrustHosts` middleware from `AppServiceProvider.Register`, before routing and authentication. Configure the actual proxy IPs or CIDRs; an empty list trusts no proxy:
 
-```ini
-Environment=ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+```csharp
+services.AddTrustProxies(options =>
+{
+    options.KnownProxies.Add(System.Net.IPAddress.Parse("127.0.0.1"));
+    // Or: options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/24"));
+    options.ForwardLimit = 1;
+});
+services.AddTrustHosts(options => options.Subdomains = false);
 ```
+
+Keep this order: proxy headers are applied first, then the resulting host is validated. `TrustProxies` uses ASP.NET Core's forwarded-header processing for `X-Forwarded-For`, `-Proto`, `-Host`, and `-Prefix`. Do not also enable `ASPNETCORE_FORWARDEDHEADERS_ENABLED` or install a second forwarded-header middleware: that can process headers before these trust rules.
+
+`TrustHosts` defaults to the host in `APP_URL` and its subdomains, like Laravel. Set `Subdomains = false` when only the exact host is trusted; this is recommended if subdomains are user-controlled. Other hosts receive `400` before application code runs. Set `APP_URL` to the public HTTPS origin in production; missing or invalid configuration stops startup. For multiple trusted domains, set `options.Hosts = ["blog.example.com", "other.example.com"]` explicitly (host names only, no schemes or ports). The default host check is skipped in Development and Testing, like Laravel; explicit `Hosts` are checked in every environment.
+
+Only trust proxy addresses you control, keep Kestrel inaccessible to the public, and ensure proxies replace forwarded headers rather than passing client-supplied values through.
 
 <a name="error-page"></a>
 
