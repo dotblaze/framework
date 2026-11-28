@@ -90,3 +90,32 @@ jobs:
         run: |
           # Symbol packages (.snupkg) next to each .nupkg are pushed with it.
           dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # Runs only after the packages are on nuget.org, so a GitHub release never announces a version that cannot be installed.
+  release:
+    needs: [pack, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release and upload its assets
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ needs.pack.outputs.version }}
+          path: artifacts
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          # A tag like v1.1.0-beta.1 becomes a prerelease.
+          prerelease=""
+          [[ "$VERSION" == *-* ]] && prerelease="--prerelease"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Re-run of the workflow: refresh the assets instead of failing.
+            gh release upload "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "DotBlaze $VERSION" --generate-notes $prerelease
+          fi
