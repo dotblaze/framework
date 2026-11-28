@@ -138,6 +138,7 @@ public class BladeTemplateTest
     [InlineData("{{ upper(number) }}", "Function calls are not allowed in templates (\"upper(...)\"). Use a filter: value | upper.")]
     [InlineData("{{ new Customer() }}", "\"new\" is not allowed in templates.")]
     [InlineData("{{ typeof(string) }}", "\"typeof\" is not allowed in templates.")]
+    [InlineData("@csharp System.IO.File.Delete(\"x\") @endcsharp", "@csharp is not available in string templates.")]
     [InlineData("@php system('ls') @endphp", "@php is not available in string templates.")]
     [InlineData("@include('x')", "@include is not available in string templates.")]
     [InlineData("@if (a)\nx", "@if is never closed (expected @endif).")]

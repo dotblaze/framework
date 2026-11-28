@@ -406,14 +406,17 @@ namespace DotBlaze.Build
                     }
 
                 // Raw C# and raw text
+                case "csharp":
+                // Blade's name, kept so views written for Laravel habits still compile.
                 case "php":
                     {
                         var args = Args();
                         if (args != null) { o.Append("@{ " + args + "; }"); return true; }
-                        var end = src.IndexOf("@endphp", pos, StringComparison.Ordinal);
-                        if (end < 0) throw Error("@php is never closed (expected @endphp).", at);
+                        var close = "@end" + name;
+                        var end = src.IndexOf(close, pos, StringComparison.Ordinal);
+                        if (end < 0) throw Error($"@{name} is never closed (expected {close}).", at);
                         o.Append("@{" + src.Substring(pos, end - pos) + "}");
-                        pos = end + "@endphp".Length;
+                        pos = end + close.Length;
                         return true;
                     }
                 case "verbatim":
