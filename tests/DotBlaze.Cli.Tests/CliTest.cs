@@ -236,6 +236,9 @@ public class GeneratorTest
     internal static async Task<(int Code, string Output)> Dotnet(string dir, params string[] args)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
+        // MSBuild worker nodes stay alive for reuse (about 15 minutes idle) and can inherit the redirected output, so reading it to
+        // the end would wait for them to exit. The variable reaches the `dotnet run` the CLI starts too.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();

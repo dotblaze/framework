@@ -39,6 +39,22 @@ public sealed class LiveChildProbe : LiveComponent
     [Modelable] public int Value { get; set; }
 }
 
+public sealed record LiveBroadcastData(long Id, string Title, string? Author);
+
+/// <summary>Receives a forwarded broadcast, as in docs/live.md "Listening for Broadcasts".</summary>
+public sealed class LiveBroadcastProbe : LiveComponent
+{
+    public string Latest { get; set; } = "";
+    public int Refreshes { get; set; }
+
+    [On("post-created")]
+    public void Added(LiveBroadcastData post) => Latest = $"{post.Id}:{post.Title}:{post.Author}";
+
+    [On("post-created")]
+    [On("post-deleted")]
+    public void Refresh() => Refreshes++;
+}
+
 [Collection("database")]
 public class LivePropertiesTest
 {
@@ -63,6 +79,28 @@ public class LivePropertiesTest
     static JsonElement Data(JsonElement response) => JsonDocument.Parse(response.GetProperty("snapshot").GetString()!).RootElement.GetProperty("data");
     static JsonElement Json(IResult result) => JsonSerializer.SerializeToElement(((IValueHttpResult)result).Value);
     static Dictionary<string, JsonElement> Updates(string key, object? value) => new() { [key] = JsonSerializer.SerializeToElement(value) };
+
+    [Fact]
+    public async Task Broadcast_data_forwarded_with_Live_dispatch_reaches_typed_listeners()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            var (live, _) = Setup();
+            var request = Requests(await live.RenderTag(typeof(LiveBroadcastProbe), null, null, false)).Single();
+            Assert.Contains("post-created", JsonDocument.Parse(request.Snapshot).RootElement.GetProperty("memo").GetProperty("listeners").EnumerateArray().Select(x => x.GetString()));
+
+            // What live.js sends for Live.dispatch("post-created", e) with BroadcastWith's camelCase JSON.
+            var payload = JsonSerializer.SerializeToElement(new { id = 5, title = "Hello", author = "Ada" });
+            var response = Json(await live.Update(request with { Calls = [new("__dispatch", [JsonSerializer.SerializeToElement("post-created"), payload])] }));
+            Assert.Equal("5:Hello:Ada", Data(response).GetProperty("Latest").GetString());
+            Assert.Equal(1, Data(response).GetProperty("Refreshes").GetInt32());   // every listener for the event runs
+
+            response = Json(await live.Update(Next(response) with { Calls = [new("__dispatch", [JsonSerializer.SerializeToElement("post-deleted"), payload])] }));
+            Assert.Equal(2, Data(response).GetProperty("Refreshes").GetInt32());
+            Assert.Equal("5:Hello:Ada", Data(response).GetProperty("Latest").GetString());
+        });
+    }
 
     [Fact]
     public async Task Nested_bindings_are_typed_run_hooks_and_preserve_locked_fields()

@@ -48,9 +48,12 @@
         <script src="~/build/signalr.js" asp-append-version="true"></script>
         {{ Broadcast.Scripts() }}
         <script>
-            window.Echo = new DotBlazeEcho();
-            Echo.notification(n => Live.dispatch("notification-received", n));
-            Echo.channel("posts").listen("PostCreated", e => Live.dispatch("post-created", e));
+            // Once per page load: live page navigation runs inline scripts again.
+            if (!window.Echo) {
+                window.Echo = new DotBlazeEcho();
+                Echo.notification(n => Live.dispatch("notification-received", n));
+                Echo.channel("posts").listen("PostCreated", e => Live.dispatch("post-created", e));
+            }
         </script>
     @endauth
     @stack('scripts')
