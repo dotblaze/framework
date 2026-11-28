@@ -39,6 +39,17 @@ public sealed class CourierPingCommand : Command
     }
 }
 
+public sealed class MakeCourierLabelCommand : GeneratorCommand
+{
+    public override string Signature => "make:courier-label {name} {--f|force}";
+    public override string Description => "Create a Courier label";
+    public override Task<int> Handle() => Generate("app/Courier", "Courier", (ns, name) => $$"""
+        namespace {{ns}};
+
+        public sealed class {{name}};
+        """);
+}
+
 public sealed class Parcel : Model<Parcel>
 {
     public long Id { get; set; }

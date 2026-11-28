@@ -399,7 +399,7 @@ var usage = response.Usage;
 
 Define a named agent using the same self-typed pattern as DotBlaze models:
 
-Generate the class with `dotblaze make:agent SalesCoach`. Tools can be generated with `dotblaze make:tool SumTool`. These write to `app/Ai/Agents` and `app/Ai/Tools`; install `DotBlaze.AI` before compiling the agent. Nested names and the usual `--force` behavior are supported.
+Generate the class with `dotblaze make:agent SalesCoach`. Tools can be generated with `dotblaze make:tool SumTool`. These write to `app/Ai/Agents` and `app/Ai/Tools`. All three AI generators (`make:agent`, `make:agent-middleware`, `make:tool`) are owned by `DotBlaze.AI`: install the package first or the commands will not appear in `dotblaze list` and cannot run. They run through the application, so it must build successfully; `dotnet run -- make:agent SalesCoach` also works. Nested names and `--force`/`-f` are supported.
 
 ```csharp
 public sealed class SalesCoach : Agent<SalesCoach>

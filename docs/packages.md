@@ -354,6 +354,27 @@ public sealed class CourierPingCommand : Command
 }
 ```
 
+Package-specific commands, including `make:*` generators, **must live in the owning package**, not in the global CLI. They appear in `dotblaze list` only when the marked package assembly is installed/discovered. No CLI registration or package-name allowlist is needed. Core generator names (such as `make:model`) are reserved by the CLI and must not be reused by packages; duplicate application/package command names fail discovery.
+
+For a single-class generator, reuse `GeneratorCommand`:
+
+```csharp
+public sealed class MakeCourierLabelCommand : GeneratorCommand
+{
+    public override string Signature => "make:courier-label {name} {--f|force}";
+    public override string Description => "Create a Courier label";
+    public override Task<int> Handle() => Generate("app/Courier", "Courier", (ns, name) => $$"""
+        namespace {{ns}};
+
+        public sealed class {{name}};
+        """);
+}
+```
+
+`Generate` uses the application's root namespace, supports nested names (`Shipping/Label`), rejects invalid names and unsafe destination paths, and preserves existing files unless `--force`/`-f` is passed. It shares namespace and path validation with `vendor:publish`. Declare `{name}` and `{--f|force}` in the signature. More specialized commands can use `Command` directly.
+
+The CLI runs its core generators locally and forwards other command names to `dotnet run -- ...`. Thus package generators require a buildable application and run provider startup, like migrations and other application commands. They also work with `dotnet run -- make:courier-label Shipping`.
+
 [Controllers](controllers.md), [event listeners](events.md), [policies](authorization.md), and [live components](live.md) in a package are discovered too. Map a package's routes to its controllers from the provider's `Boot` method, as in the example above.
 
 <a name="testing-a-package"></a>

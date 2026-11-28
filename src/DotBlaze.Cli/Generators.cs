@@ -93,9 +93,6 @@ internal static partial class Generators
 {
     public static readonly Dictionary<string, Generator> All = new()
     {
-        ["make:agent"] = new("Create an AI agent (requires DotBlaze.AI)", "make:agent <Name> [--structured]", ["structured"], true, Agent),
-        ["make:agent-middleware"] = new("Create AI agent middleware (requires DotBlaze.AI)", "make:agent-middleware <Name>", [], true, AgentMiddleware),
-        ["make:tool"] = new("Create an AI function tool (requires DotBlaze.AI)", "make:tool <Name>", [], true, Tool),
         ["make:auth"] = new("Login, registration, password reset, and email verification (controllers, requests, views, routes)", "make:auth [--force]", [], false, Auth),
         ["make:command"] = new("Create a console command", "make:command <Name> [--command=app:name]", ["command"], true, Command),
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
@@ -114,96 +111,6 @@ internal static partial class Generators
         ["make:request"] = new("Create a form request", "make:request <Name>", [], true, Request),
         ["make:seeder"] = new("Create a seeder", "make:seeder <Name>", [], true, Seeder),
     };
-
-    static bool Agent(MakeContext c)
-    {
-        var (path, ns, name) = c.Target("app/Ai/Agents", "Ai.Agents");
-        if (c.Flag("structured"))
-            return c.Write(path, $$"""
-                using System.ComponentModel;
-                using DotBlaze.ArtificialIntelligence;
-
-                namespace {{ns}};
-
-                public sealed class {{name}} : Agent<{{name}}>
-                {
-                    public override string Instructions { get; init; } = "You are a helpful assistant.";
-
-                    /// <summary>The structured output. Its JSON Schema is sent to the provider.</summary>
-                    public sealed record Result(
-                        [property: Description("A concise answer.")] string Answer,
-                        [property: Description("A score from 1 to 10.")] int Score);
-
-                    public async Task<Result> Ask(string prompt, CancellationToken cancellationToken = default) =>
-                        (await Structured<Result>(prompt, cancellationToken: cancellationToken)).Value;
-                }
-
-                """);
-        return c.Write(path, $$"""
-            using DotBlaze.ArtificialIntelligence;
-
-            namespace {{ns}};
-
-            public sealed class {{name}} : Agent<{{name}}>
-            {
-                public override string Instructions { get; init; } = "You are a helpful assistant.";
-            }
-
-            """);
-    }
-
-    static bool AgentMiddleware(MakeContext c)
-    {
-        var (path, ns, name) = c.Target("app/Ai/Middleware", "Ai.Middleware");
-        return c.Write(path, $$"""
-            using System.Runtime.CompilerServices;
-            using Microsoft.Extensions.AI;
-
-            namespace {{ns}};
-
-            /// <summary>Wraps an agent's tool loop. Return it from Agent.Middleware(): inner => new {{name}}(inner).</summary>
-            public sealed class {{name}}(IChatClient inner) : DelegatingChatClient(inner)
-            {
-                public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
-                    ChatOptions? options = null, CancellationToken cancellationToken = default)
-                {
-                    // Before the agent runs.
-                    var response = await base.GetResponseAsync(messages, options, cancellationToken);
-                    // After the agent responds.
-                    return response;
-                }
-
-                public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-                    ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-                {
-                    await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
-                        yield return update;
-                }
-            }
-
-            """);
-    }
-
-    static bool Tool(MakeContext c)
-    {
-        var (path, ns, name) = c.Target("app/Ai/Tools", "Ai.Tools");
-        return c.Write(path, $$"""
-            using System.ComponentModel;
-
-            namespace {{ns}};
-
-            public sealed class {{name}}
-            {
-                [Description("Describe what this tool does.")]
-                public string Handle([Description("The input to process.")] string input)
-                {
-                    ArgumentException.ThrowIfNullOrWhiteSpace(input);
-                    return input;
-                }
-            }
-
-            """);
-    }
 
     static bool Command(MakeContext c)
     {

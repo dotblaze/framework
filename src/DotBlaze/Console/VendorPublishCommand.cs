@@ -1,5 +1,4 @@
 using System.Text;
-using System.Xml.Linq;
 
 namespace DotBlaze;
 
@@ -33,7 +32,7 @@ internal sealed class VendorPublishCommand(IEnumerable<PublishableResource> reso
             var files = new List<(string Path, byte[] Bytes)>();
             foreach (var r in selected)
             {
-                var path = Destination(r.Destination);
+                var path = ApplicationFiles.Destination(env.ContentRootPath, r.Destination);
                 if (!paths.Add(path)) throw new InvalidOperationException($"Multiple resources publish to '{r.Destination}'. Narrow the filters.");
                 var resourceName = r.Provider.Assembly.GetManifestResourceNames().SingleOrDefault(n => n.Replace('\\', '/') == r.Resource.Replace('\\', '/'))
                     ?? throw new InvalidOperationException($"Embedded resource '{r.Resource}' is missing from {r.Provider.Assembly.GetName().Name}.");
@@ -42,7 +41,7 @@ internal sealed class VendorPublishCommand(IEnumerable<PublishableResource> reso
                 await source.CopyToAsync(bytes, Stopping);
                 var content = bytes.ToArray();
                 if (r.Resource.EndsWith(".stub", StringComparison.Ordinal))
-                    content = Encoding.UTF8.GetBytes(new UTF8Encoding(false, true).GetString(content).Replace("{{RootNamespace}}", RootNamespace()));
+                    content = Encoding.UTF8.GetBytes(new UTF8Encoding(false, true).GetString(content).Replace("{{RootNamespace}}", ApplicationFiles.RootNamespace(env.ContentRootPath)));
                 files.Add((path, content));
             }
             foreach (var (path, bytes) in files)
@@ -69,35 +68,4 @@ internal sealed class VendorPublishCommand(IEnumerable<PublishableResource> reso
         }
     }
 
-    string Destination(string relative)
-    {
-        var parts = relative.Replace('\\', '/').Split('/');
-        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || parts.Any(p => p is "" or "." or ".." || p.Contains(':') || p.EndsWith('.') || p.EndsWith(' ')))
-            throw new InvalidOperationException($"Publish destination '{relative}' must be a relative file path without traversal.");
-        var root = Path.GetFullPath(env.ContentRootPath);
-        var path = root;
-        foreach (var part in parts)
-        {
-            path = Path.Combine(path, part);
-            if (File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null)
-            {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidOperationException($"Publish destination '{relative}' crosses a symbolic link or junction.");
-            }
-        }
-        if (Directory.Exists(path)) throw new InvalidOperationException($"Publish destination '{relative}' is a directory.");
-        return path;
-    }
-
-    string RootNamespace()
-    {
-        var projects = Directory.GetFiles(env.ContentRootPath, "*.csproj");
-        if (projects.Length != 1) throw new InvalidOperationException("Publishing templates requires exactly one .csproj in the application root.");
-        var project = XDocument.Load(projects[0]);
-        var ns = project.Descendants().LastOrDefault(e => e.Name.LocalName == "RootNamespace")?.Value.Trim()
-            ?? Path.GetFileNameWithoutExtension(projects[0]).Replace('-', '_');
-        if (!System.Text.RegularExpressions.Regex.IsMatch(ns, @"^@?[\p{L}_][\p{L}\p{Nd}_]*(\.@?[\p{L}_][\p{L}\p{Nd}_]*)*$"))
-            throw new InvalidOperationException("Set a literal C# RootNamespace in the application's .csproj before publishing templates.");
-        return ns;
-    }
 }

@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace DotBlaze.Cli;
 
 /// <summary>
-/// The <c>dotblaze</c> tool. <c>new</c>, <c>serve</c>, and <c>make:*</c> run here; every other command is
-/// forwarded to the application (<c>dotnet run -- &lt;args&gt;</c>), where built-in and app commands live.
+/// The <c>dotblaze</c> tool. <c>new</c>, <c>serve</c>, and core generators run here; every other command is
+/// forwarded to the application (<c>dotnet run -- &lt;args&gt;</c>), including package-owned make:* commands.
 /// </summary>
 internal static partial class Cli
 {
@@ -50,15 +50,8 @@ internal static partial class Cli
 
         if (args[0] == "serve") return await Run(project.Directory, ["run", "--project", project.Path, .. args[1..]]);
 
-        if (args[0].StartsWith("make:"))
-        {
-            if (!Generators.All.TryGetValue(args[0], out var generator))
-            {
-                error.WriteLine($"Unknown generator '{args[0]}'. Generators: {string.Join(", ", Generators.All.Keys)}.");
-                return 1;
-            }
-            return generator.Run(project, args[1..], output, error);
-        }
+        if (Generators.All.TryGetValue(args[0], out var builtIn))
+            return builtIn.Run(project, args[1..], output, error);
 
         var code = await Run(project.Directory, ["run", "--project", project.Path, "--", .. args]);
         if (args[0] == "list" && code == 0)

@@ -269,6 +269,8 @@ The `make:*` generators write a new file into the conventional folder, with the 
 
 Generators never overwrite an existing file unless you pass `--force` (`-f`).
 
+Core generators run in the CLI. Package-specific generators are discovered from installed packages and forwarded to the application, so they require a buildable app. `make:agent`, `make:agent-middleware`, and `make:tool` only appear and work after installing `DotBlaze.AI`. The same rule applies to third-party generators; package authors use [GeneratorCommand](packages.md#commands), not a hard-coded CLI entry.
+
 | Command | Creates | Options |
 |---|---|---|
 | `make:controller Name` | `app/Http/Controllers` | `--resource` (`-r`): the seven [resource actions](controllers.md); `--model=Post`: actions take a `Post` (inferred from `PostController` when `app/Models/Post.cs` exists). |

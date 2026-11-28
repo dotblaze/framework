@@ -37,13 +37,18 @@ public sealed class TempApp : IDisposable
 
     public string Read(string path) => File.ReadAllText(Path.Combine(Dir, path));
 
-    public void ReferenceAi()
+    public void ReferenceAi() => Reference("src/DotBlaze.AI/DotBlaze.AI.csproj");
+
+    public void Reference(string relative)
     {
         var project = Path.Combine(Dir, "Blog.csproj");
-        var ai = Path.Combine(RepoRoot(), "src", "DotBlaze.AI", "DotBlaze.AI.csproj");
+        var reference = Path.Combine(RepoRoot(), relative);
         File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>",
-            $"<ItemGroup><ProjectReference Include=\"{ai}\" /></ItemGroup></Project>"));
+            $"<ItemGroup><ProjectReference Include=\"{reference}\" /></ItemGroup></Project>"));
     }
+
+    public Task<(int Code, string Output)> CliProcess(params string[] args) => GeneratorTest.Dotnet(Dir,
+        [typeof(Cli).Assembly.Location, .. args]);
 
     static string RepoRoot([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
@@ -128,6 +133,35 @@ public class GeneratorTest
         Assert.False(File.Exists(Path.Combine(app.Dir, "app", "Http", "Controllers", "AuthController.cs")));
     }
 
+    [Fact]
+    public async Task Optional_package_commands_are_only_available_when_their_package_is_installed()
+    {
+        using var app = new TempApp();
+        var before = await app.CliProcess("list");
+        Assert.True(before.Code == 0, before.Output);
+        foreach (var name in new[] { "make:agent", "make:agent-middleware", "make:tool", "make:courier-label", "horizon:clear", "pulse:check", "telescope:prune", "tinker" })
+            Assert.DoesNotContain(name, before.Output);
+        var missing = await app.CliProcess("make:agent", "Unavailable");
+        Assert.Equal(1, missing.Code);
+        Assert.Contains("Unknown command 'make:agent'", missing.Output);
+        Assert.False(Directory.Exists(Path.Combine(app.Dir, "app/Ai")));
+
+        app.ReferenceAi();
+        app.Reference("tests/DotBlaze.TestPackage/DotBlaze.TestPackage.csproj");
+        app.Reference("src/DotBlaze.Horizon/DotBlaze.Horizon.csproj");
+        app.Reference("src/DotBlaze.Pulse/DotBlaze.Pulse.csproj");
+        app.Reference("src/DotBlaze.Telescope/DotBlaze.Telescope.csproj");
+        app.Reference("src/DotBlaze.Tinker/DotBlaze.Tinker.csproj");
+        var after = await app.CliProcess("list");
+        Assert.True(after.Code == 0, after.Output);
+        foreach (var name in new[] { "make:agent", "make:agent-middleware", "make:tool", "make:courier-label", "horizon:clear", "pulse:check", "telescope:prune", "tinker" })
+            Assert.Contains(name, after.Output);
+        Assert.True((await app.CliProcess("make:courier-label", "Shipping")).Code == 0);
+        Assert.Contains("namespace Blog.Courier;", app.Read("app/Courier/Shipping.cs"));
+        Assert.True((await app.CliProcess("make:agent", "Assistant")).Code == 0);
+        Assert.Contains("Agent<Assistant>", app.Read("app/Ai/Agents/Assistant.cs"));
+    }
+
     // Acceptance test for the CLI: every generator's output compiles, and forwarded commands run in the app.
     [Fact]
     public async Task Generated_code_compiles_and_app_commands_run()
@@ -199,7 +233,7 @@ public class GeneratorTest
             Assert.True((await app.Cli(command)).Code == 0, $"{command} failed");
     }
 
-    static async Task<(int Code, string Output)> Dotnet(string dir, params string[] args)
+    internal static async Task<(int Code, string Output)> Dotnet(string dir, params string[] args)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in args) start.ArgumentList.Add(arg);
