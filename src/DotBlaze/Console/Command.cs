@@ -175,7 +175,7 @@ internal static class Commands
     {
         stopping.ThrowIfCancellationRequested();
         if (args.Length == 0) throw new ArgumentException("A command name is required.", nameof(args));
-        var all = Discover(services.GetRequiredService<AppAssembly>());
+        var all = Discover(services.GetRequiredService<AppAssembly>(), services.GetService<ClosureCommands>());
         if (args[0] is "list")
         {
             // Commands without a "group:" prefix first, then each group under its own header.
@@ -215,11 +215,17 @@ internal static class Commands
         await ServiceScope.Run(services, async () =>
         {
             using var context = Context.Scope(metadata);
-            var command = (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
+            var command = entry.Closure is { } closure ? new ClosureCommand(closure) : (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
             command.Bind(arguments, options, output, error, stopping);
             Instrumentation.Emit(() => new CommandStarting(args[0], tokens));
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { code = await command.Handle(); }
+            catch (CommandInputException e)
+            {
+                code = 1;
+                error.WriteLine(e.Message);
+                error.WriteLine(entry.Signature.Usage());
+            }
             catch { code = 1; throw; }
             finally { Instrumentation.Emit(() => new CommandFinished(args[0], tokens, code, System.Diagnostics.Stopwatch.GetElapsedTime(started))); }
         });
@@ -250,12 +256,12 @@ internal static class Commands
         return [.. parts];
     }
 
-    internal sealed record Entry(Type Type, CommandSignature Signature, string Description);
+    internal sealed record Entry(Type Type, CommandSignature Signature, string Description, ClosureCommandDefinition? Closure = null);
 
-    internal static Dictionary<string, Entry> Discover(AppAssembly app)
+    internal static Dictionary<string, Entry> Discover(AppAssembly app, ClosureCommands? closures = null)
     {
         var types = typeof(Command).Assembly.GetTypes().Concat(app.Assemblies.SelectMany(a => a.GetTypes()))
-            .Where(t => t is { IsAbstract: false, IsClass: true } && t.IsSubclassOf(typeof(Command)))
+            .Where(t => t is { IsAbstract: false, IsClass: true } && t.IsSubclassOf(typeof(Command)) && t != typeof(ClosureCommand))
             .Distinct();
         var result = new Dictionary<string, Entry>();
         foreach (var type in types)
@@ -266,6 +272,11 @@ internal static class Commands
             if (!result.TryAdd(signature.Name, new Entry(type, signature, probe.Description)))
                 throw new InvalidOperationException($"Command '{signature.Name}' is defined twice: {result[signature.Name].Type.FullName} and {type.FullName}.");
         }
+        foreach (var closure in closures?.All ?? [])
+            if (!result.TryAdd(closure.Parsed.Name, new Entry(typeof(ClosureCommand), closure.Parsed, closure.Description, closure)))
+                throw new InvalidOperationException(result[closure.Parsed.Name].Closure is null
+                    ? $"Command '{closure.Parsed.Name}' is defined twice: {result[closure.Parsed.Name].Type.FullName} and Artisan.Command(\"{closure.Parsed.Name}\")."
+                    : $"Command '{closure.Parsed.Name}' is defined twice with Artisan.Command.");
         return result;
     }
 }

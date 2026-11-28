@@ -110,6 +110,7 @@ public sealed class Application
         services.AddScoped<IBus, BusDispatcher>();
         services.AddScoped<BatchRepository>();
         services.AddSingleton<ScheduleRegistry>();
+        services.AddSingleton<ClosureCommands>();
         services.AddSingleton<ScheduleRunner>();
         services.AddSingleton<MaintenanceStore>();
         services.AddSingleton<Translator>();

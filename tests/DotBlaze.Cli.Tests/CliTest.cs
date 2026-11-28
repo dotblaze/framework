@@ -228,8 +228,9 @@ public class GeneratorTest
         var build = await Dotnet(app.Dir, "build");
         Assert.True(build.Code == 0, build.Output);
 
-        // Forwarded to `dotnet run -- ...`: built-in commands and the generated app:send-emails command.
-        foreach (var command in new[] { "migrate", "db:check", "app:send-emails" })
+        // Forwarded to `dotnet run -- ...`: built-in commands, the generated app:send-emails command, and the template's
+        // closure command in routes/console.cs.
+        foreach (var command in new[] { "migrate", "db:check", "app:send-emails", "inspire" })
             Assert.True((await app.Cli(command)).Code == 0, $"{command} failed");
     }
 

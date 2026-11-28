@@ -13,6 +13,7 @@
 - [Generating Code](#generating-code)
     - [Authentication Scaffolding](#authentication-scaffolding)
 - [Writing Commands](#writing-commands)
+    - [Closure Commands](#closure-commands)
     - [Defining Input](#defining-input)
     - [Reading Input](#reading-input)
     - [Writing Output](#writing-output)
@@ -342,6 +343,53 @@ public class SendEmailsCommand(IQueue queue) : Command
 ```
 
 The constructor may take services from dependency injection. Facades and models work inside `Handle`, as in a controller. `Handle` returns the exit code: `0` for success. Two commands with the same name stop the application at startup with an error naming both classes.
+
+<a name="closure-commands"></a>
+
+### Closure Commands
+
+A small command does not need a class. Define it with a closure in `routes/console.cs`, like Laravel's `Artisan::command()`. The application template includes this one, so `dotblaze inspire` works in a new app:
+
+```csharp
+public static class ConsoleRoutes
+{
+    public static void Map()
+    {
+        Artisan.Command("inspire", (ClosureCommand command) =>
+        {
+            command.Comment(Inspiring.Quote());
+        }).Purpose("Display an inspiring quote");
+    }
+}
+```
+
+The signature has the same [syntax](#defining-input) as a class command's, and `.Purpose(...)` is the description `dotblaze list` and `--help` show. The closure's parameters are filled by type and name:
+
+| Parameter | Value |
+|---|---|
+| `ClosureCommand` | The running command, Laravel's `$this`: `Argument`, `Option`, `Flag`, `Line`, `Info`, `Comment`, `Error`, `Call`, `Out`, `Stopping`. |
+| Named like an argument or option | Its value, converted to the parameter's type (`string`, numbers, `bool`, enums, and their nullable forms). `--dry-run` fills `dryRun`; a flag fills a `bool`. |
+| `CancellationToken` | Cancelled on Ctrl+C or `SIGTERM`, like [`Stopping`](#long-running-commands). |
+| Any other type | A service from dependency injection. |
+
+```csharp
+Artisan.Command("posts:count {--user= : Only this user's posts}", async (ClosureCommand command, long? user) =>
+{
+    var query = Post.Query();
+    if (user is { } id) query = query.Where(p => p.UserId == id);
+    command.Info($"{await query.Count()} posts");
+}).Purpose("Count the posts");
+
+Artisan.Command("mail:send {user} {--queue=default}", async (ClosureCommand command, long user, string queue, IQueue jobs) =>
+{
+    await jobs.Push(new SendWelcomeEmail { User = await User.FindOrFail(user) }, queue);
+    return 0;
+});
+```
+
+The closure may return nothing (exit code `0`), an `int` exit code, a `Task`, or a `Task<int>`. A value that cannot be converted, such as `--user=abc` for a `long?`, prints the error and the usage and exits with `1`. A closure command with the same name as a class command, or as another closure command, stops the command with an error naming both.
+
+`routes/console.cs` runs in `RouteServiceProvider.Boot`, so closure commands are registered before any command runs, and the [scheduler](scheduling.md) can run them with `Schedule.Command("inspire")`.
 
 <a name="defining-input"></a>
 
