@@ -35,7 +35,7 @@ public abstract class ConfigFile
     /// </summary>
     public abstract object Values();
 
-    /// <summary>The environment name (<c>ASPNETCORE_ENVIRONMENT</c>), e.g. <c>Development</c> or <c>Production</c>.</summary>
+    /// <summary>The resolved host environment (from APP_ENV, falling back to ASP.NET Core), e.g. Development or Production.</summary>
     protected string EnvironmentName => Host.EnvironmentName;
 
     protected bool IsDevelopment => Host.IsDevelopment();

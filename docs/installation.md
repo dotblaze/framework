@@ -93,12 +93,12 @@ dotblaze db:seed
 
 ### Hot Reload
 
-For local development, start the server with .NET's built-in file watcher and hot reload:
+For local development, start the server with .NET's built-in file watcher. DotBlaze uses rebuild/restart mode so Blade compilation runs for every edit:
 
 ```shell
 dotblaze serve --watch
 # Without the DotBlaze CLI:
-dotnet watch run
+dotnet watch --no-hot-reload run
 ```
 
 `dotblaze serve` and `dotnet run` without watch still run normally, without watching for changes. Extra arguments are preserved, for example:
@@ -107,7 +107,7 @@ dotnet watch run
 dotblaze serve --watch -- --urls http://localhost:5050
 ```
 
-Save a C# file and .NET applies supported edits to the running app. Changes that cannot be hot-reloaded may prompt for a restart; follow the watch output. Blade files (`resources/views/**/*.blade.html`) are also watch inputs and pass through the Blade/Razor build pipeline. This does not guarantee every view edit can be applied without restarting. Stop watching with `Ctrl+C`.
+Saving a watched C# or Blade file (`resources/views/**/*.blade.html`) rebuilds and restarts the application. Refresh the page after the server starts again. In-memory state and open connections are reset. This is intentionally not in-place managed hot reload: Blade translation runs in MSBuild, which managed hot reload does not reliably rerun. Stop watching with `Ctrl+C`. For a C#/Razor-only project, plain `dotnet watch run` remains available directly.
 
 The .NET SDK is required. Watch mode is for development, not production. It does not run your frontend build: rebuild CSS/JavaScript separately with `npm run build` (or the frontend watcher configured in your project). Changes to startup configuration or `.env` may require a manual restart.
 

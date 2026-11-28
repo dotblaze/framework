@@ -59,7 +59,7 @@ internal static partial class Cli
             // After the app's list, whose ungrouped commands come first.
             output.WriteLine(" dotblaze");
             output.WriteLine($"  {"new",-20} Create a new application");
-            output.WriteLine($"  {"serve",-20} Run the web server (--watch for hot reload)");
+            output.WriteLine($"  {"serve",-20} Run the web server (--watch to rebuild/restart)");
             output.WriteLine(" make");
             foreach (var (name, generator) in Generators.All) output.WriteLine($"  {name,-20} {generator.Description}");
         }
@@ -71,7 +71,8 @@ internal static partial class Cli
         var separator = Array.IndexOf(args, "--");
         var watch = Array.IndexOf(args, "--watch", 0, separator < 0 ? args.Length : separator);
         if (watch < 0) return ["run", "--project", project, .. args];
-        return ["watch", "--project", project, "run", .. args.Take(watch), .. args.Skip(watch + 1)];
+        // Blade translation is an MSBuild task; managed hot reload alone does not rerun it.
+        return ["watch", "--no-hot-reload", "--project", project, "run", .. args.Take(watch), .. args.Skip(watch + 1)];
     }
 
     const string Help = """
@@ -80,7 +81,7 @@ internal static partial class Cli
         Usage:
           dotblaze new <Name>          Create a new application
           dotblaze serve               Run the web server (dotnet run)
-          dotblaze serve --watch       Run with hot reload (dotnet watch run)
+          dotblaze serve --watch       Watch files and rebuild/restart (including Blade)
           dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators
           dotblaze <command> [args]    Run an application command, e.g. migrate, queue:work, route:list
         """;

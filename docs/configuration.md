@@ -178,11 +178,22 @@ The `config/*.cs` classes have the **lowest** priority. From lowest to highest:
 
 ### Determining the Current Environment
 
-The environment name comes from ASP.NET Core's `ASPNETCORE_ENVIRONMENT` (or `DOTNET_ENVIRONMENT`) variable and defaults to `Production`. `dotblaze serve` uses `Development` only when a launch profile sets it; the template does not include one, so set it yourself while developing:
+Set `APP_ENV` in `.env`, like Laravel. DotBlaze loads it before creating the ASP.NET Core host, so it controls environment-specific appsettings, development services, error pages, and `IsDevelopment()` / `IsProduction()`:
 
-```shell
-export ASPNETCORE_ENVIRONMENT=Development
+```dotenv
+# Local development
+APP_ENV=local
+# On the production server, use instead:
+# APP_ENV=production
 ```
+
+`local` and `development` map to `Development`; `production`, `staging`, and `testing` map to `Production`, `Staging`, and `Testing` (case-insensitive). Other names, such as `Preview`, are preserved. The template and sample `.env.example` use `local`.
+
+Read the effective environment with `Config.Get<string>("app.env")`. This is the normalized host environment (`Development` for `APP_ENV=local`), not the raw `.env` text. The app config exposes it as `env = EnvironmentName`; DotBlaze keeps `app.env` synchronized with the host, including test-host overrides. Do not use `app__env`, `appsettings.json`, or runtime `Config.Set` to select the host environment: configuration classes load after the host has selected its environment.
+
+A real process variable `APP_ENV` overrides `.env`. A nonempty `APP_ENV` takes precedence over the normal .NET environment selection; if it is missing or empty, ASP.NET Core's existing `DOTNET_ENVIRONMENT` / `ASPNETCORE_ENVIRONMENT` / command-line behavior remains the fallback, defaulting to `Production`. Explicit test-host environment overrides still apply. Existing deployments with `APP_ENV=local` must set `APP_ENV=production` rather than relying on `DOTNET_ENVIRONMENT=Production`.
+
+Restart the application after changing `.env`; the host environment cannot change while running. This works with `dotblaze serve`, `dotblaze serve --watch`, `dotnet run`, and console commands.
 
 In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze shows an error page without details instead; the `debug` option in `config/App.cs` overrides this (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
 

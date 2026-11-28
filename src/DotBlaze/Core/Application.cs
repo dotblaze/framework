@@ -32,13 +32,15 @@ public sealed class Application
     {
         var command = Commands.IsCommand(args) ? args : null;
         // Command arguments (e.g. --queue=emails) must not leak into configuration.
-        var builder = WebApplication.CreateBuilder(command is null ? args : []);
+        var builder = WebApplication.CreateBuilder(Bootstrap(command is null ? args : []));
         var root = builder.Environment.ContentRootPath;
 
         DotEnv.Load(Path.Combine(root, ".env"));
         var appAssembly = Assembly.Load(new AssemblyName(builder.Environment.ApplicationName));
         // Lowest priority: environment variables and CLI arguments can still override (e.g. app__name=...).
         builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = ConfigLoader.Load(appAssembly, builder.Environment) });
+        // app.env describes the actual host, including a test host's explicit override.
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["app:env"] = builder.Environment.EnvironmentName });
 
         AddCore(builder.Services, builder.Configuration, appAssembly, root);
         AddWeb(builder.Services, builder.Configuration, new AppAssembly(appAssembly));
@@ -70,6 +72,29 @@ public sealed class Application
         });
 
         return new Application(app, command);
+    }
+
+    internal static WebApplicationOptions Bootstrap(string[] args)
+    {
+        // Resolve the host's content root before loading .env, without creating a second web host.
+        var host = new ConfigurationBuilder()
+            .AddEnvironmentVariables("ASPNETCORE_")
+            .AddEnvironmentVariables("DOTNET_")
+            .AddCommandLine(args).Build();
+        var root = host[HostDefaults.ContentRootKey] ?? Directory.GetCurrentDirectory();
+        (host as IDisposable)?.Dispose();
+        DotEnv.Load(Path.Combine(root, ".env"));
+        var environment = Environment.GetEnvironmentVariable("APP_ENV");
+        environment = environment?.Trim().ToLowerInvariant() switch
+        {
+            "local" or "development" => Environments.Development,
+            "production" => Environments.Production,
+            "staging" => Environments.Staging,
+            "testing" => "Testing",
+            null or "" => null,
+            _ => environment.Trim(),
+        };
+        return new WebApplicationOptions { Args = args, EnvironmentName = environment };
     }
 
     public void Run() => RunAsync().GetAwaiter().GetResult();

@@ -71,7 +71,7 @@ Laravel ships with Artisan, a command line interface that runs inside your appli
 |---|---|
 | `dotblaze new Blog` | Creates a new application (runs `dotnet new dotblaze-app -n Blog -o Blog`). |
 | `dotblaze serve` | Runs the web server (`dotnet run`). Extra arguments go to `dotnet run`. |
-| `dotblaze serve --watch` | Runs with hot reload (`dotnet watch --project <app.csproj> run`). Remaining arguments are forwarded after `run`; arguments after `--` belong to the app. See [Hot Reload](installation.md#hot-reload). |
+| `dotblaze serve --watch` | Watches files and rebuilds/restarts (`dotnet watch --no-hot-reload --project <app.csproj> run`), including Blade changes. Remaining arguments are forwarded after `run`; arguments after `--` belong to the app. See [Hot Reload](installation.md#hot-reload). |
 | `dotblaze make:...` | Generates code, see [Generating Code](#generating-code). These run in the tool itself and do not build your app. |
 | `dotblaze <command>` | Anything else runs in your application: `dotblaze migrate` is `dotnet run -- migrate`. |
 

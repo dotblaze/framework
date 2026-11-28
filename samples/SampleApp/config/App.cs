@@ -5,6 +5,7 @@ public class AppConfig : ConfigFile
     public override object Values() => new
     {
         name = Env("APP_NAME", "SampleApp"),
+        env = EnvironmentName, // Resolved from APP_ENV before the host starts.
         url = Env("APP_URL"),
         key = Env("APP_KEY"),
         locale = "en",

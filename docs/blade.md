@@ -95,7 +95,7 @@ Blade views are compiled with your application, like Razor views. When you build
 - A mistake in an expression is a **compile error**, not a runtime error. The translation keeps line numbers, so line 12 of the generated file is line 12 of your `.blade.html` file.
 - A Blade syntax mistake, such as an `@if` without `@endif`, fails the build with error `BLADE001` and the file and line.
 - Rendering a Blade view is as fast as rendering a Razor view.
-- After changing a view, rebuild, or use `dotblaze serve --watch` (`dotnet watch run`). `.blade.html` files are registered as watch inputs; changes go through the Blade/Razor build pipeline. Some changes require a restart rather than an in-place update; see [Hot Reload](installation.md#hot-reload).
+- After changing a view, rebuild, or use `dotblaze serve --watch` (`dotnet watch --no-hot-reload run`). This rebuilds/restarts the app so the Blade MSBuild task runs for every edit. Plain managed hot reload can detect `.blade.html` changes but report "No managed code changes to apply" and leave the view stale. See [Hot Reload](installation.md#hot-reload).
 
 The `DotBlaze` package adds this build step to every application that references it. To turn it off, set `<DotBlazeBlade>false</DotBlazeBlade>` in the project file.
 

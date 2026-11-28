@@ -104,6 +104,12 @@ public class HomePageTest(BlogApp app) : IClassFixture<BlogApp>
     {
         var html = await app.Browser().GetStringAsync("/");
 
+        await app.Run(() =>
+        {
+            Assert.Equal("Testing", Config.Get<string>("app.env"));
+            Assert.Equal("Testing", app.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>().EnvironmentName);
+            return Task.CompletedTask;
+        });
         Assert.Contains("Welcome to SampleApp", html);
         Assert.Contains("<title>Home · SampleApp</title>", html);
         Assert.Contains("href=\"/login\"", html);

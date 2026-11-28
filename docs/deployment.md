@@ -70,7 +70,7 @@ Configuration classes are compiled into the application; published apps do not l
 
 The `.env` file is not part of the publish output. In production, either create a `.env` file in the application folder on the server, or (preferably) provide the values as real environment variables, which always take precedence over `.env`. Any config key can also be overridden directly, for example `database__connections__pgsql__host=db.internal`. See [Configuration](configuration.md#environment-configuration).
 
-`ASPNETCORE_ENVIRONMENT` defaults to `Production` when it is not set, so production servers need nothing special. Never set it to `Development` in production: that enables the detailed exception page.
+Set `APP_ENV=production` on production servers (in `.env` or, preferably, the process environment). The template's `.env.example` uses `APP_ENV=local`, which enables Development; do not deploy that value. `APP_ENV` takes precedence over the .NET environment variables. Without it, existing ASP.NET Core environment selection still applies and defaults to Production. See [environment configuration](configuration.md#determining-the-current-environment).
 
 Put the application into [maintenance mode](configuration.md#maintenance-mode) while you deploy, if a migration or a restart would disturb visitors: `dotblaze down --retry=60` before, `dotblaze up` after.
 
@@ -112,7 +112,7 @@ Restart=always
 RestartSec=5
 User=www-data
 Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
-Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=APP_ENV=production
 Environment=app__debug=false
 
 [Install]

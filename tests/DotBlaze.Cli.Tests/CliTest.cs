@@ -65,13 +65,13 @@ public class GeneratorTest
     {
         const string project = "app with spaces/Blog.csproj";
         Assert.Equal(["run", "--project", project], Cli.ServeArguments(project, []));
-        Assert.Equal(["watch", "--project", project, "run"], Cli.ServeArguments(project, ["--watch"]));
+        Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run"], Cli.ServeArguments(project, ["--watch"]));
         Assert.Equal(["run", "--project", project, "--urls", "http://localhost:5050"],
             Cli.ServeArguments(project, ["--urls", "http://localhost:5050"]));
-        Assert.Equal(["watch", "--project", project, "run", "--no-launch-profile", "--", "--urls", "http://localhost:5050"],
+        Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run", "--no-launch-profile", "--", "--urls", "http://localhost:5050"],
             Cli.ServeArguments(project, ["--no-launch-profile", "--watch", "--", "--urls", "http://localhost:5050"]));
         Assert.Equal(["run", "--project", project, "--", "--watch"], Cli.ServeArguments(project, ["--", "--watch"]));
-        Assert.Equal(["watch", "--project", project, "run", "--", "--watch"], Cli.ServeArguments(project, ["--watch", "--", "--watch"]));
+        Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run", "--", "--watch"], Cli.ServeArguments(project, ["--watch", "--", "--watch"]));
     }
 
     [Fact]
