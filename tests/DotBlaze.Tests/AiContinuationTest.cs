@@ -32,6 +32,7 @@ public partial class AiContinuationTest
             ["ai:providers:primary:key"] = key,
             ["ai:providers:primary:url"] = url,
             ["ai:providers:primary:headers:OpenAI-Project"] = tenant,
+            ["ai:providers:primary:retry:delay"] = "0",
             ["ai:providers:backup:driver"] = "openai",
             ["ai:providers:backup:key"] = "backup-key",
             ["ai:providers:backup:url"] = "https://backup.test/v1/",
@@ -231,6 +232,8 @@ public partial class AiContinuationTest
         if (stream)
             await Assert.ThrowsAsync<HttpRequestException>(async () => { await foreach (var _ in client.GetStreamingResponseAsync([], options)) { } });
         else await Assert.ThrowsAsync<HttpRequestException>(() => client.GetResponseAsync([], options));
-        Assert.Single(http.Requests);
+        // Creating remote state is retried only after 429; polling is a read and is retried on the same provider.
+        Assert.Equal(kind == "poll" ? 3 : 1, http.Requests.Count);
+        Assert.All(http.Requests, r => Assert.Equal("openai.test", r.Uri.Host));
     }
 }

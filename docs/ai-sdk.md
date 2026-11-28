@@ -27,7 +27,7 @@
 - [Files and Vector Stores](#files)
 - [Vector Search](#vector-search)
 - [Queues and Broadcasting](#queues)
-- [Failover and Usage](#failover)
+- [Retries, Failover, and Usage](#failover)
 - [Events](#events)
 - [Testing](#testing)
 - [Complete Example: Authenticated Assistant](#complete-example)
@@ -1448,14 +1448,28 @@ Closures cannot be serialized into a queue payload, so `Then<T>`/`Catch<T>` stor
 
 <a name="failover"></a>
 
-## Failover and Usage
+## Retries, Failover, and Usage
+
+Before failing over, each built-in provider retries its own rate-limited or temporarily failing requests: status 408, 429, 500, 502, 503, 504, and 529, plus connection failures. Retries wait for the provider's `Retry-After` (or `retry-after-ms`) header, otherwise use exponential backoff with jitter. Configure them per provider:
+
+```csharp
+openai = new
+{
+    driver = "openai", key = Env("OPENAI_API_KEY"),
+    retry = new { times = 2, delay = 1, max_delay = 30 }, // the defaults; times = 0 disables retries
+},
+```
+
+`times` is the number of extra attempts (0 to 10), `delay` the base backoff in seconds (doubled per attempt), and `max_delay` the longest wait in seconds. When a provider asks to wait longer than `max_delay`, the SDK does not wait: the error is raised immediately so failover, or your queue's own retry, can take over. Retries share the request's HTTP timeout, and caller cancellation stops a pending wait.
+
+Only failures before a response starts are retried, so streamed output is never replayed. Requests that create remote state (file uploads, store creation and file attachment, OpenAI stored or background responses and `conv_...` conversations) are retried only after 429, which means the provider rejected them; a 5xx there might have been processed, so it is raised instead. Polling, stream resumption, reads, searches, and deletes by ID are retried normally. Custom `IAiGateway`, `IChatClient`, and `IAiGenerator` registrations handle their own retries.
 
 ```csharp
 var response = await Ai.Agent().Prompt("Summarize this...",
     new AiOptions("openai", Failover: [new AiProviderChoice("local", "llama3.2")]));
 ```
 
-Failover handles connection errors, HTTP timeouts, and status codes 408, 429, and 5xx. Authentication errors, invalid requests, and caller cancellation propagate. Fallbacks use their own model configuration unless explicitly overridden.
+Once a provider's retries are exhausted, failover handles connection errors, HTTP timeouts, and status codes 408, 429, and 5xx. Authentication errors, invalid requests, and caller cancellation propagate. Fallbacks use their own model configuration unless explicitly overridden.
 
 Streams can fail over only before their first update, avoiding duplicate output or tool execution. Files and vector-store operations never fail over, because their IDs and mutations belong to one provider.
 

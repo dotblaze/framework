@@ -45,10 +45,12 @@ public partial class AiProviderTest
         ["ai:providers:local:models:audio"] = "speech-model",
         ["ai:providers:local:models:transcription"] = "stt-model",
         ["ai:providers:local:models:embeddings"] = "embedding-model",
+        ["ai:providers:local:retry:delay"] = "0",
         ["ai:providers:backup:driver"] = "openai-compatible",
         ["ai:providers:backup:url"] = "https://backup.test/v1",
         ["ai:providers:backup:models:text"] = "backup-model",
         ["ai:providers:backup:models:embeddings"] = "backup-embedding",
+        ["ai:providers:backup:retry:delay"] = "0",
         ["ai:providers:cohere:key"] = "cohere-key",
     }).Build(), http, services ?? new ServiceCollection().BuildServiceProvider());
 
@@ -87,8 +89,10 @@ public partial class AiProviderTest
         if (succeeds)
         {
             Assert.Equal("Hello", (await chat.GetResponseAsync([new(ChatRole.User, "hi")], new() { ModelId = "primary-override" })).Text);
-            Assert.Equal(2, http.Requests.Count);
-            Assert.Contains("\"backup-model\"", http.Requests[1].Body);
+            // Two retries on the primary provider, then failover.
+            Assert.Equal(4, http.Requests.Count);
+            Assert.Equal(3, http.Requests.Count(r => r.Uri.Host == "local.test"));
+            Assert.Contains("\"backup-model\"", http.Requests[3].Body);
         }
         else
         {
@@ -248,8 +252,9 @@ public partial class AiProviderTest
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ai.Generate(new GenerateImages("hi"), cancellationToken: canceled.Token));
         Assert.Empty(http.Requests);
         await Assert.ThrowsAsync<HttpRequestException>(() => ai.Generate(new DeleteAiFile("file-1"), new(Failover: [new("backup")])));
-        Assert.Single(http.Requests);
-        Assert.Equal("local.test", http.Requests[0].Uri.Host);
+        // Deleting a known ID is repeatable, so it is retried, but never on another provider.
+        Assert.Equal(3, http.Requests.Count);
+        Assert.All(http.Requests, r => Assert.Equal("local.test", r.Uri.Host));
     }
 
     [Fact]
@@ -260,7 +265,7 @@ public partial class AiProviderTest
         var response = await Manager(http).Generate(new GenerateEmbeddings(["hello"]), new(Failover: [new("backup")]));
         Assert.Equal("backup", response.Provider);
         Assert.Equal("backup-embedding", response.Model);
-        Assert.Equal(2, http.Requests.Count);
-        Assert.Contains("\"backup-embedding\"", http.Requests[1].Body);
+        Assert.Equal(4, http.Requests.Count);
+        Assert.Contains("\"backup-embedding\"", http.Requests[3].Body);
     }
 }

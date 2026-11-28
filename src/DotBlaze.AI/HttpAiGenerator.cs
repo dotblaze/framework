@@ -27,22 +27,34 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         deadline.CancelAfter(http.Timeout);
         cancellationToken = deadline.Token;
         var protocol = driver.Protocol;
-        using var message = protocol switch
-        {
-            "gemini" when request.Operation is "files" or "vector_stores" => GeminiStorage.Request(request),
-            "gemini" => GeminiGeneration.Request(request, model!),
-            _ when driverName == "mistral" && request.Operation == "transcription" => MistralTranscription.Request(request, model),
-            "elevenlabs" => ElevenLabsGeneration.Request(request, model),
-            "cohere" or "jina" or "voyageai" => RetrievalGeneration.Request(protocol, request, model),
-            _ => Request(request, model),
-        };
-        message.RequestUri = new Uri(AiHttp.Endpoint(config, driverName), message.RequestUri!);
         var key = driver.RequiresKey ? AiProviders.Key(config, driver) : config["key"];
         if (driver.RequiresKey && string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException($"Configure ai:providers:{name}:key or {driver.KeyVariable}.");
-        AiProviders.Authorize(message, driver, key);
-        AiHttp.Headers(message, config);
-        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var endpoint = AiHttp.Endpoint(config, driverName);
+        HttpRequestMessage Create()
+        {
+            var message = protocol switch
+            {
+                "gemini" when request.Operation is "files" or "vector_stores" => GeminiStorage.Request(request),
+                "gemini" => GeminiGeneration.Request(request, model!),
+                _ when driverName == "mistral" && request.Operation == "transcription" => MistralTranscription.Request(request, model),
+                "elevenlabs" => ElevenLabsGeneration.Request(request, model),
+                "cohere" or "jina" or "voyageai" => RetrievalGeneration.Request(protocol, request, model),
+                _ => Request(request, model),
+            };
+            try
+            {
+                message.RequestUri = new Uri(endpoint, message.RequestUri!);
+                AiProviders.Authorize(message, driver, key);
+                AiHttp.Headers(message, config);
+                return message;
+            }
+            catch { message.Dispose(); throw; }
+        }
+        // Uploads and store changes create remote state; reads, searches and deletes of a known ID can be repeated.
+        var sideEffects = request.Operation is "files" or "vector_stores" && request is not (GetAiFile or DownloadAiFile or GetVectorStore
+            or DeleteAiFile or DeleteVectorStore or RemoveVectorStoreFile or SearchVectorStore);
+        using var response = await AiRetry.From(config).Send(http, Create, sideEffects, cancellationToken);
         await AiHttp.EnsureSuccess(response, cancellationToken);
         if (protocol != "gemini" && request is GenerateSpeech or DownloadAiFile)
             return new((T)(object)await response.Content.ReadAsByteArrayAsync(cancellationToken), name, model);
