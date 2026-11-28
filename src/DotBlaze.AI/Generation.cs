@@ -199,6 +199,50 @@ public sealed class PendingClassification(string text) : PendingGeneration<Pendi
     public Task<string> Classify(string? provider = null, string? model = null, CancellationToken cancellationToken = default) =>
         Classify(new AiOptions(provider, model), cancellationToken);
     public Task<string> Classify(AiOptions options, CancellationToken cancellationToken = default) =>
-        Run(token => new Agent(AiFakes.Find("classification") ?? Facade.Resolve<IAi>())
-            .Classify(text, labels, options, token), cancellationToken);
+        Run(token => Classifier().Classify(text, labels, options, token), cancellationToken);
+
+    /// <summary>Answer a yes/no question about the text, with the model's estimated probability of the answer.</summary>
+    public Task<ClassificationResult<bool>> Boolean(string question, string? provider = null, string? model = null, CancellationToken cancellationToken = default) =>
+        Boolean(question, new AiOptions(provider, model), cancellationToken);
+    public Task<ClassificationResult<bool>> Boolean(string question, AiOptions options, CancellationToken cancellationToken = default) =>
+        Run(async token =>
+        {
+            var (choice, probabilities) = await Classifier().Probabilities(text, question, ["yes", "no"], options, token);
+            return new ClassificationResult<bool>(choice == "yes", probabilities[choice], probabilities);
+        }, cancellationToken);
+
+    /// <summary>Choose one option, with an estimated probability for every option (normalized to sum to 1).</summary>
+    public Task<ClassificationResult<string>> Choice(string question, IReadOnlyList<string> options, string? provider = null, string? model = null,
+        CancellationToken cancellationToken = default) => Choice(question, options, new AiOptions(provider, model), cancellationToken);
+    public Task<ClassificationResult<string>> Choice(string question, IReadOnlyList<string> options, AiOptions aiOptions, CancellationToken cancellationToken = default) =>
+        Run(async token =>
+        {
+            var (choice, probabilities) = await Classifier().Probabilities(text, question, options, aiOptions, token);
+            return new ClassificationResult<string>(choice, probabilities[choice], probabilities);
+        }, cancellationToken);
+
+    /// <summary>Score the text on an integer scale, with the model's confidence in that score.</summary>
+    public Task<ClassificationResult<int>> Score(string question, int min = 1, int max = 10, string? provider = null, string? model = null,
+        CancellationToken cancellationToken = default) => Score(question, min, max, new AiOptions(provider, model), cancellationToken);
+    public Task<ClassificationResult<int>> Score(string question, int min, int max, AiOptions options, CancellationToken cancellationToken = default)
+    {
+        if (min >= max || max - min > 100) throw new ArgumentException("Use a score range with 2 to 101 values.");
+        var scale = Enumerable.Range(min, max - min + 1).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return Run(async token =>
+        {
+            var (choice, probabilities) = await Classifier().Probabilities(text, question, scale, options, token);
+            return new ClassificationResult<int>(int.Parse(choice, System.Globalization.CultureInfo.InvariantCulture), probabilities[choice], probabilities);
+        }, cancellationToken);
+    }
+
+    Agent Classifier() => new(AiFakes.Find("classification") ?? Facade.Resolve<IAi>());
+}
+
+/// <summary>
+/// A classification answer. Probabilities are the model's own estimates returned through structured output
+/// (not token log-probabilities), normalized to sum to 1.
+/// </summary>
+public sealed record ClassificationResult<T>(T Value, double Confidence, IReadOnlyDictionary<string, double> Probabilities)
+{
+    public static implicit operator T(ClassificationResult<T> result) => result.Value;
 }

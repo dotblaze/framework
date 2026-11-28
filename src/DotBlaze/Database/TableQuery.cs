@@ -22,11 +22,13 @@ public sealed class TableQuery
     readonly DatabaseConnection connection;
     readonly string table;
     readonly List<string> columns = [];
+    readonly List<object?> columnBindings = [];
     readonly List<string> joins = [];
     readonly List<(string Boolean, string Sql, List<object?> Values)> wheres = [];
     readonly List<string> groups = [];
     readonly List<(string Boolean, string Sql, List<object?> Values)> havings = [];
     readonly List<string> orders = [];
+    readonly List<object?> orderBindings = [];
     bool distinct;
     int? limit, offset;
 
@@ -42,7 +44,7 @@ public sealed class TableQuery
     // ---- select ----
 
     /// <summary>Columns to select: "title", "posts.*", "title as heading", or <see cref="DB.Raw"/>.</summary>
-    public TableQuery Select(params object[] select) { columns.Clear(); columns.AddRange(select.Select(Column)); return this; }
+    public TableQuery Select(params object[] select) { ClearColumns(); columns.AddRange(select.Select(Column)); return this; }
     public TableQuery AddSelect(params object[] select) { columns.AddRange(select.Select(Column)); return this; }
     public TableQuery Distinct() { distinct = true; return this; }
 
@@ -156,6 +158,73 @@ public sealed class TableQuery
         return this;
     }
 
+    // ---- vector similarity (PostgreSQL with pgvector; cosine distance, the <=> operator) ----
+    // Each method also takes a loader (Func<Task<float[]>>), run once when the query executes: DotBlaze.AI uses it to
+    // embed a search string, so .WhereVectorSimilarTo("embedding", "query text") still chains.
+
+    /// <summary>
+    /// Rows whose cosine similarity to <paramref name="vector"/> is at least <paramref name="minSimilarity"/> (1 = identical),
+    /// ordered most similar first unless <paramref name="order"/> is false.
+    /// </summary>
+    public TableQuery WhereVectorSimilarTo(string column, float[] vector, double minSimilarity = 0.6, bool order = true) =>
+        VectorWhere("AND", column, VectorBinding(vector), minSimilarity, order);
+    public TableQuery WhereVectorSimilarTo(string column, Func<Task<float[]>> vector, double minSimilarity = 0.6, bool order = true) =>
+        VectorWhere("AND", column, VectorBinding(vector), minSimilarity, order);
+    public TableQuery OrWhereVectorSimilarTo(string column, float[] vector, double minSimilarity = 0.6, bool order = true) =>
+        VectorWhere("OR", column, VectorBinding(vector), minSimilarity, order);
+    public TableQuery OrWhereVectorSimilarTo(string column, Func<Task<float[]>> vector, double minSimilarity = 0.6, bool order = true) =>
+        VectorWhere("OR", column, VectorBinding(vector), minSimilarity, order);
+
+    /// <summary>Rows whose cosine distance to <paramref name="vector"/> is at most <paramref name="maxDistance"/> (0 = identical, 2 = opposite).</summary>
+    public TableQuery WhereVectorDistanceLessThan(string column, float[] vector, double maxDistance) =>
+        Raw("AND", $"{VectorDistance(column)} <= {Marker}", VectorBinding(vector), maxDistance);
+    public TableQuery WhereVectorDistanceLessThan(string column, Func<Task<float[]>> vector, double maxDistance) =>
+        Raw("AND", $"{VectorDistance(column)} <= {Marker}", VectorBinding(vector), maxDistance);
+    public TableQuery OrWhereVectorDistanceLessThan(string column, float[] vector, double maxDistance) =>
+        Raw("OR", $"{VectorDistance(column)} <= {Marker}", VectorBinding(vector), maxDistance);
+    public TableQuery OrWhereVectorDistanceLessThan(string column, Func<Task<float[]>> vector, double maxDistance) =>
+        Raw("OR", $"{VectorDistance(column)} <= {Marker}", VectorBinding(vector), maxDistance);
+
+    /// <summary>Add the cosine distance as a column (<c>table.*</c> stays selected when nothing else is).</summary>
+    public TableQuery SelectVectorDistance(string column, float[] vector, string @as = "distance") => VectorSelect(column, VectorBinding(vector), @as);
+    public TableQuery SelectVectorDistance(string column, Func<Task<float[]>> vector, string @as = "distance") => VectorSelect(column, VectorBinding(vector), @as);
+
+    /// <summary>Order by cosine distance, nearest first.</summary>
+    public TableQuery OrderByVectorDistance(string column, float[] vector) => VectorOrder(column, VectorBinding(vector));
+    public TableQuery OrderByVectorDistance(string column, Func<Task<float[]>> vector) => VectorOrder(column, VectorBinding(vector));
+
+    TableQuery VectorWhere(string boolean, string column, object binding, double minSimilarity, bool order)
+    {
+        Raw(boolean, $"1 - {VectorDistance(column)} >= {Marker}", binding, minSimilarity);
+        return order ? VectorOrder(column, binding) : this;
+    }
+
+    TableQuery VectorSelect(string column, object binding, string @as)
+    {
+        if (columns.Count == 0) columns.Add(Q(table + ".*"));
+        columns.Add($"{VectorDistance(column)} AS {Q(@as)}");
+        columnBindings.Add(binding);
+        return this;
+    }
+
+    TableQuery VectorOrder(string column, object binding)
+    {
+        orders.Add($"{VectorDistance(column)} ASC");
+        orderBindings.Add(binding);
+        return this;
+    }
+
+    string VectorDistance(string column) => $"({Q(column)} <=> {Marker}::vector)";
+
+    // Sent as the text form "[0.1,0.2]" and cast with ::vector, never written into the SQL.
+    object VectorBinding(object vector)
+    {
+        if (connection.Dialect != "pgsql")
+            throw new NotSupportedException($"Vector similarity queries need PostgreSQL with the pgvector extension; the '{connection.Dialect}' connection does not support them. " +
+                                            "Load the rows and rank them in memory with VectorMath.RankBySimilarity instead.");
+        return vector is Func<Task<float[]>> load ? new DeferredVector(load) : VectorMath.ToLiteral((float[])vector);
+    }
+
     public TableQuery Limit(int count) { limit = count; return this; }
     public TableQuery Take(int count) => Limit(count);
     public TableQuery Offset(int count) { offset = count; return this; }
@@ -219,7 +288,7 @@ public sealed class TableQuery
             return await connection.Scalar($"SELECT {function}({(column == "*" ? "*" : "t." + Q(column.Split('.').Last()))}) FROM ({inner}) t", innerBindings);
         }
         var copy = Clone().ClearOrderAndPage();
-        copy.columns.Clear();
+        copy.ClearColumns();
         copy.columns.Add($"{function}({target})");
         var (sql, bindings) = copy.SelectSql();
         return await connection.Scalar(sql, bindings);
@@ -249,6 +318,7 @@ public sealed class TableQuery
         {
             var query = Clone();
             query.orders.Clear();
+            query.orderBindings.Clear();
             if (last is not null) query.Where(column, ">", last);
             var rows = await query.OrderBy(column).Limit(count).Get();
             if (rows.Count == 0) return true;
@@ -366,29 +436,38 @@ public sealed class TableQuery
     {
         var copy = new TableQuery(connection, table) { distinct = distinct, limit = limit, offset = offset };
         copy.columns.AddRange(columns);
+        copy.columnBindings.AddRange(columnBindings);
         copy.joins.AddRange(joins);
         copy.wheres.AddRange(wheres);
         copy.groups.AddRange(groups);
         copy.havings.AddRange(havings);
         copy.orders.AddRange(orders);
+        copy.orderBindings.AddRange(orderBindings);
         return copy;
+    }
+
+    void ClearColumns()
+    {
+        columns.Clear();
+        columnBindings.Clear();
     }
 
     TableQuery ClearOrderAndPage()
     {
         orders.Clear();
+        orderBindings.Clear();
         limit = offset = null;
         return this;
     }
 
     (string Sql, object?[] Bindings) SelectSql()
     {
+        var bindings = new List<object?>();
         var sb = new StringBuilder("SELECT ");
         if (distinct) sb.Append("DISTINCT ");
-        sb.Append(columns.Count > 0 ? string.Join(", ", columns) : "*").Append(" FROM ").Append(Q(table));
+        sb.Append(columns.Count > 0 ? Number(string.Join(", ", columns), bindings, columnBindings) : "*").Append(" FROM ").Append(Q(table));
         foreach (var join in joins) sb.Append(' ').Append(join);
 
-        var bindings = new List<object?>();
         if (wheres.Count > 0)
         {
             var (sql, values) = Conditions(wheres);
@@ -402,7 +481,7 @@ public sealed class TableQuery
         }
 
         var page = limit is not null || offset is not null;
-        if (orders.Count > 0) sb.Append(" ORDER BY ").Append(string.Join(", ", orders));
+        if (orders.Count > 0) sb.Append(" ORDER BY ").Append(Number(string.Join(", ", orders), bindings, orderBindings));
         else if (page && connection.Dialect == "sqlsrv") sb.Append(" ORDER BY (SELECT NULL)");
 
         if (page)
@@ -479,5 +558,23 @@ public sealed class TableQuery
             : [Naming.ToDictionary(values)];
         if (rows.Count == 0) throw new ArgumentException("No rows to insert.", nameof(values));
         return rows;
+    }
+}
+
+/// <summary>A vector binding loaded once, when the query first runs (see <see cref="DatabaseConnection"/>).</summary>
+internal sealed class DeferredVector(Func<Task<float[]>> load)
+{
+    readonly Lazy<Task<string>> literal = new(async () => VectorMath.ToLiteral(await load()));
+
+    public Task<string> Literal() => literal.Value;
+
+    public override string ToString() => "(vector loaded when the query runs)";
+
+    public static async Task<object?[]> Resolve(object?[] bindings)
+    {
+        if (!bindings.Any(b => b is DeferredVector)) return bindings;
+        var resolved = new object?[bindings.Length];
+        for (var i = 0; i < bindings.Length; i++) resolved[i] = bindings[i] is DeferredVector v ? await v.Literal() : bindings[i];
+        return resolved;
     }
 }

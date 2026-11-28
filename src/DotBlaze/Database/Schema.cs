@@ -57,6 +57,15 @@ public static class Schema
     public static void DropIfExists(string table) =>
         Context.Operations.Add(new SqlOperation { Sql = $"DROP TABLE IF EXISTS {Context.Quote(table)}" });
 
+    /// <summary>
+    /// Enable pgvector (<c>CREATE EXTENSION IF NOT EXISTS vector</c>) before creating <see cref="Blueprint.Vector"/> columns.
+    /// Does nothing on databases without native vectors.
+    /// </summary>
+    public static void EnsureVectorExtensionExists()
+    {
+        if (Context.Driver.SupportsVectors) Context.Operations.Add(new SqlOperation { Sql = "CREATE EXTENSION IF NOT EXISTS vector" });
+    }
+
     public static void Rename(string from, string to) =>
         Context.Operations.Add(new RenameTableOperation { Name = from, NewName = to });
 }
@@ -90,6 +99,15 @@ public sealed class Blueprint(string table)
     public ColumnDefinition Timestamp(string name) => DateTime(name);
     public ColumnDefinition Uuid(string name) => Add(name, typeof(Guid));
     public ColumnDefinition Binary(string name) => Add(name, typeof(byte[]));
+    /// <summary>
+    /// Embedding vector: <c>vector(dimensions)</c> on PostgreSQL (pgvector, see <see cref="Schema.EnsureVectorExtensionExists"/>),
+    /// a JSON text column elsewhere. <c>.Index()</c> adds an HNSW cosine index on PostgreSQL. Model: <c>float[]</c>.
+    /// </summary>
+    public ColumnDefinition Vector(string name, int dimensions)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(dimensions, 1);
+        return Add(name, typeof(string)).Dimensions(dimensions);
+    }
 
     /// <summary>Bigint column for a foreign key; follow with .Constrained().</summary>
     public ColumnDefinition ForeignId(string name) => Add(name, typeof(long));
@@ -119,7 +137,7 @@ public sealed class Blueprint(string table)
 
         foreach (var c in columns.Where(c => c.Foreign is not null)) create.ForeignKeys.Add(c.ToForeignKey(table));
 
-        return [create, .. IndexOperations()];
+        return [create, .. IndexOperations(driver)];
     }
 
     internal IEnumerable<MigrationOperation> ToAlter(IDatabaseDriver driver)
@@ -127,20 +145,30 @@ public sealed class Blueprint(string table)
         foreach (var name in drops) yield return new DropColumnOperation { Table = table, Name = name };
         foreach (var c in columns) yield return c.ToOperation(table, driver);
         foreach (var c in columns.Where(c => c.Foreign is not null)) yield return c.ToForeignKey(table);
-        foreach (var op in IndexOperations()) yield return op;
+        foreach (var op in IndexOperations(driver)) yield return op;
     }
 
-    IEnumerable<MigrationOperation> IndexOperations()
+    IEnumerable<MigrationOperation> IndexOperations(IDatabaseDriver driver)
     {
         var all = indexes.Concat(columns.Where(c => c.IndexKind is not null).Select(c => (new[] { c.Name }, c.IndexKind == true, (string?)null)));
         foreach (var (names, unique, name) in all)
-            yield return new CreateIndexOperation
+        {
+            var vector = names.Length == 1 && columns.Any(c => c.Name == names[0] && c.VectorDimensions is not null);
+            if (vector && !driver.SupportsVectors) continue;   // a JSON text column: nothing useful to index
+            var index = new CreateIndexOperation
             {
                 Table = table,
                 Name = name ?? $"{table}_{string.Join("_", names)}_{(unique ? "unique" : "index")}",
                 Columns = names,
                 IsUnique = unique,
             };
+            if (vector)
+            {
+                index.AddAnnotation("Npgsql:IndexMethod", "hnsw");
+                index.AddAnnotation("Npgsql:IndexOperators", new[] { "vector_cosine_ops" });
+            }
+            yield return index;
+        }
     }
 }
 
@@ -150,6 +178,7 @@ public sealed class ColumnDefinition(string name, Type type)
     internal bool IsAutoIncrement { get; private set; }
     internal bool? IndexKind { get; private set; }   // null = no index, true = unique, false = regular index
     internal (string Table, string Column, ReferentialAction OnDelete)? Foreign { get; private set; }
+    internal int? VectorDimensions { get; private set; }
 
     bool nullable;
     object? defaultValue;
@@ -164,6 +193,7 @@ public sealed class ColumnDefinition(string name, Type type)
     public ColumnDefinition Length(int value) { length = value; return this; }
     public ColumnDefinition Precision(int p, int s) { precision = p; scale = s; return this; }
     internal ColumnDefinition AutoIncrement() { IsAutoIncrement = true; return this; }
+    internal ColumnDefinition Dimensions(int value) { VectorDimensions = value; return this; }
 
     /// <summary>Foreign key to a table (default: column name without "_id", pluralized) column "id".</summary>
     public ColumnDefinition Constrained(string? table = null, string column = "id")
@@ -197,6 +227,7 @@ public sealed class ColumnDefinition(string name, Type type)
             DefaultValueSql = defaultSql,
         };
         if (IsAutoIncrement) driver.Identity(op);
+        if (VectorDimensions is { } dimensions && driver.SupportsVectors) op.ColumnType = $"vector({dimensions})";
         return op;
     }
 

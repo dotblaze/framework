@@ -6,10 +6,22 @@ namespace DotBlaze.ArtificialIntelligence;
 /// <summary>Provider names and optional model overrides, tried in order on transient failures.</summary>
 public sealed record AiOptions(string? Provider = null, string? Model = null, IReadOnlyList<AiProviderChoice>? Failover = null)
 {
+    /// <summary>For text requests without an explicit model: use the provider's <c>models:cheapest</c> or <c>models:smartest</c>.</summary>
+    public AiModelTier Tier { get; init; }
+
     internal static AiOptions Resolve(AiOptions? options, string? provider, string? model) =>
         (options ?? new()) with { Provider = provider ?? options?.Provider, Model = model ?? options?.Model };
 }
 public sealed record AiProviderChoice(string Provider, string? Model = null);
+
+/// <summary>Well-known <see cref="ChatOptions.AdditionalProperties"/> keys understood by the built-in gateways.</summary>
+public static class AiChatOptions
+{
+    /// <summary>true: ask the provider to cache the stable request prefix (Anthropic <c>cache_control</c>).</summary>
+    public const string CachePrompt = "dotblaze.cache_prompt";
+    /// <summary>Anthropic cache lifetime: "5m" (default) or "1h".</summary>
+    public const string CacheTtl = "dotblaze.cache_ttl";
+}
 
 public interface IAi
 {
@@ -35,7 +47,32 @@ public record AiResult<T>(T Value, string Provider, string? Model = null, UsageD
 {
     public bool Cached { get; init; }
 }
-public sealed record AiUsageRecorded(string Provider, string Operation, string? Model, UsageDetails? Usage, TimeSpan Duration);
+public sealed record AiUsageRecorded(string Provider, string Operation, string? Model, UsageDetails? Usage, TimeSpan Duration)
+{
+    /// <summary>Estimated cost from <c>ai:providers:{provider}:pricing:{model}</c>; null when no price is configured.</summary>
+    public decimal? Cost { get; init; }
+}
+
+/// <summary>Token prices per million tokens, in the currency you configure.</summary>
+public sealed record AiPrice(decimal Input, decimal Output, decimal? CachedInput = null)
+{
+    public decimal Estimate(UsageDetails usage)
+    {
+        var cached = usage.CachedInputTokenCount ?? 0;
+        var input = Math.Max(0, (usage.InputTokenCount ?? 0) - cached);
+        return (input * Input + cached * (CachedInput ?? Input) + (usage.OutputTokenCount ?? 0) * Output) / 1_000_000m;
+    }
+
+    internal static AiPrice? From(IConfigurationSection provider, string? model)
+    {
+        if (model is null) return null;
+        var section = provider.GetSection("pricing").GetChildren().FirstOrDefault(c => string.Equals(c.Key, model, StringComparison.OrdinalIgnoreCase));
+        if (section is null) return null;
+        decimal? Read(string key) => decimal.TryParse(section[key], System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 0 ? value : null;
+        return Read("input") is { } input && Read("output") is { } output ? new(input, output, Read("cached_input")) : null;
+    }
+}
 
 public abstract record AiRequest
 {

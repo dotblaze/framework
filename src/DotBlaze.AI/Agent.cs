@@ -17,7 +17,20 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     int? contextLimit;
     public virtual string Instructions { get; init; } = "";
     public virtual IEnumerable<AITool> Tools() => tools;
-    public virtual int MaxToolSteps => 10;
+    public virtual int MaxToolSteps => Attribute<MaxStepsAttribute>()?.Steps ?? 10;
+    /// <summary>The default provider followed by its failover providers. Defaults to <see cref="ProviderAttribute"/>.</summary>
+    public virtual IReadOnlyList<string>? Providers => Attribute<ProviderAttribute>()?.Providers;
+    /// <summary>The default text model. Defaults to <see cref="ModelAttribute"/>.</summary>
+    public virtual string? Model => Attribute<ModelAttribute>()?.Model;
+    public virtual float? Temperature => Attribute<TemperatureAttribute>()?.Temperature;
+    public virtual int? MaxTokens => Attribute<MaxTokensAttribute>()?.Tokens;
+    /// <summary>A deadline covering a complete prompt, including tools. Defaults to <see cref="TimeoutAttribute"/>.</summary>
+    public virtual TimeSpan? Timeout => Attribute<TimeoutAttribute>() is { } timeout ? TimeSpan.FromSeconds(timeout.Seconds) : null;
+    /// <summary>The configured model tier used when neither the call nor <see cref="Model"/> names a model.</summary>
+    public virtual AiModelTier ModelTier => Attribute<UseSmartestModelAttribute>() is not null ? AiModelTier.Smartest
+        : Attribute<UseCheapestModelAttribute>() is not null ? AiModelTier.Cheapest : AiModelTier.Default;
+    /// <summary>Ask providers that support prompt caching (Anthropic) to cache the stable prefix.</summary>
+    public virtual bool CachePrompt => Attribute<CachePromptAttribute>() is not null;
     /// <summary>Limit prior user turns sent to the model, retaining complete tool exchanges. Null retains all turns.</summary>
     public virtual int? MaxConversationTurns => null;
     /// <summary>Outer middleware, in declaration order, surrounding the complete tool loop. Wrappers own their inner client.</summary>
@@ -106,14 +119,21 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         await gate.WaitAsync(cancellationToken);
         try
         {
+            options = Defaults(options);
             var content = AttachmentContents(attachments);
+            var invocation = Guid.NewGuid();
             (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options) { Attachments = content });
-            var (messages, stored, start) = await Messages(prompt, content, cancellationToken);
-            using var client = Client(options);
-            var response = await client.GetResponseAsync(messages, Options(chatOptions), cancellationToken);
+            await AiEvents.Dispatch(new PromptingAgent(invocation, Identity, prompt, options));
+            using var deadline = Deadline(cancellationToken);
+            var token = deadline?.Token ?? cancellationToken;
+            var (messages, stored, start) = await Messages(prompt, content, token);
+            using var client = Client(options, invocation);
+            var response = await client.GetResponseAsync(messages, Options(chatOptions), token);
             validate?.Invoke(response);
-            await Remember(stored, messages.Skip(start).Concat(response.Messages).ToList(), cancellationToken);
-            return new(response, ConversationId);
+            await Remember(stored, messages.Skip(start).Concat(response.Messages).ToList(), token);
+            var result = new AgentResponse(response, ConversationId) { InvocationId = invocation };
+            await AiEvents.Dispatch(new AgentPrompted(invocation, Identity, prompt, result));
+            return result;
         }
         finally { gate.Release(); }
     }
@@ -159,37 +179,137 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         return label!;
     }
 
-    public async IAsyncEnumerable<ChatResponseUpdate> Stream(string prompt, AiOptions? options = null, ChatOptions? chatOptions = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default, string? provider = null, string? model = null,
+    internal async Task<(string Choice, IReadOnlyDictionary<string, double> Probabilities)> Probabilities(
+        string text, string question, IReadOnlyList<string> options, AiOptions? aiOptions, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+        if (options.Count < 2 || options.Any(string.IsNullOrWhiteSpace) || options.Distinct(StringComparer.Ordinal).Count() != options.Count)
+            throw new ArgumentException("Provide at least two distinct, non-empty options.", nameof(options));
+        var schema = JsonSerializer.SerializeToElement(new
+        {
+            type = "object",
+            properties = new
+            {
+                choice = new { type = "string", @enum = options },
+                probabilities = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new { option = new { type = "string", @enum = options }, probability = new { type = "number" } },
+                        required = new[] { "option", "probability" },
+                        additionalProperties = false,
+                    },
+                },
+            },
+            required = new[] { "choice", "probabilities" },
+            additionalProperties = false,
+        });
+        string? choice = null;
+        Dictionary<string, double> probabilities = [];
+        await PromptCore($"Answer the question about the input. Choose exactly one option and estimate the probability (0 to 1) "
+            + $"that each option is correct.\n\nQuestion: {question}\nOptions: {string.Join(", ", options)}\n\nInput:\n{text}", aiOptions,
+            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "classification") }, result =>
+            {
+                using var json = JsonDocument.Parse(result.Text);
+                choice = json.RootElement.GetProperty("choice").GetString();
+                if (choice is null || !options.Contains(choice, StringComparer.Ordinal))
+                    throw new JsonException("The model returned an option outside the allowed set.");
+                foreach (var item in json.RootElement.GetProperty("probabilities").EnumerateArray())
+                {
+                    var option = item.GetProperty("option").GetString()!;
+                    var probability = item.GetProperty("probability").GetDouble();
+                    if (!options.Contains(option, StringComparer.Ordinal) || !double.IsFinite(probability) || probability < 0)
+                        throw new JsonException("The model returned an invalid probability.");
+                    probabilities[option] = probabilities.GetValueOrDefault(option) + probability;
+                }
+            }, cancellationToken);
+        var total = probabilities.Values.Sum();
+        var normalized = options.ToDictionary(o => o, o => total > 0 ? probabilities.GetValueOrDefault(o) / total : o == choice ? 1d : 0d);
+        return (choice!, normalized);
+    }
+
+    /// <summary>Stream the response. Chain <see cref="AgentStream.Then(Func{AgentResponse, Task})"/> to run code after full enumeration.</summary>
+    public AgentStream Stream(string prompt, AiOptions? options = null, ChatOptions? chatOptions = null,
+        CancellationToken cancellationToken = default, string? provider = null, string? model = null,
         IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        return new(this, StreamCore(prompt, AiOptions.Resolve(options, provider, model), chatOptions, attachments, cancellationToken));
+    }
+
+    async IAsyncEnumerable<ChatResponseUpdate> StreamCore(string prompt, AiOptions options, ChatOptions? chatOptions,
+        IEnumerable<AIContent>? attachments, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         await gate.WaitAsync(cancellationToken);
         try
         {
-            options = AiOptions.Resolve(options, provider, model);
+            options = Defaults(options);
             var content = AttachmentContents(attachments);
+            var invocation = Guid.NewGuid();
             (Service as AiFake)?.RecordPrompt(new(prompt, GetType(), options) { Attachments = content });
-            var (messages, stored, start) = await Messages(prompt, content, cancellationToken);
-            using var client = Client(options);
+            await AiEvents.Dispatch(new StreamingAgent(invocation, Identity, prompt, options));
+            using var deadline = Deadline(cancellationToken);
+            var token = deadline?.Token ?? cancellationToken;
+            var (messages, stored, start) = await Messages(prompt, content, token);
+            using var client = Client(options, invocation);
             List<ChatResponseUpdate> updates = [];
-            await foreach (var update in client.GetStreamingResponseAsync(messages, Options(chatOptions), cancellationToken))
+            await foreach (var update in client.GetStreamingResponseAsync(messages, Options(chatOptions), token))
             {
                 updates.Add(update);
                 yield return update;
             }
             var response = updates.ToChatResponse();
-            await Remember(stored, messages.Skip(start).Concat(response.Messages).ToList(), cancellationToken);
+            await Remember(stored, messages.Skip(start).Concat(response.Messages).ToList(), token);
+            await AiEvents.Dispatch(new AgentStreamed(invocation, Identity, prompt,
+                new AgentResponse(response, ConversationId) { InvocationId = invocation }));
         }
         finally { gate.Release(); }
     }
 
-    IChatClient Client(AiOptions? options)
+    CancellationTokenSource? Deadline(CancellationToken token)
+    {
+        if (Timeout is not { } timeout) return null;
+        if (timeout <= TimeSpan.Zero) throw new InvalidOperationException("An agent timeout must be positive.");
+        var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(timeout);
+        return deadline;
+    }
+
+    /// <summary>Applies the agent's provider, model, and tier defaults to options the call left unset.</summary>
+    internal AiOptions Defaults(AiOptions? options)
+    {
+        var result = options ?? new();
+        if (result.Provider is null && Providers is { Count: > 0 } providers)
+            result = result with
+            {
+                Provider = providers[0],
+                Failover = result.Failover ?? providers.Skip(1).Select(p => new AiProviderChoice(p)).ToList(),
+            };
+        if (result.Model is null && Model is { } model) result = result with { Model = model };
+        if (result.Model is null && result.Tier == AiModelTier.Default) result = result with { Tier = ModelTier };
+        return result;
+    }
+
+    T? Attribute<T>() where T : Attribute =>
+        (T?)System.Attribute.GetCustomAttribute(GetType(), typeof(T), inherit: true);
+
+    IChatClient Client(AiOptions? options, Guid invocation)
     {
         IChatClient client = new FunctionInvokingChatClient(Service.Chat(options))
         {
             MaximumIterationsPerRequest = MaxToolSteps,
             AllowConcurrentInvocation = false,
+            FunctionInvoker = async (context, token) =>
+            {
+                var arguments = AiEvents.Arguments(context.Arguments);
+                await AiEvents.Dispatch(new InvokingTool(invocation, Identity, context.Function.Name, arguments));
+                var result = await context.Function.InvokeAsync(context.Arguments, token);
+                await AiEvents.Dispatch(new ToolInvoked(invocation, Identity, context.Function.Name, arguments, result));
+                return result;
+            },
         };
         try
         {
@@ -203,6 +323,13 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     {
         var options = original?.Clone() ?? new();
         options.Tools = [.. options.Tools ?? [], .. toolOverride ?? Tools()];
+        options.Temperature ??= Temperature;
+        options.MaxOutputTokens ??= MaxTokens;
+        if (CachePrompt)
+        {
+            options.AdditionalProperties ??= new();
+            options.AdditionalProperties.TryAdd(AiChatOptions.CachePrompt, true);
+        }
         return options;
     }
 
@@ -276,6 +403,8 @@ public class Agent<TAgent>(IAi? ai = null, IConversationStore? conversations = n
 
 public sealed record AgentResponse(ChatResponse Response, string? ConversationId)
 {
+    /// <summary>Correlates this response with its lifecycle events.</summary>
+    public Guid InvocationId { get; init; }
     public string Text => Response.Text;
     public UsageDetails? Usage => Response.Usage;
     public override string ToString() => Text;

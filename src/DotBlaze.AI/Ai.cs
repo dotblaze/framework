@@ -19,8 +19,20 @@ public static class Ai
         return (Agent)ActivatorUtilities.CreateInstance(ServiceScope.Current, type, arguments);
     }
 
-    public static Task<AiResult<T>> Generate<T>(AiRequest<T> request, AiOptions? options = null, CancellationToken cancellationToken = default) =>
-        (AiFakes.Find(request.Operation) ?? Facade.Resolve<IAi>()).Generate(request, options, cancellationToken);
+    /// <summary>Generate through the configured provider (or an installed fake), dispatching generation events.</summary>
+    public static async Task<AiResult<T>> Generate<T>(AiRequest<T> request, AiOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var invocation = Guid.NewGuid();
+        if (AiEvents.Before(invocation, request) is { } before) await AiEvents.Dispatch(before);
+        var result = await (AiFakes.Find(request.Operation) ?? Facade.Resolve<IAi>()).Generate(request, options, cancellationToken);
+        if (AiEvents.After(invocation, request, result) is { } after) await AiEvents.Dispatch(after);
+        return result;
+    }
+
+    /// <summary>Estimate cost from <c>ai:providers:{provider}:pricing:{model}</c> (prices per million tokens).</summary>
+    public static decimal? EstimateCost(string provider, string? model, Microsoft.Extensions.AI.UsageDetails? usage) =>
+        usage is null ? null : AiPrice.From(ServiceScope.Current.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+            .GetSection($"ai:providers:{provider}"), model)?.Estimate(usage);
 
     public static AiFake Fake(params string[] responses)
     {

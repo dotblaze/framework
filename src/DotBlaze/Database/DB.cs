@@ -116,6 +116,7 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
 
     internal async Task<object?> Scalar(string sql, object?[] bindings)
     {
+        bindings = await DeferredVector.Resolve(bindings);
         await db.Database.OpenConnectionAsync();
         try
         {
@@ -131,6 +132,7 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
     /// <summary>Read rows; the callback returns false to stop.</summary>
     internal async Task Read(string sql, object?[] bindings, Func<DbDataReader, bool> row)
     {
+        bindings = await DeferredVector.Resolve(bindings);
         await db.Database.OpenConnectionAsync();
         try
         {
@@ -158,6 +160,7 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
 
     internal async Task<int> Execute(string sql, object?[] bindings)
     {
+        bindings = await DeferredVector.Resolve(bindings);
         await db.Database.OpenConnectionAsync();
         try
         {
@@ -186,7 +189,13 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
             var p = command.CreateParameter();
             p.ParameterName = $"@p{i}";
             // SQLite has no decimal type: a decimal parameter would be sent as text and compared as text.
-            p.Value = bindings[i] is decimal d && Dialect == "sqlite" ? (double)d : bindings[i] ?? DBNull.Value;
+            // A float[] (embedding) is a real[] on PostgreSQL, cast to vector on assignment; elsewhere vectors are JSON text.
+            p.Value = bindings[i] switch
+            {
+                decimal d when Dialect == "sqlite" => (double)d,
+                float[] vector when Dialect != "pgsql" => VectorMath.ToLiteral(vector),
+                _ => bindings[i] ?? DBNull.Value,
+            };
             command.Parameters.Add(p);
             text = text.Replace($"{{{i}}}", $"@p{i}");
         }

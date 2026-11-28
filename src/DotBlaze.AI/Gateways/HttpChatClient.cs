@@ -26,9 +26,11 @@ internal abstract class HttpChatClient : IChatClient
         DefaultModel = model ?? configuration["models:text"] ?? defaultModel
             ?? throw new InvalidOperationException($"Configure ai:providers:{provider}:models:text.");
         ArgumentException.ThrowIfNullOrWhiteSpace(DefaultModel);
-        Key = configuration["key"] ?? (requireKey ? Environment.GetEnvironmentVariable(driver.ToUpperInvariant() + "_API_KEY") : null) ?? "";
+        var info = AiProviders.Find(driver);
+        var variable = info?.KeyVariable ?? driver.ToUpperInvariant() + "_API_KEY";
+        Key = configuration["key"] ?? (requireKey ? info is null ? Environment.GetEnvironmentVariable(variable) : AiProviders.Key(configuration, info) : null) ?? "";
         if (requireKey && string.IsNullOrWhiteSpace(Key))
-            throw new InvalidOperationException($"Configure ai:providers:{provider}:key or {driver.ToUpperInvariant()}_API_KEY.");
+            throw new InvalidOperationException($"Configure ai:providers:{provider}:key or {variable}.");
     }
 
     protected abstract HttpRequestMessage Request(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream);
@@ -175,14 +177,14 @@ internal static class AiHttp
 
     internal static Uri Endpoint(IConfigurationSection config, string driver)
     {
-        var url = config["url"] ?? driver switch
-        {
-            "openai" => "https://api.openai.com/v1/",
-            "cohere" => "https://api.cohere.com/v2/",
-            "anthropic" => "https://api.anthropic.com/v1/",
-            "gemini" => "https://generativelanguage.googleapis.com/v1beta/",
-            _ => throw new InvalidOperationException("An openai-compatible provider requires a url."),
-        };
+        var resource = driver == "azure" ? config["resource"] : null;
+        if (resource is not null && !System.Text.RegularExpressions.Regex.IsMatch(resource, "^[A-Za-z0-9-]+$"))
+            throw new ArgumentException("An Azure OpenAI resource name may contain letters, digits, and hyphens only.");
+        var url = config["url"] ?? (resource is null ? null : $"https://{resource}.openai.azure.com/openai/v1/")
+            ?? AiProviders.Find(driver)?.Url
+            ?? throw new InvalidOperationException(driver == "azure"
+                ? "An azure provider requires a resource name or a url ending in /openai/v1/."
+                : $"The {driver} provider requires a url.");
         if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out var uri)
             || uri.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
             || !string.IsNullOrEmpty(uri.UserInfo))

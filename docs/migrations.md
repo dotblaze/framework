@@ -230,6 +230,7 @@ Schema.DropIfExists("users");
 | `t.Timestamp("seen_at")` | Same as `DateTime` | `DateTime` |
 | `t.Uuid("uuid")` | GUID | `Guid` |
 | `t.Binary("data")` | Binary | `byte[]` |
+| `t.Vector("embedding", dimensions)` | pgvector `vector(dimensions)` on PostgreSQL; JSON text elsewhere. `.Index()` adds an HNSW cosine index on PostgreSQL. See [Vector Search](ai-sdk.md#vector-search) | `float[]` |
 | `t.ForeignId("user_id")` | `bigint` for a foreign key | `long UserId` |
 | `t.Timestamps()` | Nullable `created_at` and `updated_at` | `DateTime? CreatedAt`, `UpdatedAt` |
 | `t.SoftDeletes()` | Nullable `deleted_at` | `DateTime? DeletedAt` |
@@ -323,6 +324,8 @@ Without either, the database refuses to delete a parent that still has children.
 The same migration runs everywhere, but each database still has its own limits. In particular, SQLite cannot alter existing tables in many ways: EF Core's SQLite provider refuses some operations on existing tables, such as adding a foreign key constraint with `Schema.Table`. Put foreign keys in `Schema.Create`, or create a new table and copy the data.
 
 `Schema.DropIfExists` runs `DROP TABLE IF EXISTS`, which every supported database understands.
+
+`Schema.EnsureVectorExtensionExists()` runs `CREATE EXTENSION IF NOT EXISTS vector` on PostgreSQL (call it before creating `Vector` columns) and does nothing on other databases, where vectors are stored as JSON text.
 
 <a name="complete-example"></a>
 

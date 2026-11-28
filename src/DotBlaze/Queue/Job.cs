@@ -128,6 +128,9 @@ public sealed class PendingDispatch(Job job)
     string? queue, connection;
     TimeSpan? delay;
 
+    /// <summary>The job being dispatched, for packages that extend pending dispatches.</summary>
+    public Job Job => job;
+
     public PendingDispatch OnQueue(string name) { queue = name; return this; }
     public PendingDispatch OnConnection(string name) { connection = name; return this; }
     public PendingDispatch Delay(TimeSpan by) { delay = by; return this; }

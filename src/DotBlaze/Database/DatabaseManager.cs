@@ -241,6 +241,7 @@ public sealed class DotBlazeDbContext : DbContext
         ModelConventions.Register(builder, typeof(DatabaseNotification));
         ModelConventions.Register(builder, typeof(PersonalAccessToken));
         ModelConventions.Apply(builder);
+        Driver.ConfigureModel(builder);
     }
 }
 
