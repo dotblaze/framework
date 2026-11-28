@@ -31,7 +31,7 @@ internal static class AiProviders
     {
         new AiDriver("openai", "openai", "https://api.openai.com/v1/", "bearer", true, new Dictionary<string, string>
         {
-            ["text"] = "gpt-4.1-mini", ["images"] = "gpt-image-1", ["audio"] = "gpt-4o-mini-tts",
+            ["text"] = "gpt-4.1-mini", ["images"] = "gpt-image-2", ["audio"] = "gpt-4o-mini-tts",
             ["transcription"] = "whisper-1", ["embeddings"] = "text-embedding-3-small",
         }, "gpt-5-nano", "gpt-5"),
         new AiDriver("anthropic", "anthropic", "https://api.anthropic.com/v1/", "x-api-key", true,

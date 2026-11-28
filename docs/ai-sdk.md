@@ -99,7 +99,7 @@ public class AiConfig : ConfigFile
                 models = new
                 {
                     text = "gpt-4.1-mini",
-                    images = "gpt-image-1",
+                    images = "gpt-image-2",
                     audio = "gpt-4o-mini-tts",
                     transcription = "whisper-1",
                     embeddings = "text-embedding-3-small",
@@ -1523,6 +1523,14 @@ Each named agent and feature has an independent fake. `Audio`, `Transcription`, 
 The returned `AiFake` also supports `Respond(ChatResponse)` for tool calls, `Respond(Func<AiChatInput, ChatResponse>)` to inspect chat input, and `RespondStream(...)`. Each scripted response is consumed once; all fakes are strict, including `Fake()` with no responses. Unscripted requests throw without network access.
 
 `Ai.Fake(...)` fakes the whole SDK. `Calls` captures provider requests and `Prompts` captures agent invocations (one entry per prompt, including a tool loop). Fakes are isolated per async flow. For constructor-injected code, register an `AiFake` as `IAi` in the test container.
+
+**Live provider tests.** The framework's own suite includes [`AiLiveOpenAiTest.cs`](../tests/DotBlaze.Tests/AiLiveOpenAiTest.cs), which exercises prompts, streaming, tools, structured output, classification, stored conversations, reasoning, embeddings, speech and transcription, images, files and vector stores, remote history, background responses, and hosted web search against the real OpenAI API. They are skipped unless explicitly enabled, because they cost money:
+
+```bash
+DOTBLAZE_LIVE_AI=1 OPENAI_API_KEY=sk-... dotnet test tests/DotBlaze.Tests --filter "FullyQualifiedName~AiLiveOpenAiTest"
+```
+
+Provider HTTP failures raise `HttpRequestException` with the status code and the provider's error message (for example `400 (Bad Request). The model 'x' does not exist.`), so failover still sees the status while logs stay diagnosable.
 
 <a name="complete-example"></a>
 

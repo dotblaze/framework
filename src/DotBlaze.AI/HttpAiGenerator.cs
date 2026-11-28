@@ -43,7 +43,7 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         AiProviders.Authorize(message, driver, key);
         AiHttp.Headers(message, config);
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await AiHttp.EnsureSuccess(response, cancellationToken);
         if (protocol != "gemini" && request is GenerateSpeech or DownloadAiFile)
             return new((T)(object)await response.Content.ReadAsByteArrayAsync(cancellationToken), name, model);
         using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
