@@ -14,6 +14,7 @@ internal abstract class HttpChatClient : IChatClient
     readonly IHttpClientFactory factory;
     readonly IConfigurationSection configuration;
     readonly Uri endpoint;
+    readonly AiRetry retry;
     protected string Key { get; }
     protected string DefaultModel { get; }
     protected string Provider { get; }
@@ -25,6 +26,7 @@ internal abstract class HttpChatClient : IChatClient
         Provider = provider;
         this.configuration = configuration;
         endpoint = AiHttp.Endpoint(configuration, driver);
+        retry = AiRetry.From(configuration);
         DefaultModel = model ?? configuration["models:text"] ?? defaultModel
             ?? throw new InvalidOperationException($"Configure ai:providers:{provider}:models:text.");
         ArgumentException.ThrowIfNullOrWhiteSpace(DefaultModel);
@@ -58,8 +60,8 @@ internal abstract class HttpChatClient : IChatClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(client.Timeout);
         cancellationToken = deadline.Token;
-        using var request = Prepare(messages, options, stream: false);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var history = messages.ToList();
+        using var response = await retry.Send(client, () => Prepare(history, options, stream: false), SideEffects(options), cancellationToken);
         await AiHttp.EnsureSuccess(response, cancellationToken);
         using var data = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         AiHttp.ThrowError(data.RootElement);
@@ -79,8 +81,8 @@ internal abstract class HttpChatClient : IChatClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(client.Timeout);
         cancellationToken = deadline.Token;
-        using var request = Prepare(messages, options, stream: true);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var history = messages.ToList();
+        using var response = await retry.Send(client, () => Prepare(history, options, stream: true), SideEffects(options), cancellationToken);
         await AiHttp.EnsureSuccess(response, cancellationToken);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new InvalidDataException("The AI provider did not return a server-sent event stream.");
@@ -91,6 +93,9 @@ internal abstract class HttpChatClient : IChatClient
             yield return update;
         }
     }
+
+    /// <summary>Whether sending this request creates remote state, so it may be retried only after the provider rejected it (429).</summary>
+    protected virtual bool SideEffects(ChatOptions options) => false;
 
     protected virtual void ValidateOptions(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
     {

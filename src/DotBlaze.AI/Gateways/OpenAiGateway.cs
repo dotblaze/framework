@@ -33,6 +33,9 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             return store == true || options.AllowBackgroundResponses == true || options.ConversationId is not null;
         }
 
+        // Creating a background job, a stored response or conversation items is not repeatable; polling and stream resumption are reads.
+        protected override bool SideEffects(ChatOptions options) => options.ContinuationToken is null && Store(options);
+
         protected override void ValidateOptions(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
         {
             if (options.RawRepresentationFactory is not null)
