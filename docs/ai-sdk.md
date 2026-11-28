@@ -187,7 +187,7 @@ The fluent classes use the same validation, provider selection, failover, and us
 | Anthropic (native Messages API) | Chat, function/MCP tools, hosted web search/code execution, structured output, streaming, chat-based classification, image/PDF inputs |
 | Gemini (native generateContent API) | Chat, function/MCP tools, hosted web/file search/code execution, structured output, streaming, classification; image generation/editing, PCM/WAV speech, transcription, text/multimodal embeddings; file uploads and file search stores |
 | Azure OpenAI (`azure`) | Chat Completions agents/tools/structured output/streaming, plus images, speech, transcription, embeddings, files, and vector stores on the v1 API |
-| xAI, Groq, Mistral, DeepSeek, OpenRouter, Ollama | Chat Completions presets with built-in URLs, keys, and default models; plus the generation endpoints each service offers (xAI images, Groq transcription, Mistral and Ollama embeddings) |
+| xAI, Groq, Mistral, DeepSeek, OpenRouter, Ollama | Chat Completions presets with built-in URLs, keys, and default models; plus the generation endpoints each service offers (xAI images, Groq transcription, Mistral transcription/diarization and embeddings, Ollama embeddings) |
 | Cohere | Reranking, embeddings |
 | Jina, Voyage AI (`jina`, `voyageai`) | Embeddings, reranking |
 | ElevenLabs (`elevenlabs`) | Speech (mp3/pcm/opus by voice ID), transcription with speaker diarization |
@@ -237,16 +237,79 @@ The OpenAI gateway sends Responses API `input` items, flat function definitions,
 
 The compatible gateway independently uses Chat Completions `messages`, nested function definitions, `tool_calls`, and `max_tokens`. An endpoint implementing only Chat Completions should use `driver = "openai-compatible"` with its URL, key, and model configured.
 
-`Structured<T>()` sends OpenAI Responses `text.format`, Chat Completions `response_format.json_schema`, Anthropic `output_config.format`, or Gemini `generationConfig.responseJsonSchema`. Use a model that supports native structured output. Anthropic requires an explicit schema; plain `ChatResponseFormat.Json` without a schema is unsupported. Some Anthropic schema constraints are expressed as descriptions because its schema subset does not accept them; the agent still performs its documented deserialization and top-level data-annotation checks.
+`Structured<T>()` sends OpenAI Responses `text.format`, Chat Completions `response_format.json_schema`, Anthropic `output_config.format`, or Gemini `generationConfig.responseJsonSchema`. Use a model that supports native structured output. Anthropic requires an explicit schema; plain `ChatResponseFormat.Json` without a schema is unsupported. Some Anthropic schema constraints are expressed as descriptions because its schema subset does not accept them; the agent still performs its documented deserialization and recursive data-annotation checks.
 
 Common chat options include model, instructions, temperature, output-token limits, top-p, function tools, and tool choice. Anthropic/Gemini and OpenAI-compatible endpoints also map top-k and stop sequences. Gemini and OpenAI-compatible map seed and frequency/presence penalties. The Responses gateway rejects those Chat Completions-only options rather than silently discarding them.
 
 **Prompt caching.** `[CachePrompt]` on an agent, or `ChatOptions.AdditionalProperties[AiChatOptions.CachePrompt] = true`, sends Anthropic's top-level `cache_control: {type: "ephemeral"}` so the stable prefix (tools, system prompt, earlier turns) is cached; set `AiChatOptions.CacheTtl` to `"1h"` for the longer lifetime. Cache reads appear as `UsageDetails.CachedInputTokenCount`. OpenAI and Gemini cache long prefixes automatically and ignore the flag. Keep instructions and tools stable between requests, since any change to the prefix invalidates the cache.
 
-OpenAI Responses maps `Reasoning.Effort` and requests concise/detailed provider summaries for `Reasoning.Output.Summary` / `Full`. The compatible gateway maps `Reasoning.Effort` only. Explicit reasoning configuration on Anthropic/Gemini is unsupported. Responses streams map `response.*` SSE events; tool calls are released only after a valid terminal response. A token-limited text response reports `ChatFinishReason.Length`, while incomplete tool-call steps fail without executing their tools.
+OpenAI Responses maps `Reasoning.Effort` and requests concise/detailed provider summaries for `Reasoning.Output.Summary` / `Full`. The compatible gateway maps `Reasoning.Effort` only. Anthropic maps reasoning to native thinking controls: legacy models use token budgets (Low 1024, Medium/default 8192, High 16384, ExtraHigh 32768); adaptive models use `output_config.effort`. Legacy `MaxOutputTokens` must exceed the thinking budget; if omitted, the SDK adds 4096 output tokens. Thinking rejects forced tool choice and incompatible sampling options. `Output.None` omits displayed thinking, while Summary/Full request provider summaries, not raw chain-of-thought. Gemini maps effort to `thinkingBudget` for 2.5 models and `thinkingLevel` for 3-series models, and output to `includeThoughts`. Gemini 2.5 Pro and Gemini 3 reject disabling thinking; unsupported Gemini model families reject explicit effort rather than silently ignoring it. Choose a provider/model supporting these controls. Responses streams map `response.*` SSE events; tool calls are released only after a valid terminal response. A token-limited text response reports `ChatFinishReason.Length`, while incomplete tool-call steps fail without executing their tools.
 
-Provider-managed continuation tokens (`previous_response_id` / conversation IDs), background responses, and `RawRepresentationFactory` are unsupported by these HTTP gateways. Use `Agent.Continue()` for database-backed continuation. Non-streamed `ChatResponse.RawRepresentation` contains the provider's JSON as a `JsonElement`, and HTTP failures surface as `HttpRequestException`.
+### OpenAI Remote History and Background Responses
 
+Remote history is available through the low-level `Ai.Chat()` client, separately from `Agent.Continue()` and database history:
+
+```csharp
+using var client = Ai.Chat(new AiOptions("openai"));
+var first = await client.GetResponseAsync([new(ChatRole.User, "Remember this context.")], new()
+{
+    AdditionalProperties = new() { [OpenAiGateway.StoreResponses] = true },
+});
+var next = await client.GetResponseAsync([new(ChatRole.User, "Follow-up question.")], new()
+{
+    ConversationId = first.ConversationId,
+});
+```
+
+A `resp_...` ID maps to `previous_response_id`; an existing `conv_...` ID maps to OpenAI's `conversation`. Send only new messages and resend instructions you need on each call. Explicit storage, remote history, or background generation opts into **provider-side retention**; the default remains `store: false`. Do not expose another user's conversation IDs to callers.
+
+For long-running non-streamed responses:
+
+```csharp
+var pending = await client.GetResponseAsync([new(ChatRole.User, "Analyze this material.")],
+    new() { AllowBackgroundResponses = true }, cancellationToken);
+
+// On a later poll, use the same provider configuration and no new messages/options.
+if (pending.ContinuationToken is { } token)
+    pending = await client.GetResponseAsync([], new() { ContinuationToken = token }, cancellationToken);
+```
+
+Poll at an application-controlled interval until `ContinuationToken` is null. Pending responses contain no messages or executable tool calls. Tokens can be persisted using `ToBytes()` and restored with `ResponseContinuationToken.FromBytes(...)`; they are authenticated and bound to the provider name, endpoint, credentials, and configured headers. Changing those settings invalidates the token. Keep tokens private and enforce application ownership when retrieving them.
+
+Remote operations never automatically fail over to another provider/account. Cancelling the HTTP request does not cancel an already-created provider job. Background streaming/resumption is supported as described below. `RawRepresentationFactory` remains explicitly unsupported. Other gateways reject remote history/background options. High-level `Agent` and queued invocations reject remote state: use local `Continue()` there, or use `Ai.Chat()` and manage provider responses yourself. Non-streamed `ChatResponse.RawRepresentation` contains provider JSON as a `JsonElement`; HTTP failures surface as `HttpRequestException`.
+
+### Resuming a Background Stream
+
+Start with `AllowBackgroundResponses = true` and retain each update together with its checkpoint:
+
+```csharp
+ResponseContinuationToken? checkpoint = null;
+await foreach (var update in client.GetStreamingResponseAsync(
+    [new(ChatRole.User, "Produce a detailed analysis.")],
+    new() { AllowBackgroundResponses = true }, cancellationToken))
+{
+    // Persist/process the update and checkpoint together before requesting the next one.
+    checkpoint = update.ContinuationToken;
+    // A FinishReason marks terminal completion: clear the saved checkpoint.
+}
+
+// In recovery after a transport failure, restore the last persisted checkpoint.
+if (checkpoint is not null)
+{
+    await foreach (var update in client.GetStreamingResponseAsync([],
+        new() { ContinuationToken = checkpoint }, cancellationToken))
+    {
+        checkpoint = update.ContinuationToken;
+        // Append/process only these new updates.
+    }
+}
+```
+
+The SDK resumes with `GET responses/{id}?stream=true&starting_after={sequence}`. It never resubmits the original prompt. Checkpoints contain the last event position and delivered-item/text/reasoning state, authenticated against the same provider configuration as polling tokens. Poll and stream tokens are **not interchangeable**. Background streams must be created as streams; a background response started with non-streaming polling cannot later be resumed as a stream.
+
+Metadata-only updates may carry checkpoints without text. Keepalives are not checkpoints. Tool calls remain withheld until a valid terminal response; when a disconnect occurs midway through delivering its items, the terminal event is replayed while delivered items are skipped. An interrupted stream throws rather than reporting success; retain the latest checkpoint outside the failed enumeration. A terminal update has `FinishReason` and no continuation token.
+
+This is provider transport recovery, not exactly-once application side effects. Store output and checkpoint atomically and make tool execution idempotent using call IDs. Reusing an older checkpoint intentionally replays output after that checkpoint. Checkpoints include identifiers/state, not response text, and are bounded to 64 KiB of payload; exceeding this fails explicitly. Recovery requires the provider to retain the background response. Cancellation stops the connection, not the remote job. Reconnecting browsers still need your application's event persistence/replay.
 Gemini generation uses `generateContent` and `batchEmbedContents`. Gemini files and file search stores are managed through `Files` and `Stores` (see [Files and Vector Stores](#files)). Models must support the selected endpoint and feature. The configured model names can be changed independently for every feature.
 
 <a name="custom-gateways"></a>
@@ -408,6 +471,19 @@ var response = await SalesCoach.Make()
 
 Alternatively, override `public override int? MaxConversationTurns => 20;` on the agent. The default is `null` for compatibility. A turn includes all its tool calls, results, and assistant messages; trimming never separates a result from its call. System/developer instructions are retained. The database store loads only the retained turns, while the full history stays in the database and message sequences continue from the original count. This is a turn limit, not a token counter: one very large turn still needs application-level size limits.
 
+An optional estimated input budget can trim older complete turns, or summarize discarded history:
+
+```csharp
+var response = await SalesCoach.Make()
+    .Continue(conversationId, userId)
+    .WithContextTokenBudget(8000, summarize: true, maxSummaryTokens: 256)
+    .Prompt("Continue.");
+```
+
+The budget preserves system/developer instructions and the current prompt. If those cannot fit, the call fails before generation. Trimming and summaries only change model input, never rewrite database history. Summarization uses at most one additional bounded model call, with no tools and the same cancellation deadline; it costs an additional request. Oversized discarded turns may be omitted, and a summary that does not fit is discarded.
+
+`AgentContextBudget.Estimate` uses UTF-8 JSON size (four bytes per token plus message overhead), **not a model tokenizer**. The budget is an approximation of input size, not a guaranteed context-window limit or an output allowance. Keep headroom for model-specific tokenization and tool output, especially with attachments. `WithContextLimit` is applied first; history already excluded by that limit cannot be summarized.
+
 The injected store provides owner- and agent-scoped listing, message pagination, and transactional deletion:
 
 ```csharp
@@ -468,7 +544,7 @@ var label = await Classification.Of("The delivery was excellent.")
     .Classify(provider: "openai");
 ```
 
-Structured output sends a JSON Schema derived from the C# type, deserializes with required constructor parameters and nullable annotations enforced, and checks top-level data annotations such as `[Range]`. Invalid output is not added to conversation history.
+Structured output sends a JSON Schema derived from the C# type, deserializes with required constructor parameters and nullable annotations enforced, and checks data annotations such as `[Range]` recursively on nested objects, collection elements, and dictionary values. Reference cycles are visited only once. Invalid output is not added to conversation history; the same validation applies to queued structured output.
 
 Classification uses a chat model with a constrained label schema and rejects labels outside the supplied set.
 
@@ -516,6 +592,23 @@ public override IEnumerable<AITool> Tools() =>
 This complete combination targets OpenAI. Anthropic supports web search and code execution without `Inputs`; it does not offer this file-search tool. Gemini supports all three, with `fileSearchStores/...` names, no `MaximumResultCount`, and no code-execution `Inputs`. OpenAI-compatible Chat Completions rejects hosted tools. Function/MCP tools can still be included on the same agent when the provider/model supports the combination.
 
 Tool constructors accept provider-specific `AdditionalProperties`, such as OpenAI file-search `filters` (`new VectorSearchFilter("tenant", "a").ToProviderFilter()`) or Gemini `metadataFilter`. The tool type/name cannot be overridden. Hosted results are represented by `ToolCallContent` / `ToolResultContent`, never executed as local functions, and their provider payloads survive stored continuation. Inspect `AdditionalProperties["dotblaze.provider.openai"]` (or `anthropic` / `gemini`) for those payloads, and `AdditionalProperties["dotblaze.citations"]` on response content for citations/grounding.
+
+For provider-managed URL retrieval, use DotBlaze's `HostedWebFetchTool` on Anthropic or Gemini:
+
+```csharp
+// Anthropic: limit retrieval to your public documentation domain.
+new HostedWebFetchTool(new Dictionary<string, object?>
+{
+    ["allowed_domains"] = new[] { "docs.example.com" },
+    ["max_uses"] = 3,
+    ["max_content_tokens"] = 10000,
+});
+
+// Gemini URL context accepts no tool options.
+new HostedWebFetchTool();
+```
+
+The provider fetches the URL; DotBlaze does not perform an application-side HTTP fetch. Anthropic supports provider options such as domain restrictions and citations. Gemini URL context does not accept those restrictions and rejects nonempty tool options rather than ignoring them. OpenAI and Chat Completions reject this tool. Treat fetched content as untrusted data and avoid exposing sensitive information through URLs generated from model input.
 
 Anthropic code containers are retained in conversation metadata. When a long-running server tool returns `pause_turn`, the gateway resends the paused turn and continues automatically, for both `Prompt` and `Stream`, up to `AnthropicGateway.MaxPauseContinuations` (5) times; the combined turn is stored as one answer, and only the final finish reason is reported.
 
@@ -984,6 +1077,10 @@ foreach (var segment in meeting.Segments)
 
 OpenAI reference images use multipart `images/edits`; PNG, JPEG, and WebP are accepted. `Diarize` uses `diarized_json` and automatic chunking, retains the plain `Text`, and adds speaker/start/end segments. A configured transcription model overrides the built-in default, so select a diarization-capable model explicitly when configuration normally uses Whisper. OpenAI-compatible endpoints must implement these operations; Gemini does not implement speaker diarization.
 
+### Mistral transcription
+
+The `mistral` driver supports `Transcription.FromPath(...).Generate(...)` and `.Diarize().Generate(...)` using `voxtral-mini-latest` by default (override `models:transcription` as needed). Requests use multipart `audio/transcriptions`; diarization requests segment timestamps and preserves speaker IDs, start/end times, and text. A supplied language must be a two-letter ISO code. Missing speakers or invalid timestamps cause an error instead of fabricated transcript metadata. The configured model must support the requested operation.
+
 ### Native Gemini media
 
 ```csharp
@@ -1307,6 +1404,35 @@ public sealed class ReportFailure : IAgentFailureHandler
 await SalesCoach.Make().Queue("Review the transcript...")
     .Then<SaveReview>().Catch<ReportFailure>().OnQueue("ai");
 ```
+
+`Queue` and `BroadcastOnQueue` accept a trailing `chatOptions` parameter. Temperature, output limits, reasoning, response format, and JSON-compatible extension values are snapshotted when dispatched; later changes to the original options do not change the job. Tools must still be declared in `Tools()`. Executable factories, custom option subclasses, non-JSON extension objects, and provider-managed background/history options are rejected.
+
+For validated typed results:
+
+```csharp
+await SalesCoach.Make().QueueStructured<Review>("Review this call...",
+        chatOptions: new() { Temperature = 0.2f, MaxOutputTokens = 1000 })
+    .Then<Review, SaveTypedReview>().OnQueue("ai");
+
+await SalesCoach.Make().QueueClassify("Great service!", ["positive", "negative"])
+    .Then<string, SaveLabel>().OnQueue("ai");
+
+public sealed class SaveTypedReview : IAgentResponseHandler<Review>
+{
+    public Task Handle(StructuredAgentResponse<Review> result)
+    {
+        // Persist result.Value using your application's services.
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class SaveLabel : IAgentResponseHandler<string>
+{
+    public Task Handle(StructuredAgentResponse<string> result) => Task.CompletedTask;
+}
+```
+
+Typed jobs emit both `AgentCompleted` and `AgentCompleted<T>` after validation and persistence. Existing untyped handlers continue to receive the underlying response. Typed handler result types are checked before dispatch. Invalid structured output or labels fail without storing the turn; typed results are not broadcast as unvalidated partial output. Queue workers preserve context turn limits and estimated token budgets.
 
 Closures cannot be serialized into a queue payload, so `Then<T>`/`Catch<T>` store handler type names; the worker creates them through DI. `Then` handlers run after the response (or broadcast stream) completes; `Catch` handlers run when the job fails for good, after its retries.
 

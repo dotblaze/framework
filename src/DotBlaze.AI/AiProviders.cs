@@ -50,7 +50,7 @@ internal static class AiProviders
             new Dictionary<string, string> { ["text"] = "llama-3.3-70b-versatile", ["transcription"] = "whisper-large-v3-turbo" },
             "llama-3.1-8b-instant", "openai/gpt-oss-120b"),
         new AiDriver("mistral", "chat-completions", "https://api.mistral.ai/v1/", "bearer", true,
-            new Dictionary<string, string> { ["text"] = "mistral-medium-latest", ["embeddings"] = "mistral-embed" },
+            new Dictionary<string, string> { ["text"] = "mistral-medium-latest", ["embeddings"] = "mistral-embed", ["transcription"] = "voxtral-mini-latest" },
             "mistral-small-latest", "mistral-large-latest"),
         new AiDriver("deepseek", "chat-completions", "https://api.deepseek.com/v1/", "bearer", true,
             new Dictionary<string, string> { ["text"] = "deepseek-chat" }, "deepseek-chat", "deepseek-reasoner"),

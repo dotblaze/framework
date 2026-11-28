@@ -62,6 +62,12 @@ public interface IAgentResponseHandler
     Task Handle(AgentResponse response);
 }
 
+/// <summary>Receives a validated structured or classification result on the queue worker.</summary>
+public interface IAgentResponseHandler<T>
+{
+    Task Handle(StructuredAgentResponse<T> response);
+}
+
 /// <summary>Runs on the queue worker when a queued agent fails for good. Resolved from the worker's container.</summary>
 public interface IAgentFailureHandler
 {
@@ -74,6 +80,16 @@ public static class QueuedAgentCallbacks
     public static PendingDispatch Then<THandler>(this PendingDispatch dispatch) where THandler : IAgentResponseHandler
     {
         Job(dispatch).ThenHandlers.Add(typeof(THandler).AssemblyQualifiedName!);
+        return dispatch;
+    }
+
+    /// <summary>Receive the validated result of QueueStructured or QueueClassify.</summary>
+    public static PendingDispatch Then<T, THandler>(this PendingDispatch dispatch) where THandler : IAgentResponseHandler<T>
+    {
+        var job = Job(dispatch);
+        var resultType = job.Labels is not null ? typeof(string) : job.StructuredType is { } name ? Type.GetType(name, throwOnError: true) : null;
+        if (resultType != typeof(T)) throw new ArgumentException("Handler result type must match the queued result.");
+        job.TypedThenHandlers.Add(typeof(THandler).AssemblyQualifiedName!);
         return dispatch;
     }
 

@@ -6,6 +6,9 @@ namespace DotBlaze;
 /// <summary>AI agents and generation. Inject <see cref="IAi"/> to use the same services without the facade.</summary>
 public static class Ai
 {
+    /// <summary>Access the low-level chat client without agent tool execution or local conversation persistence.</summary>
+    public static Microsoft.Extensions.AI.IChatClient Chat(AiOptions? options = null) => Facade.Resolve<IAi>().Chat(options);
+
     public static Agent Agent(string instructions = "") =>
         new(Facade.Resolve<IAi>(), Facade.Resolve<IConversationStore>()) { Instructions = instructions };
 

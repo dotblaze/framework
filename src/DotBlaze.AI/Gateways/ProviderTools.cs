@@ -31,6 +31,7 @@ internal static class ProviderTools
     {
         AIFunctionDeclaration f => new() { ["name"] = f.Name, ["description"] = f.Description, ["input_schema"] = JsonSerializer.SerializeToNode(f.JsonSchema) },
         HostedWebSearchTool => Options(tool, new() { ["type"] = "web_search_20250305", ["name"] = "web_search" }),
+        HostedWebFetchTool => WebFetch(tool),
         HostedCodeInterpreterTool c when c.Inputs is not { Count: > 0 } =>
             Options(tool, new() { ["type"] = "code_execution_20250825", ["name"] = "code_execution" }),
         _ => throw new NotSupportedException($"Unsupported Anthropic tool or inputs: {tool.GetType().Name}."),
@@ -39,6 +40,7 @@ internal static class ProviderTools
     internal static JsonObject Gemini(AITool tool) => tool switch
     {
         HostedWebSearchTool => new() { ["googleSearch"] = Options(tool, new()) },
+        HostedWebFetchTool when tool.AdditionalProperties.Count == 0 => new() { ["urlContext"] = new JsonObject() },
         HostedCodeInterpreterTool c when c.Inputs is not { Count: > 0 } => new() { ["codeExecution"] = Options(tool, new()) },
         HostedFileSearchTool f when f.MaximumResultCount is null => new()
         {
@@ -46,6 +48,21 @@ internal static class ProviderTools
         },
         _ => throw new NotSupportedException($"Unsupported Gemini tool or options: {tool.GetType().Name}."),
     };
+
+    static JsonObject WebFetch(AITool tool)
+    {
+        var body = Options(tool, new() { ["type"] = "web_fetch_20250910", ["name"] = "web_fetch" });
+        if (body["allowed_domains"] is not null && body["blocked_domains"] is not null)
+            throw new ArgumentException("Web fetch allowed_domains and blocked_domains are mutually exclusive.");
+        foreach (var key in new[] { "max_uses", "max_content_tokens" })
+            if (body[key] is { } value && (!int.TryParse(value.ToString(), out var count) || count < 1))
+                throw new ArgumentException($"Web fetch {key} must be a positive integer.");
+        foreach (var key in new[] { "allowed_domains", "blocked_domains" })
+            if (body[key] is { } domains && (domains is not JsonArray list || list.Count == 0
+                || list.Any(domain => domain is not JsonValue value || !value.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text))))
+                throw new ArgumentException($"Web fetch {key} must be a nonempty list of domains.");
+        return body;
+    }
 
     static JsonObject Options(AITool tool, JsonObject body)
     {

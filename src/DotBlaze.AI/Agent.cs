@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
@@ -15,6 +14,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     string? instructionOverride;
     string? owner;
     int? contextLimit;
+    AgentContextBudget? contextBudget;
     public virtual string Instructions { get; init; } = "";
     public virtual IEnumerable<AITool> Tools() => tools;
     public virtual int MaxToolSteps => Attribute<MaxStepsAttribute>()?.Steps ?? 10;
@@ -47,6 +47,15 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxTurns, 1);
         contextLimit = maxTurns;
+        return this;
+    }
+
+    /// <summary>Bound estimated input tokens, optionally summarizing discarded history with one bounded model call. Does not rewrite stored history.</summary>
+    public Agent WithContextTokenBudget(int maxTokens, bool summarize = false, int maxSummaryTokens = 256)
+    {
+        var budget = new AgentContextBudget(maxTokens, summarize, maxSummaryTokens);
+        budget.Validate();
+        contextBudget = budget;
         return this;
     }
 
@@ -87,14 +96,26 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         conversationId is null ? ForUser(asUser) : Continue(conversationId, asUser);
 
     public PendingDispatch Queue(string prompt, string? provider = null, string? model = null, AiOptions? options = null,
-        IEnumerable<AIContent>? attachments = null) =>
-        Queued(prompt, AiOptions.Resolve(options, provider, model), null, attachments).Dispatch();
+        IEnumerable<AIContent>? attachments = null, ChatOptions? chatOptions = null) =>
+        Queued(prompt, AiOptions.Resolve(options, provider, model), null, attachments, chatOptions).Dispatch();
 
     public PendingDispatch BroadcastOnQueue(string prompt, Channel channel, string? provider = null, string? model = null, AiOptions? options = null,
-        IEnumerable<AIContent>? attachments = null) =>
-        Queued(prompt, AiOptions.Resolve(options, provider, model), channel.FullName, attachments).Dispatch();
+        IEnumerable<AIContent>? attachments = null, ChatOptions? chatOptions = null) =>
+        Queued(prompt, AiOptions.Resolve(options, provider, model), channel.FullName, attachments, chatOptions).Dispatch();
 
-    QueuedAgent Queued(string prompt, AiOptions options, string? channel, IEnumerable<AIContent>? attachments)
+    public PendingDispatch QueueStructured<T>(string prompt, string? provider = null, string? model = null, AiOptions? options = null,
+        IEnumerable<AIContent>? attachments = null, ChatOptions? chatOptions = null) =>
+        Queued(prompt, AiOptions.Resolve(options, provider, model), null, attachments, chatOptions, typeof(T)).Dispatch();
+
+    public PendingDispatch QueueClassify(string text, IReadOnlyList<string> labels, string? provider = null, string? model = null,
+        AiOptions? options = null, IEnumerable<AIContent>? attachments = null, ChatOptions? chatOptions = null)
+    {
+        ValidateLabels(labels);
+        return Queued(text, AiOptions.Resolve(options, provider, model), null, attachments, chatOptions, labels: labels).Dispatch();
+    }
+
+    QueuedAgent Queued(string prompt, AiOptions options, string? channel, IEnumerable<AIContent>? attachments,
+        ChatOptions? chatOptions, Type? structuredType = null, IReadOnlyList<string>? labels = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         if (tools.Count > 0 || toolOverride is not null)
@@ -104,7 +125,9 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             AgentType = GetType().AssemblyQualifiedName!, Prompt = prompt, Options = options,
             Owner = owner, ConversationId = ConversationId, BroadcastChannel = channel,
             Instructions = instructionOverride ?? Instructions, Messages = [.. history],
-            Attachments = AttachmentContents(attachments), ContextLimit = contextLimit,
+            Attachments = AttachmentContents(attachments), ContextLimit = contextLimit, ContextBudget = contextBudget,
+            ChatOptions = QueuedChatOptions.Capture(chatOptions), StructuredType = structuredType?.AssemblyQualifiedName,
+            Labels = labels?.ToList(),
         };
     }
 
@@ -116,6 +139,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         Action<ChatResponse>? validate, CancellationToken cancellationToken, IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        ValidateLocalOptions(chatOptions);
         await gate.WaitAsync(cancellationToken);
         try
         {
@@ -128,7 +152,9 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             var token = deadline?.Token ?? cancellationToken;
             var (messages, stored, start) = await Messages(prompt, content, token);
             using var client = Client(options, invocation);
-            var response = await client.GetResponseAsync(messages, Options(chatOptions), token);
+            var settings = Options(chatOptions);
+            var input = contextBudget is null ? messages : await contextBudget.Apply(messages, client, settings, token);
+            var response = await client.GetResponseAsync(input, settings, token);
             validate?.Invoke(response);
             await Remember(stored, messages.Skip(start).Concat(response.Messages).ToList(), token);
             var result = new AgentResponse(response, ConversationId) { InvocationId = invocation };
@@ -148,18 +174,20 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         {
             value = JsonSerializer.Deserialize<T>(result.Text, Json)
                 ?? throw new JsonException("The model returned null instead of structured output.");
-            System.ComponentModel.DataAnnotations.Validator.ValidateObject(value, new ValidationContext(value), validateAllProperties: true);
+            StructuredValidation.Validate(value);
         }, cancellationToken, attachments);
         return new(value!, response);
     }
 
     /// <summary>Classification uses a constrained JSON schema and verifies the returned label.</summary>
-    public async Task<string> Classify(string text, IReadOnlyList<string> labels, AiOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<string> Classify(string text, IReadOnlyList<string> labels, AiOptions? options = null, CancellationToken cancellationToken = default) =>
+        (await ClassifyResponse(text, labels, options, null, cancellationToken)).Value;
+
+    internal async Task<StructuredAgentResponse<string>> ClassifyResponse(string text, IReadOnlyList<string> labels,
+        AiOptions? options, ChatOptions? chatOptions, CancellationToken cancellationToken, IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        ArgumentNullException.ThrowIfNull(labels);
-        if (labels.Count == 0 || labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Count)
-            throw new ArgumentException("Provide distinct, non-empty labels.", nameof(labels));
+        ValidateLabels(labels);
         var schema = JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -168,15 +196,24 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             additionalProperties = false,
         });
         string? label = null;
-        await PromptCore("Classify the following input using exactly one allowed label.\n\n" + text, options,
-            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "classification") }, result =>
+        var settings = chatOptions?.Clone() ?? new();
+        settings.ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "classification");
+        var response = await PromptCore("Classify the following input using exactly one allowed label.\n\n" + text, options,
+            settings, result =>
             {
                 using var json = JsonDocument.Parse(result.Text);
                 label = json.RootElement.GetProperty("label").GetString();
                 if (label is null || !labels.Contains(label, StringComparer.Ordinal))
                     throw new JsonException("The model returned a label outside the allowed set.");
-            }, cancellationToken);
-        return label!;
+            }, cancellationToken, attachments);
+        return new(label!, response);
+    }
+
+    static void ValidateLabels(IReadOnlyList<string> labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        if (labels.Count == 0 || labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Count)
+            throw new ArgumentException("Provide distinct, non-empty labels.", nameof(labels));
     }
 
     internal async Task<(string Choice, IReadOnlyDictionary<string, double> Probabilities)> Probabilities(
@@ -237,6 +274,7 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         IEnumerable<AIContent>? attachments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        ValidateLocalOptions(chatOptions);
         return new(this, StreamCore(prompt, AiOptions.Resolve(options, provider, model), chatOptions, attachments, cancellationToken));
     }
 
@@ -255,8 +293,10 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
             var token = deadline?.Token ?? cancellationToken;
             var (messages, stored, start) = await Messages(prompt, content, token);
             using var client = Client(options, invocation);
+            var settings = Options(chatOptions);
+            var input = contextBudget is null ? messages : await contextBudget.Apply(messages, client, settings, token);
             List<ChatResponseUpdate> updates = [];
-            await foreach (var update in client.GetStreamingResponseAsync(messages, Options(chatOptions), token))
+            await foreach (var update in client.GetStreamingResponseAsync(input, settings, token))
             {
                 updates.Add(update);
                 yield return update;
@@ -319,8 +359,15 @@ public class Agent(IAi? ai = null, IConversationStore? conversations = null)
         catch { client.Dispose(); throw; }
     }
 
+    internal static void ValidateLocalOptions(ChatOptions? options)
+    {
+        if (options?.ConversationId is not null || options?.ContinuationToken is not null || options?.AllowBackgroundResponses == true)
+            throw new NotSupportedException("Agent manages local conversation history and requires a completed response. Use Ai.Chat() for remote conversations, background responses, and continuation tokens.");
+    }
+
     ChatOptions Options(ChatOptions? original)
     {
+        ValidateLocalOptions(original);
         var options = original?.Clone() ?? new();
         options.Tools = [.. options.Tools ?? [], .. toolOverride ?? Tools()];
         options.Temperature ??= Temperature;

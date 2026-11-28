@@ -22,8 +22,6 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
         {
             if (options.AllowMultipleToolCalls == false)
                 throw new NotSupportedException("Gemini cannot restrict a model response to one tool call. Agent tool execution is sequential.");
-            if (options.Reasoning is not null)
-                throw new NotSupportedException("Explicit reasoning configuration is not supported by the Gemini gateway.");
             var calls = messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToDictionary(c => c.CallId);
             var contents = new JsonArray();
             foreach (var message in messages.Where(m => !IsSystem(m)))
@@ -50,6 +48,7 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
                 generation["responseMimeType"] = "application/json";
                 if (json.Schema is { } schema) generation["responseJsonSchema"] = Node(schema);
             }
+            if (options.Reasoning is { } reasoning) generation["thinkingConfig"] = ProviderReasoning.Gemini(reasoning, options.ModelId!);
             if (generation.Count > 0) body["generationConfig"] = generation;
             if (options.Tools?.Count > 0)
             {
@@ -191,6 +190,8 @@ public sealed class GeminiGateway(IHttpClientFactory http) : IAiGateway
                 }
             if (candidate.TryGetProperty("groundingMetadata", out var grounding))
                 result.Add(ProviderTools.Citations(grounding));
+            if (candidate.TryGetProperty("urlContextMetadata", out var urls))
+                result.Add(ProviderTools.Citations(urls));
             return result;
         }
 

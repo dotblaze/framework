@@ -16,11 +16,13 @@ internal abstract class HttpChatClient : IChatClient
     readonly Uri endpoint;
     protected string Key { get; }
     protected string DefaultModel { get; }
+    protected string Provider { get; }
 
     protected HttpChatClient(IHttpClientFactory factory, string provider, IConfigurationSection configuration,
         string driver, string? defaultModel, string? model, bool requireKey = true)
     {
         this.factory = factory;
+        Provider = provider;
         this.configuration = configuration;
         endpoint = AiHttp.Endpoint(configuration, driver);
         DefaultModel = model ?? configuration["models:text"] ?? defaultModel
@@ -36,6 +38,16 @@ internal abstract class HttpChatClient : IChatClient
     protected abstract HttpRequestMessage Request(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream);
     protected abstract ChatResponse ParseResponse(JsonElement response);
     protected abstract IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, CancellationToken cancellationToken);
+    protected virtual ChatResponse ParseResponse(JsonElement response, ChatOptions options) => ParseResponse(response);
+    protected virtual IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, ChatOptions options, CancellationToken cancellationToken) =>
+        ParseStream(stream, cancellationToken);
+
+    protected byte[] ContinuationIdentity(string provider) => System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        Provider = provider, Endpoint = endpoint.AbsoluteUri, Key,
+        Headers = configuration.GetSection("headers").GetChildren().OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(h => new { Name = h.Key.ToLowerInvariant(), h.Value }).ToArray(),
+    }));
 
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -51,7 +63,7 @@ internal abstract class HttpChatClient : IChatClient
         response.EnsureSuccessStatusCode();
         using var data = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         AiHttp.ThrowError(data.RootElement);
-        var result = ParseResponse(data.RootElement);
+        var result = ParseResponse(data.RootElement, options);
         result.ModelId ??= options.ModelId;
         return result;
     }
@@ -73,20 +85,26 @@ internal abstract class HttpChatClient : IChatClient
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new InvalidDataException("The AI provider did not return a server-sent event stream.");
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
-        await foreach (var update in ParseStream(body, cancellationToken))
+        await foreach (var update in ParseStream(body, options, cancellationToken))
         {
             update.ModelId ??= options.ModelId;
             yield return update;
         }
     }
 
-    HttpRequestMessage Prepare(IEnumerable<ChatMessage> messages, ChatOptions options, bool stream)
+    protected virtual void ValidateOptions(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
     {
         if (options.ConversationId is not null || options.ContinuationToken is not null || options.AllowBackgroundResponses == true)
             throw new NotSupportedException("Use Agent.Continue() for stored history. Native provider continuation tokens/background responses are not supported by this gateway.");
         if (options.RawRepresentationFactory is not null)
             throw new NotSupportedException("RawRepresentationFactory is not supported by this HTTP gateway.");
-        var request = Request(messages.ToList(), options, stream);
+    }
+
+    HttpRequestMessage Prepare(IEnumerable<ChatMessage> messages, ChatOptions options, bool stream)
+    {
+        var history = messages.ToList();
+        ValidateOptions(history, options, stream);
+        var request = Request(history, options, stream);
         try
         {
             request.RequestUri = new Uri(endpoint, request.RequestUri!);

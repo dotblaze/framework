@@ -10,6 +10,9 @@ namespace DotBlaze.ArtificialIntelligence;
 /// <summary>A native HTTP gateway for the OpenAI Responses API.</summary>
 public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
 {
+    /// <summary>Boolean ChatOptions.AdditionalProperties key opting into provider storage and response-ID history.</summary>
+    public const string StoreResponses = "dotblaze.openai.store";
+
     public IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null) =>
         new Client(http, provider, configuration, model);
 
@@ -19,8 +22,49 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
         const string ReasoningId = "dotblaze.openai.responses.reasoningId";
         const string FunctionId = "dotblaze.openai.responses.functionId";
 
+        static bool Store(ChatOptions options)
+        {
+            bool? store = null;
+            if (options.AdditionalProperties?.TryGetValue(StoreResponses, out var value) == true)
+                store = value is bool flag ? flag : value is JsonElement { ValueKind: JsonValueKind.True or JsonValueKind.False } json
+                    ? json.GetBoolean() : throw new ArgumentException($"{StoreResponses} must be a boolean.");
+            if (store == false && (options.AllowBackgroundResponses == true || options.ConversationId is not null || options.ContinuationToken is not null))
+                throw new ArgumentException("Remote history and background responses require provider storage.");
+            return store == true || options.AllowBackgroundResponses == true || options.ConversationId is not null;
+        }
+
+        protected override void ValidateOptions(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
+        {
+            if (options.RawRepresentationFactory is not null)
+                throw new NotSupportedException("RawRepresentationFactory is not supported by this HTTP gateway.");
+            _ = Store(options);
+            if (options.ConversationId is { } id && !OpenAiContinuation.ValidId(id, "resp_") && !OpenAiContinuation.ValidId(id, "conv_"))
+                throw new ArgumentException("OpenAI ConversationId must be a response ID (resp_...) or conversation ID (conv_...).");
+            if (options.ContinuationToken is { } token)
+            {
+                if (messages.Count != 0 || options.ConversationId is not null || options.Instructions is not null
+                    || options.Tools?.Count > 0 || options.ToolMode is not null || options.ResponseFormat is not null
+                    || options.Temperature is not null || options.TopP is not null || options.TopK is not null
+                    || options.MaxOutputTokens is not null || options.Seed is not null || options.Reasoning is not null
+                    || options.FrequencyPenalty is not null || options.PresencePenalty is not null
+                    || options.StopSequences?.Count > 0 || options.AllowMultipleToolCalls is not null)
+                    throw new ArgumentException("Polling accepts a continuation token and no new messages, conversation ID, or generation options.");
+                if (stream) _ = OpenAiContinuation.ReadStream(token, ContinuationIdentity(Provider));
+                else _ = OpenAiContinuation.Read(token, ContinuationIdentity(Provider));
+            }
+        }
+
         protected override HttpRequestMessage Request(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
         {
+            if (options.ContinuationToken is { } token)
+            {
+                var state = stream ? OpenAiContinuation.ReadStream(token, ContinuationIdentity(Provider)) : null;
+                var path = state is null ? "responses/" + OpenAiContinuation.Read(token, ContinuationIdentity(Provider))
+                    : "responses/" + state.ResponseId + "?stream=true&starting_after=" + state.Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var poll = new HttpRequestMessage(HttpMethod.Get, path);
+                poll.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
+                return poll;
+            }
             if (options.TopK is not null || options.Seed is not null || options.FrequencyPenalty is not null
                 || options.PresencePenalty is not null || options.StopSequences?.Count > 0)
                 throw new NotSupportedException("OpenAI Responses does not support top-k, seed, frequency/presence penalties, or stop sequences.");
@@ -29,9 +73,12 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             var body = new JsonObject
             {
                 ["model"] = options.ModelId, ["input"] = input, ["stream"] = stream,
-                // DotBlaze owns conversation history; encrypted reasoning allows stateless tool-loop replay.
-                ["store"] = false, ["include"] = new JsonArray("reasoning.encrypted_content"),
+                // Remote storage is opt-in; encrypted reasoning supports the default stateless tool-loop replay.
+                ["store"] = Store(options), ["include"] = new JsonArray("reasoning.encrypted_content"),
             };
+            if (options.AllowBackgroundResponses == true) body["background"] = true;
+            if (options.ConversationId is { } historyId)
+                body[historyId.StartsWith("conv_", StringComparison.Ordinal) ? "conversation" : "previous_response_id"] = historyId;
             if (!string.IsNullOrEmpty(options.Instructions)) body["instructions"] = options.Instructions;
             if (options.MaxOutputTokens is { } max) body["max_output_tokens"] = max;
             if (options.Temperature is { } temperature) body["temperature"] = temperature;
@@ -157,6 +204,56 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
 
         protected override ChatResponse ParseResponse(JsonElement response) => ReadResponse(response);
 
+        protected override ChatResponse ParseResponse(JsonElement response, ChatOptions options)
+        {
+            var id = String(response, "id") ?? throw new InvalidDataException("OpenAI response has no ID.");
+            if (options.ContinuationToken is { } token && id != OpenAiContinuation.Read(token, ContinuationIdentity(Provider)))
+                throw new InvalidDataException("OpenAI polling returned a different response ID.");
+            if (String(response, "status") is "queued" or "in_progress")
+            {
+                if (options.AllowBackgroundResponses != true && options.ContinuationToken is null)
+                    throw new InvalidDataException("OpenAI returned a background response without explicit opt-in.");
+                // Pending output may contain partial calls; expose no messages until the terminal response validates.
+                return new ChatResponse([])
+                {
+                    ResponseId = id, ModelId = String(response, "model"), RawRepresentation = response.Clone(),
+                    ContinuationToken = OpenAiContinuation.Create(id, ContinuationIdentity(Provider)),
+                };
+            }
+            var result = ReadResponse(response);
+            if (Store(options) || options.ContinuationToken is not null)
+                result.ConversationId = ConversationId(response, options);
+            return result;
+        }
+
+        static string ConversationId(JsonElement response, ChatOptions options)
+        {
+            var id = options.ConversationId?.StartsWith("conv_", StringComparison.Ordinal) == true ? options.ConversationId
+                : response.TryGetProperty("conversation", out var conversation) && conversation.ValueKind == JsonValueKind.Object
+                    ? String(conversation, "id") : null;
+            id ??= String(response, "id");
+            if (id is null || !OpenAiContinuation.ValidId(id, "resp_") && !OpenAiContinuation.ValidId(id, "conv_"))
+                throw new InvalidDataException("OpenAI returned an invalid conversation or response ID.");
+            return id;
+        }
+
+        protected override async IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, ChatOptions options,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (options.AllowBackgroundResponses == true || options.ContinuationToken is not null)
+            {
+                await foreach (var update in BackgroundStream(stream, options, cancellationToken)) yield return update;
+                yield break;
+            }
+            await foreach (var update in ParseStream(stream, cancellationToken))
+            {
+                if (Store(options) && update.FinishReason is not null)
+                    update.ConversationId = options.ConversationId?.StartsWith("conv_", StringComparison.Ordinal) == true
+                        ? options.ConversationId : update.ResponseId;
+                yield return update;
+            }
+        }
+
         static ChatResponse ReadResponse(JsonElement response, HashSet<string>? sentItems = null,
             HashSet<(string Id, int Part)>? sentText = null, HashSet<string>? sentReasoning = null)
         {
@@ -244,19 +341,56 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
             return new(ChatRole.Assistant, contents) { MessageId = id };
         }
 
-        protected override async IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
+        protected override IAsyncEnumerable<ChatResponseUpdate> ParseStream(Stream stream, CancellationToken cancellationToken) =>
+            StreamCore(stream, null, cancellationToken);
+
+        IAsyncEnumerable<ChatResponseUpdate> BackgroundStream(Stream stream, ChatOptions options, CancellationToken token) =>
+            StreamCore(stream, options.ContinuationToken is { } continuation
+                ? OpenAiContinuation.ReadStream(continuation, ContinuationIdentity(Provider))
+                : new OpenAiContinuation.StreamState { ConversationId = options.ConversationId?.StartsWith("conv_", StringComparison.Ordinal) == true ? options.ConversationId : null }, token);
+
+        async IAsyncEnumerable<ChatResponseUpdate> StreamCore(Stream stream, OpenAiContinuation.StreamState? state,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            string? responseId = null, model = null;
-            var sentItems = new HashSet<string>();
-            var sentText = new HashSet<(string Id, int Part)>();
-            var sentReasoning = new HashSet<string>();
-            var deferItems = false;
+            string? responseId = state?.ResponseId is { Length: > 0 } id ? id : null, model = state?.Model;
+            var sentItems = state?.Items ?? new HashSet<string>();
+            var sentText = state?.Text.Select(p => (p.Id, p.Index)).ToHashSet() ?? new HashSet<(string Id, int Part)>();
+            var sentReasoning = state?.Reasoning ?? new HashSet<string>();
+            var deferItems = state?.DeferItems ?? false;
+            ChatResponseUpdate Checkpoint(ChatResponseUpdate update)
+            {
+                if (state is null) return update;
+                if (responseId is null) throw new InvalidDataException("Background stream has no response ID.");
+                state.ResponseId = responseId;
+                state.Model = model;
+                state.DeferItems = deferItems;
+                state.Text = sentText.Select(p => new OpenAiContinuation.TextPart(p.Item1, p.Item2)).ToList();
+                update.ContinuationToken = OpenAiContinuation.CreateStream(state, ContinuationIdentity(Provider));
+                return update;
+            }
             await foreach (var data in Events(stream, cancellationToken))
             {
+                var emitted = false;
+                if (state is not null)
+                {
+                    if (String(data, "type") == "response.keepalive") continue;
+                    var sequence = Count(data, "sequence_number") ?? throw new InvalidDataException("Background event has no sequence number.");
+                    if (sequence < 0) throw new InvalidDataException("Invalid background event sequence.");
+                    if (sequence <= state.Sequence) continue;
+                    state.Sequence = sequence;
+                    if (data.TryGetProperty("response", out var remote) && remote.ValueKind == JsonValueKind.Object && String(remote, "id") is { } remoteId)
+                    {
+                        if (!OpenAiContinuation.ValidId(remoteId, "resp_") || responseId is not null && remoteId != responseId)
+                            throw new InvalidDataException("Background stream returned a different or invalid response ID.");
+                        responseId = remoteId;
+                        model = String(remote, "model") ?? model;
+                    }
+                }
                 switch (String(data, "type"))
                 {
                     case "response.created":
                     case "response.in_progress":
+                    case "response.queued":
                         var started = data.GetProperty("response");
                         responseId = String(started, "id") ?? responseId;
                         model = String(started, "model") ?? model;
@@ -269,16 +403,18 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                         if (deferItems) break;
                         var textId = data.GetProperty("item_id").GetString()!;
                         sentText.Add((textId, data.GetProperty("content_index").GetInt32()));
-                        yield return Update([new TextContent(data.GetProperty("delta").GetString())], textId, responseId, model);
+                        emitted = true;
+                        yield return Checkpoint(Update([new TextContent(data.GetProperty("delta").GetString())], textId, responseId, model));
                         break;
                     case "response.reasoning_summary_text.delta":
                         if (deferItems) break;
                         var reasoningId = data.GetProperty("item_id").GetString()!;
                         sentReasoning.Add(reasoningId);
-                        yield return Update([new TextReasoningContent(data.GetProperty("delta").GetString())
+                        emitted = true;
+                        yield return Checkpoint(Update([new TextReasoningContent(data.GetProperty("delta").GetString())
                         {
                             AdditionalProperties = new() { [ReasoningId] = reasoningId },
-                        }], reasoningId, responseId, model);
+                        }], reasoningId, responseId, model));
                         break;
                     case "response.output_item.done":
                         var item = data.GetProperty("item");
@@ -287,17 +423,25 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                         if (deferItems) break;
                         var message = ReadItem(item, sentText, sentReasoning);
                         sentItems.Add(message.MessageId!);
-                        yield return Update(message.Contents, message.MessageId, responseId, model);
+                        emitted = true;
+                        yield return Checkpoint(Update(message.Contents, message.MessageId, responseId, model));
                         break;
                     case "response.completed":
                     case "response.incomplete":
                     case "response.failed":
+                    case "response.cancelled":
                         var response = ReadResponse(data.GetProperty("response"), sentItems, sentText, sentReasoning);
+                        // Replay the terminal event after interruption, skipping items already delivered.
+                        if (state is not null) state.Sequence--;
                         foreach (var result in response.Messages)
-                            yield return Update(result.Contents, result.MessageId, response.ResponseId, response.ModelId);
+                        {
+                            sentItems.Add(result.MessageId!);
+                            yield return Checkpoint(Update(result.Contents, result.MessageId, response.ResponseId, response.ModelId));
+                        }
                         var final = Update(response.Usage is null ? [] : [new UsageContent(response.Usage)], null, response.ResponseId, response.ModelId);
                         final.FinishReason = response.FinishReason;
                         final.CreatedAt = response.CreatedAt;
+                        if (state is not null) final.ConversationId = state.ConversationId ?? response.ResponseId;
                         yield return final;
                         yield break;
                     case "response.content_part.added":
@@ -318,6 +462,7 @@ public sealed class OpenAiGateway(IHttpClientFactory http) : IAiGateway
                             break;
                         throw new NotSupportedException($"Unsupported OpenAI Responses stream event '{String(data, "type")}'.");
                 }
+                if (state is not null && !emitted) yield return Checkpoint(Update([], null, responseId, model));
             }
             throw new InvalidDataException("The OpenAI Responses stream ended before a terminal response.");
         }

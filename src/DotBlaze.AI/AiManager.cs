@@ -146,7 +146,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                     response.AdditionalProperties["dotblaze.provider"] = choice.Provider;
                     return response;
                 }
-                catch (Exception e) when (i < choices.Count - 1 && Transient(e, cancellationToken)) { }
+                catch (Exception e) when (!RemoteState(options) && i < choices.Count - 1 && Transient(e, cancellationToken)) { }
                 finally { dispose?.Invoke(); }
             }
         }
@@ -171,7 +171,7 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                     {
                         bool next;
                         try { next = await stream.MoveNextAsync(); }
-                        catch (Exception e) when (!emitted && i < choices.Count - 1 && Transient(e, cancellationToken)) { break; }
+                        catch (Exception e) when (!emitted && !RemoteState(options) && i < choices.Count - 1 && Transient(e, cancellationToken)) { break; }
                         if (!next)
                         {
                             owner.Record(choice.Provider, "text", model, usage, started);
@@ -193,6 +193,11 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                 finally { dispose?.Invoke(); }
             }
         }
+
+        // A remote operation can already exist after a timeout; another account cannot safely replay it.
+        static bool RemoteState(ChatOptions? options) => options?.ConversationId is not null
+            || options?.ContinuationToken is not null || options?.AllowBackgroundResponses == true
+            || options?.AdditionalProperties?.ContainsKey(OpenAiGateway.StoreResponses) == true;
 
         ChatOptions Options(ChatOptions? original, AiProviderChoice choice, bool fallback)
         {

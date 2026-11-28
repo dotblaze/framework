@@ -75,8 +75,6 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
         {
             if (options.Seed is not null || options.FrequencyPenalty is not null || options.PresencePenalty is not null)
                 throw new NotSupportedException("Anthropic does not support seed, frequency penalty, or presence penalty options.");
-            if (options.Reasoning is not null)
-                throw new NotSupportedException("Explicit reasoning configuration is not supported by the Anthropic gateway.");
             var history = new JsonArray();
             foreach (var message in messages.Where(m => !IsSystem(m)))
             {
@@ -129,6 +127,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                     ["format"] = new JsonObject { ["type"] = "json_schema", ["schema"] = OutputSchema(schema) },
                 };
             }
+            ProviderReasoning.Anthropic(body, options);
             var request = Post("messages", body);
             request.Headers.Add("x-api-key", Key);
             request.Headers.Add("anthropic-version", "2023-06-01");
@@ -178,8 +177,9 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             "text" => ProviderTools.Text(block.GetProperty("text").GetString(), block),
             "tool_use" => new FunctionCallContent(block.GetProperty("id").GetString()!, block.GetProperty("name").GetString()!, Arguments(block.GetProperty("input"))),
             "thinking" => new TextReasoningContent(block.GetProperty("thinking").GetString()) { ProtectedData = block.GetProperty("signature").GetString() },
+            "redacted_thinking" => new TextReasoningContent("") { AdditionalProperties = new() { ["dotblaze.provider.anthropic"] = block.Clone() } },
             "server_tool_use" => ProviderTools.Content("anthropic", block.GetProperty("name").GetString()!, block.GetProperty("id").GetString()!, block),
-            "web_search_tool_result" or "code_execution_tool_result" or "bash_code_execution_tool_result" or "text_editor_code_execution_tool_result" =>
+            "web_fetch_tool_result" or "web_search_tool_result" or "code_execution_tool_result" or "bash_code_execution_tool_result" or "text_editor_code_execution_tool_result" =>
                 ProviderTools.Content("anthropic", block.GetProperty("type").GetString()!, block.GetProperty("tool_use_id").GetString()!, block, result: true),
             _ => throw new NotSupportedException($"Unsupported Anthropic response block '{String(block, "type")}'."),
         };
@@ -239,6 +239,8 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
                         }
                         else if (completed.Type == "thinking")
                             yield return Update([new TextReasoningContent(completed.Thinking.ToString()) { ProtectedData = completed.Signature.ToString() }], id, model);
+                        else if (completed.Type == "redacted_thinking")
+                            yield return Update([Content(completed.Block)], id, model);
                         else if (completed.Type == "server_tool_use" || completed.Type.EndsWith("_tool_result", StringComparison.Ordinal))
                         {
                             var hosted = JsonNode.Parse(completed.Block.GetRawText())!.AsObject();
