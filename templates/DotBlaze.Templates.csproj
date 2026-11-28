@@ -4,7 +4,7 @@
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>DotBlaze.Templates</PackageId>
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>1.0.0</VersionPrefix>
     <Title>DotBlaze templates</Title>
     <Description>Project template for DotBlaze applications: dotnet new dotblaze-app (or dotblaze new).</Description>
     <Authors>DotBlaze contributors</Authors>
