@@ -1,0 +1,8 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class CourierConfig : ConfigFile
+{
+    public override object Values() => new { channel = "mail", retries = 3, greeting = new { title = "Hello" } };
+}

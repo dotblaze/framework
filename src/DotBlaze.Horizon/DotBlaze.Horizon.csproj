@@ -11,6 +11,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <EmbeddedResource Include="horizon.js" LogicalName="DotBlaze.Horizon.horizon.js" />
+    <EmbeddedResource Include="stubs/*.stub" WithCulture="false" LogicalName="publish/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

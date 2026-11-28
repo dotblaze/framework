@@ -11,6 +11,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <EmbeddedResource Include="telescope.js" LogicalName="DotBlaze.Telescope.telescope.js" />
+    <EmbeddedResource Include="stubs/*.stub" WithCulture="false" LogicalName="publish/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

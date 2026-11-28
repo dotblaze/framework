@@ -33,6 +33,7 @@ public sealed class HorizonServiceProvider : Provider
 {
     public override void Register(IServiceCollection services, IConfiguration config)
     {
+        Publishes(services, new Dictionary<string, string> { ["publish/Horizon.cs.stub"] = "config/Horizon.cs" }, "config", "horizon-config");
         MergeConfig(config, "horizon", new
         {
             enabled = true,

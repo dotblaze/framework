@@ -46,6 +46,7 @@ public sealed class PulseServiceProvider : Provider
 {
     public override void Register(IServiceCollection services, IConfiguration config)
     {
+        Publishes(services, new Dictionary<string, string> { ["publish/Pulse.cs.stub"] = "config/Pulse.cs" }, "config", "pulse-config");
         MergeConfig(config, "pulse", new
         {
             path = "pulse",

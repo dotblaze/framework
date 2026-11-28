@@ -1,0 +1,14 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class HorizonConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        enabled = true,
+        path = "horizon",
+        // Minutes to keep recorded jobs.
+        trim = new { recent = 60, completed = 60, failed = 10080 },
+    };
+}

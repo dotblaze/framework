@@ -7,6 +7,7 @@
 - [Service Providers](#service-providers)
 - [Resources](#resources)
     - [Configuration](#configuration)
+    - [Publishing Resources](#publishing-resources)
     - [Migrations](#migrations)
     - [Models](#models)
     - [Translations](#translations)
@@ -177,6 +178,85 @@ These defaults have the lowest priority. The application can override any of the
 - command-line arguments
 
 The application's class only needs the keys it changes. Config classes are only discovered in the application assembly, so a package cannot ship one; it gives its defaults with `MergeConfig`. Read the values with `Config.Get("courier.retries")` or by injecting `IConfiguration`.
+
+<a name="publishing-resources"></a>
+
+### Publishing Resources
+
+All providers use the same `Publishes` API. New packages with user-customizable configuration **must** ship a publishable config template and retain runtime defaults through `MergeConfig` (or existing runtime defaults). Providers without files to customize need not register empty resources. Do not write files during `Register` or `Boot`.
+
+Embed the files in the package; `.stub` templates are UTF-8, while other resources are copied byte-for-byte:
+
+```xml
+<ItemGroup>
+  <!-- Without WithCulture=false, .cs.stub may be treated as a Czech resource. -->
+  <EmbeddedResource Include="stubs/*.stub" WithCulture="false"
+                    LogicalName="publish/%(Filename)%(Extension)" />
+</ItemGroup>
+```
+
+Register manifest resource names and application-relative destination paths in `Register`:
+
+```csharp
+public override void Register(IServiceCollection services, IConfiguration config)
+{
+    MergeConfig(config, "courier", new { channel = "mail", retries = 3 });
+    Publishes(services, new Dictionary<string, string>
+    {
+        ["publish/Courier.cs.stub"] = "config/Courier.cs",
+    }, "config", "courier-config");
+    services.AddSingleton<CourierClient>();
+}
+```
+
+The file `stubs/Courier.cs.stub` (embedded as `publish/Courier.cs.stub`) contains:
+
+```csharp
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class CourierConfig : ConfigFile
+{
+    public override object Values() => new { channel = "mail", retries = 3 };
+}
+```
+
+Use `Env("COURIER_API_KEY")` for secrets, never a real credential. Keep template defaults aligned with runtime defaults. Use both the shared `config` tag and a package-specific `courier-config` tag. Resources such as translations, view overrides, and public assets can use their own tags and destinations through the same API. Migrations are already discovered automatically; do not publish duplicate migration classes.
+
+From the consuming application directory:
+
+```shell
+# List providers, package assemblies, tags, and destinations; writes nothing.
+dotblaze vendor:publish
+
+# Full C# provider name, or package assembly name, or an exact tag.
+dotblaze vendor:publish --provider=Acme.Courier.CourierServiceProvider
+dotblaze vendor:publish --package=Acme.Courier
+dotblaze vendor:publish --tag=courier-config
+
+# Filters combine with AND. --all cannot be combined with filters.
+dotblaze vendor:publish --package=Acme.Courier --tag=config
+dotblaze vendor:publish --all
+
+# Explicitly overwrite custom files; back them up first.
+dotblaze vendor:publish --tag=courier-config --force
+```
+
+`dotnet run -- vendor:publish ...` also works. A package filter uses the **assembly name**, which can differ from its NuGet package ID. Unknown filters return exit code 1. Existing files are skipped by default, including when publishing again after an upgrade. `--force` stages each file before replacing it; a multi-file publish is not a transaction. Conflicting destinations, missing resources, absolute paths, traversal, symbolic links, and junctions are refused before writing.
+
+`{{RootNamespace}}` is substituted only in `.stub` resources, from a literal `<RootNamespace>` in the application's single root `.csproj`, or its filename when omitted. Set a literal value if your project computes its namespace in imported MSBuild properties. Published C# files and views need a rebuild. Publishing does not change `.env` or read secrets into generated files.
+
+Built-in templates:
+
+| Package | Provider | Tag | Output |
+|---|---|---|---|
+| DotBlaze.AI | DotBlaze.ArtificialIntelligence.AiServiceProvider | ai-config | config/Ai.cs |
+| DotBlaze.Horizon | DotBlaze.Horizon.HorizonServiceProvider | horizon-config | config/Horizon.cs |
+| DotBlaze.Pulse | DotBlaze.Pulse.PulseServiceProvider | pulse-config | config/Pulse.cs |
+| DotBlaze.Telescope | DotBlaze.Telescope.TelescopeServiceProvider | telescope-config | config/Telescope.cs |
+
+Driver-only packages such as Redis, database drivers, and S3 use the application's existing config sections and have no separate provider template. The generic API is available to every discovered `Provider`, including application providers and third-party packages; no command changes or hard-coded provider list are needed.
 
 <a name="migrations"></a>
 

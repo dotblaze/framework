@@ -10,6 +10,16 @@ public abstract class Provider
     public virtual void Boot(WebApplication app) { }
 
     /// <summary>
+    /// Register embedded resources for vendor:publish in Register; keys are manifest resource names, values are
+    /// application-relative destinations. UTF-8 resources ending in .stub replace {{RootNamespace}}; other files are copied unchanged.
+    /// </summary>
+    protected void Publishes(IServiceCollection services, IReadOnlyDictionary<string, string> resources, params string[] tags)
+    {
+        foreach (var (resource, destination) in resources)
+            services.AddSingleton(new PublishableResource(GetType(), resource, destination, [.. tags]));
+    }
+
+    /// <summary>
     /// Default configuration values (for packages), like Laravel's <c>mergeConfigFrom</c>: the application's own
     /// <c>config/*.cs</c>, environment variables, and arguments still win. Call it from <see cref="Register"/>:
     /// <c>MergeConfig(config, "courier", new { channel = "mail", retries = 3 })</c>.

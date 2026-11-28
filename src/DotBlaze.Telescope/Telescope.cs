@@ -66,6 +66,7 @@ public sealed class TelescopeServiceProvider : Provider
 {
     public override void Register(IServiceCollection services, IConfiguration config)
     {
+        Publishes(services, new Dictionary<string, string> { ["publish/Telescope.cs.stub"] = "config/Telescope.cs" }, "config", "telescope-config");
         MergeConfig(config, "telescope", new
         {
             path = "telescope",

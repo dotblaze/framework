@@ -1,0 +1,27 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class PulseConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        enabled = !IsEnvironment("Testing"),
+        path = "pulse",
+        ignore_paths = new[] { "pulse*", "telescope*", "horizon*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
+        trim_days = 7,
+        recorders = new
+        {
+            servers = new { enabled = true, interval = 15, directories = System.Array.Empty<string>() },
+            user_requests = new { enabled = true },
+            user_jobs = new { enabled = true },
+            slow_requests = new { enabled = true, threshold = 1000 },
+            slow_queries = new { enabled = true, threshold = 1000 },
+            slow_jobs = new { enabled = true, threshold = 1000 },
+            slow_outgoing_requests = new { enabled = true, threshold = 1000 },
+            exceptions = new { enabled = true },
+            queues = new { enabled = true },
+            cache_interactions = new { enabled = true },
+        },
+    };
+}

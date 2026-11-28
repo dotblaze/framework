@@ -1,0 +1,22 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class TelescopeConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        enabled = IsDevelopment,
+        path = "telescope",
+        ignore_paths = new[] { "telescope*", "horizon*", "pulse*", "_dotblaze/*", "_live/*", "broadcasting*", "favicon.ico" },
+        ignore_commands = new[] { "queue:work", "queue:manager", "schedule:work", "pulse:check", "list", "migrate*", "telescope:*", "tinker" },
+        slow_queries = 100,
+        log_level = "Information",
+        response_size_limit = 64,
+        watchers = new
+        {
+            requests = true, commands = true, schedule = true, jobs = true, exceptions = true, logs = true, queries = true,
+            events = true, mail = true, notifications = true, cache = true, gates = true, http_client = true,
+        },
+    };
+}

@@ -71,6 +71,8 @@ public class AppServiceProvider : Provider
 
 The `config` parameter is the same configuration the [`Config` facade](configuration.md#accessing-configuration-values) reads, with `:` as the separator.
 
+Package providers with customizable configuration must register embedded templates through `Publishes(services, resources, "config", "package-config")` here, while keeping default configuration available without publishing. `vendor:publish` handles copying; never create or overwrite application files in `Register` or `Boot`. This convention applies to new providers and packages; see [Publishing Resources](packages.md#publishing-resources) for the complete contract.
+
 Because `Register` gets the real `IServiceCollection`, anything ASP.NET Core offers can be configured here, for example [Data Protection key storage](deployment.md#data-protection-keys), extra logging providers, or a hosted service:
 
 ```csharp

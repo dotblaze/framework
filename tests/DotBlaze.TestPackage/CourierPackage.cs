@@ -12,6 +12,8 @@ public sealed class CourierServiceProvider : Provider
 {
     public override void Register(IServiceCollection services, IConfiguration config)
     {
+        Publishes(services, new Dictionary<string, string> { ["publish/Courier.cs.stub"] = "config/Courier.cs" }, "config", "courier-config");
+        Publishes(services, new Dictionary<string, string> { ["lang/en/messages.json"] = "lang/vendor/courier/en/messages.json" }, "courier-lang");
         MergeConfig(config, "courier", new { channel = "mail", retries = 3, greeting = new { title = "Hello" } });
         services.AddSingleton<CourierClient>();
     }

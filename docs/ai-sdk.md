@@ -59,7 +59,17 @@ using Image = DotBlaze.ArtificialIntelligence.Image;
 
 The `Image` alias distinguishes AI generation from the raster-processing `DotBlaze.Image` class when both optional packages are installed.
 
-Create `config/Ai.cs`:
+Publish the editable configuration (optional; runtime defaults work without it):
+
+```shell
+dotblaze vendor:publish --provider=DotBlaze.ArtificialIntelligence.AiServiceProvider
+# Equivalent: dotblaze vendor:publish --tag=ai-config
+dotnet build
+```
+
+This creates `config/Ai.cs` with your application's namespace and environment-variable references for keys. Existing files are preserved unless `--force` is passed. See [Publishing Resources](packages.md#publishing-resources) for package and tag filters.
+
+The published template is minimal; expand it as needed, for example:
 
 ```csharp
 using DotBlaze;

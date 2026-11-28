@@ -1,0 +1,24 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class AiConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        @default = "openai",
+        // Set per-operation defaults here, e.g. defaults = new { reranking = "cohere" }.
+        conversations = new
+        {
+            tables = new { conversations = "agent_conversations", messages = "agent_conversation_messages" },
+        },
+        // Other built-in drivers work by name without an entry; keys use {DRIVER}_API_KEY.
+        providers = new
+        {
+            openai = new { driver = "openai", key = Env("OPENAI_API_KEY") },
+            anthropic = new { driver = "anthropic", key = Env("ANTHROPIC_API_KEY") },
+            gemini = new { driver = "gemini", key = Env("GEMINI_API_KEY") },
+            cohere = new { driver = "cohere", key = Env("COHERE_API_KEY") },
+        },
+    };
+}
