@@ -22,6 +22,9 @@ public static class URL
     /// <summary>Absolute URL for a path, e.g. <c>URL.To("/posts")</c>.</summary>
     public static string To(string path) => Generator.Absolute(path);
 
+    /// <summary>Force the scheme of generated absolute URLs, like Laravel. Null or empty restores the request / app.url scheme. Configure during provider Boot.</summary>
+    public static void ForceScheme(string? scheme) => Generator.ForceScheme(scheme);
+
     /// <summary>Route URL with a <c>signature</c> query parameter; any change to the path or query makes it invalid.</summary>
     public static string SignedRoute(string name, object? values = null, TimeSpan? expires = null, bool absolute = true) =>
         Generator.Signed(name, values, expires, absolute);
@@ -37,6 +40,14 @@ public static class URL
 internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAccessor accessor, IConfiguration config, IDataProtectionProvider protection)
 {
     readonly IDataProtector signer = protection.CreateProtector("DotBlaze.SignedUrl");
+    string? forcedScheme;
+
+    public void ForceScheme(string? scheme)
+    {
+        if (!string.IsNullOrEmpty(scheme) && !Uri.CheckSchemeName(scheme))
+            throw new ArgumentException("Use a URL scheme without ://, e.g. https.", nameof(scheme));
+        forcedScheme = string.IsNullOrEmpty(scheme) ? null : scheme;
+    }
 
     public string Route(string name, object? values, bool absolute)
     {
@@ -75,10 +86,12 @@ internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAcc
     string BaseUrl()
     {
         if (accessor.HttpContext?.Request is { Host.HasValue: true } request)
-            return $"{request.Scheme}://{request.Host}{request.PathBase}".TrimEnd('/');
+            return $"{forcedScheme ?? request.Scheme}://{request.Host}{request.PathBase}".TrimEnd('/');
         var url = config["app:url"];
         if (string.IsNullOrEmpty(url))
             throw new InvalidOperationException("Set the app.url config (e.g. url = Env(\"APP_URL\") in config/App.cs) to build absolute URLs outside a request.");
+        var separator = url.IndexOf("://", StringComparison.Ordinal);
+        if (forcedScheme is { } scheme && separator >= 0) url = scheme + url[separator..];
         return url.TrimEnd('/');
     }
 

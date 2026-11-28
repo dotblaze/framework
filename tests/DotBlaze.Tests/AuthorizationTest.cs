@@ -175,6 +175,56 @@ public class UrlTest
     }
 
     [Fact]
+    public async Task Forced_scheme_applies_to_generated_urls_and_can_be_reset()
+    {
+        var app = await TestApp.Create(new() { ["app:url"] = "http://example.test:8080/base" });
+        await app.Run(() =>
+        {
+            Route.Get<LinkController>("/files/{folder?}", c => c.Files).Name("files");
+            Assert.Equal("http://example.test:8080/base/about", URL.To("/about"));
+            URL.ForceScheme("https");
+            Assert.Equal("https://example.test:8080/base/about", URL.To("/about"));
+            Assert.Equal("https://example.test:8080/base/files/docs", URL.Route("files", new { folder = "docs" }));
+            Assert.Equal("/files/docs", URL.Route("files", new { folder = "docs" }, absolute: false));
+            Assert.Equal("http://other.test/path?q=1", URL.To("http://other.test/path?q=1"));
+            URL.ForceScheme(null);
+            Assert.Equal("http://example.test:8080/base/about", URL.To("/about"));
+
+            var accessor = ServiceScope.Current.GetRequiredService<IHttpContextAccessor>();
+            accessor.HttpContext = new DefaultHttpContext();
+            var request = accessor.HttpContext.Request;
+            request.Scheme = "http";
+            request.Host = new HostString("request.test:8080");
+            request.PathBase = "/mounted";
+            try
+            {
+                URL.ForceScheme("https");
+                Assert.Equal("https://request.test:8080/mounted/about", URL.To("/about"));
+                Assert.Equal("https://request.test:8080/mounted/files", URL.Route("files"));
+                Assert.Equal("http", request.Scheme);
+                request.PathBase = "";
+                var signed = URL.TemporarySignedRoute("files", TimeSpan.FromMinutes(5));
+                Assert.StartsWith("https://request.test:8080/files?", signed);
+                Assert.True(URL.HasValidSignature(RequestFor(signed)));
+                Assert.StartsWith("/files?", URL.SignedRoute("files", absolute: false));
+                URL.ForceScheme("");
+                Assert.Equal("http://request.test:8080/about", URL.To("/about"));
+                request.Scheme = "https";
+                URL.ForceScheme("http");
+                Assert.Equal("http://request.test:8080/about", URL.To("/about"));
+                URL.ForceScheme(null);
+                Assert.Equal("https://request.test:8080/about", URL.To("/about"));
+                Assert.Throws<ArgumentException>(() => URL.ForceScheme("https://"));
+            }
+            finally { accessor.HttpContext = null; }
+            return Task.CompletedTask;
+        });
+        var other = await TestApp.Create();
+        await app.Run(() => { URL.ForceScheme("http"); return Task.CompletedTask; });
+        await other.Run(() => { Assert.Equal("https://example.test/about", URL.To("/about")); return Task.CompletedTask; });
+    }
+
+    [Fact]
     public async Task Signed_urls_reject_tampering_and_expire()
     {
         var app = await TestApp.Create();

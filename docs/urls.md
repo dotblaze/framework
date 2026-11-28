@@ -5,6 +5,7 @@
 - [URLs for Named Routes](#urls-for-named-routes)
     - [Signed URLs](#signed-urls)
 - [The Application URL](#the-application-url)
+- [Forcing HTTPS](#forcing-https)
 
 <a name="introduction"></a>
 
@@ -61,6 +62,29 @@ public override object Values() => new
 ```
 
 Building an absolute URL outside a request without it throws an error that names the setting.
+
+<a name="forcing-https"></a>
+
+## Forcing HTTPS
+
+Like Laravel's `URL::forceScheme('https')`, `URL.ForceScheme("https")` forces the scheme of generated absolute URLs. Enable it in your provider's `Boot` method if required; the sample and template do not enable it automatically:
+
+```csharp
+// app/Providers/AppServiceProvider.cs
+public override void Boot(WebApplication app)
+{
+    if (app.Environment.IsProduction())
+    {
+        URL.ForceScheme("https");
+    }
+}
+```
+
+This applies to `URL.To`, absolute `URL.Route`, `URL.SignedRoute`, and `URL.TemporarySignedRoute`, including queue/console URLs based on `APP_URL`. Hosts, explicit ports, and base paths are preserved. Relative routes (`absolute: false`) are unchanged, and `URL.To("http://other.example/path")` still returns that already-absolute URL unchanged, like Laravel.
+
+Use `URL.ForceScheme(null)` or `URL.ForceScheme("")` to restore the request's scheme (or `APP_URL` outside a request). Pass a scheme without `://`; malformed scheme names throw `ArgumentException`. The setting belongs to the application's URL generator, so configure it at startup, not per request. It does not change ASP.NET Core's separate `Url` helper.
+
+This only changes generated links. It does not redirect HTTP requests, enable TLS, change `Request.IsHttps`, or secure cookies. Configure [trusted proxies and hosts](deployment.md#reverse-proxy) and HTTPS at your server separately. `APP_URL` is still required outside HTTP requests.
 
 <a name="complete-example"></a>
 
