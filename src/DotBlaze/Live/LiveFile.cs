@@ -29,7 +29,8 @@ public sealed class LiveFile
     public long Size { get; }
     public string ContentType { get; }
     public string Extension => Path.GetExtension(Name).ToLowerInvariant();
-    public bool IsImage => ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the file has a PNG, JPEG, GIF, or WebP signature, independent of the client's MIME type.</summary>
+    public bool IsImage => PreviewContentType() is not null;
 
     public Stream OpenRead() => File.OpenRead(TempPath);
 
@@ -59,8 +60,15 @@ public sealed class LiveFile
         return path;
     }
 
-    // Like uploaded form files: only a short alphanumeric extension is kept.
-    string SafeExtension() => Extension.Length is > 1 and <= 10 && Extension[1..].All(char.IsAsciiLetterOrDigit) ? Extension : "";
+    // Detected raster images must never retain a client-supplied executable extension (e.g. .html).
+    string SafeExtension() => PreviewContentType() switch
+    {
+        "image/png" => ".png",
+        "image/jpeg" => ".jpg",
+        "image/gif" => ".gif",
+        "image/webp" => ".webp",
+        _ => Extension.Length is > 1 and <= 10 && Extension[1..].All(char.IsAsciiLetterOrDigit) ? Extension : "",
+    };
 }
 
 /// <summary>Temporary uploads: stored under storage/app/live-tmp, referenced by a signed, expiring token.</summary>

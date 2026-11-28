@@ -220,3 +220,47 @@ public sealed class TelescopeMail : Mailable
 {
     public override MailMessage Build() => new MailMessage().Subject("Hello from Telescope").Line("Hi!");
 }
+
+[Collection("app")]
+public class TelescopeSecurityTest(DashboardApp app) : IClassFixture<DashboardApp>
+{
+    [Fact]
+    public async Task Telescope_hides_normalized_and_nested_request_secrets()
+    {
+        var (_, admin) = await app.Admin();
+        var author = await app.Run(() => User.Factory().Create());
+        var client = app.Client().ActingAs(author);
+        await app.Run(() => { Telescope.HideRequestParameters("api_secret"); return Task.CompletedTask; });
+        (await client.Post("/posts", new Dictionary<string, string>
+        {
+            ["Title"] = "Redacted form", ["Body"] = "Visible body",
+            ["PasswordConfirmation"] = "form-secret", ["profile[CurrentPassword]"] = "nested-form-secret",
+            ["profile.Password"] = "dot-form-secret", ["ApiSecret"] = "custom-form-secret",
+        })).AssertRedirect();
+        (await client.PostJson("/posts", new
+        {
+            Title = "Redacted JSON", Body = "Visible body", PasswordConfirmation = "json-secret",
+            profile = new { CurrentPassword = "nested-json-secret", name = "Visible name" },
+            accounts = new[] { new { password = "array-secret", apiSecret = "custom-json-secret", enabled = true } },
+        })).AssertRedirect();
+        await app.Flush();
+        var requests = (await admin.Get("/telescope/api/entries?type=request")).AssertOk().Json()!["entries"]!.AsArray();
+        var payloads = new List<JsonNode>();
+        foreach (var request in requests.Where(e => (string?)e!["content"]!["method"] == "POST" && (string?)e["content"]!["uri"] == "/posts"))
+        {
+            var detail = (await admin.Get($"/telescope/api/entries/{request!["uuid"]}")).AssertOk().Json()!;
+            payloads.Add(detail["entry"]!["content"]!["payload"]!);
+        }
+        var form = payloads.Single(p => (string?)p["Title"] == "Redacted form");
+        foreach (var field in new[] { "PasswordConfirmation", "profile[CurrentPassword]", "profile.Password", "ApiSecret" })
+            Assert.Equal("********", (string?)form[field]);
+        var json = payloads.Single(p => (string?)p["title"] == "Redacted JSON");
+        Assert.Equal("********", (string?)json["passwordConfirmation"]);
+        Assert.Equal("********", (string?)json["profile"]!["currentPassword"]);
+        Assert.Equal("Visible name", (string?)json["profile"]!["name"]);
+        Assert.Equal("********", (string?)json["accounts"]![0]!["password"]);
+        Assert.Equal("********", (string?)json["accounts"]![0]!["apiSecret"]);
+        Assert.True((bool)json["accounts"]![0]!["enabled"]!);
+        Assert.Equal("Visible body", (string?)form["Body"]);
+    }
+}

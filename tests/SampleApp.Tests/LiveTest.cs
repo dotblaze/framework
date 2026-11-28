@@ -258,7 +258,7 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         await form.Set(new { Cover = notAnImage });
         Assert.Contains("The cover must be an image.", form.Html);
 
-        var cover = await form.Upload("cover.png", [0x89, 0x50, 0x4E, 0x47], "image/png");
+        var cover = await form.Upload("cover.png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="), "image/png");
         await form.Set(new { Title = "Live post", Body = "Written live.", Cover = cover });
         Assert.Contains("cover.png (0 KB)", form.Html);
         Assert.DoesNotContain("must not be empty", form.Html);
@@ -274,6 +274,39 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
 
         // A forged upload token is refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await form.Set(new { Cover = "forged" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Covers_reject_active_content_and_use_the_detected_image_extension()
+    {
+        var author = await app.SignUp("safe-cover@example.com");
+        var form = await LiveDriver.Find(author, "/posts/create", "post-form");
+        foreach (var (name, bytes) in new[]
+        {
+            ("cover.html", "<html><script>alert(1)</script></html>"u8.ToArray()),
+            ("cover.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"u8.ToArray()),
+            ("truncated.png", new byte[] { 0x89, 0x50, 0x4e, 0x47 }),
+        })
+        {
+            var token = await form.Upload(name, bytes, "image/png");
+            await form.Set(new { Title = "Unsafe cover", Body = "Body", Cover = token });
+            await form.Call("Save");
+            Assert.Contains("The cover must be an image.", form.Html);
+            Assert.Equal(JsonValueKind.Null, form.Effects.GetProperty("redirect").ValueKind);
+        }
+        await app.AssertDatabaseMissing("posts", new { title = "Unsafe cover" });
+
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        var image = await form.Upload("cover.html", png, "text/html");
+        await form.Set(new { Title = "Safe cover", Body = "Body", Cover = image });
+        await form.Call("Save");
+        var show = await author.GetStringAsync(form.Effects.GetProperty("redirect").GetString()!);
+        var path = Regex.Match(show, @"<img src=""(/storage/covers/\w+\.png)""").Groups[1].Value;
+        Assert.NotEmpty(path);
+        var response = await author.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/png", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
     }
 
     [Fact]

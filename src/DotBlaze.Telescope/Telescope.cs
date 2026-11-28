@@ -424,7 +424,7 @@ internal sealed class TelescopeRecorder
             if (request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IFormFeature>()?.Form is { } form)
             {
                 lock (HiddenParameters)
-                    return form.ToDictionary(f => f.Key, f => (object?)(HiddenParameters.Contains(f.Key) ? "********" : f.Value.ToString()));
+                    return form.ToDictionary(f => f.Key, f => (object?)(HiddenParameter(f.Key) ? "********" : f.Value.ToString()));
             }
             if (request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true && request.Body.CanSeek && request.Body.Length <= 64 * 1024)
             {
@@ -438,11 +438,19 @@ internal sealed class TelescopeRecorder
         return null;
     }
 
+    bool HiddenParameter(string name) => HiddenParameters.Any(hidden =>
+        DotBlaze.Support.Naming.Normalize(hidden) == DotBlaze.Support.Naming.Normalize(name)
+        || name.Split('.', '[', ']').Any(part => DotBlaze.Support.Naming.Normalize(part) == DotBlaze.Support.Naming.Normalize(hidden)));
+
     object? HideJson(JsonElement element)
     {
-        if (element.ValueKind != JsonValueKind.Object) return element;
         lock (HiddenParameters)
-            return element.EnumerateObject().ToDictionary(p => p.Name, p => HiddenParameters.Contains(p.Name) ? "********" : (object?)p.Value.Clone());
+            return element.ValueKind switch
+            {
+                JsonValueKind.Object => element.EnumerateObject().ToDictionary(p => p.Name, p => HiddenParameter(p.Name) ? "********" : HideJson(p.Value)),
+                JsonValueKind.Array => element.EnumerateArray().Select(HideJson).ToArray(),
+                _ => element.Clone(),
+            };
     }
 
     static object? Response(Microsoft.AspNetCore.Http.HttpResponse response, CaptureStream capture)

@@ -71,6 +71,53 @@ public class BroadcastingTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal("pong", (await received.Task.WaitAsync(TimeSpan.FromSeconds(10))).GetProperty("data").GetProperty("message").GetString());
     }
 
+    [Fact]
+    public async Task Notification_groups_cannot_be_joined_by_guests_or_other_users()
+    {
+        var (_, ownerCookies, id) = await User("notification-owner@example.com");
+        var (_, otherCookies, _) = await User("notification-other@example.com");
+        await using var owner = await Connect(ownerCookies);
+        await using var other = await Connect(otherCookies);
+        await using var guest = await Connect();
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.On<JsonElement>("notification", m => received.TrySetResult(m));
+
+        foreach (var listener in new[] { guest, other })
+        {
+            await Assert.ThrowsAsync<HubException>(() => listener.InvokeAsync<List<JsonElement>?>("Subscribe", $"notification:User.{id}"));
+            await Assert.ThrowsAsync<HubException>(() => listener.InvokeAsync("Unsubscribe", $"notification:User.{id}"));
+            // The old group name may still be a public channel, but must not receive notifications.
+            await listener.InvokeAsync<List<JsonElement>?>("Subscribe", $"User.{id}");
+        }
+        var leaked = new List<JsonElement>();
+        guest.On<JsonElement>("notification", m => { lock (leaked) leaked.Add(m); });
+        other.On<JsonElement>("notification", m => { lock (leaked) leaked.Add(m); });
+        var guestBarrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var otherBarrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.On<JsonElement>("broadcast", _ => guestBarrier.TrySetResult());
+        other.On<JsonElement>("broadcast", _ => otherBarrier.TrySetResult());
+        await app.Run(async () =>
+        {
+            var user = await Models.User.FindOrFail(id);
+            await user.NotifyNow(new PrivateNotice());
+            await Broadcast.Send(new NotificationBarrier(id));
+        });
+        Assert.Equal("private notice", (await received.Task.WaitAsync(TimeSpan.FromSeconds(10))).GetProperty("data").GetProperty("message").GetString());
+        await Task.WhenAll(guestBarrier.Task, otherBarrier.Task).WaitAsync(TimeSpan.FromSeconds(10));
+        lock (leaked) Assert.Empty(leaked);
+    }
+
+    public sealed class PrivateNotice : Notification
+    {
+        public override string[] Via(object notifiable) => ["broadcast"];
+        public override object ToArray(object notifiable) => new { message = "private notice" };
+    }
+
+    public sealed record NotificationBarrier(long UserId) : IShouldBroadcastNow
+    {
+        public IEnumerable<Channel> BroadcastOn() => [new Channel($"User.{UserId}")];
+    }
+
     public sealed record Ping(long UserId) : IShouldBroadcastNow
     {
         public IEnumerable<Channel> BroadcastOn() => [new PrivateChannel($"users.{UserId}")];

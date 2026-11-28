@@ -199,7 +199,7 @@ Telescope builds on DotBlaze's [framework events](events.md#framework-events), w
 
 ## Hiding Sensitive Data
 
-Telescope masks configured top-level request fields and sensitive request headers such as `Authorization`, `Cookie`, and CSRF headers. This is not recursive redaction of all recorded data: nested JSON, URLs, responses, SQL bindings, and application logs can still contain sensitive values. Hide additional top-level fields/headers in a provider's `Boot` method and filter out entries that should not be recorded:
+Telescope masks configured request fields recursively in JSON objects and arrays, and in dotted or bracketed form fields. Field names ignore case and underscores, so `PasswordConfirmation` matches `password_confirmation`. Sensitive request headers such as `Authorization`, `Cookie`, and CSRF headers are also masked. URLs, responses, SQL bindings, and application logs can still contain sensitive values. Hide additional fields/headers in a provider's `Boot` method and filter out entries that should not be recorded:
 
 ```csharp
 Telescope.HideRequestParameters("card_number", "cvc");

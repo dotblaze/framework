@@ -6,15 +6,17 @@ namespace DotBlaze;
 
 /// <summary>
 /// The SignalR hub of broadcasting, mapped at the broadcasting.path config (default /broadcasting).
-/// A logged-in user joins the group "{UserType}.{id}" (broadcast notifications arrive as the "notification" client event).
+/// A logged-in user joins the internal group "notification:{UserType}.{id}" (notifications arrive as the "notification" client event).
 /// Browsers call <see cref="Subscribe"/> for channels; events arrive as "broadcast" and presence changes as "presence".
 /// </summary>
 internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry, PresenceStore presence, ConnectionChannels subscriptions, IServiceProvider services) : Hub
 {
+    internal const string NotificationPrefix = "notification:";
+
     public override async Task OnConnectedAsync()
     {
         if (Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) is { } id && options.UserType != typeof(IAuthenticatable))
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"{options.UserType.Name}.{id}");
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"{NotificationPrefix}{options.UserType.Name}.{id}");
         await base.OnConnectedAsync();
     }
 
@@ -24,6 +26,7 @@ internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry
     /// </summary>
     public async Task<List<JsonElement>?> Subscribe(string channel)
     {
+        if (channel.StartsWith(NotificationPrefix, StringComparison.Ordinal)) throw new HubException("Notification groups cannot be subscribed to.");
         var isPresence = channel.StartsWith("presence-", StringComparison.Ordinal);
         var name = isPresence ? channel["presence-".Length..] : channel.StartsWith("private-", StringComparison.Ordinal) ? channel["private-".Length..] : null;
         JsonElement? member = null;
@@ -56,6 +59,7 @@ internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry
 
     public async Task Unsubscribe(string channel)
     {
+        if (channel.StartsWith(NotificationPrefix, StringComparison.Ordinal)) throw new HubException("Notification groups cannot be unsubscribed from.");
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, channel);
         subscriptions.Remove(Context.ConnectionId, channel);
         if (channel.StartsWith("presence-", StringComparison.Ordinal)) await Leave(channel);
@@ -93,7 +97,7 @@ internal sealed class BroadcastChannel(IServiceProvider services) : INotificatio
             services.GetRequiredService<ILoggerFactory>().CreateLogger("Broadcast").LogWarning(
                 "Broadcasting from a console process (e.g. queue:work) reaches no browsers: set broadcasting.driver to redis (DotBlaze.Redis), or run the worker inside the web app (queue.worker = true).");
 
-        await hub.Clients.Group(group).SendAsync("notification", new
+        await hub.Clients.Group(BroadcastHub.NotificationPrefix + group).SendAsync("notification", new
         {
             id = notification.Id,
             type = notification.DatabaseType,

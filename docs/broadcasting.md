@@ -229,7 +229,9 @@ Presence channels can carry events too: `Echo.join("chat.1").listen("NewMessage"
 
 ## Notifications
 
-[Broadcast notifications](notifications.md#broadcast-notifications) go to the user's own private group; receive them with `Echo.notification(n => ...)`.
+[Broadcast notifications](notifications.md#broadcast-notifications) go to the user's own private group; receive them with `Echo.notification(n => ...)`. The internal `notification:` group prefix is reserved: clients cannot subscribe to or unsubscribe from it. Notification delivery and automatic membership use this prefix, separate from public channels such as `User.1`. Custom `RouteNotificationFor("broadcast", ...)` values also receive the internal prefix; they no longer target public channel subscriptions.
+
+When upgrading, restart all web instances and queue workers together and reconnect existing SignalR clients. Old and new instances use different notification group names.
 
 <a name="complete-example"></a>
 
