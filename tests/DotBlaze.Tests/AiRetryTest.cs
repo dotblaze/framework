@@ -233,4 +233,26 @@ public class AiRetryTest
         // Multipart boundaries differ per attempt; the rebuilt request carries the same file.
         Assert.All(limited.Requests, r => Assert.Contains("a.txt", r.Body));
     }
+
+    [Fact]
+    public async Task Google_RetryInfo_in_the_error_body_sets_the_wait_and_a_long_one_fails_fast_with_the_message()
+    {
+        static HttpResponseMessage Quota(string delay) => new(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent($$$"""{"error":{"code":429,"message":"Quota exceeded for metric: requests per day.","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"{{{delay}}}"}]}}""",
+                Encoding.UTF8, "application/json"),
+        };
+        using var shortWait = new Transport((n, _) => n == 1 ? Quota("0.01s") : Json(ChatReply));
+        using var chat = Manager(shortWait, new() { ["ai:providers:local:retry:delay"] = "30" }).Chat();
+        Assert.Equal("Hello", (await chat.GetResponseAsync([new(ChatRole.User, "hi")])).Text);
+        Assert.Equal(2, shortWait.Requests.Count);
+
+        using var daily = new Transport((_, sent) => sent.Uri.Host == "backup.test" ? Json(ChatReply) : Quota("9219s"));
+        using var alone = Manager(daily).Chat();
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => alone.GetResponseAsync([new(ChatRole.User, "hi")]));
+        Assert.Contains("Quota exceeded", error.Message);
+        Assert.Single(daily.Requests);
+        using var failover = Manager(daily).Chat(new(Failover: [new("backup")]));
+        Assert.Equal("Hello", (await failover.GetResponseAsync([new(ChatRole.User, "hi")])).Text);
+    }
 }

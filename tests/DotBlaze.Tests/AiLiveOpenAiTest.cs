@@ -7,15 +7,17 @@ using AiImage = DotBlaze.ArtificialIntelligence.Image;
 
 namespace DotBlaze.Tests;
 
-/// <summary>Runs only when DOTBLAZE_LIVE_AI=1 and OPENAI_API_KEY are set: these tests call the real OpenAI API and cost money.</summary>
-public sealed class LiveOpenAiFactAttribute : FactAttribute
+/// <summary>
+/// Runs only when DOTBLAZE_LIVE_AI=1 and the provider's key variable are set: these tests call real provider APIs and cost money.
+/// </summary>
+public sealed class LiveAiFactAttribute : FactAttribute
 {
-    public LiveOpenAiFactAttribute()
+    public LiveAiFactAttribute(string keyVariable)
     {
         if (Environment.GetEnvironmentVariable("DOTBLAZE_LIVE_AI") != "1")
             Skip = "Set DOTBLAZE_LIVE_AI=1 to run live provider tests.";
-        else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
-            Skip = "OPENAI_API_KEY is not set.";
+        else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(keyVariable)))
+            Skip = $"{keyVariable} is not set.";
     }
 }
 
@@ -47,7 +49,7 @@ public class AiLiveOpenAiTest
 
     public sealed record Capital(string Country, string City, [property: Range(1, 100_000_000)] int ApproximatePopulation);
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Prompt_returns_text_and_usage() => await (await App()).Run(async () =>
     {
         var response = await Ai.Agent("Reply with exactly one word.").Prompt("What color is a clear daytime sky?", provider: "openai", model: Model);
@@ -55,7 +57,7 @@ public class AiLiveOpenAiTest
         Assert.True(response.Usage?.TotalTokenCount > 0);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Stream_yields_text_and_collects() => await (await App()).Run(async () =>
     {
         var chunks = 0;
@@ -69,7 +71,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("1 2 3 4 5", text);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Agent_calls_tool_and_uses_its_result() => await (await App()).Run(async () =>
     {
         var calculator = new Calculator();
@@ -78,7 +80,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("7006652", response.Text.Replace(",", "").Replace(".", ""));
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Streaming_agent_calls_tool() => await (await App()).Run(async () =>
     {
         var calculator = new Calculator();
@@ -87,7 +89,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("1517", full.Text.Replace(",", ""));
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Structured_output_is_deserialized_and_validated() => await (await App()).Run(async () =>
     {
         var result = await Ai.Agent("You are a geography assistant.").Structured<Capital>("Give the capital of Japan.", provider: "openai", model: Model);
@@ -96,7 +98,7 @@ public class AiLiveOpenAiTest
         Assert.InRange(result.Value.ApproximatePopulation, 1_000_000, 100_000_000);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Classification_returns_label_and_probabilities() => await (await App()).Run(async () =>
     {
         var label = await Classification.Of("The delivery was fast and the product is excellent!")
@@ -109,7 +111,7 @@ public class AiLiveOpenAiTest
         Assert.InRange(spam.Probabilities.Values.Sum(), 0.99, 1.01);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Conversation_is_stored_and_continued() => await (await App()).Run(async () =>
     {
         var first = await Ai.Agent("Be brief.").ForUser("7").Prompt("My favourite fruit is mango. Just acknowledge.", provider: "openai", model: Model);
@@ -118,7 +120,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("mango", next.Text, StringComparison.OrdinalIgnoreCase);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Reasoning_model_answers() => await (await App()).Run(async () =>
     {
         var response = await Ai.Agent("Reply with the number only.").Prompt("What is 17 + 25?", provider: "openai", model: "gpt-5-nano",
@@ -126,7 +128,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("42", response.Text);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Embeddings_have_expected_shape_and_similarity() => await (await App()).Run(async () =>
     {
         var result = await Embeddings.For(["The cat sits on the mat.", "A kitten rests on a rug.", "Quarterly tax filing deadlines."])
@@ -138,7 +140,7 @@ public class AiLiveOpenAiTest
         Assert.True(Cos(result.Embeddings[0], result.Embeddings[1]) > Cos(result.Embeddings[0], result.Embeddings[2]));
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Speech_round_trips_through_transcription() => await (await App()).Run(async () =>
     {
         var audio = await Audio.Of("Hello from DotBlaze.").Voice("coral").Format("mp3").Generate(provider: "openai");
@@ -147,14 +149,14 @@ public class AiLiveOpenAiTest
         Assert.Contains("hello", transcript.Text, StringComparison.OrdinalIgnoreCase);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Image_generation_returns_inline_data() => await (await App()).Run(async () =>
     {
         var image = await AiImage.Of("A simple flat red circle on a white background").Square().Quality("low").Timeout(180).Generate(provider: "openai");
         Assert.NotEmpty(image.FirstImage().Data!);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Files_and_vector_store_lifecycle() => await (await App()).Run(async () =>
     {
         var file = await Files.Document.FromString("DotBlaze refund policy: customers may request a refund within 45 days of purchase.")
@@ -182,7 +184,7 @@ public class AiLiveOpenAiTest
         }
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Remote_history_continues_with_previous_response_id() => await (await App()).Run(async () =>
     {
         using var client = Ai.Chat(new AiOptions("openai", Model));
@@ -195,7 +197,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("PELICAN", next.Text, StringComparison.OrdinalIgnoreCase);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Background_response_is_polled_to_completion() => await (await App()).Run(async () =>
     {
         using var client = Ai.Chat(new AiOptions("openai", Model));
@@ -209,7 +211,7 @@ public class AiLiveOpenAiTest
         Assert.Contains("done", pending.Text, StringComparison.OrdinalIgnoreCase);
     });
 
-    [LiveOpenAiFact]
+    [LiveAiFact("OPENAI_API_KEY")]
     public async Task Hosted_web_search_answers() => await (await App()).Run(async () =>
     {
         var response = await Ai.Agent("Answer briefly.").Prompt("Use web search: what is the official website domain of the .NET Foundation?",

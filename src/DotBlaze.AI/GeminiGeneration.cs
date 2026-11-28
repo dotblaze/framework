@@ -97,8 +97,10 @@ internal static class GeminiGeneration
         if (root.TryGetProperty("promptFeedback", out var feedback) && feedback.TryGetProperty("blockReason", out var blocked))
             throw new InvalidOperationException("Gemini blocked generation: " + blocked.GetString());
         var candidates = root.GetProperty("candidates");
-        if (candidates.GetArrayLength() == 0 || candidates[0].GetProperty("finishReason").GetString() != "STOP")
-            throw new InvalidDataException("Gemini media generation did not complete.");
+        var finish = candidates.GetArrayLength() == 0 ? null
+            : candidates[0].TryGetProperty("finishReason", out var reason) ? reason.GetString() : null;
+        if (finish != "STOP")
+            throw new InvalidDataException($"Gemini media generation did not complete (finishReason: {finish ?? "none"}).");
         var parts = candidates[0].GetProperty("content").GetProperty("parts").EnumerateArray().ToArray();
         if (request is TranscribeAudio)
             return string.Concat(parts.Where(p => p.TryGetProperty("text", out _) && !(p.TryGetProperty("thought", out var thought) && thought.GetBoolean()))
@@ -115,9 +117,12 @@ internal static class GeminiGeneration
         {
             if (data.Length != 1) throw new JsonException("Gemini returned no single audio output.");
             var mime = data[0].GetProperty("mimeType").GetString()!;
-            if (!mime.StartsWith("audio/L16", StringComparison.OrdinalIgnoreCase))
-                throw new NotSupportedException("Expected Gemini PCM audio.");
             var bytes = Convert.FromBase64String(data[0].GetProperty("data").GetString()!);
+            // Newer TTS models return a complete WAV file (with a C2PA provenance chunk) instead of raw PCM.
+            if (mime.StartsWith("audio/wav", StringComparison.OrdinalIgnoreCase) || mime.StartsWith("audio/x-wav", StringComparison.OrdinalIgnoreCase))
+                return speech.Format == "wav" ? ValidWave(bytes) : WavePcm(bytes);
+            if (!mime.StartsWith("audio/L16", StringComparison.OrdinalIgnoreCase))
+                throw new NotSupportedException($"Expected Gemini PCM or WAV audio, got '{mime}'.");
             if (bytes.Length == 0 || bytes.Length % 2 != 0) throw new JsonException("Invalid PCM audio.");
             var rate = mime.Split(';').Select(p => p.Trim()).FirstOrDefault(p => p.StartsWith("rate=", StringComparison.OrdinalIgnoreCase));
             var sampleRate = rate is null ? 24000 : int.Parse(rate[5..], System.Globalization.CultureInfo.InvariantCulture);
@@ -125,6 +130,39 @@ internal static class GeminiGeneration
             return speech.Format == "pcm" ? bytes : Wave(bytes, sampleRate);
         }
         throw new NotSupportedException();
+    }
+
+    static byte[] ValidWave(byte[] wave)
+    {
+        _ = WavePcm(wave);
+        return wave;
+    }
+
+    /// <summary>The 16-bit PCM samples of a RIFF/WAVE file.</summary>
+    static byte[] WavePcm(byte[] wave)
+    {
+        if (wave.Length < 12 || !wave.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !wave.AsSpan(8, 4).SequenceEqual("WAVE"u8))
+            throw new JsonException("Invalid WAV audio.");
+        var format = false;
+        for (var offset = 12; offset + 8 <= wave.Length;)
+        {
+            var id = wave.AsSpan(offset, 4);
+            var size = BitConverter.ToInt32(wave, offset + 4);
+            if (size < 0 || offset + 8 + (long)size > wave.Length) throw new JsonException("Invalid WAV chunk.");
+            if (id.SequenceEqual("fmt "u8))
+            {
+                if (size < 16 || BitConverter.ToInt16(wave, offset + 8) != 1 || BitConverter.ToInt16(wave, offset + 22) != 16)
+                    throw new NotSupportedException("Expected 16-bit PCM WAV audio.");
+                format = true;
+            }
+            else if (id.SequenceEqual("data"u8))
+            {
+                if (!format || size == 0 || size % 2 != 0) throw new JsonException("Invalid WAV audio data.");
+                return wave.AsSpan(offset + 8, size).ToArray();
+            }
+            offset += 8 + size + (size & 1);
+        }
+        throw new JsonException("WAV audio has no data.");
     }
 
     static byte[] Wave(byte[] pcm, int sampleRate)

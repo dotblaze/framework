@@ -138,10 +138,10 @@ public class AiConfig : ConfigFile
                 key = Env("GEMINI_API_KEY"),
                 models = new
                 {
-                    text = "gemini-2.5-flash",
+                    text = "gemini-3.5-flash",
                     images = "gemini-2.5-flash-image",
-                    audio = "gemini-2.5-flash-preview-tts",
-                    transcription = "gemini-2.5-flash",
+                    audio = "gemini-3.8-flash-tts",
+                    transcription = "gemini-3.5-flash",
                     embeddings = "gemini-embedding-2",
                 },
             },
@@ -160,7 +160,7 @@ The model values above are the built-in defaults. Cohere defaults to `rerank-v3.
 
 Environment variables such as `ai__default=local` and `ai__providers__local__models__text=llama3.2` override configuration. When no key is configured, each driver reads `{DRIVER}_API_KEY` directly: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `COHERE_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `JINA_API_KEY`, `VOYAGEAI_API_KEY`, `ELEVENLABS_API_KEY`, and `AZURE_API_KEY` (or `AZURE_OPENAI_API_KEY`).
 
-`models.cheapest` and `models.smartest` are used by `[UseCheapestModel]` / `[UseSmartestModel]` agents and `AiOptions.Tier`. Built-in tiers exist for OpenAI (`gpt-5-nano` / `gpt-5`), Anthropic (`claude-haiku-5-5` / `claude-opus-5-5`), Gemini (`gemini-2.5-flash-lite` / `gemini-2.5-pro`), xAI, Groq, Mistral, and DeepSeek; configure them for other drivers.
+`models.cheapest` and `models.smartest` are used by `[UseCheapestModel]` / `[UseSmartestModel]` agents and `AiOptions.Tier`. Built-in tiers exist for OpenAI (`gpt-5-nano` / `gpt-5`), Anthropic (`claude-haiku-5-5` / `claude-opus-5-5`), Gemini (`gemini-3.5-flash-lite` / `gemini-3.1-pro-preview`), xAI, Groq, Mistral, and DeepSeek; configure them for other drivers.
 
 <a name="laravel-style-api"></a>
 
@@ -1102,7 +1102,7 @@ var speech = await Audio.Of("Welcome.").Voice("Kore").Format("wav")
 var text = await Transcription.FromStorage("meeting.wav").Generate(provider: "gemini");
 ```
 
-Use a `gemini` driver provider configured with models supporting `generateContent` for the respective operation. Images support square/portrait/landscape aspect ratios, one image request, and automatic quality. Speech supports `pcm` or `wav` (set the format explicitly); WAV includes a header matching the returned PCM sample rate. The default voice maps to Kore. MP3 encoding and image quality levels are rejected rather than silently ignored.
+Use a `gemini` driver provider configured with models supporting `generateContent` for the respective operation. Images support square/portrait/landscape aspect ratios, one image request, and automatic quality. Speech supports `pcm` or `wav` (set the format explicitly). Models that return raw PCM get a WAV header matching their sample rate; models that return WAV (such as `gemini-3.8-flash-tts`) are passed through unchanged, including their provenance chunk, or reduced to their samples for `pcm`. A response that finishes without audio raises an error naming Gemini's `finishReason`. The default voice maps to Kore. MP3 encoding and image quality levels are rejected rather than silently ignored.
 
 ### Multimodal embeddings and caching
 
@@ -1450,7 +1450,7 @@ Closures cannot be serialized into a queue payload, so `Then<T>`/`Catch<T>` stor
 
 ## Retries, Failover, and Usage
 
-Before failing over, each built-in provider retries its own rate-limited or temporarily failing requests: status 408, 429, 500, 502, 503, 504, and 529, plus connection failures. Retries wait for the provider's `Retry-After` (or `retry-after-ms`) header, otherwise use exponential backoff with jitter. Configure them per provider:
+Before failing over, each built-in provider retries its own rate-limited or temporarily failing requests: status 408, 429, 500, 502, 503, 504, and 529, plus connection failures. Retries wait for the provider's `Retry-After` (or `retry-after-ms`) header or Google's `RetryInfo.retryDelay` in the error body, otherwise use exponential backoff with jitter. A spent daily quota (Gemini asks to wait hours) therefore fails immediately instead of retrying. Configure them per provider:
 
 ```csharp
 openai = new
@@ -1538,11 +1538,14 @@ The returned `AiFake` also supports `Respond(ChatResponse)` for tool calls, `Res
 
 `Ai.Fake(...)` fakes the whole SDK. `Calls` captures provider requests and `Prompts` captures agent invocations (one entry per prompt, including a tool loop). Fakes are isolated per async flow. For constructor-injected code, register an `AiFake` as `IAi` in the test container.
 
-**Live provider tests.** The framework's own suite includes [`AiLiveOpenAiTest.cs`](../tests/DotBlaze.Tests/AiLiveOpenAiTest.cs), which exercises prompts, streaming, tools, structured output, classification, stored conversations, reasoning, embeddings, speech and transcription, images, files and vector stores, remote history, background responses, and hosted web search against the real OpenAI API. They are skipped unless explicitly enabled, because they cost money:
+**Live provider tests.** The framework's own suite includes [`AiLiveOpenAiTest.cs`](../tests/DotBlaze.Tests/AiLiveOpenAiTest.cs) and [`AiLiveGeminiTest.cs`](../tests/DotBlaze.Tests/AiLiveGeminiTest.cs), which exercise prompts, streaming, tools, structured output, classification, stored conversations, reasoning, embeddings, speech and transcription, images, files and vector stores, remote history, background responses, and hosted web search against the real provider APIs. They are skipped unless explicitly enabled, because they cost money:
 
 ```bash
 DOTBLAZE_LIVE_AI=1 OPENAI_API_KEY=sk-... dotnet test tests/DotBlaze.Tests --filter "FullyQualifiedName~AiLiveOpenAiTest"
+DOTBLAZE_LIVE_AI=1 GEMINI_API_KEY=... dotnet test tests/DotBlaze.Tests --filter "FullyQualifiedName~AiLiveGeminiTest"
 ```
+
+Each test runs only when its provider's key is set. Gemini's free tier allows about 20 requests per model per day and none for image generation or Google Search grounding; set `DOTBLAZE_LIVE_GEMINI_MODEL` to another model when one model's quota is spent, and use a billing-enabled key for the image and search tests.
 
 Provider HTTP failures raise `HttpRequestException` with the status code and the provider's error message (for example `400 (Bad Request). The model 'x' does not exist.`), so failover still sees the status while logs stay diagnosable.
 
