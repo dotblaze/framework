@@ -19,6 +19,12 @@ public abstract class DotBlazePage<TModel> : RazorPage<TModel>
             : Context.RequestServices.GetRequiredService<IUrlHelperFactory>().GetUrlHelper(ViewContext).Route(name, values)!;
 
     /// <summary>
+    /// True if the current route's name matches any pattern, where <c>*</c> matches anything, like Laravel's <c>request()->routeIs()</c>.
+    /// For active menu links: <c>class="@(RouteIs("posts.*") ? "active" : "")"</c>.
+    /// </summary>
+    public bool RouteIs(params string[] patterns) => RouteNames.Is(Context, patterns);
+
+    /// <summary>
     /// Hidden CSRF token input, like Blade's @csrf. Required in every POST form with an explicit action
     /// attribute (the form tag helper only adds a token when the action is omitted or uses asp-* attributes).
     /// </summary>

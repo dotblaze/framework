@@ -8,6 +8,7 @@
     - [Listing Your Routes](#listing-your-routes)
 - [Route Parameters](#route-parameters)
 - [Named Routes](#named-routes)
+    - [Inspecting the Current Route](#inspecting-the-current-route)
 - [Route Groups](#route-groups)
     - [Middleware](#route-group-middleware)
     - [Route Prefixes](#route-group-prefixes)
@@ -180,6 +181,29 @@ return RedirectRoute("posts.show", new { post = post.Id });
 `Url.Route` throws an `InvalidOperationException` when the route does not exist or a required parameter is missing, so a broken link fails loudly instead of rendering an empty `href`. For absolute URLs outside a request (queued mail) and signed URLs, use the [`URL` facade](urls.md).
 
 To authorize a route with the Gate after model binding, add `.Can(...)`: `Route.Get<PostController>("/posts/{post}/edit", c => c.Edit).Can("update", "post")`. See [authorization](authorization.md#via-middleware).
+
+<a name="inspecting-the-current-route"></a>
+
+### Inspecting the Current Route
+
+`RouteIs` checks the name of the route that matched the request, like Laravel's `request()->routeIs()`. A `*` matches any characters, dots included, and any of several patterns may match:
+
+```html
+<a href="{{ Route("dashboard") }}" @class(("is-active", RouteIs("dashboard")))>Dashboard</a>
+<a href="{{ Route("posts.index") }}" @class(("is-active", RouteIs("posts.*")))>Posts</a>
+<a href="{{ Route("settings") }}" @class(("is-active", RouteIs("settings", "two-factor.*")))>Settings</a>
+```
+
+Prefer it to comparing `Context.Request.Path`: it still works when a URL changes, covers `/posts/5/edit` with `posts.*`, and ignores the path base and trailing slashes.
+
+```csharp
+Request.RouteIs("admin.*");     // in a controller or middleware (an HttpRequest extension)
+Request.RouteName();            // "admin.users.index", or null
+Route.Is("admin.*");            // anywhere during a request, like Route::is()
+Route.CurrentRouteName();       // like Route::currentRouteName()
+```
+
+Matching is case-sensitive, as in Laravel. A route without `.Name(...)`, or a request no route matched (a 404 page), matches no pattern. A [live component](live.md) re-rendering after an action runs in its own `/_live/update` request, which has no route name, so check the route in the layout or page around the component, or pass the result in as a property.
 
 <a name="route-groups"></a>
 

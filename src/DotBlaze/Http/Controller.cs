@@ -129,6 +129,15 @@ public static class RequestExtensions
     public static IFormFile? File(this HttpRequest request, string name) =>
         request.HasFormContentType ? request.Form.Files.GetFile(name) : null;
 
+    /// <summary>
+    /// True if the matched route's name matches any pattern, where <c>*</c> matches anything, like Laravel's <c>routeIs</c>:
+    /// <c>Request.RouteIs("admin.*")</c>, <c>Request.RouteIs("posts.index", "posts.show")</c>.
+    /// </summary>
+    public static bool RouteIs(this HttpRequest request, params string[] patterns) => RouteNames.Is(request.HttpContext, patterns);
+
+    /// <summary>Name of the matched route, or null when the route has no name.</summary>
+    public static string? RouteName(this HttpRequest request) => RouteNames.Current(request.HttpContext);
+
     internal static string PreviousUrl(HttpContext context, string fallback)
     {
         var referer = context.Request.Headers.Referer.ToString();

@@ -15,8 +15,9 @@
             <a href="{{ Route("home") }}" class="font-bold">{{ Config.Get<string>("app.name") }}</a>
             <div class="flex items-center gap-4 text-sm">
                 @auth
-                    <a href="{{ Route("posts.index") }}">@lang('Posts')</a>
-                    <a href="{{ Route("settings") }}">@lang('Settings')</a>
+                    {{-- RouteIs marks the link of the current section; "posts.*" covers index, create, show and edit. --}}
+                    <a href="{{ Route("posts.index") }}" @class(("font-semibold text-blue-700", RouteIs("posts.*")))>@lang('Posts')</a>
+                    <a href="{{ Route("settings") }}" @class(("font-semibold text-blue-700", RouteIs("settings", "two-factor.*")))>@lang('Settings')</a>
                     {{ await Live.Render<NotificationBell>() }}
                     <span class="text-gray-500">{{ Auth.User<User>()!.Name }}</span>
                     {{-- Presence channel: who else is online right now. --}}
