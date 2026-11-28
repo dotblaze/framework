@@ -10,8 +10,63 @@ namespace DotBlaze.ArtificialIntelligence;
 /// <summary>A native HTTP gateway for Anthropic's Messages API.</summary>
 public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
 {
+    /// <summary>Server-tool turns paused with <c>pause_turn</c> are resumed automatically, up to this many times.</summary>
+    public const int MaxPauseContinuations = 5;
+
     public IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null) =>
-        new Client(http, provider, configuration, model);
+        new PauseTurnClient(new Client(http, provider, configuration, model));
+
+    /// <summary>Resends the paused assistant turn so long-running server tools (web search, code execution) can finish.</summary>
+    sealed class PauseTurnClient(IChatClient inner) : DelegatingChatClient(inner)
+    {
+        static readonly ChatFinishReason Paused = new("pause_turn");
+
+        public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var history = messages.ToList();
+            ChatResponse? combined = null;
+            for (var attempt = 0; ; attempt++)
+            {
+                var response = await base.GetResponseAsync(history, options, cancellationToken);
+                if (combined is null) combined = response;
+                else
+                {
+                    foreach (var message in response.Messages) combined.Messages.Add(message);
+                    if (response.Usage is { } usage) (combined.Usage ??= new()).Add(usage);
+                    combined.FinishReason = response.FinishReason;
+                    combined.ResponseId = response.ResponseId;
+                    combined.RawRepresentation = response.RawRepresentation;
+                }
+                if (response.FinishReason != Paused) return combined;
+                if (attempt == MaxPauseContinuations) throw new InvalidDataException("Anthropic paused its server-tool run too many times.");
+                history.AddRange(response.Messages);
+            }
+        }
+
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var history = messages.ToList();
+            for (var attempt = 0; ; attempt++)
+            {
+                List<ChatResponseUpdate> updates = [];
+                var paused = false;
+                await foreach (var update in base.GetStreamingResponseAsync(history, options, cancellationToken))
+                {
+                    updates.Add(update);
+                    if (update.FinishReason == Paused)
+                    {
+                        paused = true;
+                        update.FinishReason = null;
+                    }
+                    yield return update;
+                }
+                if (!paused) yield break;
+                if (attempt == MaxPauseContinuations) throw new InvalidDataException("Anthropic paused its server-tool run too many times.");
+                history.AddRange(updates.ToChatResponse().Messages);
+            }
+        }
+    }
 
     sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model)
         : HttpChatClient(http, provider, config, "anthropic", "claude-sonnet-4-5", model)
@@ -40,6 +95,14 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             if (container is not null) body["container"] = Node(container);
             var system = SystemText(messages, options);
             if (system.Count > 0) body["system"] = string.Join("\n", system.Select(p => p!["text"]!.GetValue<string>()));
+            if (options.AdditionalProperties?.TryGetValue(AiChatOptions.CachePrompt, out var cache) == true && cache is true)
+            {
+                // Top-level automatic caching: the API places the breakpoint on the last cacheable block.
+                var control = new JsonObject { ["type"] = "ephemeral" };
+                if (options.AdditionalProperties.TryGetValue(AiChatOptions.CacheTtl, out var ttl) && ttl is string lifetime)
+                    control["ttl"] = lifetime is "5m" or "1h" ? lifetime : throw new ArgumentException("Anthropic cache TTL must be 5m or 1h.");
+                body["cache_control"] = control;
+            }
             if (options.Temperature is { } temperature) body["temperature"] = temperature;
             if (options.TopP is { } topP) body["top_p"] = topP;
             if (options.TopK is { } topK) body["top_k"] = topK;
@@ -217,7 +280,7 @@ public sealed class AnthropicGateway(IHttpClientFactory http) : IAiGateway
             "end_turn" or "stop_sequence" => ChatFinishReason.Stop,
             "tool_use" => ChatFinishReason.ToolCalls,
             "max_tokens" => ChatFinishReason.Length,
-            "pause_turn" => throw new InvalidDataException("Anthropic paused its server-tool run before completion."),
+            "pause_turn" => new("pause_turn"),
             null => throw new JsonException("Anthropic did not return a stop reason."),
             _ => new(reason),
         };

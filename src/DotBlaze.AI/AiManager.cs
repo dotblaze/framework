@@ -33,7 +33,8 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
                     choice.Provider,
                     Model = choice.Model ?? section["models:embeddings"] ?? HttpAiGenerator.DefaultModel(driver, request),
                     Configuration = section.AsEnumerable().OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
-                    Key = section["key"] ?? Environment.GetEnvironmentVariable(driver.ToUpperInvariant() + "_API_KEY"),
+                    Key = AiProviders.Find(driver) is { } known ? AiProviders.Key(section, known)
+                        : section["key"] ?? Environment.GetEnvironmentVariable(driver.ToUpperInvariant() + "_API_KEY"),
                     embedding.Inputs, embedding.ContentInputs, embedding.Dimensions,
                 }, Agent.Json)));
                 var cached = await cache.Get<AiResult<T>>(cacheKey);
@@ -61,6 +62,10 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
         }
     }
 
+    /// <summary>Estimate a request's cost from the provider's configured <c>pricing</c>; null without a configured price.</summary>
+    public decimal? EstimateCost(string provider, string? model, UsageDetails usage) =>
+        AiPrice.From(Section(provider), model)?.Estimate(usage);
+
     IReadOnlyList<AiProviderChoice> Choices(string operation, AiOptions? options)
     {
         var name = options?.Provider ?? config[$"ai:defaults:{operation}"] ?? config["ai:default"] ?? "openai";
@@ -71,7 +76,18 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
             ArgumentException.ThrowIfNullOrWhiteSpace(fallback.Provider);
             choices.Add(fallback);
         }
+        if (operation == "text" && options?.Tier is { } tier and not AiModelTier.Default)
+            for (var i = 0; i < choices.Count; i++)
+                if (choices[i].Model is null) choices[i] = choices[i] with { Model = TierModel(choices[i].Provider, tier) };
         return choices;
+    }
+
+    string TierModel(string provider, AiModelTier tier)
+    {
+        var section = Section(provider);
+        var key = tier == AiModelTier.Cheapest ? "cheapest" : "smartest";
+        return section[$"models:{key}"] ?? AiProviders.TierModel(section["driver"] ?? provider, tier)
+            ?? throw new InvalidOperationException($"Configure ai:providers:{provider}:models:{key}.");
     }
 
     IConfigurationSection Section(string name) => config.GetSection($"ai:providers:{name}");
@@ -81,16 +97,16 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
         if (services.GetKeyedService<IChatClient>(choice.Provider) is { } registered) return (registered, null);
         var section = Section(choice.Provider);
         var driver = section["driver"] ?? choice.Provider;
-        var gateway = services.GetKeyedService<IAiGateway>(driver) ?? driver switch
+        var gateway = services.GetKeyedService<IAiGateway>(driver) ?? AiProviders.Find(driver)?.Protocol switch
         {
             "openai" => new OpenAiGateway(http),
-            "openai-compatible" => new OpenAiCompatibleGateway(http),
+            "chat-completions" => new OpenAiCompatibleGateway(http),
             "anthropic" => new AnthropicGateway(http),
             "gemini" => new GeminiGateway(http),
-            _ => null,
+            _ => (IAiGateway?)null,
         };
         if (gateway is null)
-            throw new NotSupportedException($"Unknown AI driver '{driver}'. Register a keyed IAiGateway for the driver or IChatClient for provider '{choice.Provider}'.");
+            throw new NotSupportedException($"AI driver '{driver}' has no chat gateway. Register a keyed IAiGateway for the driver or IChatClient for provider '{choice.Provider}'.");
         var chat = gateway.CreateChatClient(choice.Provider, section, choice.Model);
         return (chat, chat.Dispose);
     }
@@ -105,7 +121,10 @@ public sealed class AiManager(IConfiguration config, IHttpClientFactory http, IS
     void Record(string provider, string operation, string? model, UsageDetails? usage, long started)
     {
         if (!Instrumentation.IsPaused)
-            services.GetService<InstrumentationHub>()?.Dispatch(new AiUsageRecorded(provider, operation, model, usage, Stopwatch.GetElapsedTime(started)));
+            services.GetService<InstrumentationHub>()?.Dispatch(new AiUsageRecorded(provider, operation, model, usage, Stopwatch.GetElapsedTime(started))
+            {
+                Cost = usage is null ? null : EstimateCost(provider, model, usage),
+            });
     }
 
     sealed class ProviderChatClient(AiManager owner, IReadOnlyList<AiProviderChoice> choices) : IChatClient

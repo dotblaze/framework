@@ -14,6 +14,7 @@
     - [Or Where Clauses](#or-where-clauses)
     - [Logical Grouping](#logical-grouping)
     - [Additional Where Clauses](#additional-where-clauses)
+    - [Vector Similarity Clauses](#vector-similarity-clauses)
 - [Ordering, Grouping, Limit and Offset](#ordering-grouping-limit-and-offset)
 - [Insert Statements](#insert-statements)
     - [Upserts](#upserts)
@@ -211,6 +212,25 @@ var users = await DB.Table("users")
 ```
 
 Each has an `Or...` variant (`OrWhereIn`, `OrWhereNull`, ...).
+
+<a name="vector-similarity-clauses"></a>
+
+### Vector Similarity Clauses
+
+On PostgreSQL with pgvector, `vector` columns (see [`t.Vector`](migrations.md#available-column-types)) can be searched by cosine similarity. The vector is always a bound parameter:
+
+```csharp
+var matches = await DB.Table("documents")
+    .SelectVectorDistance("embedding", vector)                   // adds a "distance" column
+    .WhereVectorSimilarTo("embedding", vector, minSimilarity: 0.4) // also orders nearest first
+    .Limit(10)
+    .Get();
+
+.WhereVectorDistanceLessThan("embedding", vector, 0.3)
+.OrderByVectorDistance("embedding", vector)
+```
+
+Other databases throw `NotSupportedException`. The [AI SDK](ai-sdk.md#vector-search) adds overloads that take a search string and embed it, and `VectorMath` helpers for ranking in memory.
 
 <a name="ordering-grouping-limit-and-offset"></a>
 

@@ -8,14 +8,21 @@ using Microsoft.Extensions.Configuration;
 
 namespace DotBlaze.ArtificialIntelligence;
 
-/// <summary>An HTTP gateway for endpoints implementing the Chat Completions protocol.</summary>
+/// <summary>
+/// An HTTP gateway for endpoints implementing the Chat Completions protocol. It also serves the built-in presets
+/// (azure, xai, groq, mistral, deepseek, openrouter, ollama), selected by the provider's driver.
+/// </summary>
 public sealed class OpenAiCompatibleGateway(IHttpClientFactory http) : IAiGateway
 {
-    public IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null) =>
-        new Client(http, provider, configuration, model);
+    public IChatClient CreateChatClient(string provider, IConfigurationSection configuration, string? model = null)
+    {
+        var driver = AiProviders.Find(configuration["driver"] ?? provider) is { Protocol: "chat-completions" } preset
+            ? preset : AiProviders.Find("openai-compatible")!;
+        return new Client(http, provider, configuration, model, driver);
+    }
 
-    sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model)
-        : HttpChatClient(http, provider, config, "openai-compatible", null, model, requireKey: false)
+    sealed class Client(IHttpClientFactory http, string provider, IConfigurationSection config, string? model, AiDriver driver)
+        : HttpChatClient(http, provider, config, driver.Name, driver.Models.GetValueOrDefault("text"), model, driver.RequiresKey)
     {
         protected override HttpRequestMessage Request(IReadOnlyList<ChatMessage> messages, ChatOptions options, bool stream)
         {
@@ -74,7 +81,7 @@ public sealed class OpenAiCompatibleGateway(IHttpClientFactory http) : IAiGatewa
                     : new JsonObject { ["type"] = "json_object" };
             }
             var request = Post("chat/completions", body);
-            if (!string.IsNullOrWhiteSpace(Key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
+            AiProviders.Authorize(request, driver, Key);
             return request;
         }
 

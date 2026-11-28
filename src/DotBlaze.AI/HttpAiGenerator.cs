@@ -7,18 +7,18 @@ using Microsoft.Extensions.Configuration;
 
 namespace DotBlaze.ArtificialIntelligence;
 
-/// <summary>OpenAI-compatible media/storage endpoints and Cohere's reranking endpoint.</summary>
+/// <summary>Media, retrieval, and storage endpoints for the built-in drivers (see <see cref="AiProviders"/>).</summary>
 internal sealed class HttpAiGenerator(string name, IConfigurationSection config, IHttpClientFactory factory) : IAiGenerator
 {
     static readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public async Task<AiResult<T>> Generate<T>(AiRequest<T> request, string? model, CancellationToken cancellationToken)
     {
-        var driver = config["driver"] ?? name;
-        if (driver is not ("openai" or "openai-compatible" or "cohere" or "gemini") || (driver == "cohere" && request.Operation != "reranking")
-            || (driver == "openai" && request.Operation == "reranking"))
+        var driverName = config["driver"] ?? name;
+        var driver = AiProviders.Find(driverName);
+        if (driver is null || !driver.Supports(request.Operation))
             throw new NotSupportedException($"Provider '{name}' does not support {request.Operation}; register a keyed IAiGenerator or select another provider.");
-        model ??= config[$"models:{request.Operation}"] ?? DefaultModel(driver, request);
+        model ??= config[$"models:{request.Operation}"] ?? DefaultModel(driverName, request);
         if (request.Operation is not ("files" or "vector_stores") && string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException($"Configure ai:providers:{name}:models:{request.Operation}.");
 
@@ -26,47 +26,44 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(http.Timeout);
         cancellationToken = deadline.Token;
-        using var message = driver == "gemini" ? GeminiGeneration.Request(request, model!) : Request(request, model);
-        message.RequestUri = new Uri(AiHttp.Endpoint(config, driver), message.RequestUri!);
-        var key = config["key"] ?? (driver switch
+        var protocol = driver.Protocol;
+        using var message = protocol switch
         {
-            "openai" => Environment.GetEnvironmentVariable("OPENAI_API_KEY"),
-            "cohere" => Environment.GetEnvironmentVariable("COHERE_API_KEY"),
-            "gemini" => Environment.GetEnvironmentVariable("GEMINI_API_KEY"),
-            _ => null,
-        });
-        if (driver != "openai-compatible" && string.IsNullOrWhiteSpace(key))
-            throw new InvalidOperationException($"Configure ai:providers:{name}:key.");
-        if (!string.IsNullOrWhiteSpace(key))
-        {
-            if (driver == "gemini") message.Headers.Add("x-goog-api-key", key);
-            else message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        }
+            "gemini" when request.Operation is "files" or "vector_stores" => GeminiStorage.Request(request),
+            "gemini" => GeminiGeneration.Request(request, model!),
+            "elevenlabs" => ElevenLabsGeneration.Request(request, model),
+            "cohere" or "jina" or "voyageai" => RetrievalGeneration.Request(protocol, request, model),
+            _ => Request(request, model),
+        };
+        message.RequestUri = new Uri(AiHttp.Endpoint(config, driverName), message.RequestUri!);
+        var key = driver.RequiresKey ? AiProviders.Key(config, driver) : config["key"];
+        if (driver.RequiresKey && string.IsNullOrWhiteSpace(key))
+            throw new InvalidOperationException($"Configure ai:providers:{name}:key or {driver.KeyVariable}.");
+        AiProviders.Authorize(message, driver, key);
         AiHttp.Headers(message, config);
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
-        if (driver != "gemini" && request is GenerateSpeech or DownloadAiFile)
+        if (protocol != "gemini" && request is GenerateSpeech or DownloadAiFile)
             return new((T)(object)await response.Content.ReadAsByteArrayAsync(cancellationToken), name, model);
         using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         var root = document.RootElement;
         AiHttp.ThrowError(root);
-        var value = driver == "gemini" ? GeminiGeneration.Parse(request, root) : Parse(request, root);
-        return new((T)value, name, root.TryGetProperty("model", out var actual) ? actual.GetString() : model,
-            driver == "gemini" ? GeminiGeneration.Usage(root) : Usage(root));
+        var value = protocol switch
+        {
+            "gemini" when request.Operation is "files" or "vector_stores" => GeminiStorage.Parse(request, root),
+            "gemini" => GeminiGeneration.Parse(request, root),
+            "elevenlabs" => ElevenLabsGeneration.Parse(request, root),
+            "cohere" or "jina" or "voyageai" => RetrievalGeneration.Parse(protocol, request, root),
+            _ => Parse(request, root),
+        };
+        return new((T)value, name, root.TryGetProperty("model", out var actual) && actual.ValueKind == JsonValueKind.String ? actual.GetString() : model,
+            protocol == "gemini" ? GeminiGeneration.Usage(root) : Usage(root));
     }
 
-    internal static string? DefaultModel(string driver, AiRequest request) => (driver, request.Operation) switch
+    internal static string? DefaultModel(string driver, AiRequest request) => (driver, request) switch
     {
-        ("openai", "images") => "gpt-image-1",
-        ("openai", "audio") => "gpt-4o-mini-tts",
-        ("openai", "transcription") => request is TranscribeSpeakers ? "gpt-4o-transcribe-diarize" : "whisper-1",
-        ("openai", "embeddings") => "text-embedding-3-small",
-        ("cohere", "reranking") => "rerank-v3.5",
-        ("gemini", "images") => "gemini-2.5-flash-image",
-        ("gemini", "audio") => "gemini-2.5-flash-preview-tts",
-        ("gemini", "transcription") => "gemini-2.5-flash",
-        ("gemini", "embeddings") => "gemini-embedding-2",
-        _ => null,
+        ("openai", TranscribeSpeakers) => "gpt-4o-transcribe-diarize",
+        _ => AiProviders.Find(driver)?.Models.GetValueOrDefault(request.Operation),
     };
 
     static HttpRequestMessage Request(AiRequest request, string? model) => request switch
@@ -140,7 +137,7 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
         TranscribeAudio => root.GetProperty("text").GetString() ?? throw new JsonException("Missing transcription text."),
         TranscribeSpeakers => Transcript(root),
         GenerateEmbeddings r => Embeddings(root, r),
-        RerankDocuments r => Rankings(root, r),
+        RerankDocuments r => RetrievalGeneration.Rankings(root.GetProperty("results"), r),
         UploadAiFile or GetAiFile => new AiFile(root.GetProperty("id").GetString()!, root.GetProperty("filename").GetString()!,
             root.GetProperty("bytes").GetInt64(), root.GetProperty("purpose").GetString()!),
         CreateVectorStore or GetVectorStore => new AiVectorStore(root.GetProperty("id").GetString()!, root.GetProperty("name").GetString()!,
@@ -179,20 +176,6 @@ internal sealed class HttpAiGenerator(string name, IConfigurationSection config,
                 || segment.Start < 0 || segment.End < segment.Start)
                 throw new JsonException("Invalid transcript segment.");
         return transcript;
-    }
-
-    static IReadOnlyList<RankedDocument> Rankings(JsonElement root, RerankDocuments request)
-    {
-        var results = new List<RankedDocument>();
-        foreach (var item in root.GetProperty("results").EnumerateArray())
-        {
-            var index = item.GetProperty("index").GetInt32();
-            var score = item.GetProperty("relevance_score").GetDouble();
-            if (index < 0 || index >= request.Documents.Count || !double.IsFinite(score) || results.Any(r => r.Index == index))
-                throw new JsonException("Invalid reranking index or score.");
-            results.Add(new(index, request.Documents[index], score));
-        }
-        return results;
     }
 
     static UsageDetails? Usage(JsonElement root)

@@ -138,6 +138,8 @@ public class GeneratorTest
         [
             ["make:agent", "SupportAgent"],
             ["make:agent", "Sales/Coach"],
+            ["make:agent", "ReviewAgent", "--structured"],
+            ["make:agent-middleware", "LogPrompts"],
             ["make:tool", "WeatherTool"],
             ["make:model", "Post", "--migration", "--factory"],
             ["make:factory", "Admin/AuditFactory", "--model=Post"],
@@ -175,6 +177,8 @@ public class GeneratorTest
         Assert.Contains("Agent<SupportAgent>", app.Read("app/Ai/Agents/SupportAgent.cs"));
         Assert.Contains("namespace Blog.Ai.Agents.Sales;", app.Read("app/Ai/Agents/Sales/Coach.cs"));
         Assert.Contains("[Description(", app.Read("app/Ai/Tools/WeatherTool.cs"));
+        Assert.Contains("Structured<Result>", app.Read("app/Ai/Agents/ReviewAgent.cs"));
+        Assert.Contains("DelegatingChatClient(inner)", app.Read("app/Ai/Middleware/LogPrompts.cs"));
         Assert.Equal(1, (await app.Cli("make:agent", "SupportAgent")).Code);
         Assert.Equal(1, (await app.Cli("make:tool", "../Unsafe")).Code);
         Assert.Contains("const string Home = \"/\";", app.Read("app/Http/Controllers/AuthController.cs"));

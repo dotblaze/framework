@@ -16,6 +16,12 @@ public interface IDatabaseDriver
 
     /// <summary>Drop all tables (for migrate:fresh).</summary>
     Task DropAllTables(DbConnection connection);
+
+    /// <summary>Native vector columns and similarity queries (PostgreSQL with pgvector). Otherwise vectors are stored as JSON text.</summary>
+    bool SupportsVectors => false;
+
+    /// <summary>Driver-specific EF model configuration, such as SQL translations for <see cref="VectorSql"/>.</summary>
+    void ConfigureModel(ModelBuilder builder) { }
 }
 
 internal static class DatabaseDrivers
