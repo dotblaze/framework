@@ -6,7 +6,7 @@
 [data-ui-preview] {
     background: var(--ui-surface);
     color: var(--ui-text);
-    border-color: var(--ui-border);
+    border: 0;
     color-scheme: light;
 }
 .dark [data-ui-preview] { color-scheme: dark; }
