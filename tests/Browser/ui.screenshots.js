@@ -63,6 +63,8 @@ async function availablePort() {
     const response = await page.goto(new URL('/ui', base).href);
     assert.equal(response.status(), 200);
     await page.evaluate(() => document.fonts.ready);
+    // omitBackground removes the browser canvas, not painted ancestor backgrounds.
+    await page.addStyleTag({ content: 'html, body, body *:has([data-ui-preview]) { background: transparent !important; }' });
     assert.equal(await page.locator('[data-ui-preview]').count(), components.length);
     fs.mkdirSync(output, { recursive: true });
     for (const mode of ['light', 'dark']) {
@@ -74,7 +76,7 @@ async function availablePort() {
         const card = page.locator(`[data-ui-preview="${name}"]`);
         await card.scrollIntoViewIfNeeded();
         await page.mouse.move(0, 0);
-        assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), mode === 'dark' ? 'rgb(17, 24, 39)' : 'rgb(255, 255, 255)');
+        assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), mode === 'dark' ? 'rgb(24, 24, 27)' : 'rgb(255, 255, 255)');
         await card.evaluate(async el => {
           await Promise.all([...el.querySelectorAll('img')].map(img => img.decode()));
           if ([...el.querySelectorAll('*')].some(node => node.tagName.toLowerCase().startsWith('x-')))
@@ -82,7 +84,20 @@ async function availablePort() {
         });
         // Keep existing light image URLs as the Markdown fallback.
         const filename = `${name}${mode === 'dark' ? '-dark' : ''}.png`;
-        await card.screenshot({ path: path.join(output, filename), animations: 'disabled', caret: 'hide' });
+        const png = await card.screenshot({ path: path.join(output, filename), omitBackground: true, animations: 'disabled', caret: 'hide' });
+        const alpha = await page.evaluate(async base64 => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          return [[0, 0], [canvas.width - 1, 0], [0, canvas.height - 1], [canvas.width - 1, canvas.height - 1], [canvas.width / 2, 40]]
+            .map(([x, y]) => context.getImageData(x, y, 1, 1).data[3]);
+        }, png.toString('base64'));
+        assert.deepEqual(alpha, [0, 0, 0, 0, 255], `${filename}: corners must be transparent and card opaque`);
         console.log(`Saved docs/images/ui/${filename}`);
       }
     }

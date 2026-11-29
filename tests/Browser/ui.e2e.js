@@ -62,7 +62,7 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
     assert.equal(await page.locator('#ui-updates').isChecked(), false);
     await page.evaluate(() => document.documentElement.classList.add('dark'));
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).backgroundColor), 'rgb(165, 180, 252)');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).color), 'rgb(17, 24, 39)');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).color), 'rgb(24, 24, 27)');
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--color-accent', '#7e22ce');
       document.documentElement.style.setProperty('--color-accent-foreground', '#ffffff');

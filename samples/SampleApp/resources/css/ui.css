@@ -15,11 +15,11 @@
 .dark {
     --ui-accent: var(--color-accent, #a5b4fc);
     --ui-accent-content: var(--color-accent-content, #c7d2fe);
-    --ui-accent-foreground: var(--color-accent-foreground, #111827);
-    --ui-surface: var(--color-ui-surface, #111827);
-    --ui-text: var(--color-ui-text, #f9fafb);
-    --ui-muted: var(--color-ui-muted, #d1d5db);
-    --ui-border: var(--color-ui-border, #9ca3af);
+    --ui-accent-foreground: var(--color-accent-foreground, #18181b);
+    --ui-surface: var(--color-ui-surface, #18181b);
+    --ui-text: var(--color-ui-text, #fafafa);
+    --ui-muted: var(--color-ui-muted, #a1a1aa);
+    --ui-border: var(--color-ui-border, #71717a);
     --ui-danger: #fca5a5;
 }
 .dark .ui-button-danger { background: #991b1b; color: #fff; }
