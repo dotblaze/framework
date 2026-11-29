@@ -1,6 +1,8 @@
 # Roadmap
 
 - [Planned](#planned)
+- [Editor Tooling](#editor-tooling)
+- [Package Author Ecosystem](#package-author-ecosystem)
 - [Known Gaps](#known-gaps)
 - [Using Available APIs Today](#using-available-apis-today)
 
@@ -14,6 +16,32 @@
     - Model Context Protocol servers over HTTP and local stdio, exposing tools, resources, resource templates, and prompts.
     - JSON Schema input/output definitions, argument validation, dependency injection, authentication/authorization, and streaming responses.
     - Client connections to external MCP servers, CLI generators, MCP Inspector integration, and testing helpers.
+
+<a name="editor-tooling"></a>
+
+## Editor Tooling
+
+Start with VS Code, then consider other editors once the language tooling is proven. The goal is a native DotBlaze experience, not PHP tooling applied to C# templates.
+
+- [x] **Initial VS Code extension (local VSIX).** Dedicated `dotblaze-blade` language, HTML/C# syntax highlighting, snippets, comments/brackets, directive folding, Emmet/Tailwind mappings, and static navigation to local views and anonymous components. Source, installation instructions and limitations: [`dotblaze/vscode-extension`](https://github.com/dotblaze/vscode-extension) (separate repository). This is not full C# IntelliSense and is not published to the Marketplace.
+- [ ] **Public extension release.** Resolve licensing and publisher ownership, publish the extension, then add its Marketplace recommendation to application templates.
+- [ ] **Application-aware tooling.** Component/attribute, view and named-route completion; hover, navigation and diagnostics based on application metadata. Include installed packages rather than hardcoding only built-in components.
+- [ ] **C# IntelliSense proof of concept.** Investigate the Blade-to-Razor/C# pipeline, generated-document/source-position mapping and language-service integration before committing to full semantic completion, diagnostics or rename.
+- [ ] **Safe formatting and additional editors.** Only introduce formatting once mixed HTML/C#/Blade syntax is preserved; reuse proven language-service capabilities for Rider or other editors where practical.
+
+<a name="package-author-ecosystem"></a>
+
+## Package Author Ecosystem
+
+Build on existing [package discovery, resource publishing and commands](packages.md), `DotBlaze.Testing`, and NuGet. Do not introduce another package registry or require new core abstractions without a concrete need.
+
+- [ ] **Official package template.** A proposed `dotnet new dotblaze-package` template with a provider, discovery metadata, minimal tested example, README and NuGet metadata. Avoid unused generated folders.
+- [ ] **Package testing path.** Reuse the small-host pattern; test discovery/provider startup and install the packed NuGet into an application created from the official template, not only project references. Add shared helpers only when the existing testing package cannot cover the scenario cleanly.
+- [ ] **Compatibility contract.** Document public versus internal APIs, supported .NET/DotBlaze versions, breaking-change/deprecation policy, upgrade guides, licensing and official/community package naming.
+- [ ] **Curated package directory.** Begin with documentation listing purpose, maintainer, repository, supported versions and maintenance status; use NuGet for distribution. Defer marketplace accounts, ratings and installation services.
+- [ ] **Editor/package integration.** Installed component packages should participate in editor completion/navigation through existing declarations or metadata, without a second manually maintained component list.
+
+Suggested sequence: package template/compatibility guidance and the initial editor extension, an early IntelliSense feasibility check, package-aware component tooling, then a curated directory as community packages become available. Only the initial editor extension is implemented here; the remaining entries are plans, not published APIs.
 
 <a name="known-gaps"></a>
 
