@@ -1,0 +1,8 @@
+@extends('layouts.app')
+@section('content')
+    <a id="probe-home" href="/" live:navigate>Home</a>
+    <a id="probe-current" href="/_testing/live-features" live:current.exact="active">Features</a>
+    <p id="outside-label" class="probe-label">Outside</p>
+    <div id="probe-portal"></div>
+    <live:live-feature-probe />
+@endsection

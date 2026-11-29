@@ -67,7 +67,7 @@ internal sealed class LiveType
     public static LiveType Of(Type type) => cache.GetOrAdd(type, t => new LiveType(t));
 
     static readonly HashSet<string> Reserved = ["Mount", "Boot", "Hydrate", "Dehydrate", "Updating", "Updated", "Rendering", "Placeholder", "Rules", "Validate", "ValidateOnly",
-        "Error", "HasError", "HasErrors", "AddError", "ResetErrors", "Dispatch", "DispatchTo", "DispatchSelf", "Redirect", "RedirectRoute", "Flash", "SkipRender"];
+        "Error", "HasError", "HasErrors", "AddError", "ResetErrors", "Dispatch", "DispatchTo", "DispatchSelf", "Redirect", "RedirectRoute", "Flash", "SkipRender", "Computed", "ForgetComputed", "Download", "Stream"];
 
     public PropertyInfo[] Properties { get; }
     public Dictionary<string, MethodInfo> Actions { get; }
@@ -212,7 +212,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     // ---- updates ----
 
-    public async Task<IResult> Update(LiveRequest request)
+    public async Task<IResult> Update(LiveRequest request, Func<LiveStreamFrame, Task>? stream = null)
     {
         accessor.HttpContext!.Items.Remove(RouteKey);
         if (string.IsNullOrEmpty(request.Snapshot) || string.IsNullOrEmpty(request.Checksum))
@@ -225,6 +225,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         }
 
         var (component, type) = Restore(root);
+        component.State.Stream = stream ?? (frame => { component.State.Streams.Add(frame); return Task.CompletedTask; });
         await component.Boot();
         await component.Hydrate();
 
@@ -269,6 +270,8 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             checksum,
             effects = new
             {
+                download = component.State.Download,
+                streams = component.State.Streams,
                 redirect = component.State.Redirect,
                 dispatches = component.State.Dispatches.Select(d => new { name = d.Name, data = d.Data, to = d.To }),
             },
@@ -568,7 +571,19 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             if (component.State.Lazy) attributes += " live:lazy";
         }
         var at = match.Groups["tag"].Index + match.Groups["tag"].Length;
-        return html[..at] + attributes + html[at..];
+        var result = html[..at] + attributes + html[at..];
+        var styles = LiveStyles.Render(component.Id, component.Styles);
+        if (styles.Length == 0) return result;
+        // Find the end of the opening tag without treating a quoted > as markup.
+        char quote = '\0';
+        for (var i = at + attributes.Length; i < result.Length; i++)
+        {
+            var c = result[i];
+            if (quote != '\0') { if (c == quote) quote = '\0'; }
+            else if (c is '\'' or '"') quote = c;
+            else if (c == '>') return result.Insert(i + 1, styles);
+        }
+        throw new InvalidOperationException("A styled Live component needs a complete root element.");
     }
 
     [GeneratedRegex(@"^\s*(?:<!--.*?-->\s*)*<(?<tag>[a-zA-Z][\w:-]*)", RegexOptions.Singleline)]
@@ -621,7 +636,7 @@ internal static class LiveEndpoints
             return Results.Bytes(LiveAssets.Script, "text/javascript; charset=utf-8");
         });
 
-        app.MapPost("/_live/update", async (HttpContext context, IAntiforgery antiforgery, LiveManager live) =>
+        app.MapPost("/_live/update", async (HttpContext context, IAntiforgery antiforgery, LiveManager live, ILogger<LiveManager> logger) =>
         {
             if (!await Csrf(context, antiforgery)) return Results.Json(new { message = "CSRF token mismatch." }, statusCode: 419);
             LiveRequest? request;
@@ -629,6 +644,8 @@ internal static class LiveEndpoints
             catch (JsonException) { request = null; }
             if (request is null) return Results.BadRequest(new { message = "Invalid live request." });
 
+            if (context.Request.Headers.Accept.ToString().Contains("application/x-ndjson", StringComparison.OrdinalIgnoreCase))
+                return await LiveStreaming.Update(context, live, request, logger);
             try { return await live.Update(request); }
             catch (LiveException e) { return Results.Json(new { message = e.Message }, statusCode: e.Status); }
         });

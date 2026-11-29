@@ -8,6 +8,8 @@ public static class Web
     public static void Map()
     {
         Route.Get<HomeController>("/", c => c.Index).Name("home");
+        if (Config.Get<string>("app.env") == "Testing")
+            Route.Get<HomeController>("/_testing/live-features", c => c.LiveFeatures);
 
         Route.Middleware("auth", "verified").Group(() =>
         {

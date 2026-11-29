@@ -3,7 +3,13 @@
   "use strict";
   const components = new Map();
   const token = () => document.querySelector('meta[name="live-token"]')?.content ?? "";
-  const ownerOf = (el) => el.closest("[live\\:id]");
+  const teleported = new WeakMap();
+  const ownerOf = (el) => {
+    for (let node = el; node; node = node.parentElement) {
+      if (node.hasAttribute?.("live:id")) return node;
+      if (teleported.has(node)) return teleported.get(node);
+    }
+  };
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const hooks = new Map();
   const trigger = (name, detail) => {
@@ -26,9 +32,9 @@
   const headers = () => ({ "Content-Type": "application/json", "Accept": "application/json", "RequestVerificationToken": token(), ...(window.DotBlazeSocketId ? { "X-Socket-ID": window.DotBlazeSocketId } : {}) });
 
   let requests = [], flushTimer;
-  function request(payload) {
+  function request(payload, solo = false) {
     return new Promise((resolve, reject) => {
-      requests.push({ payload, resolve, reject });
+      requests.push({ payload, solo, resolve, reject });
       flushTimer ??= setTimeout(flush, 0);
     });
   }
@@ -36,11 +42,13 @@
     const queued = requests;
     requests = [];
     flushTimer = undefined;
-    for (let at = 0; at < queued.length; at += 50) {
-      const batch = queued.slice(at, at + 50);
+    const groups = queued.filter(r => r.solo).map(r => [r]);
+    const bundled = queued.filter(r => !r.solo);
+    for (let at = 0; at < bundled.length; at += 50) groups.push(bundled.slice(at, at + 50));
+    await Promise.all(groups.map(async batch => {
       try {
         const response = await fetch(batch.length === 1 ? "/_live/update" : "/_live/batch", {
-          method: "POST", headers: headers(),
+          method: "POST", headers: { ...headers(), Accept: batch.length === 1 ? "application/x-ndjson" : "application/json" },
           body: JSON.stringify(batch.length === 1 ? batch[0].payload : { components: batch.map(r => r.payload) }),
         });
         if (batch.length === 1) batch[0].resolve(response);
@@ -51,7 +59,7 @@
           json.components.forEach((result, i) => batch[i].resolve(new Response(result.body, { status: result.status })));
         }
       } catch (e) { for (const r of batch) r.reject(e); }
-    }
+    }));
   }
 
   // "live:model.live.debounce.500ms" -> { name: "live:model", mods: ["live", "debounce", "500ms"] }
@@ -64,8 +72,7 @@
     return m ? (m.endsWith("ms") ? parseInt(m) : parseInt(m) * 1000) : fallback;
   };
 
-  const elementsOf = (component, selector) =>
-    [component.el, ...component.el.querySelectorAll(selector)].filter(el => el.matches(selector) && ownerOf(el) === component.el);
+  const elementsOf = (component, selector) => component.ownElements().filter(el => el.matches(selector));
 
   class Component {
     constructor(el) {
@@ -77,6 +84,9 @@
       this.chain = Promise.resolve();
       this.polls = [];
       this.debounces = {};
+      this.mounts = new Map();
+      this.teleports = new Map();
+      this.streamed = new Set();
       this.accept(el.getAttribute("live:snapshot"), el.getAttribute("live:checksum"));
       el.removeAttribute("live:snapshot");
       el.removeAttribute("live:checksum");
@@ -149,7 +159,9 @@
       this.sent = updates;
       const loading = this.loading(true, calls.map(c => c.method).concat(Object.keys(updates)), extra.form);
       try {
-        const response = await request({ snapshot: this.snapshot, checksum: this.checksum, updates, calls, parent: extra.parent });
+        this.streamed.clear();
+        const response = await request({ snapshot: this.snapshot, checksum: this.checksum, updates, calls, parent: extra.parent },
+          this.ownElements().some(el => directives(el, "live:stream").length));
         if (this.destroyed) return;
         if (!response.ok) {
           this.pending = { ...updates, ...this.pending };
@@ -159,7 +171,7 @@
           console.error(`[live] ${response.status}`, body);
           return;
         }
-        const json = await response.json();
+        const json = await this.readResponse(response);
         if (this.destroyed) return;
         this.sent = {};
         if (json.snapshot) this.accept(json.snapshot, json.checksum);   // absent when the page's middleware redirects
@@ -172,17 +184,72 @@
           if (parent && !equal(parent.get(binding.Property), value)) { parent.set(binding.Property, value); parent.commit(); }
         }
         const effects = json.effects ?? {};
+        for (const frame of effects.streams ?? []) this.stream(frame);
+        if (effects.download) download(effects.download);
         for (const d of effects.dispatches ?? []) Live.dispatch(d.name, d.data, d.to);
         if (effects.redirect) window.location.href = effects.redirect;
       } catch (e) {
         this.pending = { ...updates, ...this.pending };
-        window.dispatchEvent(new CustomEvent("live:error", { detail: { status: 0, component: this, error: e } }));
+        window.dispatchEvent(new CustomEvent("live:error", { detail: { status: e.status ?? 0, component: this, error: e } }));
         throw e;
-      } finally { this.sent = {}; loading(); this.notify(); this.refreshStates(); }
+      } finally { this.sent = {}; this.streamed.clear(); loading(); this.notify(); this.refreshStates(); }
+    }
+
+    async readResponse(response) {
+      if (!response.headers.get("Content-Type")?.includes("application/x-ndjson")) return response.json();
+      const reader = this.reader = response.body.getReader(), decoder = new TextDecoder();
+      let buffer = "", result;
+      const line = raw => {
+        if (!raw.trim()) return;
+        const frame = JSON.parse(raw);
+        if (frame.error) throw Object.assign(new Error(frame.error.message), { status: frame.error.status });
+        if (frame.stream) this.stream(frame.stream);
+        if (frame.result) result = frame.result;
+      };
+      try {
+        while (!this.destroyed) {
+          const { value, done } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          let end;
+          while ((end = buffer.indexOf("\n")) >= 0) { line(buffer.slice(0, end)); buffer = buffer.slice(end + 1); }
+          if (done) { line(buffer); break; }
+        }
+        if (!result && !this.destroyed) throw new Error("[live] Stream ended without a result");
+        return result;
+      } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); this.reader = null; }
+    }
+
+    stream(frame) {
+      if (this.destroyed) return;
+      for (const el of this.ownElements()) for (const d of directives(el, "live:stream")) {
+        if (d.value !== frame.target) continue;
+        this.streamed.add(el);
+        const replace = frame.replace || d.mods.includes("replace");
+        const mutate = () => {
+          if (replace) { for (const child of [...el.children]) this.discardTree(child); el.replaceChildren(); }
+          if (frame.html) el.insertAdjacentHTML("beforeend", frame.content ?? "");
+          else el.append(document.createTextNode(frame.content ?? ""));
+          init(el);
+          window.Alpine?.initTree(el);
+        };
+        if (window.Alpine) Alpine.mutateDom(mutate); else mutate();
+      }
+      this.refresh();
+    }
+
+    discard(el) {
+      for (const cleanup of this.mounts.get(el)?.cleanups ?? []) cleanup();
+      this.mounts.delete(el);
+      components.get(el.getAttribute("live:id"))?.destroy();
+      window.Alpine?.destroyTree(el, (node, callback) => callback(node));
+    }
+
+    discardTree(el) {
+      for (const node of [el, ...el.querySelectorAll("*")]) this.discard(node);
     }
 
     morph(html) {
-      const root = this.el;
+      const component = this, root = this.el;
       trigger("morph.updating", { component: this, el: root });
       morphdom(root, html, {
         getNodeKey(node) {
@@ -192,27 +259,63 @@
           return key ? ownerOf(node)?.getAttribute("live:id") + ":key:" + key : node.id && "id:" + node.id;
         },
         onBeforeElUpdated(from, to) {
+          if (from._liveLeaving) { cancelTransition(from); delete from._liveLeaving; from.removeAttribute("data-live-leaving"); }
           if (from !== root && from.hasAttribute("live:id")) {
             components.get(from.getAttribute("live:id"))?.parentProps(to.getAttribute("live:props"));
             return false;
           }
           if (from.hasAttribute("live:ignore")) return false;
+          if (from.hasAttribute("live:replace.self")) {
+            const replacement = to.cloneNode(true);
+            if (from === root) {
+              for (const child of [...from.children]) component.discardTree(child);
+              for (const cleanup of component.mounts.get(from)?.cleanups ?? []) cleanup();
+              component.mounts.delete(from);
+              window.Alpine?.destroyTree(from);
+              component.el = replacement;
+            } else component.discardTree(from);
+            from.replaceWith(replacement);
+            init(replacement);
+            window.Alpine?.initTree(replacement);
+            return false;
+          }
+          if (from.hasAttribute("live:replace") && !component.streamed.has(from)) {
+            for (const child of [...from.children]) component.discardTree(child);
+            from.replaceChildren(...[...to.childNodes].map(node => node.cloneNode(true)));
+            init(from);
+            window.Alpine?.initTree(from);
+          }
+          if (from.tagName === "TEMPLATE" && from.hasAttribute("live:teleport") && (from.innerHTML !== to.innerHTML || from.getAttribute("live:teleport") !== to.getAttribute("live:teleport"))) {
+            for (const cleanup of component.mounts.get(from)?.cleanups ?? []) cleanup();
+            component.mounts.delete(from);
+            from.innerHTML = to.innerHTML;
+          }
           if (from.hasAttribute("live:ignore.self")) {
             // morphdom has no attributes-only skip; keep the incoming attributes identical.
             for (const attr of [...to.attributes]) to.removeAttributeNode(attr);
             for (const attr of from.attributes) to.setAttributeNode(attr.cloneNode());
           }
           if (window.Alpine) Alpine.cloneNode(from, to);
-          if (from.isEqualNode(to)) return false;
+          if (from.isEqualNode(to) && !from.querySelector('[live\\:replace], [live\\:replace\\.self]')) return false;
           if (from === document.activeElement && "value" in from && from.type !== "file") to.value = from.value;
           return true;
         },
-        onNodeAdded(node) { if (node.nodeType === 1) init(node); return node; },
+        onBeforeElChildrenUpdated(from) { return !component.streamed.has(from); },
+        onNodeAdded(node) {
+          if (node.nodeType === 1) { init(node); transition(node, true); }
+          return node;
+        },
+        onBeforeNodeDiscarded(node) {
+          if (node.nodeType !== 1 || !directives(node, "live:transition").length) return true;
+          if (node._liveLeaving) return false;
+          node._liveLeaving = true;
+          node.setAttribute("data-live-leaving", "");
+          transition(node, false, () => { component.discardTree(node); node.remove(); });
+          return false;
+        },
         onNodeDiscarded(node) {
-          if (node.nodeType !== 1) return;
-          components.get(node.getAttribute("live:id"))?.destroy();
           // morphdom visits discarded descendants separately, excluding keyed nodes it keeps.
-          window.Alpine?.destroyTree(node, (el, callback) => callback(el));
+          if (node.nodeType === 1) component.discard(node);
         },
       });
       this.refresh();
@@ -221,6 +324,11 @@
 
     // After every render: input values from the state, loading elements hidden, polls restarted.
     refresh() {
+      if (this.destroyed) return;
+      for (const el of this.mounts.keys()) if (!el.isConnected || ownerOf(el) !== this.el) this.discard(el);
+      for (const el of this.ownElements()) this.mount(el);
+      // Teleported nodes are owned here but live outside the component's DOM tree.
+      for (const el of this.ownElements()) this.mount(el);
       for (const el of elementsOf(this, "[live\\:cloak]")) el.removeAttribute("live:cloak");
       for (const el of this.ownElements()) {
         const model = directives(el, "live:model")[0];
@@ -238,7 +346,81 @@
       this.refreshStates();
     }
 
-    ownElements() { return [this.el, ...this.el.querySelectorAll("*")].filter(el => ownerOf(el) === this.el); }
+    ownElements() {
+      const roots = [this.el, ...[...this.teleports.values()].flat()];
+      return [...new Set(roots.flatMap(el => el.nodeType === 1 ? [el, ...el.querySelectorAll("*")] : []))]
+        .filter(el => ownerOf(el) === this.el && !el.closest('[data-live-leaving]'));
+    }
+
+    get refs() {
+      return Object.fromEntries(this.ownElements().filter(el => el.hasAttribute("live:ref")).map(el => [el.getAttribute("live:ref"), el]));
+    }
+
+    evaluate(expression) {
+      const scope = new Proxy({}, {
+        has: (_, name) => name === "$refs" || name === "$live" || Object.hasOwn(this.data, name),
+        get: (_, name) => name === Symbol.unscopables ? undefined : name === "$live" ? scope : name === "$refs" ? this.refs : this.get(name),
+      });
+      try { return new Function("$live", `with ($live) { return (${expression}); }`)(scope); }
+      catch (e) { console.error("[live expression]", expression, e); }
+    }
+
+    mount(el) {
+      if (this.mounts.has(el)) return;
+      const state = { cleanups: [] };
+      this.mounts.set(el, state);
+      state.cleanups.push(() => cancelTransition(el));
+      if (el.tagName === "TEMPLATE" && el.hasAttribute("live:teleport")) {
+        let target;
+        try { target = document.querySelector(el.getAttribute("live:teleport")); } catch {}
+        if (!target) { console.error("[live] Teleport target not found", el.getAttribute("live:teleport")); return; }
+        const fragment = el.content.cloneNode(true), nodes = [...fragment.childNodes];
+        for (const node of nodes) if (node.nodeType === 1) {
+          teleported.set(node, this.el);
+          node._x_teleportBack = el;
+          // Source x-data must initialize before a target that precedes it in document order.
+          node._x_ignore = true;
+        }
+        this.teleports.set(el, nodes);
+        const insert = () => {
+          target.append(fragment);
+          for (const node of nodes) if (node.nodeType === 1) {
+            init(node);
+            queueMicrotask(() => {
+              if (node.isConnected && window.Alpine) { delete node._x_ignore; Alpine.addScopeToNode(node, {}, el); Alpine.initTree(node); }
+            });
+          }
+        };
+        if (window.Alpine) Alpine.mutateDom(insert); else insert();
+        state.cleanups.push(() => {
+          this.teleports.delete(el);
+          for (const node of nodes) {
+            if (node.nodeType === 1) { this.discardTree(node); teleported.delete(node); }
+            node.remove();
+          }
+        });
+      }
+      const initial = el.getAttribute("live:init");
+      if (initial) queueMicrotask(() => { if (!this.destroyed && el.isConnected && this.mounts.get(el) === state) run(this, initial); });
+      for (const d of directives(el, "live:intersect")) {
+        const threshold = d.mods.includes("full") ? 1 : d.mods.includes("half") ? 0.5 : 0;
+        let previous = false;
+        const observer = new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            const visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
+            if (visible === previous) continue;
+            previous = visible;
+            if (visible === !d.mods.includes("leave")) {
+              run(this, d.value);
+              if (d.mods.includes("once")) { observer.disconnect(); break; }
+            }
+          }
+        }, { threshold });
+        observer.observe(el);
+        state.cleanups.push(() => observer.disconnect());
+      }
+      if (el.hasAttribute("live:sort")) state.cleanups.push(sortable(this, el));
+    }
 
     refreshStates() {
       if (!this.data || this.destroyed) return;
@@ -247,7 +429,24 @@
         const dirty = targets ? targets.some(name => this.dirty(name)) : this.dirty();
         for (const d of directives(el, "live:dirty")) toggleState(el, d, dirty);
         for (const d of directives(el, "live:offline")) toggleState(el, d, !navigator.onLine);
+        if (el.hasAttribute("live:text")) el.textContent = this.evaluate(el.getAttribute("live:text")) ?? "";
+        for (const attr of el.getAttributeNames().filter(name => name.startsWith("live:bind:")))
+          bindAttribute(el, attr.slice(10), this.evaluate(el.getAttribute(attr)));
+        const binding = el.getAttribute("live:bind");
+        if (binding) for (const [name, value] of Object.entries(this.evaluate(binding) ?? {})) bindAttribute(el, name, value);
+        if (el.hasAttribute("live:show")) {
+          const visible = !!this.evaluate(el.getAttribute("live:show")), state = this.mounts.get(el);
+          if (state && visible !== state.visible) {
+            state.display ??= el.style.display === "none" ? "" : el.style.display;
+            const mounted = state.visible !== undefined;
+            state.visible = visible;
+            if (visible) el.style.display = state.display;
+            if (mounted) transition(el, visible, () => { if (!visible) el.style.display = "none"; });
+            else if (!visible) el.style.display = "none";
+          } else if (!visible && !transitions.has(el)) el.style.display = "none";
+        }
       }
+      currentLinks();
     }
 
     syncUrl() {
@@ -311,10 +510,111 @@
       this.polls.forEach(clearInterval);
       Object.values(this.debounces).forEach(clearTimeout);
       this.observer?.disconnect();
+      this.reader?.cancel().catch(() => {});
+      for (const state of this.mounts.values()) for (const cleanup of state.cleanups) cleanup();
+      this.mounts.clear();
       for (const xhr of this.uploads.values()) xhr.abort();
       trigger("component.destroy", { component: this });
       components.delete(this.id);
     }
+  }
+
+  function download(file) {
+    const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: file.contentType || "application/octet-stream" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name || "download";
+    document.body.append(link);
+    try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); }
+  }
+
+  function bindAttribute(el, name, value) {
+    // Bind data, never install executable attributes or alter component ownership.
+    if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|live:|x-)/i.test(name) || ["srcdoc", "innerhtml", "outerhtml"].includes(name.toLowerCase())) return;
+    if (["href", "src", "action", "formaction", "xlink:href"].includes(name.toLowerCase()) && /^(javascript|vbscript|data):/i.test(String(value).replace(/[\u0000- ]/g, ""))) value = null;
+    if (value === false || value == null) el.removeAttribute(name);
+    else el.setAttribute(name, value === true ? "" : String(value));
+  }
+
+  function currentLinks() {
+    for (const el of document.querySelectorAll("a")) for (const d of directives(el, "live:current")) {
+      const url = new URL(el.href, location.href), path = url.pathname.replace(/\/$/, "") || "/";
+      const here = location.pathname.replace(/\/$/, "") || "/";
+      const active = url.origin === location.origin && (here === path || !d.mods.includes("exact") && path !== "/" && here.startsWith(path + "/"));
+      for (const name of (d.value || "active").split(/\s+/).filter(Boolean)) el.classList.toggle(name, active);
+    }
+  }
+
+  const transitions = new WeakMap();
+  function cancelTransition(el) {
+    const state = transitions.get(el);
+    if (state) { clearTimeout(state.timer); state.animation.cancel(); transitions.delete(el); }
+  }
+  function transition(el, enter, done = () => {}) {
+    cancelTransition(el);
+    const d = directives(el, "live:transition")[0];
+    if (!d || !el.animate || matchMedia("(prefers-reduced-motion: reduce)").matches || d.mods.includes(enter ? "out" : "in")) { done(); return; }
+    const hidden = d.mods.includes("opacity") ? { opacity: 0 } : { opacity: 0, transform: "scale(.95)" };
+    const shown = d.mods.includes("opacity") ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" };
+    const ms = duration(d.mods, 150), animation = el.animate(enter ? [hidden, shown] : [shown, hidden], { duration: ms, easing: "ease", fill: "both" });
+    const state = { animation };
+    const finish = () => {
+      if (transitions.get(el) !== state) return;
+      clearTimeout(state.timer);
+      transitions.delete(el);
+      animation.cancel();
+      done();
+    };
+    state.timer = setTimeout(finish, ms + 50);
+    transitions.set(el, state);
+    animation.finished.then(finish, () => {});
+  }
+
+  function sortable(component, list) {
+    let dragged, handle;
+    const items = () => [...list.children].filter(el => el.hasAttribute("live:sort:item") && ownerOf(el) === component.el);
+    const itemOf = target => items().find(el => el === target || el.contains(target));
+    const prepare = () => {
+      for (const item of items()) {
+        item.draggable = true;
+        const focus = item.querySelector('[live\\:sort\\:handle]') || item;
+        if (!focus.hasAttribute("tabindex")) focus.tabIndex = 0;
+        if (!focus.hasAttribute("aria-label")) focus.setAttribute("aria-label", "Reorder item with Arrow Up and Arrow Down");
+      }
+    };
+    const move = (item, position) => {
+      const all = items(), before = all.indexOf(item);
+      if (before < 0 || position === before || position < 0 || position >= all.length) return;
+      list.insertBefore(item, position > before ? all[position].nextSibling : all[position]);
+      const call = parseCall(list.getAttribute("live:sort"));
+      component.commit([{ method: call.method, params: [item.getAttribute("live:sort:item"), position] }]);
+    };
+    const handlers = {
+      pointerdown: event => { handle = event.target.closest('[live\\:sort\\:handle]'); },
+      dragstart: event => {
+        const item = itemOf(event.target);
+        if (!item || item.querySelector('[live\\:sort\\:handle]') && !item.contains(handle)) { event.preventDefault(); return; }
+        dragged = item;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", item.getAttribute("live:sort:item"));
+      },
+      dragover: event => { if (dragged && itemOf(event.target)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } },
+      drop: event => { const target = itemOf(event.target); if (dragged && target) { event.preventDefault(); move(dragged, items().indexOf(target)); } dragged = handle = null; },
+      dragend: () => { dragged = handle = null; },
+      keydown: event => {
+        const item = itemOf(event.target);
+        if (!item || !["ArrowUp", "ArrowDown"].includes(event.key) || event.target !== (item.querySelector('[live\\:sort\\:handle]') || item)) return;
+        event.preventDefault();
+        move(item, items().indexOf(item) + (event.key === "ArrowUp" ? -1 : 1));
+        event.target.focus();
+      },
+    };
+    prepare();
+    const observer = new MutationObserver(prepare);
+    observer.observe(list, { childList: true, subtree: true });
+    for (const [name, handler] of Object.entries(handlers)) list.addEventListener(name, handler);
+    return () => { observer.disconnect(); for (const [name, handler] of Object.entries(handlers)) list.removeEventListener(name, handler); };
   }
 
   const stateStyles = new WeakMap();
@@ -375,7 +675,7 @@
   const keys = { enter: "Enter", escape: "Escape", esc: "Escape", tab: "Tab", space: " ", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
 
   function onEvent(type, event) {
-    for (let el = event.target; el && el.nodeType === 1; el = el.parentElement) {
+    for (let el = event.target; el && el.nodeType === 1; el = el._x_teleportBack?.parentElement ?? el.parentElement) {
       const owner = ownerOf(el);
       const component = owner && components.get(owner.getAttribute("live:id"));
       if (!component) continue;
@@ -462,6 +762,7 @@
   function init(root) {
     for (const el of [root, ...root.querySelectorAll("[live\\:id]")])
       if (el.hasAttribute?.("live:snapshot") && !components.has(el.getAttribute("live:id"))) new Component(el);
+    currentLinks();
   }
 
   const Live = window.Live = {
@@ -484,6 +785,19 @@
     },
   };
 
+  document.addEventListener("alpine:initialized", () => {
+    for (const component of components.values()) for (const [template, nodes] of component.teleports)
+      for (const node of nodes) if (node.nodeType === 1) { delete node._x_ignore; Alpine.addScopeToNode(node, {}, template); Alpine.initTree(node); }
+  });
+  document.addEventListener("live:navigated", currentLinks);
+  window.addEventListener("popstate", currentLinks);
+  new MutationObserver(() => {
+    for (const component of components.values()) {
+      if (!component.el.isConnected) component.destroy();
+      else for (const el of component.mounts.keys()) if (!el.isConnected) component.discard(el);
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
   for (const type of ["online", "offline"]) window.addEventListener(type, () => { for (const c of components.values()) c.refreshStates(); });
   for (const type of ["click", "submit", "keydown", "dblclick"]) document.addEventListener(type, e => onEvent(type, e));
   for (const type of ["input", "change", "focusout"]) document.addEventListener(type, e => onModel(type, e));
@@ -496,6 +810,7 @@
     component.reactive ??= Alpine.reactive({ version: 0 });
     return new Proxy({}, {
       get: (_, prop) => {
+        if (prop === "$refs") { void component.reactive.version; return component.refs; }
         if (prop === "$refresh") return () => component.commit([{ method: "$refresh" }]);
         if (prop === "$commit") return () => component.commit();
         if (prop === "$cancelUpload") return name => component.cancelUpload(name);

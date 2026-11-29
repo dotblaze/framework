@@ -6,4 +6,7 @@ namespace SampleApp.Controllers;
 public class HomeController : BaseController
 {
     public IActionResult Index() => View(model: Config.Get<string>("app.name"));
+
+    public IActionResult LiveFeatures() => Config.Get<string>("app.env") == "Testing"
+        ? View("home/LiveFeatures") : NotFound();
 }

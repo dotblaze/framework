@@ -1,0 +1,33 @@
+@model SampleApp.LiveComponents.LiveFeatureProbe
+<section id="probe" x-data live:init="Initialize">
+    <h2 id="inside-label" class="probe-label">Live feature probe</h2>
+    <span id="initialized">{{ Model.Initialized }}</span>
+    <span id="count">{{ Model.Count }}</span>
+    <span id="double">{{ Model.Double }}</span>
+    <span id="double-again">{{ Model.Double }}</span>
+    <span id="evaluations">{{ Model.Evaluations }}</span>
+    <span id="cache-proof">{{ Model.CacheProof }}</span>
+    <button id="increment" type="button" live:click="Increment">Increment</button>
+    <button id="check-cache" type="button" live:click="CheckCache">Check cache</button>
+    <input id="probe-title" live:ref="title" live:model="Title" />
+    <button id="focus-title" type="button" x-on:click="$live.$refs.title.focus()">Focus</button>
+    <span id="bound-title" live:text="Title"></span>
+    <button id="bound-button" type="button" live:bind:title="Title">Bound</button>
+    <button id="toggle" type="button" live:click="$toggle('Open')">Toggle</button>
+    <div id="shown" live:show="Open" live:transition.opacity.150ms>Visible</div>
+    <template live:teleport="#probe-portal">
+        <div id="teleported"><span id="portal-title" live:text="Title"></span><button id="portal-increment" type="button" live:click="Increment">Portal increment</button></div>
+    </template>
+    <div id="replace" live:replace><span>{{ Model.Count }}</span></div>
+    <ul live:sort="Reorder">
+        <li live:key="a" live:sort:item="a"><button id="sort-a" type="button" live:sort:handle>Move A</button></li>
+        <li live:key="b" live:sort:item="b"><button type="button" live:sort:handle>Move B</button></li>
+    </ul>
+    <span id="order">{{ Model.Order }}</span>
+    <button id="download" type="button" live:click="Export">Download</button>
+    <button id="stream" type="button" live:click="RunReport">Stream</button>
+    <pre id="report" live:stream="report"></pre>
+    <span id="report-status">{{ Model.Report }}</span>
+    <div id="intersection" live:intersect.once="Intersect">Observe</div>
+    <span id="intersections">{{ Model.Intersections }}</span>
+</section>

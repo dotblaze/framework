@@ -20,6 +20,18 @@
     - [Real-Time Validation](#real-time-validation)
     - [Without JavaScript](#without-javascript)
 - [File Uploads](#file-uploads)
+- [File Downloads](#file-downloads)
+- [Scoped Styles](#scoped-styles)
+- [Streaming Content (`live:stream`)](#streaming)
+- [HTML Directive Reference](#html-directives)
+- [Client Bindings (`live:bind`, `live:text`, `live:show`)](#client-bindings)
+- [Initialization and Intersection](#init-and-intersect)
+- [Current Links](#current-links)
+- [Transitions](#transitions)
+- [Element References](#element-references)
+- [Replacing DOM](#replacing-dom)
+- [Sorting](#sorting)
+- [Teleport](#teleport)
 - [Lifecycle Hooks](#lifecycle-hooks)
 - [Events](#events)
     - [Listening for Broadcasts](#listening-for-broadcasts)
@@ -144,7 +156,43 @@ public Post Post { get; set; } = null!;   // locked automatically
 
 ### Computed Values
 
-Values that should not be part of the state, such as query results, go in properties without a public setter, filled in `Rendering()`. From the sample's `PostSearch`:
+Use `Computed(() => ...)` inside a getter to memoize a value **for the current component request**. The caller's member name is the default cache key. Computed values are not public writable state, so they are not sent in the snapshot or directly writable through `live:model`.
+
+```csharp
+public int Quantity { get; set; } = 1;
+public decimal Price { get; set; } = 25_000;
+public decimal Total => Computed(() => Quantity * Price);
+
+public void AddItem()
+{
+    Quantity++;
+    ForgetComputed(nameof(Total));
+}
+```
+
+Repeated reads of `Total` in the same request evaluate the factory once, including when the result is `null`. A new HTTP update creates a new component instance and a fresh cache. `ForgetComputed("Total", "Other")` invalidates named entries; `ForgetComputed()` clears all entries. Invalidation is explicit: changing a dependency does not automatically invalidate a cached value. Invalidate in the action or `UpdatedQuantity()` hook when a value may already have been read during the request. You may pass `key: "custom-key"`; use a distinct key for each computation and result type.
+
+Async computations cache their `Task`, so multiple callers share the same query:
+
+```csharp
+public Task<int> PostCount => Computed(() => Post.Query().Count());
+
+public async Task DeletePost(long id)
+{
+    var post = await Post.FindOrFail(id);
+    await Gate.Authorize("delete", post);
+    await post.Delete();
+    ForgetComputed(nameof(PostCount));
+}
+```
+
+```html
+<p>Posts: @(await Model.PostCount)</p>
+```
+
+A failed or canceled cached Task is retried on the next computed read. Use `Task<T>` for async factories, not `ValueTask<T>` (which may not support repeated consumption). This is a C# helper, **not** an attribute that intercepts arbitrary getters. It does not persist across requests or share results between users; use the normal `Cache` facade with explicitly authorized, correctly scoped keys if persistent caching is wanted.
+
+Values that only need calculating once before a render can also use properties with a private setter, filled in `Rendering()`. From the sample's `PostSearch`:
 
 ```csharp
 public string Search { get; set; } = "";
@@ -391,6 +439,114 @@ Upload events bubble from the file input to `window`: `live:upload-start`, `live
 ```
 
 From ordinary JavaScript use `Live.find(id).cancelUpload("Cover")`. Cancellation leaves the previous property value intact. Selecting another file for the same property cancels the previous transfer; any temporary file already received by the server is cleaned up by the normal expiry cleanup.
+
+<a name="file-downloads"></a>
+
+## File Downloads
+
+Call `Download(bytes, name, contentType)` inside an authorized action. The browser receives the file as an effect, creates a Blob download, and releases its temporary object URL. The component can render and update its snapshot normally in the same response.
+
+```csharp
+public async Task Export()
+{
+    await Gate.Authorize("export-posts"); // define the ability for your application
+    var bytes = System.Text.Encoding.UTF8.GetBytes("title,count\nPublished,12\n");
+    Download(bytes, "posts.csv", "text/csv; charset=utf-8");
+}
+```
+
+```html
+<button type="button" live:click="Export">Download CSV</button>
+```
+
+The MIME type defaults to `application/octet-stream`. Use a file name, not a path. Only one download is sent per update (the last `Download` call wins). Files are base64 encoded in the response, so the limit is **10 MiB before encoding**. For large files or range requests, use a normal authenticated download endpoint instead. Do not load a server file path directly from unvalidated browser input. Download content is not included in the signed component snapshot. Browser download policies may still apply.
+
+<a name="scoped-styles"></a>
+
+## Scoped Styles
+
+Override `Styles` with CSS. DotBlaze inserts a style block inside the component root, wrapped in a native CSS `@scope` tied to this component instance's `live:id`.
+
+```csharp
+public override string Styles => """
+    :scope { border: 1px solid #888; padding: 1rem; }
+    .heading { font-weight: bold; }
+    button:hover { text-decoration: underline; }
+    @media (prefers-reduced-motion: no-preference) {
+        button { transition: opacity 150ms; }
+    }
+    """;
+```
+
+Use `:scope` for the component root. Ordinary selectors target its descendants and stop at nested Live component roots. Two component instances have separate scopes, and replacing/removing the root also removes its style block. Normal CSS inheritance still applies: inherited color or font values can reach children. This is selector scoping, not Shadow DOM or a security sandbox; CSS names such as keyframes are not automatically renamed. Supply developer-authored CSS only, not user input.
+
+Native CSS `@scope` support is required; unsupported browsers ignore the scoped rules. Keep global styles in your regular stylesheet. Teleported content is physically outside the component root, so these scoped selectors do not reach it: give teleported content explicit classes and style those in the page stylesheet.
+
+<a name="streaming"></a>
+
+## Streaming Content (`live:stream`)
+
+A long action can send incremental output before its final render:
+
+```csharp
+public async Task RunReport()
+{
+    await Gate.Authorize("run-reports");
+    await Stream("progress", "Starting…\n", replace: true);
+    // Perform the work here, awaiting each operation.
+    await Stream("progress", "Finished.\n");
+}
+```
+
+```html
+<div>
+    <button type="button" live:click="RunReport">Run report</button>
+    <pre live:stream="progress" aria-live="polite"></pre>
+</div>
+```
+
+`await Stream(target, content, replace: false, html: false)` appends **text** by default; `replace: true` clears previous content first. Alternatively, `live:stream.replace="progress"` makes that target replace its content on every chunk. Streamed target contents are preserved through the action's final HTML morph; keep the target present in the returned view. Only opt into `html: true` for trusted, server-authored HTML. Target names are scoped to the current component. Always await each call; do not launch fire-and-forget producers after the action has returned.
+
+Streaming uses the normal authenticated/CSRF-checked update endpoint with an NDJSON response. Snapshot verification and the page's persistent middleware run before the action. The final frame carries the ordinary HTML, signed snapshot, and effects. A failed action sends an error frame without a successful new snapshot; previously displayed chunks cannot be rolled back, and the action is not automatically retried. Once bytes have been flushed, the HTTP status cannot change, so failures are conveyed in that frame. Proxies may buffer responses despite the no-buffer header.
+
+Components with a `live:stream` target are sent independently rather than bundled with other component updates. Non-streaming clients and batch updates receive accumulated frames in `effects.streams` at completion instead of incremental delivery. Streaming is not a background job: the HTTP request must stay open, and application code should honor request cancellation during long work. Complete login/logout, cookie changes, and other response-header operations **before the first chunk**; headers are already committed after it. In particular, cookie-backed session changes cannot be persisted by setting a new cookie after streaming has started.
+
+<a name="html-directives"></a>
+
+## HTML Directive Reference
+
+DotBlaze uses **`live:`**, not `wire:`. The table covers every directive in the feature checklist plus DotBlaze's supporting directives. Matching names do not promise every modifier or internal behavior of a particular Livewire release: use the syntax documented on this page.
+
+| Directive | Purpose | Details |
+|---|---|---|
+| `live:bind` | Bind an HTML attribute to a client-side state expression | [Client bindings](#client-bindings) |
+| `live:click`, `live:dblclick` | Call a server action | [Actions](#calling-actions) |
+| `live:submit` | Submit to an action without ordinary form navigation | [Actions](#calling-actions) |
+| `live:keydown` | Call an action for a key | [Actions](#calling-actions) |
+| `live:model` | Two-way form binding | [Data binding](#data-binding) |
+| `live:loading` | Show or change an element while a request runs | [Loading states](#loading-states) |
+| `live:target` | Limit loading/dirty behavior to actions or properties | [Loading states](#loading-states) |
+| `live:navigate` | Same-origin client navigation | [Page navigation](#navigation) |
+| `live:current` | Apply classes to the active navigation link | [Current links](#current-links) |
+| `live:cloak` | Hide until the component initializes | Add the attribute to an element; `Live.Scripts()` supplies the hiding CSS |
+| `live:dirty` | Indicate unsaved local edits | [Dirty state](#ui-state) |
+| `live:confirm` | Ask before executing an action | [Confirmation](#ui-state) |
+| `live:transition` | Animate show/hide and DOM appearance/removal | [Transitions](#transitions) |
+| `live:init` | Call an action once when an element is initialized | [Initialization](#init-and-intersect) |
+| `live:intersect` | Call an action when an element enters/leaves the viewport | [Intersection](#init-and-intersect) |
+| `live:poll` | Periodically call an action or refresh | [Polling](#polling) |
+| `live:offline` | Indicate the browser's offline state | [Offline](#ui-state) |
+| `live:ignore` | Preserve DOM managed by another library | [Ignoring updates](#ignoring-dom-updates) |
+| `live:ref` | Name an element for component-scoped JavaScript access | [References](#element-references) |
+| `live:replace` | Replace markup rather than morphing it | [Replacing DOM](#replacing-dom) |
+| `live:show` | Toggle display from a state expression | [Client bindings](#client-bindings) |
+| `live:sort` | Reorder items with pointer or keyboard input | [Sorting](#sorting) |
+| `live:stream` | Receive incremental server output | [Streaming](#streaming) |
+| `live:text` | Set text content from a state expression | [Client bindings](#client-bindings) |
+| `live:teleport` | Render template contents in another DOM location | [Teleport](#teleport) |
+| `live:key` | Give a repeated element stable identity | [Keys](#keys) |
+
+`live:id`, `live:snapshot`, `live:checksum`, `live:props`, and `live:lazy` are framework-managed transport/lifecycle attributes. Do not handcraft signed snapshots or mutate these attributes to bypass the server's component checks.
 
 <a name="lifecycle-hooks"></a>
 
@@ -733,6 +889,171 @@ Use `live:ignore.self` to preserve only the element's own attributes (for exampl
 
 Both directives work on the component's root too. They only control HTML morphing: event handlers and explicit directives such as `live:model` and `live:loading` still work. An ignored element can still be removed if it is no longer rendered by the server.
 
+<a name="client-bindings"></a>
+
+## Client Bindings (`live:bind`, `live:text`, `live:show`)
+
+These directives evaluate JavaScript expressions against the component's **client state**, including pending local edits, without a server round trip. Use property names directly, or `$live.Name`. Client expressions cannot read a server-only computed getter; render computed values in Razor or expose an appropriate ordinary state value.
+
+```html
+<div>
+    <input live:model="Name" />
+    <span live:text="Name + ' — ' + Count + ' items'"></span>
+    <section live:show="Open">Details</section>
+    <button live:bind:disabled="Busy" live:bind:title="Name">Save</button>
+    <button live:bind="({ title: Name, disabled: Busy })">Another button</button>
+</div>
+```
+
+- `live:text` sets `textContent`, not HTML. It replaces the element's contents; do not place child components inside it.
+- `live:show` toggles display while keeping the element in the DOM. Pair it with `live:cloak` to avoid a flash before initialization, and `live:transition` to animate changes.
+- `live:bind:attribute` binds one attribute; `live:bind` accepts an object of attribute/value pairs. `false` or `null` removes an attribute; `true` writes an empty boolean attribute. Write expressions and attribute names as trusted application code. Executable bindings such as inline event attributes and unsafe URL schemes are refused. Use `live:text` rather than inserting HTML from user input.
+
+Like action argument expressions, these expressions are evaluated with JavaScript's `Function` constructor in the browser. They require a CSP that permits this evaluation; a strict CSP without `unsafe-eval` is not supported by this runtime. Never construct expressions from untrusted input. They are not authorization or validation: enforce both again on the server. Avoid mixing competing bindings on the same attribute/element, such as `live:show` and Alpine `x-show` controlling the same display style.
+
+<a name="init-and-intersect"></a>
+
+## Initialization and Intersection
+
+`live:init` calls an action once when that DOM element is initialized. Unlike `Mount()`, which runs before initial server rendering, this action runs in a follow-up browser request:
+
+```html
+<div live:init="LoadSummary">
+    <span live:loading live:target="LoadSummary">Loading summary…</span>
+</div>
+```
+
+An existing morphed element does not run init again; a genuinely replaced/new element does. Make initialization actions safe to repeat, since a page reload creates new elements. The directive is distinct from the document event named `live:init`, which announces that the JavaScript runtime is ready.
+
+`live:intersect` runs an action when the element crosses a viewport threshold:
+
+```html
+<div live:intersect.once="LoadMore">Load the next page when visible</div>
+<div live:intersect.half="TrackVisible">At least half visible</div>
+<div live:intersect.full="TrackFullyVisible">Entirely visible</div>
+<div live:intersect.leave="PausePreview">Leaving the viewport</div>
+```
+
+| Modifier | Meaning |
+|---|---|
+| `.enter` | Entering the threshold; default |
+| `.leave` | Leaving the threshold, only after having entered |
+| `.once` | Stop observing after the matching event fires once |
+| `.half` | Intersection threshold `0.5` |
+| `.full` | Intersection threshold `1` |
+
+Without `.half`/`.full`, entering means any intersection. Elements need nonzero dimensions. Observers are removed when their elements/components are removed or the page navigates away. This is a general action trigger; [lazy loading](#lazy-loading) remains the way to defer constructing a whole component.
+
+<a name="current-links"></a>
+
+## Current Links (`live:current`)
+
+Apply classes to navigation links matching the current URL. This directive also works **outside** Live components:
+
+```html
+<a href="/posts" live:navigate live:current="font-bold underline">Posts</a>
+<a href="/posts" live:navigate live:current.exact="font-bold">Posts index only</a>
+<a href="/" live:navigate live:current>Home</a>
+```
+
+The default class is `active`. Default matching uses pathname segments: `/posts` matches `/posts/7`, but not `/postscript`. `.exact` requires the same pathname. `/` only matches the root path. Query strings and fragments do not affect matching. Classes are refreshed after Live navigation and history changes; choose classes dedicated to the active state.
+
+<a name="transitions"></a>
+
+## Transitions (`live:transition`)
+
+Animate show/hide or elements entering/leaving a morphed view:
+
+```html
+<section live:show="Open" live:transition>Animated panel</section>
+<p live:show="Saved" live:transition.opacity.300ms>Saved</p>
+```
+
+The default transition is a 150 ms fade and scale. `.opacity` uses fading only, `.in` limits animation to entering, `.out` limits it to leaving, and a duration such as `.300ms` or `.1s` overrides the default. The runtime respects `prefers-reduced-motion`. Use stable keys for repeated items; transitions do not replace identity tracking. This is a built-in animation, not the full Alpine class-based transition API. Avoid two animation systems controlling the same element.
+
+<a name="element-references"></a>
+
+## Element References (`live:ref`)
+
+Name an element for access within its owning component:
+
+```html
+<div x-data>
+    <input live:ref="search" live:model="Search" />
+    <button type="button" x-on:click="$live.$refs.search.focus()">Focus search</button>
+</div>
+```
+
+From plain JavaScript, use `Live.find(componentId).refs.search`. Names are component-local, including teleported elements, and should be unique within that component. Reacquire refs after updates rather than retaining a reference to an element that may have been replaced. A ref is a DOM reference, not serializable server state.
+
+<a name="replacing-dom"></a>
+
+## Replacing DOM (`live:replace`)
+
+`live:replace` discards and recreates an element's children from the new render rather than morphing them individually. `.self` replaces the entire element:
+
+```html
+<div live:replace>
+    <span>@Model.Count</span>
+</div>
+<div live:replace.self>Recreate this element too</div>
+```
+
+Replacement loses client-only element state, focus, and external widget instances in the replaced subtree. It also means newly created elements can run `live:init` again. Use it only when recreation is intentional; prefer `live:ignore` for a widget that must retain its own DOM. Do not combine replacement and ignore directives on the same element.
+
+<a name="sorting"></a>
+
+## Sorting (`live:sort`)
+
+Use a sortable container, stable item IDs, and an action accepting the moved ID (a **string**) and its **zero-based** destination position. Elements with `live:sort:item` must be direct children of the `live:sort` container:
+
+```html
+<ul live:sort="Reorder" aria-label="Task order">
+    @foreach (var task in Model.Tasks)
+    {
+        <li live:key="task-@task.Id" live:sort:item="@task.Id">
+            <button type="button" live:sort:handle aria-label="Move task up or down">↕</button>
+            <span>@task.Title</span>
+        </li>
+    }
+</ul>
+```
+
+```csharp
+public async Task Reorder(string id, int position)
+{
+    // Application-specific: authorize the list and item, validate position,
+    // persist the new order atomically, then render the authoritative order.
+    await SaveTaskOrder(id, position);
+}
+```
+
+`SaveTaskOrder` above is your application's operation, not a framework method. Never trust browser-supplied IDs or positions; check membership, ownership, and bounds before writing. Keep the result ordered consistently when rendering.
+
+Pointer input uses native HTML drag-and-drop. An optional `live:sort:handle` restricts where dragging starts. Keyboard users can focus an item/handle and use ArrowUp/ArrowDown to move it. This is sorting within one container, not cross-list transfer or a touch-specific sortable library; test pointer behavior on your target devices and retain the keyboard controls.
+
+<a name="teleport"></a>
+
+## Teleport
+
+Render markup elsewhere in the document while keeping it owned by the originating Live component:
+
+```html
+<div>
+    <button type="button" live:click="$toggle('Open')">Open details</button>
+    <template live:teleport="body">
+        <section live:show="Open" role="region" aria-label="Details">
+            <p live:text="Title"></p>
+            <button type="button" live:click="$set('Open', false)">Close</button>
+        </section>
+    </template>
+</div>
+```
+
+The target is a CSS selector and must exist. Use `live:teleport` on a `<template>`; its contents appear at the destination, not inside the original component root. Actions, models, refs, and client bindings inside remain associated with the originating component. Removing the template/component or navigating away must remove its teleported content too.
+
+Use stable `live:key` values when conditionally rendering multiple teleport templates. Do not target another component's morph-managed contents unless that destination is protected with `live:ignore`. Prefer a stable destination outside Live roots. Teleport is a DOM-placement feature, not a modal library: dialogs still need accessible labeling, focus management, focus restoration, keyboard dismissal, and background interaction handling. Component-scoped CSS cannot reach content moved outside its physical scope; use explicit global classes for that content.
+
 <a name="alpine"></a>
 
 ## Alpine.js
@@ -773,6 +1094,7 @@ The value is initialized from the component and stays synchronized in both direc
 | `Live.find(id)`, `Live.all()` | Component objects (`data`, `memo`, `commit(calls)`). |
 | `Live.find(id).get(path)`, `.set(path, value)` | Read state including pending edits, or set a value for the next commit. |
 | `Live.find(id).cancelUpload(property)` | Cancel an in-progress upload for that property. |
+| `Live.find(id).refs.name` | Find an element declared with `live:ref="name"`; Alpine can use `$live.$refs.name`. |
 | `Live.navigate(url)` | Navigate to another same-origin page without reloading the runtime. |
 | `Live.init(element)` | Initialize freshly inserted component markup containing signed snapshots. |
 | `Live.hook(name, callback)` | Subscribe to a lifecycle hook; returns an unsubscribe function. |
@@ -799,7 +1121,7 @@ Available hooks are `component.init`, `component.destroy`, `morph.updating`, and
 
 1. The first render runs `Boot` and `Mount`, renders the view, and adds `live:id`, `live:snapshot` (the state and some bookkeeping as JSON), and `live:checksum` (a signature made with the app's [Data Protection keys](encryption.md)) to the root element.
 2. An action sends the snapshot, the checksum, the changed properties, and the calls to `POST /_live/update`, with the CSRF token in the `RequestVerificationToken` header. Independent components committing in the same browser turn are bundled into `POST /_live/batch` (up to 50 per batch).
-3. The server checks the signature, restores the component (models are fetched again), applies the updates with their hooks, runs the actions, renders the view, and returns the HTML, a new snapshot, and the effects (events, redirect).
+3. The server checks the signature, restores the component (models are fetched again), applies the updates with their hooks, runs the actions, renders the view, and returns the HTML, a new snapshot, and the effects (events, redirect, download, and buffered stream frames). Computed caches belong to this restored instance only. Actions using `Stream()` can emit NDJSON frames before the final response; each such component uses its own update request.
 4. live.js patches the DOM with morphdom, keeping the focused input and child components, and fires the events.
 
 A request runs through the normal pipeline, so `Auth`, the database, and every facade work in components. Requests of one component are sent one at a time, in order. Each entry in a batch still verifies its own signature and persistent middleware, and returns its own status; a batch is not a transaction. Because the signature uses the Data Protection keys, every server must share them (see [deployment](deployment.md)).
@@ -820,7 +1142,7 @@ await form.Set(new { Title = "" });
 form.AssertHasErrors("Title");
 ```
 
-See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures (using the sample's built Alpine asset). `live.e2e.js` drives the running sample end to end. All three run with `npm test` in `tests/Browser` (job `browser` in CI).
+See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures (using the sample's built Alpine asset). `live.directives.js` covers the directive reference, scoped CSS boundaries, Teleport/Alpine lifecycle, pointer/keyboard sorting, downloads, and streaming success/error/cancellation. `live.e2e.js` drives the running sample end to end. `live.server-features.e2e.js` exercises computed caching/invalidation, scoped styles, directives, Teleport, real downloads, and incremental streaming against the real `/_live` endpoints (no HTTP mocks). All five run with `npm test` in `tests/Browser` (job `browser` in CI). The sample must run in `Testing` (`APP_ENV=Testing`); the feature fixture at `/_testing/live-features` is not routed in other environments. Use a separate test database/storage, `mail.default=log`, `queue.default=sync`, and pass `BASE_URL` and `SERVER_LOG` to the browser tests. Optional `E2E_SCREENSHOT` saves the feature page screenshot. The server-side `LiveComputedStylesTest` and `LiveEffectsTest` cover computed invalidation/isolation, styles, download validation, signed snapshots, incremental output, and stream failures.
 
 <a name="complete-example"></a>
 

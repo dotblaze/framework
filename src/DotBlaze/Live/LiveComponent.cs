@@ -11,6 +11,13 @@ namespace DotBlaze;
 public abstract class LiveComponent
 {
     internal LiveState State { get; } = new();
+    readonly LiveComputed computed = new();
+
+    /// <summary>Memoize a computed value (including a Task) for this component request, keyed by the calling member.</summary>
+    protected T Computed<T>(Func<T> factory, [System.Runtime.CompilerServices.CallerMemberName] string key = "") => computed.Get(factory, key);
+
+    /// <summary>Invalidate named computations, or all computations when no names are supplied.</summary>
+    protected void ForgetComputed(params string[] names) => computed.Forget(names);
 
     /// <summary>The component's id on the page.</summary>
     public string Id => State.Id;
@@ -20,6 +27,9 @@ public abstract class LiveComponent
 
     /// <summary>The Razor view to render (default "live/{name}").</summary>
     public virtual string View => "live/" + Name;
+
+    /// <summary>CSS scoped to this component instance using native @scope; use :scope to select the root.</summary>
+    public virtual string Styles => "";
 
     // ---- lifecycle hooks (Livewire's) ----
 
@@ -56,6 +66,26 @@ public abstract class LiveComponent
     {
         if (fields.Length == 0) State.Errors.Clear();
         else foreach (var f in fields) State.Errors.Remove(Naming.Normalize(f));
+    }
+
+    /// <summary>Download a small file after this action (up to 10 MiB). Use a regular endpoint for large files.</summary>
+    protected void Download(byte[] content, string name, string contentType = "application/octet-stream")
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.Length > 10 * 1024 * 1024) throw new ArgumentException("Live downloads are limited to 10 MiB. Use a download endpoint for larger files.", nameof(content));
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\']) >= 0 || name.Any(char.IsControl))
+            throw new ArgumentException("A download needs a file name without a path or control characters.", nameof(name));
+        if (!System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(contentType, out _))
+            throw new ArgumentException("Invalid download content type.", nameof(contentType));
+        State.Download = new(name, contentType, Convert.ToBase64String(content));
+    }
+
+    /// <summary>Send an incremental update to live:stream="target". HTML must be trusted; text is the default.</summary>
+    protected Task Stream(string target, string content, bool replace = false, bool html = false)
+    {
+        if (string.IsNullOrWhiteSpace(target)) throw new ArgumentException("A stream target is required.", nameof(target));
+        return (State.Stream ?? throw new InvalidOperationException("Streaming is only available during a Live update."))
+            (new(target, content, replace, html));
     }
 
     // ---- effects ----
@@ -152,6 +182,9 @@ public sealed class OnAttribute(string eventName) : Attribute
     public string Event => eventName;
 }
 
+internal sealed record LiveDownload(string Name, string ContentType, string Content);
+internal sealed record LiveStreamFrame(string Target, string Content, bool Replace, bool Html);
+
 internal sealed record LiveDispatch(string Name, object? Data, string? To);
 
 /// <summary>Per-request bookkeeping of a component (not part of its public state).</summary>
@@ -164,6 +197,9 @@ internal sealed class LiveState
     /// <summary>The page route's persistent middleware and passed Can checks, run again on every update.</summary>
     public System.Text.Json.Nodes.JsonObject? Route { get; set; }
     public List<LiveDispatch> Dispatches { get; } = [];
+    public LiveDownload? Download { get; set; }
+    public Func<LiveStreamFrame, Task>? Stream { get; set; }
+    public List<LiveStreamFrame> Streams { get; } = [];
     public string? Redirect { get; set; }
     public bool SkipRender { get; set; }
     public ITempDataDictionary? TempData { get; set; }
