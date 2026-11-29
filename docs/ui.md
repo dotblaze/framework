@@ -67,13 +67,16 @@ Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attribute
 
 Text and attribute values are HTML-encoded. Slots accept markup, so do not place untrusted strings into raw/unescaped output.
 
-The screenshots below are generated from the actual sample Blade components with the default light theme, not mockups. Run `dotblaze ui install` once before adding components, then rebuild CSS/views after installation.
+The screenshots below are generated from the actual sample Blade components in light and dark themes, not mockups. Each `<picture>` selects the dark image when the browser reports `prefers-color-scheme: dark`, and otherwise uses the light image. No JavaScript is needed. Documentation renderers must preserve `<picture>` / `<source>` for automatic switching; a site-only theme toggle that does not change this media preference will need site-specific integration. Run `dotblaze ui install` once before adding components, then rebuild CSS/views after installation.
 
 <a name="avatar"></a>
 
 ### Avatar
 
-![Avatar: initials in three sizes](images/ui/avatar.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/avatar-dark.png">
+  <img src="images/ui/avatar.png" alt="Avatar: initials in three sizes">
+</picture>
 
 ```sh
 dotblaze ui add avatar
@@ -91,7 +94,10 @@ For a photo, pass `src="/images/profile.jpg"` and appropriate `alt` text. Initia
 
 ### Button
 
-![Button variants: primary, secondary, danger, and disabled](images/ui/button.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/button-dark.png">
+  <img src="images/ui/button.png" alt="Button variants: primary, secondary, danger, and disabled">
+</picture>
 
 ```sh
 dotblaze ui add button
@@ -110,7 +116,10 @@ Buttons default to `type="button"`; use `type="submit"` inside a form. See [Live
 
 ### Field
 
-![Field with an associated label, description, and validation error](images/ui/field.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/field-dark.png">
+  <img src="images/ui/field.png" alt="Field with an associated label, description, and validation error">
+</picture>
 
 ```sh
 dotblaze ui add field
@@ -133,7 +142,10 @@ The field is a wrapper, not an input. Install the control used in its slot separ
 
 ### Input
 
-![Email input with an associated label and placeholder](images/ui/input.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/input-dark.png">
+  <img src="images/ui/input.png" alt="Email input with an associated label and placeholder">
+</picture>
 
 ```sh
 dotblaze ui add input
@@ -150,7 +162,10 @@ Use a visible label, not only a placeholder. Native attributes such as `required
 
 ### Textarea
 
-![Textarea containing an example biography](images/ui/textarea.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/textarea-dark.png">
+  <img src="images/ui/textarea.png" alt="Textarea containing an example biography">
+</picture>
 
 ```sh
 dotblaze ui add textarea
@@ -168,7 +183,10 @@ Initial content belongs in the slot, not a `value` attribute. For Live, add `liv
 
 ### Select
 
-![Native select showing the Public visibility option](images/ui/select.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/select-dark.png">
+  <img src="images/ui/select.png" alt="Native select showing the Public visibility option">
+</picture>
 
 ```sh
 dotblaze ui add select
@@ -188,7 +206,10 @@ This is a native select, not a JavaScript dropdown. The closed control is pictur
 
 ### Checkbox
 
-![Checkboxes showing checked, unchecked, and disabled states](images/ui/checkbox.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/checkbox-dark.png">
+  <img src="images/ui/checkbox.png" alt="Checkboxes showing checked, unchecked, and disabled states">
+</picture>
 
 ```sh
 dotblaze ui add checkbox
@@ -216,7 +237,7 @@ npx playwright install chromium
 cd ../..
 ```
 
-Then regenerate all seven images:
+Then regenerate all fourteen images (seven components × two themes):
 
 ```sh
 npm --prefix tests/Browser run screenshots:ui
@@ -224,7 +245,7 @@ npm --prefix tests/Browser run screenshots:ui
 
 The [script](../tests/Browser/ui.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on an available loopback port, and captures each `[data-ui-preview]` section from `/ui`. It stops the server in cleanup. It does not migrate or write the application's normal database/storage. Temporary run files and logs remain under the printed system-temp path for troubleshooting.
 
-Images are written to `docs/images/ui/<component>.png`, overwriting previously generated images. The viewport, light theme, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser/font differences between operating systems may still affect pixels. The script checks that the expected components rendered, UI CSS loaded, and no browser errors occurred.
+Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser/font differences between operating systems may still affect pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all seven selected images switch dark → light → dark without a page reload.
 
 To reuse an already running SampleApp, set `BASE_URL` to its origin before running the command. In this mode the script does **not** build, migrate, or stop that server; ensure its assets are current. When updating a component, regenerate and review its screenshot alongside the documentation changes.
 

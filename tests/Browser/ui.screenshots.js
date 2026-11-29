@@ -64,20 +64,48 @@ async function availablePort() {
     assert.equal(response.status(), 200);
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator('[data-ui-preview]').count(), components.length);
-    assert.equal(await page.locator('[data-ui-preview=button] .ui-button-primary').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(67, 56, 202)', 'Build the sample UI CSS before taking screenshots');
-    for (const name of components) {
-      const card = page.locator(`[data-ui-preview="${name}"]`);
-      await card.scrollIntoViewIfNeeded();
-      await page.mouse.move(0, 0);
-      await card.evaluate(async el => {
-        await Promise.all([...el.querySelectorAll('img')].map(img => img.decode()));
-        if ([...el.querySelectorAll('*')].some(node => node.tagName.toLowerCase().startsWith('x-')))
-          throw new Error('An unrendered component tag was found');
-      });
-      fs.mkdirSync(output, { recursive: true });
-      await card.screenshot({ path: path.join(output, `${name}.png`), animations: 'disabled', caret: 'hide' });
-      console.log(`Saved docs/images/ui/${name}.png`);
+    fs.mkdirSync(output, { recursive: true });
+    for (const mode of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: mode });
+      await page.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), mode);
+      assert.equal(await page.locator('[data-ui-preview=button] .ui-button-primary').first().evaluate(el => getComputedStyle(el).backgroundColor),
+        mode === 'dark' ? 'rgb(165, 180, 252)' : 'rgb(67, 56, 202)', 'Build the sample UI CSS before taking screenshots');
+      for (const name of components) {
+        const card = page.locator(`[data-ui-preview="${name}"]`);
+        await card.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), mode === 'dark' ? 'rgb(17, 24, 39)' : 'rgb(255, 255, 255)');
+        await card.evaluate(async el => {
+          await Promise.all([...el.querySelectorAll('img')].map(img => img.decode()));
+          if ([...el.querySelectorAll('*')].some(node => node.tagName.toLowerCase().startsWith('x-')))
+            throw new Error('An unrendered component tag was found');
+        });
+        // Keep existing light image URLs as the Markdown fallback.
+        const filename = `${name}${mode === 'dark' ? '-dark' : ''}.png`;
+        await card.screenshot({ path: path.join(output, filename), animations: 'disabled', caret: 'hide' });
+        console.log(`Saved docs/images/ui/${filename}`);
+      }
     }
+    // Exercise the actual documentation markup, including switching themes without reloading.
+    const docs = fs.readFileSync(path.join(root, 'docs/ui.md'), 'utf8');
+    const pictures = docs.match(/<picture>[\s\S]*?<\/picture>/g) ?? [];
+    assert.equal(pictures.length, components.length);
+    await page.route('https://ui-docs.test/**', route => {
+      const filename = path.basename(new URL(route.request().url()).pathname);
+      const allowed = components.flatMap(name => [`${name}.png`, `${name}-dark.png`]);
+      return allowed.includes(filename)
+        ? route.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(output, filename)) })
+        : route.abort();
+    });
+    await page.setContent('<base href="https://ui-docs.test/">' + pictures.join('\n'));
+    for (const mode of ['dark', 'light', 'dark']) {
+      await page.emulateMedia({ colorScheme: mode });
+      await page.waitForFunction(({ names, mode }) => names.every(name => {
+        const image = [...document.images].find(img => img.getAttribute('src') === `images/ui/${name}.png`);
+        return image?.complete && image.naturalWidth > 0 && image.currentSrc.endsWith(`/ui/${name}${mode === 'dark' ? '-dark' : ''}.png`);
+      }), { names: components, mode });
+    }
+    console.log('Verified all documentation pictures switch between dark and light without a reload');
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
