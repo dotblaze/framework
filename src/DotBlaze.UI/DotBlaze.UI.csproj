@@ -9,6 +9,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <EmbeddedResource Include="assets/ui.css" LogicalName="DotBlaze.UI.assets.ui.css" />
+    <EmbeddedResource Include="assets/ui-combobox.js" LogicalName="DotBlaze.UI.assets.ui-combobox.js" />
     <EmbeddedResource Include="components/*.blade.html" LogicalName="DotBlaze.UI.components.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

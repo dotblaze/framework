@@ -6,14 +6,16 @@
         throw new InvalidOperationException("<x-ui.field> needs 'for' (the control id) and 'label'.");
     var description = Model.Attributes.Get("description");
     var error = Model.Attributes.Get("error");
+    // `class` styles the wrapper; label-class, description-class, and error-class are appended to those parts.
+    string Classes(string kit, string part) => string.Join(" ", new[] { kit, Model.Attributes.Get(part) }.Where(c => !string.IsNullOrWhiteSpace(c)));
 @endcsharp
-<div attributes="{{ Model.Attributes.Except("for", "label", "description", "error").Merge(new { @class = "ui-field" }) }}">
-    <label for="{{ control }}" class="ui-label">{{ label }}</label>
+<div attributes="{{ Model.Attributes.Except("for", "label", "description", "error", "label-class", "description-class", "error-class").Merge(new { @class = "ui-field" }) }}">
+    <label for="{{ control }}" class="{{ Classes("ui-label", "label-class") }}">{{ label }}</label>
     @if (!string.IsNullOrEmpty(description))
-        <p id="{{ control }}-description" class="ui-description">{{ description }}</p>
+        <p id="{{ control }}-description" class="{{ Classes("ui-description", "description-class") }}">{{ description }}</p>
     @endif
     {{ Model.Slot }}
     @if (!string.IsNullOrEmpty(error))
-        <p id="{{ control }}-error" class="ui-error" role="alert">{{ error }}</p>
+        <p id="{{ control }}-error" class="{{ Classes("ui-error", "error-class") }}" role="alert">{{ error }}</p>
     @endif
 </div>

@@ -45,7 +45,7 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
                 if (content != existing) await Save(css, content);
                 Info("UI CSS installed. Run npm run build with your existing CSS build setup.");
                 Line("Views need @using DotBlaze and @addTagHelper *, DotBlaze. Interactive components use Live.Scripts() in your layout.");
-                Line("No additional JavaScript or icon package is required by this catalog. Existing files and theme overrides are preserved.");
+                Line("No icon package is required. Only the combobox ships a small script (added with it); other components need no JavaScript. Existing files and theme overrides are preserved.");
                 return 0;
             }
             if (action == "add" && name is not null)
@@ -55,7 +55,10 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
                 var css = Destination("resources/css/app.css");
                 if (!File.Exists(Destination("resources/css/ui.css")) || !File.Exists(css) || !HasImport(await File.ReadAllTextAsync(css, Stopping)))
                 { Error("Run dotblaze ui component install before adding components."); return 1; }
-                return await Call($"vendor:publish --package=DotBlaze.UI --tag=ui-{name}");
+                var published = await Call($"vendor:publish --package=DotBlaze.UI --tag=ui-{name}");
+                if (published == 0 && name == "combobox")
+                    Line($"Load the combobox script in your layout after Live.Scripts(): <script defer src=\"~/{UiProvider.ComboboxScript["wwwroot/".Length..]}\" asp-append-version=\"true\"></script>");
+                return published;
             }
             Error("Usage: dotblaze ui component [install|list|add <name>]");
             return 1;

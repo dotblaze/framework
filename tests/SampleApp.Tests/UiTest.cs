@@ -16,7 +16,12 @@ public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
         Assert.Contains("class=\"ui-field custom-field\"", html);
         Assert.Contains("for=\"test-name\"", html);
         Assert.Contains("id=\"test-name-description\"", html);
-        Assert.Contains("id=\"test-name-error\" class=\"ui-error\" role=\"alert\">&lt;bad&gt;", html);
+        Assert.Contains("id=\"test-name-error\" class=\"ui-error custom-error\" role=\"alert\">&lt;bad&gt;", html);
+        Assert.Contains("<label for=\"test-name\" class=\"ui-label custom-label\">", html);
+        Assert.Contains("id=\"test-name-description\" class=\"ui-description custom-description\"", html);
+        Assert.DoesNotContain("label-class=", html);
+        Assert.DoesNotContain("description-class=", html);
+        Assert.DoesNotContain("error-class=", html);
         Assert.Contains("class=\"ui-control custom-input\"", html);
         Assert.Contains("value=\"&lt;unsafe&gt;\"", html);
         Assert.Contains("live:model.blur=\"Name\"", html);
@@ -28,9 +33,24 @@ public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
         Assert.Contains("live:click=\"Save\"", html);
         Assert.Contains("live:loading.remove", html);
         Assert.Contains("role=\"status\">Saving</span>", html);
+        Assert.Contains("class=\"ui-button ui-button-ghost ui-button-sm\"", html);
         Assert.DoesNotContain("variant=", html);
+        Assert.DoesNotContain("size=", html);
         Assert.DoesNotContain(" loading=", Regex.Match(html, "<button[^>]*id=\"test-button\"[^>]*>").Value);
-        foreach (var id in new[] { "test-name", "test-check", "test-button" })
+        var wrapper = Regex.Match(html, "<div class=\"ui-combobox[^>]*>").Value;
+        Assert.StartsWith("<div class=\"ui-combobox max-w-sm\" data-ui-combobox data-placeholder=\"Search tags\" data-empty=\"Nothing found\"", wrapper);
+        Assert.Contains("data-control-class=\"rounded-2xl\" data-listbox-class=\"shadow-xl\"", wrapper);
+        Assert.Contains("data-option-class=\"py-3\" data-chip-class=\"rounded-full\" live:ignore.self>", wrapper);
+        Assert.Contains("<div class=\"ui-combobox-ui\" live:ignore></div>", html);
+        var combo = Regex.Match(html, "<select[^>]*id=\"test-combo\"[^>]*>").Value;
+        Assert.Contains("class=\"ui-control rounded-2xl\"", combo);
+        Assert.DoesNotContain("max-w-sm", combo);
+        Assert.DoesNotContain("-class=", combo);
+        Assert.Contains(" multiple", combo);
+        Assert.Contains("live:model=\"Tags\"", combo);
+        Assert.DoesNotContain("placeholder=", combo);
+        Assert.DoesNotContain("empty=", combo);
+        foreach (var id in new[] { "test-name", "test-check", "test-button", "test-combo" })
         {
             var tag = Regex.Match(html, $"<[^>]+id=\"{id}\"[^>]*>").Value;
             Assert.NotEmpty(tag);
@@ -59,18 +79,23 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("aria-invalid=\"true\"", live.Html);
         Assert.Equal("", (string?)live.Data["Status"]);
 
-        Assert.Equal(HttpStatusCode.OK, (await live.Set(new { DisplayName = "<Ada>", Bio = "<hello>", Visibility = "public", Updates = true }, ("Save", []))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new { DisplayName = "<Ada>", Bio = "<hello>", Visibility = "public", Languages = new[] { "id", "jv" }, Updates = true }, ("Save", []))).StatusCode);
         Assert.Equal("<Ada>", (string?)live.Data["DisplayName"]);
         Assert.Equal("<hello>", (string?)live.Data["Bio"]);
         Assert.Equal("public", (string?)live.Data["Visibility"]);
         Assert.True((bool)live.Data["Updates"]!);
+        Assert.Equal(["id", "jv"], live.Data["Languages"]!.AsArray().Select(value => (string?)value));
+        Assert.Contains("<option value=\"jv\" selected=\"selected\">Javanese</option>", live.Html);
         Assert.Contains("Validated.", (string?)live.Data["Status"]);
         Assert.DoesNotContain("id=\"ui-name-error\"", live.Html);
         Assert.Contains("&lt;Ada&gt;", live.Html);
         Assert.DoesNotContain("<hello>", live.Html);
 
-        await live.Set(new { Visibility = "forged", Updates = false }, ("Save", []));
+        await live.Set(new { Visibility = "forged", Languages = new[] { "id", "xx" }, Updates = false }, ("Save", []));
         Assert.Contains("Choose private or public.", live.Html);
+        Assert.Contains("Choose languages from the list.", live.Html);
+        await live.Set(new { Visibility = "public", Languages = Array.Empty<string>() }, ("Save", []));
+        Assert.Contains("Choose at least one language.", live.Html);
         Assert.Equal("", (string?)live.Data["Status"]);
         Assert.False((bool)live.Data["Updates"]!);
     }
