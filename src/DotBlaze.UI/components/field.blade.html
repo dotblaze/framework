@@ -1,0 +1,19 @@
+@model Component
+@csharp
+    var control = Model.Attributes.Get("for");
+    var label = Model.Attributes.Get("label");
+    if (string.IsNullOrWhiteSpace(control) || string.IsNullOrWhiteSpace(label))
+        throw new InvalidOperationException("<x-ui.field> needs 'for' (the control id) and 'label'.");
+    var description = Model.Attributes.Get("description");
+    var error = Model.Attributes.Get("error");
+@endcsharp
+<div attributes="{{ Model.Attributes.Except("for", "label", "description", "error").Merge(new { @class = "ui-field" }) }}">
+    <label for="{{ control }}" class="ui-label">{{ label }}</label>
+    @if (!string.IsNullOrEmpty(description))
+        <p id="{{ control }}-description" class="ui-description">{{ description }}</p>
+    @endif
+    {{ Model.Slot }}
+    @if (!string.IsNullOrEmpty(error))
+        <p id="{{ control }}-error" class="ui-error" role="alert">{{ error }}</p>
+    @endif
+</div>

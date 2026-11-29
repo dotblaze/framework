@@ -24,6 +24,7 @@
     - [Views](/docs/{{version}}/views)
     - [Blade Templates](/docs/{{version}}/blade)
     - [Live Components](/docs/{{version}}/live)
+    - [UI Form Kit](/docs/{{version}}/ui)
     - [URL Generation](/docs/{{version}}/urls)
     - [Session](/docs/{{version}}/session)
     - [Cookies](/docs/{{version}}/cookies)

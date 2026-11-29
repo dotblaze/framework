@@ -14,6 +14,7 @@
         <div class="mx-auto flex max-w-3xl items-center justify-between p-4">
             <a href="{{ Route("home") }}" class="font-bold">{{ Config.Get<string>("app.name") }}</a>
             <div class="flex items-center gap-4 text-sm">
+                <a href="{{ Route("ui") }}">UI kit</a>
                 @auth
                     {{-- RouteIs marks the link of the current section; "posts.*" covers index, create, show and edit. --}}
                     <a href="{{ Route("posts.index") }}" @class(("font-semibold text-blue-700", RouteIs("posts.*")))>@lang('Posts')</a>

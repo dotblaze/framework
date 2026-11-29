@@ -1,0 +1,13 @@
+@model Component
+@csharp
+    var src = Model.Attributes.Get("src");
+    var alt = Model.Attributes.Get("alt", "");
+    var initials = Model.Attributes.Get("initials", "?");
+@endcsharp
+@if (!string.IsNullOrWhiteSpace(src))
+    <img attributes="{{ Model.Attributes.Except("initials").Merge(new { @class = "ui-avatar", alt, loading = "lazy" }) }}" />
+@else
+    <span attributes="{{ Model.Attributes.Except("src", "alt", "initials").Merge(new { @class = "ui-avatar" }) }}"
+          role="{{ string.IsNullOrEmpty(alt) ? null : "img" }}" aria-label="{{ string.IsNullOrEmpty(alt) ? null : alt }}"
+          aria-hidden="{{ string.IsNullOrEmpty(alt) ? "true" : null }}">{{ initials }}</span>
+@endif

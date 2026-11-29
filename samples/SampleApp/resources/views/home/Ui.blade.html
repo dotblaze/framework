@@ -1,0 +1,61 @@
+@extends('layouts.app')
+@section('title', 'UI form kit')
+@section('content')
+    <h1 class="mb-2 text-3xl font-bold">UI form kit</h1>
+    <p class="mb-8 text-gray-600">Native form controls, reusable Blade components, and Live validation. No data is saved.</p>
+    <noscript>This interactive demo requires JavaScript. The form-kit controls also work in ordinary HTML forms.</noscript>
+    <live:ui-form />
+
+    <h2 class="mt-12 mb-6 text-2xl font-bold">Component catalog</h2>
+    <div class="grid gap-6">
+        <section data-ui-preview="avatar" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Avatar</h3>
+            <div class="flex items-center gap-4">
+                <x-ui.avatar initials="AB" alt="Alex Brown" />
+                <x-ui.avatar initials="CD" alt="Casey Davis" style="--ui-avatar-size: 3.5rem" />
+                <x-ui.avatar initials="EF" alt="Ellis Ford" style="--ui-avatar-size: 4.5rem" />
+            </div>
+        </section>
+        <section data-ui-preview="button" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Button</h3>
+            <div class="flex flex-wrap gap-3">
+                <x-ui.button>Save changes</x-ui.button>
+                <x-ui.button variant="secondary">Cancel</x-ui.button>
+                <x-ui.button variant="danger">Delete</x-ui.button>
+                <x-ui.button disabled>Disabled</x-ui.button>
+            </div>
+        </section>
+        <section data-ui-preview="field" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Field</h3>
+            <x-ui.field for="catalog-name" label="Display name" description="Visible on your public profile." error="Please enter your name.">
+                <x-ui.input id="catalog-name" placeholder="Your name" aria-invalid="true" aria-describedby="catalog-name-description catalog-name-error" />
+            </x-ui.field>
+        </section>
+        <section data-ui-preview="input" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Input</h3>
+            <label for="catalog-email" class="mb-2 block font-medium">Email address</label>
+            <x-ui.input id="catalog-email" type="email" placeholder="you@example.com" />
+        </section>
+        <section data-ui-preview="textarea" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Textarea</h3>
+            <label for="catalog-bio" class="mb-2 block font-medium">Biography</label>
+            <x-ui.textarea id="catalog-bio" rows="3" placeholder="Tell us a little about yourself.">I enjoy building useful things.</x-ui.textarea>
+        </section>
+        <section data-ui-preview="select" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Select</h3>
+            <label for="catalog-visibility" class="mb-2 block font-medium">Profile visibility</label>
+            <x-ui.select id="catalog-visibility">
+                <option value="public">Public — visible to everyone</option>
+                <option value="private">Private — only you</option>
+            </x-ui.select>
+        </section>
+        <section data-ui-preview="checkbox" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Checkbox</h3>
+            <div class="grid gap-4">
+                <label class="flex items-center gap-3"><x-ui.checkbox checked /> Email notifications</label>
+                <label class="flex items-center gap-3"><x-ui.checkbox /> Product updates</label>
+                <label class="flex items-center gap-3"><x-ui.checkbox disabled /> Unavailable option</label>
+            </div>
+        </section>
+    </div>
+@endsection

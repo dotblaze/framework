@@ -1,0 +1,29 @@
+@model UiForm
+<form id="ui-form" live:submit="Save" class="space-y-5" novalidate>
+    <x-ui.field for="ui-name" label="Name" description="The name shown on your profile." error="{{ Model.Error("DisplayName") }}">
+        <x-ui.input id="ui-name" name="DisplayName" live:model.blur="DisplayName" value="{{ Model.DisplayName }}" required maxlength="80"
+                    aria-invalid="{{ Model.Error("DisplayName") is null ? "false" : "true" }}"
+                    aria-describedby="{{ Model.Error("DisplayName") is null ? "ui-name-description" : "ui-name-description ui-name-error" }}" />
+    </x-ui.field>
+    <x-ui.field for="ui-bio" label="Bio" error="{{ Model.Error("Bio") }}">
+        <x-ui.textarea id="ui-bio" name="Bio" live:model="Bio" maxlength="500"
+                       aria-invalid="{{ Model.Error("Bio") is null ? "false" : "true" }}"
+                       aria-describedby="{{ Model.Error("Bio") is null ? null : "ui-bio-error" }}">{{ Model.Bio }}</x-ui.textarea>
+    </x-ui.field>
+    <x-ui.field for="ui-visibility" label="Visibility" error="{{ Model.Error("Visibility") }}">
+        <x-ui.select id="ui-visibility" name="Visibility" live:model="Visibility"
+                     aria-invalid="{{ Model.Error("Visibility") is null ? "false" : "true" }}"
+                     aria-describedby="{{ Model.Error("Visibility") is null ? null : "ui-visibility-error" }}">
+            <option value="private" selected="{{ Model.Visibility == "private" }}">Private</option>
+            <option value="public" selected="{{ Model.Visibility == "public" }}">Public</option>
+        </x-ui.select>
+    </x-ui.field>
+    <x-ui.field for="ui-updates" label="Receive product updates">
+        <x-ui.checkbox id="ui-updates" name="Updates" live:model="Updates" checked="{{ Model.Updates }}" />
+    </x-ui.field>
+    <div class="flex flex-wrap gap-3">
+        <x-ui.button id="ui-save" type="submit" loading="Validating…" live:target="Save">Validate profile</x-ui.button>
+        <x-ui.button id="ui-disabled" variant="secondary" disabled>Disabled</x-ui.button>
+    </div>
+    <p id="ui-status" role="status">{{ Model.Status }}</p>
+</form>

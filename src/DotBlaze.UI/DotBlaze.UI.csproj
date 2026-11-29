@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Optional UI component catalog for DotBlaze: install assets and copy editable Blade components into your app.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <EmbeddedResource Include="assets/ui.css" LogicalName="DotBlaze.UI.assets.ui.css" />
+    <EmbeddedResource Include="components/*.blade.html" LogicalName="DotBlaze.UI.components.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

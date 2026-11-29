@@ -1,20 +1,20 @@
 @model PostForm
 <form method="post" action="{{ Route('posts.store') }}" live:submit="Save" class="space-y-4">
     @csrf
-    <label class="block">
-        <span class="text-sm font-medium">Title</span>
-        <input type="text" name="Title" live:model.blur="Title" value="{{ Model.Title == "" ? Old("Title") : Model.Title }}" class="mt-1 w-full rounded border p-2" />
-        @if ((Model.Error("Title") ?? Error("Title")) is string titleError)
-            <span class="mt-1 block text-sm text-red-600">{{ titleError }}</span>
-        @endif
-    </label>
-    <label class="block">
-        <span class="text-sm font-medium">Body</span>
-        <textarea name="Body" rows="8" live:model.blur="Body" class="mt-1 w-full rounded border p-2">{{ Model.Body == "" ? Old("Body") : Model.Body }}</textarea>
-        @if ((Model.Error("Body") ?? Error("Body")) is string bodyError)
-            <span class="mt-1 block text-sm text-red-600">{{ bodyError }}</span>
-        @endif
-    </label>
+    @csharp
+        var titleError = Model.Error("Title") ?? Error("Title");
+        var bodyError = Model.Error("Body") ?? Error("Body");
+    @endcsharp
+    <x-ui.field for="post-title" label="Title" error="{{ titleError }}">
+        <x-ui.input id="post-title" name="Title" live:model.blur="Title" value="{{ Model.Title == "" ? Old("Title") : Model.Title }}"
+                    aria-invalid="{{ titleError is null ? "false" : "true" }}"
+                    aria-describedby="{{ titleError is null ? null : "post-title-error" }}" />
+    </x-ui.field>
+    <x-ui.field for="post-body" label="Body" error="{{ bodyError }}">
+        <x-ui.textarea id="post-body" name="Body" rows="8" live:model.blur="Body"
+                       aria-invalid="{{ bodyError is null ? "false" : "true" }}"
+                       aria-describedby="{{ bodyError is null ? null : "post-body-error" }}">{{ Model.Body == "" ? Old("Body") : Model.Body }}</x-ui.textarea>
+    </x-ui.field>
     <div class="block">
         <span class="text-sm font-medium">Cover image (optional)</span>
         <input type="file" accept="image/*" live:model="Cover" class="mt-1 block text-sm" />
@@ -27,8 +27,5 @@
             <span class="mt-1 block text-sm text-red-600">{{ coverError }}</span>
         @endif
     </div>
-    <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">
-        <span live:loading.remove live:target="Save">Save</span>
-        <span live:loading live:target="Save">Saving&hellip;</span>
-    </button>
+    <x-ui.button type="submit" loading="Saving…" live:target="Save">Save</x-ui.button>
 </form>

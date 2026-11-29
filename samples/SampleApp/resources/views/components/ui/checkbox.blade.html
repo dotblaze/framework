@@ -1,0 +1,2 @@
+@model Component
+<input type="checkbox" attributes="{{ Model.Attributes.Except("type").Merge(new { @class = "ui-checkbox" }) }}" />

@@ -1,0 +1,75 @@
+// Run against SampleApp: native controls and real Live responses, with a gated request to observe loading.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(base + '/ui');
+    await page.waitForFunction(() => window.Live?.all().length > 0);
+    assert.equal(await page.locator('x-ui\\:input, x-ui\\:button').count(), 0);
+    assert.equal(await page.locator('#ui-updates').isChecked(), false);
+    assert.equal(await page.getByLabel('Name', { exact: true }).getAttribute('id'), 'ui-name');
+    assert.equal(await page.locator('#ui-name').getAttribute('aria-describedby'), 'ui-name-description');
+    assert.equal(await page.locator('#ui-disabled').isDisabled(), true);
+    assert.equal(await page.locator('#ui-save').isDisabled(), false);
+    await page.click('#ui-save');
+    await page.waitForSelector('#ui-name-error');
+    assert.equal(await page.locator('#ui-name').getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator('#ui-name').getAttribute('aria-describedby'), 'ui-name-description ui-name-error');
+
+    await page.fill('#ui-name', 'Ada');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => !document.querySelector('#ui-name-error'));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'ui-bio');
+    await page.fill('#ui-bio', 'A short biography');
+    await page.selectOption('#ui-visibility', 'public');
+    await page.focus('#ui-updates');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'ui-save');
+
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/_live/**', async route => { await gate; await route.continue(); });
+    try {
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelector('#ui-save').disabled);
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#ui-save [role=status]')).display !== 'none').catch(async error => {
+        console.error(await page.locator('#ui-save').evaluate(el => el.outerHTML));
+        throw error;
+      });
+      assert.equal(await page.locator('#ui-save [role=status]').textContent(), 'Validating…');
+    } finally { release(); }
+    await page.waitForFunction(() => document.querySelector('#ui-status').textContent.includes('Validated.'));
+    assert.equal(await page.locator('#ui-save').isDisabled(), false);
+    assert.equal(await page.locator('#ui-disabled').isDisabled(), true);
+    assert.equal(await page.locator('#ui-save [role=status]').isVisible(), false);
+    // Native disabled submit buttons can lose focus; text-input focus across a morph is checked above.
+    assert.equal(await page.locator('#ui-name').inputValue(), 'Ada');
+    assert.equal(await page.locator('#ui-bio').inputValue(), 'A short biography');
+    assert.equal(await page.locator('#ui-visibility').inputValue(), 'public');
+    assert.equal(await page.locator('#ui-updates').isChecked(), true);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).backgroundColor), 'rgb(67, 56, 202)');
+    await page.uncheck('#ui-updates');
+    const response = page.waitForResponse(r => r.url().includes('/_live/') && r.request().method() === 'POST');
+    await page.click('#ui-save');
+    await response;
+    await page.waitForFunction(() => !document.querySelector('#ui-save').disabled);
+    assert.equal(await page.locator('#ui-updates').isChecked(), false);
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).backgroundColor), 'rgb(165, 180, 252)');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).color), 'rgb(17, 24, 39)');
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--color-accent', '#7e22ce');
+      document.documentElement.style.setProperty('--color-accent-foreground', '#ffffff');
+    });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).backgroundColor), 'rgb(126, 34, 206)');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#ui-save')).color), 'rgb(255, 255, 255)');
+    assert.deepEqual(errors, []);
+    console.log('✔ UI kit: labels, validation, keyboard/focus, native controls, loading, disabled state, CSS and Live round trip');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -16,6 +16,7 @@
     <Project Path="src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />
     <Project Path="src/DotBlaze.Testing/DotBlaze.Testing.csproj" />
     <Project Path="src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
+    <Project Path="src/DotBlaze.UI/DotBlaze.UI.csproj" />
     <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
   <Folder Name="/templates/">

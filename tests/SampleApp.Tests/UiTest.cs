@@ -1,0 +1,77 @@
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace SampleApp.Tests;
+
+[Collection("app")]
+public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Components_forward_attributes_slots_and_conditional_booleans(bool enabled)
+    {
+        var html = await app.Render("blade-test/ui", enabled);
+        Assert.DoesNotContain("<x-", html);
+        Assert.Contains("class=\"ui-field custom-field\"", html);
+        Assert.Contains("for=\"test-name\"", html);
+        Assert.Contains("id=\"test-name-description\"", html);
+        Assert.Contains("id=\"test-name-error\" class=\"ui-error\" role=\"alert\">&lt;bad&gt;", html);
+        Assert.Contains("class=\"ui-control custom-input\"", html);
+        Assert.Contains("value=\"&lt;unsafe&gt;\"", html);
+        Assert.Contains("live:model.blur=\"Name\"", html);
+        Assert.Contains("aria-describedby=\"test-name-description test-name-error\"", html);
+        Assert.Contains("rows=\"7\"", html);
+        Assert.Contains(">&lt;unsafe&gt;</textarea>", html);
+        Assert.Contains("<option value=\"one\">One</option>", html);
+        Assert.Contains("class=\"ui-button ui-button-danger custom-button\"", html);
+        Assert.Contains("live:click=\"Save\"", html);
+        Assert.Contains("live:loading.remove", html);
+        Assert.Contains("role=\"status\">Saving</span>", html);
+        Assert.DoesNotContain("variant=", html);
+        Assert.DoesNotContain(" loading=", Regex.Match(html, "<button[^>]*id=\"test-button\"[^>]*>").Value);
+        foreach (var id in new[] { "test-name", "test-check", "test-button" })
+        {
+            var tag = Regex.Match(html, $"<[^>]+id=\"{id}\"[^>]*>").Value;
+            Assert.NotEmpty(tag);
+            Assert.Equal(enabled, tag.Contains(" disabled"));
+            if (id == "test-check") Assert.Equal(enabled, tag.Contains(" checked"));
+        }
+        Assert.Contains("id=\"test-minimized\" disabled", html);
+        Assert.Contains("type=\"button\"", html);
+        Assert.Contains("&lt;AB&gt;", html);
+        Assert.Contains("aria-label=\"Profile\"", html);
+        Assert.Contains("alt=\"Profile photo\"", html);
+        Assert.Contains("src=\"/photo.jpg\"", html);
+        Assert.DoesNotContain("initials=", html);
+    }
+}
+
+[Collection("app")]
+public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task Demo_validates_and_round_trips_every_control_without_persistence()
+    {
+        var live = await LiveDriver.Find(app.Browser(), "/ui", "ui-form");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("Save")).StatusCode);
+        Assert.Contains("id=\"ui-name-error\"", live.Html);
+        Assert.Contains("aria-invalid=\"true\"", live.Html);
+        Assert.Equal("", (string?)live.Data["Status"]);
+
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new { DisplayName = "<Ada>", Bio = "<hello>", Visibility = "public", Updates = true }, ("Save", []))).StatusCode);
+        Assert.Equal("<Ada>", (string?)live.Data["DisplayName"]);
+        Assert.Equal("<hello>", (string?)live.Data["Bio"]);
+        Assert.Equal("public", (string?)live.Data["Visibility"]);
+        Assert.True((bool)live.Data["Updates"]!);
+        Assert.Contains("Validated.", (string?)live.Data["Status"]);
+        Assert.DoesNotContain("id=\"ui-name-error\"", live.Html);
+        Assert.Contains("&lt;Ada&gt;", live.Html);
+        Assert.DoesNotContain("<hello>", live.Html);
+
+        await live.Set(new { Visibility = "forged", Updates = false }, ("Save", []));
+        Assert.Contains("Choose private or public.", live.Html);
+        Assert.Equal("", (string?)live.Data["Status"]);
+        Assert.False((bool)live.Data["Updates"]!);
+    }
+}

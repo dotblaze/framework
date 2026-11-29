@@ -8,6 +8,7 @@ public static class Web
     public static void Map()
     {
         Route.Get<HomeController>("/", c => c.Index).Name("home");
+        Route.Get<HomeController>("/ui", c => c.Ui).Name("ui");
         if (Config.Get<string>("app.env") == "Testing")
             Route.Get<HomeController>("/_testing/live-features", c => c.LiveFeatures);
 

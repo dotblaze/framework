@@ -123,6 +123,7 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
         var slots = new Dictionary<string, IHtmlContent>(StringComparer.Ordinal);
         context.Items[SlotsKey] = slots;
         var content = await output.GetChildContentAsync();
+        KeepConditionalAttributes(output);
         var attributes = new ComponentAttributes(output.Attributes.Select(a => KeyValuePair.Create(a.Name, Value(a))));
 
         ((IViewContextAware)html).Contextualize(ViewContext);

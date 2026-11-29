@@ -1,0 +1,11 @@
+@model bool
+<x-ui.field for="test-name" label="Name" description="Public name" error="<bad>" class="custom-field">
+    <x-ui.input id="test-name" name="Name" class="custom-input" value="<unsafe>" live:model.blur="Name" aria-invalid="true" aria-describedby="test-name-description test-name-error" disabled="{{ Model }}" />
+</x-ui.field>
+<x-ui.textarea id="test-bio" rows="7" live:model="Bio">{{ "<unsafe>" }}</x-ui.textarea>
+<x-ui.select id="test-select" live:model="Choice"><option value="one">One</option></x-ui.select>
+<x-ui.checkbox id="test-check" checked="{{ Model }}" disabled="{{ Model }}" live:model="Enabled" />
+<x-ui.button id="test-button" variant="danger" loading="Saving" live:click="Save" live:target="Save" disabled="{{ Model }}" class="custom-button">Save</x-ui.button>
+<x-ui.button id="test-minimized" disabled>Disabled</x-ui.button>
+<x-ui.avatar id="test-avatar" initials="<AB>" alt="Profile" />
+<x-ui.avatar id="test-photo" src="/photo.jpg" alt="Profile photo" />
