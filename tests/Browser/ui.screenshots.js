@@ -11,7 +11,7 @@ const { once } = require('node:events');
 const root = path.resolve(__dirname, '../..');
 const app = path.join(root, 'samples/SampleApp');
 const output = path.join(root, 'docs/images/ui');
-const components = ["avatar", "button", "field", "input", "textarea", "select", "checkbox", "combobox", "accordion", "badge", "breadcrumbs", "callout", "card", "heading", "progress", "radio", "separator", "skeleton", "slider", "switch", "text", "toggle"];
+const components = ["accordion", "autocomplete", "avatar", "badge", "brand", "breadcrumbs", "button", "calendar", "callout", "card", "carousel", "chart", "checkbox", "color-picker", "combobox", "command", "composer", "context", "date-picker", "datetime-picker", "dropdown", "editor", "field", "file-upload", "flag", "heading", "icon", "input", "item", "kanban", "modal", "navbar", "otp-input", "pagination", "phone", "pillbox", "popover", "profile", "progress", "radio", "select", "separator", "skeleton", "slider", "switch", "table", "tabs", "text", "textarea", "time-picker", "timeline", "toast", "toggle", "tooltip"];
 
 function run(command, args, cwd = app, env = process.env) {
   const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
@@ -92,9 +92,30 @@ async function availablePort() {
             el.style.paddingBottom = `${parseFloat(getComputedStyle(el).paddingBottom) + overflow + 32}px`;
           });
         }
+        // Frame custom picker popups inline for docs while using the actual library UI.
+        if (['date-picker', 'datetime-picker', 'time-picker'].includes(name)) {
+          await card.evaluate(el => {
+            const input = el.querySelector('input'), picker = input._flatpickr;
+            picker.setDate(el.dataset.uiPreview === 'time-picker' ? '14:30' : el.dataset.uiPreview === 'datetime-picker' ? '2026-06-15T14:30' : '2026-06-15', false);
+            picker.open();
+            picker.calendarContainer.style.cssText = 'display:block;position:static;visibility:visible;margin-top:1rem';
+          });
+        }
+        // Display overlays inline only for documentation framing; behavioral tests use their real positioning.
+        await card.evaluate((el, name) => {
+          if (name === 'modal') { const dialog = el.querySelector('dialog'); dialog.open = true; dialog.style.cssText = 'position:static;margin:1rem 0 0;width:100%;max-height:none'; }
+          if (name === 'popover') { const panel = el.querySelector('.ui-popover'); panel.removeAttribute('popover'); panel.style.cssText = 'display:block;position:static;margin:1rem 0 0'; }
+          if (name === 'toast') el.querySelector('[data-ui-toast]').hidden = false;
+          if (name === 'dropdown') { el.querySelector('details').open = true; el.querySelector('.ui-dropdown-panel').style.position = 'static'; }
+          if (name === 'context') { const panel = el.querySelector('.ui-context-panel'); panel.hidden = false; panel.style.position = 'static'; }
+          if (name === 'tooltip') el.querySelector('.ui-tooltip-content').style.cssText = 'display:block;position:static;margin-top:.5rem';
+        }, name);
         // Keep existing light image URLs as the Markdown fallback.
         const filename = `${name}${mode === 'dark' ? '-dark' : ''}.png`;
-        const png = await card.screenshot({ path: path.join(output, filename), omitBackground: true, animations: 'disabled', caret: 'hide' });
+        const png = await card.screenshot({ omitBackground: true, animations: 'disabled', caret: 'hide' });
+        const temporary = path.join(output, filename + '.tmp');
+        try { fs.writeFileSync(temporary, png); fs.renameSync(temporary, path.join(output, filename)); }
+        finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
         const alpha = await page.evaluate(async base64 => {
           const image = new Image();
           image.src = `data:image/png;base64,${base64}`;
@@ -113,6 +134,8 @@ async function availablePort() {
           await page.evaluate(() => document.activeElement.blur());
           await card.evaluate(el => { el.style.paddingBottom = ''; });
         }
+        if (['date-picker', 'datetime-picker', 'time-picker'].includes(name))
+          await card.evaluate(el => { const picker = el.querySelector('input')._flatpickr; picker.close(); picker.calendarContainer.style.cssText = ''; });
         console.log(`Saved docs/images/ui/${filename}`);
       }
     }

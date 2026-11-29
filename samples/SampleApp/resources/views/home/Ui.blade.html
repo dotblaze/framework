@@ -187,4 +187,112 @@
             <div class="flex gap-3"><x-ui.toggle name="bold" label="Bold" checked /><x-ui.toggle name="italic" label="Italic" /><x-ui.toggle label="Locked" disabled /></div>
         </section>
     </div>
+
+<h2 class="mt-12 mb-6 text-2xl font-bold">Complete component catalog</h2>
+<div class="grid gap-6">
+<section data-ui-preview="autocomplete" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Autocomplete</h3>
+<label for="catalog-autocomplete">City</label>
+<x-ui.autocomplete id="catalog-autocomplete" name="city" placeholder="Type a city"><option value="Jakarta" /><option value="Bandung" /><option value="Surabaya" /></x-ui.autocomplete>
+</section>
+<section data-ui-preview="date-picker" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Date Picker</h3>
+<label for="catalog-date-picker">Date Picker</label>
+<x-ui.date-picker id="catalog-date-picker" name="date-picker" />
+</section>
+<section data-ui-preview="datetime-picker" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Datetime Picker</h3>
+<label for="catalog-datetime-picker">Datetime Picker</label>
+<x-ui.datetime-picker id="catalog-datetime-picker" name="datetime-picker" />
+</section>
+<section data-ui-preview="time-picker" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Time Picker</h3>
+<label for="catalog-time-picker">Time Picker</label>
+<x-ui.time-picker id="catalog-time-picker" name="time-picker" />
+</section>
+<section data-ui-preview="color-picker" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Color Picker</h3>
+<label for="catalog-color-picker">Color Picker</label>
+<x-ui.color-picker id="catalog-color-picker" name="color-picker" />
+</section>
+<section data-ui-preview="phone" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Phone</h3>
+<label for="catalog-phone">Phone</label>
+<x-ui.phone id="catalog-phone" name="phone" />
+</section>
+<section data-ui-preview="otp-input" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Otp Input</h3>
+<label for="catalog-otp">Verification code</label><x-ui.otp-input id="catalog-otp" name="code" length="6" placeholder="000000" />
+</section>
+<section data-ui-preview="file-upload" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">File Upload</h3>
+<label for="catalog-file">Attach files</label><x-ui.file-upload id="catalog-file" name="files" multiple />
+</section>
+<section data-ui-preview="brand" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Brand</h3>
+<x-ui.brand name="Acme"><span aria-hidden="true">◆</span></x-ui.brand>
+</section>
+<section data-ui-preview="flag" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Flag</h3>
+<x-ui.flag country="ID" label="Indonesia" /> <x-ui.flag country="JP" label="Japan" />
+</section>
+<section data-ui-preview="icon" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Icon</h3>
+<div class="flex gap-5"><x-ui.icon name="check" label="Complete" /><x-ui.icon name="search" label="Search" /><x-ui.icon name="plus" label="Add" /><x-ui.icon name="menu" label="Menu" /></div>
+</section>
+<section data-ui-preview="item" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Item</h3>
+<x-ui.item><span>Project proposal</span><small>Updated today</small></x-ui.item>
+</section>
+<section data-ui-preview="navbar" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Navbar</h3>
+<x-ui.navbar><a href="/">Home</a><a href="/ui" aria-current="page">Components</a><a href="#verification">Guide</a></x-ui.navbar>
+</section>
+<section data-ui-preview="profile" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Profile</h3>
+<x-ui.profile name="Alex Morgan" description="Product designer"><span class="ui-avatar" aria-hidden="true">AM</span></x-ui.profile>
+</section>
+<section data-ui-preview="table" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Table</h3>
+<x-ui.table label="Projects"><caption>Current projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Status</th></tr></thead><tbody><tr><th scope="row">Website</th><td>In progress</td></tr><tr><th scope="row">Mobile app</th><td>Planned</td></tr></tbody></x-ui.table>
+</section>
+<section data-ui-preview="timeline" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Timeline</h3>
+<x-ui.timeline aria-label="Order history"><li><time datetime="2026-01-10">Jan 10</time><strong>Order received</strong><p>Your order is being prepared.</p></li><li><time datetime="2026-01-11">Jan 11</time><strong>Dispatched</strong><p>On its way.</p></li></x-ui.timeline>
+</section>
+<section data-ui-preview="pagination" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Pagination</h3>
+<x-ui.pagination page="2" pages="8" url="?page={page}" />
+</section>
+<section data-ui-preview="dropdown" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Dropdown</h3>
+<x-ui.dropdown label="Actions"><a href="#components">View components</a><button type="button">Duplicate</button></x-ui.dropdown>
+</section>
+<section data-ui-preview="modal" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Modal</h3>
+<button type="button" class="ui-button ui-button-secondary" data-ui-open="catalog-modal">Open dialog</button><x-ui.modal id="catalog-modal" title="Edit profile"><label for="modal-name">Profile name</label><input id="modal-name" class="ui-control" value="Alex" /><button type="button" class="ui-button ui-button-primary mt-4" data-ui-close>Done</button></x-ui.modal>
+</section>
+<section data-ui-preview="popover" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Popover</h3>
+<button type="button" class="ui-button ui-button-secondary" popovertarget="catalog-popover">Show details</button><x-ui.popover id="catalog-popover"><strong>Project info</strong><p>Shared with your team.</p></x-ui.popover>
+</section>
+<section data-ui-preview="tooltip" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Tooltip</h3>
+<x-ui.tooltip text="Available to everyone"><span>Public visibility ⓘ</span></x-ui.tooltip>
+</section>
+<section data-ui-preview="tabs" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Tabs</h3>
+<x-ui.tabs><div role="tablist" aria-label="Project details"><button type="button" role="tab" id="catalog-tab-overview" aria-controls="catalog-panel-overview" aria-selected="true">Overview</button><button type="button" role="tab" id="catalog-tab-settings" aria-controls="catalog-panel-settings" aria-selected="false">Settings</button></div><section role="tabpanel" id="catalog-panel-overview" aria-labelledby="catalog-tab-overview">Project overview</section><section role="tabpanel" id="catalog-panel-settings" aria-labelledby="catalog-tab-settings" hidden>Project settings</section></x-ui.tabs>
+</section>
+<section data-ui-preview="toast" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Toast</h3>
+<button type="button" class="ui-button ui-button-secondary" data-ui-toast-show="catalog-toast">Save changes</button><x-ui.toast id="catalog-toast">Changes saved.</x-ui.toast>
+</section>
+<section data-ui-preview="command" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Command</h3>
+<x-ui.command label="Find an action"><button type="button" data-ui-command-item>New project</button><button type="button" data-ui-command-item>Open settings</button><a href="#components" data-ui-command-item>Browse components</a></x-ui.command>
+</section>
+<section data-ui-preview="context" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Context</h3>
+<x-ui.context id="catalog-context" label="Project file"><button type="button">Rename</button><button type="button">Download</button></x-ui.context>
+</section>
+<section data-ui-preview="carousel" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Carousel</h3>
+<x-ui.carousel label="Highlights"><article><h3>First highlight</h3><p>Build reusable interfaces.</p></article><article><h3>Second highlight</h3><p>Keep your source editable.</p></article><article><h3>Third highlight</h3><p>Use native accessibility.</p></article></x-ui.carousel>
+</section>
+<section data-ui-preview="calendar" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Calendar</h3>
+<label for="catalog-calendar">Appointment date</label><x-ui.calendar id="catalog-calendar" name="date" value="2026-06-15" min="2026-06-01" max="2026-08-31" />
+</section>
+<section data-ui-preview="pillbox" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Pillbox</h3>
+<label for="catalog-pillbox">Tags</label><x-ui.pillbox id="catalog-pillbox" name="tags" placeholder="Add a tag"><option selected value="design">design</option><option selected value="backend">backend</option></x-ui.pillbox>
+</section>
+<section data-ui-preview="editor" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Editor</h3>
+<label for="catalog-editor">Article</label><x-ui.editor id="catalog-editor" name="content">{{ "## Your story\n\nWrite something **useful** here." }}</x-ui.editor>
+</section>
+<section data-ui-preview="composer" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Composer</h3>
+<form data-catalog-composer><x-ui.composer id="catalog-composer" name="message" placeholder="Write a message…" required /></form>
+</section>
+<section data-ui-preview="kanban" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Kanban</h3>
+<x-ui.kanban id="catalog-kanban" name="board"><section data-ui-column="todo" aria-label="To do"><h3>To do</h3><article data-ui-card="draft"><span>Write draft</span></article></section><section data-ui-column="done" aria-label="Done"><h3>Done</h3><article data-ui-card="research"><span>Research</span></article></section></x-ui.kanban>
+</section>
+<section data-ui-preview="chart" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Chart</h3>
+<x-ui.chart label="Orders by month" type="line"><caption>Monthly orders</caption><thead><tr><th scope="col">Month</th><th scope="col">Online</th><th scope="col">Store</th></tr></thead><tbody><tr><th scope="row">January</th><td>24</td><td>18</td></tr><tr><th scope="row">February</th><td>38</td><td>23</td></tr><tr><th scope="row">March</th><td>31</td><td>29</td></tr></tbody></x-ui.chart>
+</section>
+</div>
+<script>document.querySelector("[data-catalog-composer]")?.addEventListener("submit", e => { e.preventDefault(); e.currentTarget.dataset.submitted = "true"; });</script>
+    <live:ui-advanced-form />
 @endsection

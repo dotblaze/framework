@@ -1,0 +1,2 @@
+@model Component
+<nav attributes="{{ Model.Attributes.Merge(new { @class = "ui-navbar", aria_label = "Main navigation" }) }}">{{ Model.Slot }}</nav>

@@ -1,0 +1,2 @@
+@model Component
+<div attributes="{{ Model.Attributes.Except("label").Merge(new { @class = "ui-command" }) }}" data-ui-command><label> {{ Model.Attributes.Get("label", "Search commands") }}<input type="search" class="ui-control" data-ui-command-search autocomplete="off" /></label><div data-ui-command-items>{{ Model.Slot }}</div><p data-ui-command-empty hidden>No matching commands.</p></div>

@@ -44,6 +44,20 @@ public sealed class UiCommandTest : IDisposable
         Assert.Contains("<script defer src=\"~/js/ui-combobox.js\"", combobox.Output);
         Assert.Contains("data-ui-combobox", await File.ReadAllTextAsync(Path.Combine(root, "resources/views/components/ui/combobox.blade.html")));
         Assert.Contains("window.DotBlazeCombobox", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
+        Assert.False(File.Exists(Path.Combine(root, "wwwroot/js/ui-components.js")));
+        var catalog = (await Run("ui", "component", "list")).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToArray();
+        Assert.Equal(54, catalog.Length);
+        foreach (var component in catalog)
+        {
+            Assert.Equal(0, (await Run("ui", "component", "add", component)).Code);
+            Assert.True(File.Exists(Path.Combine(root, $"resources/views/components/ui/{component}.blade.html")));
+        }
+        Assert.Contains("DotBlazeUI", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui-components.js")));
+        Assert.Contains("~/js/ui-components.js", (await Run("ui", "component", "add", "modal")).Output);
+        foreach (var asset in new[] { "quill.js", "purify.js", "marked.js", "turndown.js", "chart.js", "flatpickr.js", "sortable.js", "quill.css", "flatpickr.css", "LICENSES.txt" })
+            Assert.True(File.Exists(Path.Combine(root, "wwwroot/vendor/ui", asset)));
+        Assert.True(File.Exists(Path.Combine(root, "wwwroot/js/ui-widgets.js")));
+        Assert.Contains("~/vendor/ui/quill.js", (await Run("ui", "component", "add", "editor")).Output);
         var avatar = Path.Combine(root, "resources/views/components/ui/avatar.blade.html");
         Assert.Contains("ui-avatar", await File.ReadAllTextAsync(avatar));
         await File.WriteAllTextAsync(avatar, "my custom avatar");

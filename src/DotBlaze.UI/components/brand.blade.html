@@ -1,0 +1,6 @@
+@model Component
+@csharp
+    var name = Model.Attributes.Get("name");
+    if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Brand requires a name.");
+@endcsharp
+<span attributes="{{ Model.Attributes.Except("name").Merge(new { @class = "ui-brand" }) }}">{{ Model.Slot }}<span>{{ name }}</span></span>

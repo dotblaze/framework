@@ -1,0 +1,7 @@
+@model Component
+@csharp
+    var id = Model.Attributes.Get("id");
+    if (string.IsNullOrWhiteSpace(id)) throw new InvalidOperationException("Autocomplete requires a unique id.");
+@endcsharp
+<input attributes="{{ Model.Attributes.Except("list").Merge(new { @class = "ui-control", list = id + "-options", type = "text" }) }}" />
+<datalist id="{{ id }}-options">{{ Model.Slot }}</datalist>

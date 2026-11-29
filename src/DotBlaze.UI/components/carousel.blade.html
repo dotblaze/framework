@@ -1,0 +1,2 @@
+@model Component
+<section aria-roledescription="carousel" attributes="{{ Model.Attributes.Except("label").Merge(new { @class = "ui-carousel", aria_label = Model.Attributes.Get("label", "Slides") }) }}" data-ui-carousel><div data-ui-slides>{{ Model.Slot }}</div><div class="ui-carousel-controls"><button type="button" data-ui-slide="-1" aria-label="Previous slide">Previous</button><span data-ui-slide-status role="status"></span><button type="button" data-ui-slide="1" aria-label="Next slide">Next</button></div></section>

@@ -1,0 +1,5 @@
+@model Component
+<div class="ui-picker" data-ui-picker="datetime" data-minute-step="{{ Model.Attributes.Get("minute-step", "1") }}">
+    <input type="text" attributes="{{ Model.Attributes.Except("type", "minute-step").Merge(new { @class = "ui-control", autocomplete = "off", placeholder = "YYYY-MM-DDTHH:mm" }) }}" />
+    <div data-ui-picker-host live:ignore></div>
+</div>

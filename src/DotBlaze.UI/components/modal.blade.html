@@ -1,0 +1,7 @@
+@model Component
+@csharp
+    var id = Model.Attributes.Get("id");
+    var title = Model.Attributes.Get("title");
+    if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title)) throw new InvalidOperationException("Modal needs unique id and title.");
+@endcsharp
+<dialog aria-labelledby="{{ id }}-title" attributes="{{ Model.Attributes.Except("title", "aria-labelledby").Merge(new { @class = "ui-modal" }) }}" data-ui-modal><div class="ui-modal-heading"><h2 id="{{ id }}-title">{{ title }}</h2><button type="button" data-ui-close aria-label="Close dialog">×</button></div>{{ Model.Slot }}</dialog>

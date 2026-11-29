@@ -1,0 +1,6 @@
+@model Component
+@csharp
+    var length = Model.Attributes.Get("length", "6");
+    if (!int.TryParse(length, out var digits) || digits < 1 || digits > 12) throw new InvalidOperationException("OTP length must be 1 through 12.");
+@endcsharp
+<input type="text" inputmode="numeric" autocomplete="one-time-code" attributes="{{ Model.Attributes.Except("length", "type", "inputmode", "autocomplete").Merge(new { @class = "ui-control ui-otp", maxlength = digits, minlength = digits, pattern = "[0-9]{" + digits + "}" }) }}" />

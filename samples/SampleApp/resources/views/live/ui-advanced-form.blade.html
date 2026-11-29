@@ -1,0 +1,18 @@
+@model SampleApp.LiveComponents.UiAdvancedForm
+<section id="ui-advanced-form" class="grid gap-4 mt-8">
+    <h2 class="font-semibold text-xl">Live integration</h2>
+    <form live:submit="Save" class="grid gap-4">
+        <label for="live-calendar">Date</label>
+        <x-ui.calendar id="live-calendar" live:model="Date" value="{{ Model.Date }}" />
+        <label for="live-pillbox">Tags</label>
+        <x-ui.pillbox id="live-pillbox" live:model="Tags">
+            @foreach (var tag in Model.Tags)
+                <option value="{{ tag }}" selected>{{ tag }}</option>
+            @endforeach
+        </x-ui.pillbox>
+        <label for="live-editor">Content</label>
+        <x-ui.editor id="live-editor" live:model="Content">{{ Model.Content }}</x-ui.editor>
+        <x-ui.button id="live-advanced-save" type="submit">Save demo</x-ui.button>
+    </form>
+    <output id="live-advanced-state">{{ Model.Date }}|{{ string.Join(",", Model.Tags) }}|{{ Model.Content }}|{{ Model.Saves }}</output>
+</section>

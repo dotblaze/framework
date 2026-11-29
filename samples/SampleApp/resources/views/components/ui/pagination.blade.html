@@ -1,0 +1,12 @@
+@model Component
+@csharp
+    if (!int.TryParse(Model.Attributes.Get("page", "1"), out var page) || !int.TryParse(Model.Attributes.Get("pages", "1"), out var pages) || pages < 1 || page < 1 || page > pages) throw new InvalidOperationException("Pagination requires 1 <= page <= pages.");
+    var url = (Model.Attributes.Get("url") ?? "?page={page}");
+    if (url.Any(char.IsControl) || url.StartsWith("//") || url.Contains((char)92) || (Uri.TryCreate(url, UriKind.Absolute, out var absolute) && absolute.Scheme is not "http" and not "https")) throw new InvalidOperationException("Pagination URL must be a safe relative or HTTP(S) URL.");
+    if (!url.Contains("{page}")) throw new InvalidOperationException("Pagination url must contain {page}.");
+@endcsharp
+<nav attributes="{{ Model.Attributes.Except("page", "pages", "url").Merge(new { @class = "ui-pagination", aria_label = "Pagination" }) }}">
+    @if (page > 1)<a rel="prev" href="{{ url.Replace("{page}", (page - 1).ToString()) }}">Previous</a>@else<span aria-disabled="true">Previous</span>@endif
+    <span aria-current="page">Page {{ page }} of {{ pages }}</span>
+    @if (page < pages)<a rel="next" href="{{ url.Replace("{page}", (page + 1).ToString()) }}">Next</a>@else<span aria-disabled="true">Next</span>@endif
+</nav>

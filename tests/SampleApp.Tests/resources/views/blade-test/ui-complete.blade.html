@@ -1,0 +1,10 @@
+@model string
+<x-ui.pagination page="2" pages="3" url="{{ Model }}" />
+<x-ui.modal id="test-modal" title="<unsafe>"><p>Body</p></x-ui.modal>
+<x-ui.tooltip text="<unsafe>">Hint</x-ui.tooltip>
+<x-ui.flag country="id" label="Indonesia" />
+<x-ui.icon name="check" label="Complete" />
+<x-ui.otp-input length="6" id="test-otp" value="012345" />
+<x-ui.autocomplete id="test-auto" live:model="City"><option value="Bandung" /></x-ui.autocomplete>
+<x-ui.editor live:model="Content">{{ "<script>unsafe</script>" }}</x-ui.editor>
+<x-ui.composer name="message" disabled />

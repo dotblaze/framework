@@ -2,6 +2,7 @@
 
 - [Scope and Setup](#setup)
 - [Additional components](#additional-components)
+- [Complete catalog](#complete-catalog)
 - [Components](#components)
     - [Avatar](#avatar)
     - [Button](#button)
@@ -45,7 +46,7 @@ Without the global CLI, use `dotnet run -- ui component install` and `dotnet run
 | `dotblaze ui component list` | List the components bundled in the installed version; no network requests or writes. |
 | `dotblaze ui component add <name>` | Copy the selected component into `resources/views/components/ui/<name>.blade.html`. Requires installation first. Existing components are skipped, never silently overwritten. |
 
-Templates and CSS ship inside the NuGet package; adding a component does not fetch files from a remote registry. The catalog has 22 components: accordion, avatar, badge, breadcrumbs, button, callout, card, checkbox, combobox, field, heading, input, progress, radio, select, separator, skeleton, slider, switch, text, textarea, and toggle. The kit has no icon pack or npm dependency of its own, and its controls use native HTML/CSS, while [Live](live.md) handles interactive requests. The one exception is the opt-in [combobox](#combobox), which ships a small dependency-free script that is published only when you add that component. Modal, dropdown menu, and date picker widgets are not in the catalog yet.
+Templates and CSS ship inside the NuGet package; adding a component does not fetch files from a remote registry. The catalog has 54 components. Run `dotblaze ui component list` for the installed version; the sections below include every component. The kit has no icon pack or npm dependency of its own, and its controls use native HTML/CSS, while [Live](live.md) handles interactive requests. The [combobox](#combobox) publishes its own small dependency-free script; other interactive components share `ui-components.js`, published only when needed. See the complete catalog for overlays, date/time inputs, content tools and navigation.
 
 Enable the existing [component tag helper](views.md#enabling-components) in `_ViewImports.cshtml`. The standard app already has `@addTagHelper *, DotBlaze` and `@using DotBlaze`. For Live forms, include `{{ Live.Scripts() }}` in the layout; ordinary HTML forms need no Live script. The installer does not rewrite your layout or npm configuration. With the standard Tailwind setup, views under `resources/views` are already scanned and UI uses plain CSS class names. Custom build setups must include the published stylesheet themselves.
 
@@ -583,6 +584,692 @@ dotblaze ui component add toggle
 
 Required encoded `label`. A native checkbox styled as a selectable button, with checkbox semantics rather than aria-pressed. Space toggles it; attributes/classes target the input. Bind a boolean with live:model. Disabled controls remain non-interactive.
 
+<a name="complete-catalog"></a>
+
+## Complete catalog
+
+The following components complete the requested list. APIs below describe the supported DotBlaze behavior, not every Flux variant. Components marked **Script required** publish `wwwroot/js/ui-components.js`; add `<script defer src="~/js/ui-components.js" asp-append-version="true"></script>` once after `Live.Scripts()` in your layout. Native components need no script. The editor/chart/calendar/date-time/kanban widgets additionally publish pinned vendor libraries and `ui-widgets.js` as described below. Published files are never overwritten automatically: merge updated CSS/JS when upgrading.
+
+<a name="autocomplete"></a>
+
+### Autocomplete
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/autocomplete-dark.png">
+  <img src="images/ui/autocomplete.png" alt="Autocomplete component example">
+</picture>
+
+```sh
+dotblaze ui component add autocomplete
+```
+
+```html
+<label for="catalog-autocomplete">City</label>
+<x-ui.autocomplete id="catalog-autocomplete" name="city" placeholder="Type a city"><option value="Jakarta" /><option value="Bandung" /><option value="Surabaya" /></x-ui.autocomplete>
+```
+
+Native datalist suggestions, not a constrained select. Requires unique id. Arbitrary text is allowed; validate server-side. Browser/OS controls the suggestion popup. Supports live:model on the input.
+
+<a name="date-picker"></a>
+
+### Date Picker
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/date-picker-dark.png">
+  <img src="images/ui/date-picker.png" alt="Date Picker component example">
+</picture>
+
+```sh
+dotblaze ui component add date-picker
+```
+
+```html
+<label for="catalog-date-picker">Date Picker</label>
+<x-ui.date-picker id="catalog-date-picker" name="date-picker" />
+```
+
+Flatpickr custom date picker (not the browser-native popup, including on mobile). value/min/max use YYYY-MM-DD. Text entry and keyboard calendar navigation are supported. Attributes and live:model bind the text input. Requires the local Flatpickr and widget assets listed below.
+
+<a name="datetime-picker"></a>
+
+### Datetime Picker
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/datetime-picker-dark.png">
+  <img src="images/ui/datetime-picker.png" alt="Datetime Picker component example">
+</picture>
+
+```sh
+dotblaze ui component add datetime-picker
+```
+
+```html
+<label for="catalog-datetime-picker">Datetime Picker</label>
+<x-ui.datetime-picker id="catalog-datetime-picker" name="datetime-picker" />
+```
+
+Flatpickr custom calendar plus 24-hour time controls. value/min/max use YYYY-MM-DDTHH:mm; `minute-step` defaults to 1. No timezone conversion: interpret local time explicitly on the server. Input is text, not datetime-local. Requires Flatpickr and widget assets.
+
+<a name="time-picker"></a>
+
+### Time Picker
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/time-picker-dark.png">
+  <img src="images/ui/time-picker.png" alt="Time Picker component example">
+</picture>
+
+```sh
+dotblaze ui component add time-picker
+```
+
+```html
+<label for="catalog-time-picker">Time Picker</label>
+<x-ui.time-picker id="catalog-time-picker" name="time-picker" />
+```
+
+Flatpickr custom 24-hour time picker without a calendar. value/min/max use HH:mm; use `minute-step` for increments (1–60). Works consistently on mobile with native delegation disabled. Requires Flatpickr and widget assets.
+
+<a name="color-picker"></a>
+
+### Color Picker
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/color-picker-dark.png">
+  <img src="images/ui/color-picker.png" alt="Color Picker component example">
+</picture>
+
+```sh
+dotblaze ui component add color-picker
+```
+
+```html
+<label for="catalog-color-picker">Color Picker</label>
+<x-ui.color-picker id="catalog-color-picker" name="color-picker" />
+```
+
+Native single-color chooser; use a six-digit hex value. Alpha/gradient controls are not provided. Attributes and live:model go to the input.
+
+<a name="phone"></a>
+
+### Phone
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/phone-dark.png">
+  <img src="images/ui/phone.png" alt="Phone component example">
+</picture>
+
+```sh
+dotblaze ui component add phone
+```
+
+```html
+<label for="catalog-phone">Phone</label>
+<x-ui.phone id="catalog-phone" name="phone" />
+```
+
+Native tel input with browser autofill support. No automatic country parsing or phone validity claim; supply autocomplete="tel" and server-side validation. Attributes and live:model go to the input.
+
+<a name="otp-input"></a>
+
+### Otp Input
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/otp-input-dark.png">
+  <img src="images/ui/otp-input.png" alt="Otp Input component example">
+</picture>
+
+```sh
+dotblaze ui component add otp-input
+```
+
+```html
+<label for="catalog-otp">Verification code</label><x-ui.otp-input id="catalog-otp" name="code" length="6" placeholder="000000" />
+```
+
+Single accessible text field with numeric keyboard, one-time-code autofill and length/pattern constraints. Paste and leading zeroes are preserved. Browser constraints do not replace verification/rate-limiting on the server.
+
+<a name="file-upload"></a>
+
+### File Upload
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/file-upload-dark.png">
+  <img src="images/ui/file-upload.png" alt="File Upload component example">
+</picture>
+
+```sh
+dotblaze ui component add file-upload
+```
+
+```html
+<label for="catalog-file">Attach files</label><x-ui.file-upload id="catalog-file" name="files" multiple />
+```
+
+Native file chooser; accept/multiple/disabled are forwarded. In a Live component use live:model on a LiveFile property as documented in Live uploads. Ordinary forms need multipart/form-data; enforce size, type and authorization server-side.
+
+<a name="brand"></a>
+
+### Brand
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/brand-dark.png">
+  <img src="images/ui/brand.png" alt="Brand component example">
+</picture>
+
+```sh
+dotblaze ui component add brand
+```
+
+```html
+<x-ui.brand name="Acme"><span aria-hidden="true">◆</span></x-ui.brand>
+```
+
+Brand name with an optional logo slot. Wrap in an anchor to link home. Logo markup is developer-owned; mark a redundant logo decorative.
+
+<a name="flag"></a>
+
+### Flag
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/flag-dark.png">
+  <img src="images/ui/flag.png" alt="Flag component example">
+</picture>
+
+```sh
+dotblaze ui component add flag
+```
+
+```html
+<x-ui.flag country="ID" label="Indonesia" /> <x-ui.flag country="JP" label="Japan" />
+```
+
+Unicode regional-indicator flag for a two-letter code, with required label. OS/font determines artwork; some platforms show letters instead of a flag. This does not validate geopolitical recognition or provide language selection.
+
+<a name="icon"></a>
+
+### Icon
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/icon-dark.png">
+  <img src="images/ui/icon.png" alt="Icon component example">
+</picture>
+
+```sh
+dotblaze ui component add icon
+```
+
+```html
+<div class="flex gap-5"><x-ui.icon name="check" label="Complete" /><x-ui.icon name="search" label="Search" /><x-ui.icon name="plus" label="Add" /><x-ui.icon name="menu" label="Menu" /></div>
+```
+
+Six original inline stroke icons: check, close, plus, search, chevron-down, menu. Unknown names fail rendering. Decorative by default; provide label for meaningful standalone icons. No external icon package.
+
+<a name="item"></a>
+
+### Item
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/item-dark.png">
+  <img src="images/ui/item.png" alt="Item component example">
+</picture>
+
+```sh
+dotblaze ui component add item
+```
+
+```html
+<x-ui.item><span>Project proposal</span><small>Updated today</small></x-ui.item>
+```
+
+Flexible content row. Slot may contain links, controls, and text; the wrapper does not pretend to be a button or selection control.
+
+<a name="navbar"></a>
+
+### Navbar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/navbar-dark.png">
+  <img src="images/ui/navbar.png" alt="Navbar component example">
+</picture>
+
+```sh
+dotblaze ui component add navbar
+```
+
+```html
+<x-ui.navbar><a href="/">Home</a><a href="/ui" aria-current="page">Components</a><a href="#verification">Guide</a></x-ui.navbar>
+```
+
+Responsive wrapping navigation landmark. Supply links and aria-current; no hidden mobile menu or automatic routing. Use live:navigate on links when wanted.
+
+<a name="profile"></a>
+
+### Profile
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/profile-dark.png">
+  <img src="images/ui/profile.png" alt="Profile component example">
+</picture>
+
+```sh
+dotblaze ui component add profile
+```
+
+```html
+<x-ui.profile name="Alex Morgan" description="Product designer"><span class="ui-avatar" aria-hidden="true">AM</span></x-ui.profile>
+```
+
+Name and description with an optional avatar slot. Text is encoded. It is not a dropdown; wrap or compose with other controls deliberately.
+
+<a name="table"></a>
+
+### Table
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/table-dark.png">
+  <img src="images/ui/table.png" alt="Table component example">
+</picture>
+
+```sh
+dotblaze ui component add table
+```
+
+```html
+<x-ui.table label="Projects"><caption>Current projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Status</th></tr></thead><tbody><tr><th scope="row">Website</th><td>In progress</td></tr><tr><th scope="row">Mobile app</th><td>Planned</td></tr></tbody></x-ui.table>
+```
+
+Scrollable semantic table. Supply caption, th/scope, thead/tbody in its slot. No fabricated sorting/filtering: use server queries/Live actions when those are needed. Keyboard-focusable region allows horizontal scrolling.
+
+<a name="timeline"></a>
+
+### Timeline
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/timeline-dark.png">
+  <img src="images/ui/timeline.png" alt="Timeline component example">
+</picture>
+
+```sh
+dotblaze ui component add timeline
+```
+
+```html
+<x-ui.timeline aria-label="Order history"><li><time datetime="2026-01-10">Jan 10</time><strong>Order received</strong><p>Your order is being prepared.</p></li><li><time datetime="2026-01-11">Jan 11</time><strong>Dispatched</strong><p>On its way.</p></li></x-ui.timeline>
+```
+
+Ordered chronological list. Supply li items, real time/datetime values, and readable event labels. No implicit time sorting.
+
+<a name="pagination"></a>
+
+### Pagination
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/pagination-dark.png">
+  <img src="images/ui/pagination.png" alt="Pagination component example">
+</picture>
+
+```sh
+dotblaze ui component add pagination
+```
+
+```html
+<x-ui.pagination page="2" pages="8" url="?page={page}" />
+```
+
+Previous/next links with current and total page counts. page/pages must be valid positive integers. The developer-supplied URL template contains {page}; preserve filters/URL encoding yourself. Not tied to one model/query and not a Live action paginator.
+
+<a name="dropdown"></a>
+
+### Dropdown
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/dropdown-dark.png">
+  <img src="images/ui/dropdown.png" alt="Dropdown component example">
+</picture>
+
+```sh
+dotblaze ui component add dropdown
+```
+
+**Script required.**
+
+```html
+<x-ui.dropdown label="Actions"><a href="#components">View components</a><button type="button">Duplicate</button></x-ui.dropdown>
+```
+
+Native disclosure containing links/buttons. Enter/Space toggle; Escape and outside-click close with the published script. Uses normal Tab order rather than claiming ARIA menu semantics.
+
+<a name="modal"></a>
+
+### Modal
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/modal-dark.png">
+  <img src="images/ui/modal.png" alt="Modal component example">
+</picture>
+
+```sh
+dotblaze ui component add modal
+```
+
+**Script required.**
+
+```html
+<button type="button" class="ui-button ui-button-secondary" data-ui-open="catalog-modal">Open dialog</button><x-ui.modal id="catalog-modal" title="Edit profile"><label for="modal-name">Profile name</label><input id="modal-name" class="ui-control" value="Alex" /><button type="button" class="ui-button ui-button-primary mt-4" data-ui-close>Done</button></x-ui.modal>
+```
+
+Native modal dialog, opened by data-ui-open="id" and closed by data-ui-close or Escape. Native modal focus containment plus focus restoration to opener; give a unique id/title. No nested forms injected. Modern dialog support required.
+
+<a name="popover"></a>
+
+### Popover
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/popover-dark.png">
+  <img src="images/ui/popover.png" alt="Popover component example">
+</picture>
+
+```sh
+dotblaze ui component add popover
+```
+
+```html
+<button type="button" class="ui-button ui-button-secondary" popovertarget="catalog-popover">Show details</button><x-ui.popover id="catalog-popover"><strong>Project info</strong><p>Shared with your team.</p></x-ui.popover>
+```
+
+Native Popover API with outside-click and Escape dismissal; trigger uses popovertarget. Not modal and does not trap focus. Position uses browser defaults (centered), not an anchored positioning engine. Modern popover support required.
+
+<a name="tooltip"></a>
+
+### Tooltip
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/tooltip-dark.png">
+  <img src="images/ui/tooltip.png" alt="Tooltip component example">
+</picture>
+
+```sh
+dotblaze ui component add tooltip
+```
+
+**Script required.**
+
+```html
+<x-ui.tooltip text="Available to everyone"><span>Public visibility ⓘ</span></x-ui.tooltip>
+```
+
+Focus/hover reveals plain tooltip text; Escape suppresses it until focus/hover leaves. Wrapper is the focusable trigger: use non-interactive slot content, not nested buttons/links. Tooltip must not contain essential-only information.
+
+<a name="tabs"></a>
+
+### Tabs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/tabs-dark.png">
+  <img src="images/ui/tabs.png" alt="Tabs component example">
+</picture>
+
+```sh
+dotblaze ui component add tabs
+```
+
+**Script required.**
+
+```html
+<x-ui.tabs><div role="tablist" aria-label="Project details"><button type="button" role="tab" id="catalog-tab-overview" aria-controls="catalog-panel-overview" aria-selected="true">Overview</button><button type="button" role="tab" id="catalog-tab-settings" aria-controls="catalog-panel-settings" aria-selected="false">Settings</button></div><section role="tabpanel" id="catalog-panel-overview" aria-labelledby="catalog-tab-overview">Project overview</section><section role="tabpanel" id="catalog-panel-settings" aria-labelledby="catalog-tab-settings" hidden>Project settings</section></x-ui.tabs>
+```
+
+Slot contains tablist/buttons and associated panels with unique IDs. Script manages selection, hidden state, roving tabindex, ArrowLeft/Right and Home/End (Up/Down for aria-orientation=vertical). Buttons may be disabled. No remote loading.
+
+<a name="toast"></a>
+
+### Toast
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/toast-dark.png">
+  <img src="images/ui/toast.png" alt="Toast component example">
+</picture>
+
+```sh
+dotblaze ui component add toast
+```
+
+**Script required.**
+
+```html
+<button type="button" class="ui-button ui-button-secondary" data-ui-toast-show="catalog-toast">Save changes</button><x-ui.toast id="catalog-toast">Changes saved.</x-ui.toast>
+```
+
+Show using data-ui-toast-show="id" or DotBlazeUI.toast(id, text). The status region announces politely and stays visible until dismissed; no timer surprise. JS text uses textContent. Container must exist before announcing.
+
+<a name="command"></a>
+
+### Command
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/command-dark.png">
+  <img src="images/ui/command.png" alt="Command component example">
+</picture>
+
+```sh
+dotblaze ui component add command
+```
+
+**Script required.**
+
+```html
+<x-ui.command label="Find an action"><button type="button" data-ui-command-item>New project</button><button type="button" data-ui-command-item>Open settings</button><a href="#components" data-ui-command-item>Browse components</a></x-ui.command>
+```
+
+Filters direct marked buttons/links by text. ArrowDown/Up navigate enabled visible results, Enter activates, Escape clears search. Native buttons/links retain roles; no pretend combobox ARIA. Wrap in modal for a command palette.
+
+<a name="context"></a>
+
+### Context
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/context-dark.png">
+  <img src="images/ui/context.png" alt="Context component example">
+</picture>
+
+```sh
+dotblaze ui component add context
+```
+
+**Script required.**
+
+```html
+<x-ui.context id="catalog-context" label="Project file"><button type="button">Rename</button><button type="button">Download</button></x-ui.context>
+```
+
+Right-click, Shift+F10/ContextMenu key, or visible Actions button opens local actions. Escape/outside-click closes and returns focus. Normal Tab order, no global menu interception; supports touch via explicit button.
+
+<a name="carousel"></a>
+
+### Carousel
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/carousel-dark.png">
+  <img src="images/ui/carousel.png" alt="Carousel component example">
+</picture>
+
+```sh
+dotblaze ui component add carousel
+```
+
+**Script required.**
+
+```html
+<x-ui.carousel label="Highlights"><article><h3>First highlight</h3><p>Build reusable interfaces.</p></article><article><h3>Second highlight</h3><p>Keep your source editable.</p></article><article><h3>Third highlight</h3><p>Use native accessibility.</p></article></x-ui.carousel>
+```
+
+Each direct slot child is a slide. Previous/next controls wrap; hidden slides leave the tab order. Announces current position. No autoplay, drag gestures, or remote media loading.
+
+<a name="calendar"></a>
+
+### Calendar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/calendar-dark.png">
+  <img src="images/ui/calendar.png" alt="Calendar component example">
+</picture>
+
+```sh
+dotblaze ui component add calendar
+```
+
+**Script required.**
+
+```html
+<label for="catalog-calendar">Appointment date</label><x-ui.calendar id="catalog-calendar" name="date" value="2026-06-15" min="2026-06-01" max="2026-08-31" />
+```
+
+Inline Flatpickr calendar with month/year navigation, keyboard selection, and a text field. Uses local YYYY-MM-DD dates (no UTC conversion), honors min/max/disabled/readonly, and binds live:model. The built-in picker is used even on mobile. Single-date selection; range/multiple modes are not exposed by this wrapper.
+
+<a name="pillbox"></a>
+
+### Pillbox
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/pillbox-dark.png">
+  <img src="images/ui/pillbox.png" alt="Pillbox component example">
+</picture>
+
+```sh
+dotblaze ui component add pillbox
+```
+
+**Script required.**
+
+```html
+<label for="catalog-pillbox">Tags</label><x-ui.pillbox id="catalog-pillbox" name="tags" placeholder="Add a tag"><option selected value="design">design</option><option selected value="backend">backend</option></x-ui.pillbox>
+```
+
+Editable text chips backed by a multiple select. Enter/Add creates a unique trimmed tag; remove buttons deselect it. Existing unselected options remain available. disabled/readonly prevent changes. JS emits native input/change for Live array binding. Validate allowed tags and count on the server.
+
+<a name="editor"></a>
+
+### Editor
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/editor-dark.png">
+  <img src="images/ui/editor.png" alt="Editor component example">
+</picture>
+
+```sh
+dotblaze ui component add editor
+```
+
+**Script required.**
+
+```html
+<label for="catalog-editor">Article</label>
+<x-ui.editor id="catalog-editor" name="content">{{ "## Your story\n\nWrite something **useful** here." }}</x-ui.editor>
+```
+
+Quill 2 WYSIWYG editor whose **input, form submission, and `live:model` value are Markdown strings**, not HTML. Marked parses Markdown for visual editing; DOMPurify filters that internal HTML; Turndown serializes edits back to Markdown. Supports headings 1–3, bold, italic, strikethrough (`~~text~~`), ordered/bullet lists, blockquotes, fenced code blocks, links and clear formatting. Underline is not offered because standard Markdown has no underline syntax. Images, tables, embeds and arbitrary HTML formatting are not supported by this editor; do not use it for lossless editing of those constructs. Code-fence language metadata and whitespace/list-marker choices may normalize on edit; untouched values are not rewritten. Required/disabled/readonly and error attributes are synchronized, and toolbar buttons have accessible labels. **Markdown is still untrusted input:** validate it server-side and sanitize/disable raw HTML when converting it to HTML for display. Client filtering is not an authorization or server-side sanitization boundary.
+
+<a name="composer"></a>
+
+### Composer
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/composer-dark.png">
+  <img src="images/ui/composer.png" alt="Composer component example">
+</picture>
+
+```sh
+dotblaze ui component add composer
+```
+
+**Script required.**
+
+```html
+<form data-catalog-composer><x-ui.composer id="catalog-composer" name="message" placeholder="Write a message…" required /></form>
+```
+
+Message composer for a surrounding form. Submit button and Ctrl/Meta+Enter use native requestSubmit/validation, so a Live form works normally. Plain Enter inserts a newline. No auto-send endpoint, attachments, storage, or AI behavior. Supply authorization/CSRF/backend yourself.
+
+<a name="kanban"></a>
+
+### Kanban
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/kanban-dark.png">
+  <img src="images/ui/kanban.png" alt="Kanban component example">
+</picture>
+
+```sh
+dotblaze ui component add kanban
+```
+
+**Script required.**
+
+```html
+<x-ui.kanban id="catalog-kanban" name="board"><section data-ui-column="todo" aria-label="To do"><h3>To do</h3><article data-ui-card="draft"><span>Write draft</span></article></section><section data-ui-column="done" aria-label="Done"><h3>Done</h3><article data-ui-card="research"><span>Research</span></article></section></x-ui.kanban>
+```
+
+SortableJS provides pointer/touch drag handles, cross-column movement and ordering within a column. Columns use unique data-ui-column IDs and direct article children use unique data-ui-card IDs. Dragging cannot transfer cards between separate board instances. Previous/next-column and up/down buttons remain available for keyboard users. The hidden field serializes JSON {column:[cardIds]} and emits input/change plus ui:kanban-change for both pointer and keyboard moves. live:model binds a JSON string. Validate card membership, order and ownership server-side. Server-rendered column/card markup remains authoritative on rerender.
+
+<a name="chart"></a>
+
+### Chart
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/chart-dark.png">
+  <img src="images/ui/chart.png" alt="Chart component example">
+</picture>
+
+```sh
+dotblaze ui component add chart
+```
+
+**Script required.**
+
+```html
+<x-ui.chart label="Orders by month" type="line"><caption>Monthly orders</caption><thead><tr><th scope="col">Month</th><th scope="col">Online</th><th scope="col">Store</th></tr></thead><tbody><tr><th scope="row">January</th><td>24</td><td>18</td></tr><tr><th scope="row">February</th><td>38</td><td>23</td></tr><tr><th scope="row">March</th><td>31</td><td>29</td></tr></tbody></x-ui.chart>
+```
+
+Chart.js chart generated from a semantic table: first header/cell is the category, subsequent headers name 1–4 numeric series. `type="line"` or `type="bar"` (default), optional `stacked`. Negative values are supported on one zero-based value scale; no dual axes. Multiple series have a legend, distinct point/dash encodings, and direct endpoint labels for lines. Hover tooltips and the full data table provide exact values. A validated light/dark palette retains colors by series name during updates (maximum four distinct identities per instance, never recycled). Invalid/ragged/nonfinite data displays an error and reveals the table. Different units should use separate charts. Tables remain necessary for screen readers and print/forced-colors use.
+
+
+### Bundled advanced widgets
+
+`ui component add` publishes only the needed vendor assets and prints the exact layout tags. Libraries are version-pinned, locally served, and carry redistribution notices in `wwwroot/vendor/ui/LICENSES.txt`; there are no CDN requests. Consumers do not need npm for these widgets (the usual CSS build remains required).
+
+| Component | Local dependencies, in load order |
+|---|---|
+| editor | `purify.js` (DOMPurify 3.5.0), `marked.js` (18.3.0), `turndown.js` (7.2.5), `quill.js` / `quill.css` (Quill 2.0.2), `ui-widgets.js` |
+| chart | `chart.js` (Chart.js 4.6.2), `ui-widgets.js` |
+| calendar, date-picker, datetime-picker, time-picker | `flatpickr.js` / `flatpickr.css` (4.6.13), `ui-widgets.js` |
+| kanban | `ui-components.js`, `sortable.js` (SortableJS 1.15.7), `ui-widgets.js` |
+
+Example editor setup after `Live.Scripts()` (load each script only once):
+
+```html
+<link rel="stylesheet" href="~/vendor/ui/quill.css" asp-append-version="true" />
+<script defer src="~/vendor/ui/purify.js" asp-append-version="true"></script>
+<script defer src="~/vendor/ui/marked.js" asp-append-version="true"></script>
+<script defer src="~/vendor/ui/turndown.js" asp-append-version="true"></script>
+<script defer src="~/vendor/ui/quill.js" asp-append-version="true"></script>
+<script defer src="~/js/ui-widgets.js" asp-append-version="true"></script>
+```
+
+The existing `ui.css` contains theme overrides for both modes. Widget-generated DOM is isolated with `live:ignore`; backing form values remain part of normal Live updates. Adapters synchronize new server values and release instances/popups on removal or navigation. Do not put `live:ignore` on the whole form/control wrapper, which would prevent server state updates.
+
+**Upgrade note:** the editor retains Markdown values while providing a WYSIWYG interface; date/time inputs become text fields containing the same ISO-format values; chart tables now require a header for each series. Existing published CSS, scripts, and templates are not automatically overwritten. Merge the updated files together, including vendor assets, to avoid mixing old and new protocols.
+
+For framework maintainers, reproduce the vendored assets with:
+
+```sh
+cd src/DotBlaze.UI
+npm ci --ignore-scripts
+npm run build
+```
+
+The checked-in lockfile records integrity hashes. `build-assets.cjs` copies browser distributions and licenses to package/sample assets. DOMPurify, Quill and their bundled dependencies require ongoing security updates; retain notices when redistributing.
+
 <a name="screenshots"></a>
 
 ## Regenerating Screenshots
@@ -597,7 +1284,7 @@ npx playwright install chromium
 cd ../..
 ```
 
-Then regenerate all 44 images (22 components × two themes):
+Then regenerate all 108 images (54 components × two themes):
 
 ```sh
 npm --prefix tests/Browser run screenshots:ui
@@ -605,7 +1292,7 @@ npm --prefix tests/Browser run screenshots:ui
 
 The [script](../tests/Browser/ui.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on an available loopback port, and captures each `[data-ui-preview]` section from `/ui` (the combobox is captured open, filtered by a search). It stops the server in cleanup. It does not migrate or write the application's normal database/storage. Temporary run files and logs remain under the printed system-temp path for troubleshooting.
 
-Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all 22 selected images switch dark → light → dark without a page reload.
+Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all 54 selected images switch dark → light → dark without a page reload.
 
 To reuse an already running SampleApp, set `BASE_URL` to its origin before running the command. In this mode the script does **not** build, migrate, or stop that server; ensure its assets are current. When updating a component, regenerate and review its screenshot alongside the documentation changes.
 
@@ -824,3 +1511,11 @@ node ui.combobox.e2e.js
 ```
 
 Set `BASE_URL` if your server uses a different URL. The Playwright test checks labels, description/error associations, keyboard interaction, focus after DOM updates, loading text, disabled-state restoration, CSS loading, and control values through real server responses. `ui.combobox.e2e.js` covers the combobox: the native fallback with JavaScript disabled, label focus and ARIA wiring, search and keyboard selection, single and multiple modes, Enter not submitting the form, and Live round trips, validation, and morphs while it is open. `ui.e2e.js` also checks that utility classes and part attributes override the kit styles in the built CSS. Both are included in `npm test` and the existing browser CI job. This is not a complete screen-reader or cross-browser accessibility audit.
+
+### Complete-catalog verification
+
+`tests/Browser/ui.complete.e2e.js` exercises overlays, keyboard focus/dismissal, calendar selection, pillbox escaping, native inputs, WYSIWYG Markdown editing, composer submission, kanban moves, and chart data against the running app. Calendar, pillbox, and editor also run through two actual Live updates in `UiAdvancedForm`. `UiCompleteTest` checks server rendering and unsafe pagination URL rejection. These are Chromium checks, not a full screen-reader or cross-browser accessibility audit.
+
+The catalog screenshots show overlays inline for documentation framing so their contents are visible; runtime modal/popover positioning and focus behavior are exercised separately in E2E. The color picker and emoji flags still depend on the browser/OS; date/time pickers use Flatpickr rather than native popups.
+
+`tests/Browser/ui.widgets.e2e.js` verifies WYSIWYG formatting/sanitization/readonly, custom picker bounds/values, multiseries line and stacked bars, theme updates, actual pointer drag between kanban columns, keyboard reorder, and library cleanup during navigation.

@@ -1,0 +1,7 @@
+@model Component
+@csharp
+    var name = Model.Attributes.Get("name");
+    if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Profile requires a name.");
+    var description = Model.Attributes.Get("description");
+@endcsharp
+<div attributes="{{ Model.Attributes.Except("name", "description").Merge(new { @class = "ui-profile" }) }}">{{ Model.Slot }}<div><strong>{{ name }}</strong>@if (!string.IsNullOrEmpty(description))<p>{{ description }}</p>@endif</div></div>
