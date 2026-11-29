@@ -1,4 +1,4 @@
-# DotBlaze.UI
+# UI Kit
 
 - [Scope and Setup](#setup)
 - [Components](#components)
