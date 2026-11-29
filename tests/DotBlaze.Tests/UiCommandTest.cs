@@ -30,20 +30,20 @@ public sealed class UiCommandTest : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "resources/css"));
         var path = Path.Combine(root, "resources/css/app.css");
         await File.WriteAllTextAsync(path, "@import 'tailwindcss';\n:root { --custom: purple; }\n");
-        Assert.Equal(0, (await Run("ui", "install")).Code);
+        Assert.Equal(0, (await Run("ui", "component", "install")).Code);
         var css = await File.ReadAllTextAsync(path);
         Assert.True(css.IndexOf("tailwindcss") < css.IndexOf("./ui.css"));
         Assert.Contains("--custom: purple", css);
-        Assert.Equal(0, (await Run("ui", "install")).Code);
+        Assert.Equal(0, (await Run("ui", "component", "install")).Code);
         Assert.Equal(css, await File.ReadAllTextAsync(path));
         foreach (var name in new[] { "avatar", "button", "field", "input", "textarea", "select", "checkbox" })
-            Assert.Equal(0, (await Run("ui", "add", name)).Code);
+            Assert.Equal(0, (await Run("ui", "component", "add", name)).Code);
         var avatar = Path.Combine(root, "resources/views/components/ui/avatar.blade.html");
         Assert.Contains("ui-avatar", await File.ReadAllTextAsync(avatar));
         await File.WriteAllTextAsync(avatar, "my custom avatar");
         await File.WriteAllTextAsync(Path.Combine(root, "resources/css/ui.css"), "my theme");
-        await Run("ui", "install");
-        Assert.Contains("Skipped", (await Run("ui", "add", "avatar")).Output);
+        await Run("ui", "component", "install");
+        Assert.Contains("Skipped", (await Run("ui", "component", "add", "avatar")).Output);
         Assert.Equal("my custom avatar", await File.ReadAllTextAsync(avatar));
         Assert.Equal("my theme", await File.ReadAllTextAsync(Path.Combine(root, "resources/css/ui.css")));
     }
@@ -51,14 +51,32 @@ public sealed class UiCommandTest : IDisposable
     [Fact]
     public async Task Help_and_list_are_read_only_and_invalid_input_does_not_publish()
     {
-        Assert.Contains("ui install", (await Run("ui")).Output);
-        Assert.Contains("avatar", (await Run("ui", "list")).Output);
-        Assert.Equal(1, (await Run("ui", "add", "avatar")).Code);
-        Assert.Equal(1, (await Run("ui", "add", "../../escape")).Code);
-        Assert.Equal(1, (await Run("ui", "install", "unexpected")).Code);
+        Assert.Contains("ui component install", (await Run("ui")).Output);
+        Assert.Contains("ui component add <name>", (await Run("ui", "component")).Output);
+        Assert.Equal(1, (await Run("ui", "component", "add")).Code);
+        Assert.Equal(1, (await Run("ui", "component", "list", "unexpected")).Code);
+        Assert.Equal(1, (await Run("ui", "component", "unknown")).Code);
+        Assert.Contains("avatar", (await Run("ui", "component", "list")).Output);
+        Assert.Equal(1, (await Run("ui", "component", "add", "avatar")).Code);
+        Assert.Equal(1, (await Run("ui", "component", "add", "../../escape")).Code);
+        Assert.Equal(1, (await Run("ui", "component", "install", "unexpected")).Code);
         Assert.Equal(1, (await Run("ui", "unknown")).Code);
         Assert.Empty(Directory.GetFileSystemEntries(root));
         Assert.Contains("ui", (await Run("list")).Output);
+    }
+
+    [Theory]
+    [InlineData("install")]
+    [InlineData("list")]
+    [InlineData("add", "avatar")]
+    [InlineData("layout")]
+    [InlineData("theme")]
+    public async Task Legacy_commands_and_unimplemented_groups_are_rejected(params string[] args)
+    {
+        var result = await Run(["ui", .. args]);
+        Assert.Equal(1, result.Code);
+        Assert.Contains("dotblaze ui component", result.Output);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
     }
 
     [Theory]
@@ -70,7 +88,7 @@ public sealed class UiCommandTest : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "resources/css"));
         var path = Path.Combine(root, "resources/css/app.css");
         await File.WriteAllTextAsync(path, original);
-        Assert.Equal(0, (await Run("ui", "install")).Code);
+        Assert.Equal(0, (await Run("ui", "component", "install")).Code);
         var css = await File.ReadAllTextAsync(path);
         if (exists) Assert.Equal(original, css);
         else Assert.Contains("@import \"./ui.css\";", css);
@@ -89,7 +107,7 @@ public sealed class UiCommandTest : IDisposable
         catch (IOException e) when (OperatingSystem.IsWindows() && (e.HResult & 0xffff) == 1314) { return; }
         try
         {
-            Assert.Equal(1, (await Run("ui", "install")).Code);
+            Assert.Equal(1, (await Run("ui", "component", "install")).Code);
             Assert.Equal("untouched", await File.ReadAllTextAsync(outside));
             Assert.False(File.Exists(Path.Combine(root, "resources/css/ui.css")));
         }

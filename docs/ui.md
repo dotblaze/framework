@@ -27,21 +27,21 @@ Run from the application's project directory:
 ```sh
 dotnet add package DotBlaze.UI
 dotblaze ui
-dotblaze ui install
-dotblaze ui list
-dotblaze ui add avatar
-dotblaze ui add button
+dotblaze ui component install
+dotblaze ui component list
+dotblaze ui component add avatar
+dotblaze ui component add button
 npm run build
 ```
 
-Without the global CLI, use `dotnet run -- ui install` and `dotnet run -- ui add avatar`. The `dotblaze ui` family delegates to the current app, not a globally installed UI catalog.
+Without the global CLI, use `dotnet run -- ui component install` and `dotnet run -- ui component add avatar`. The `dotblaze ui` family delegates to the current app, not a globally installed UI catalog. `dotblaze ui component` also shows component help. All component operations use the `component` group; the older `ui install`, `ui list`, and `ui add` forms are no longer accepted. The `layout` and `theme` command groups are not implemented yet.
 
 | Command | Behavior |
 |---|---|
 | `dotblaze ui` | Show help and setup instructions; no files are written. |
-| `dotblaze ui install` | Publish shared `resources/css/ui.css` and add its import to `resources/css/app.css`. Safe to repeat; existing CSS is preserved and imports are not duplicated. |
-| `dotblaze ui list` | List the components bundled in the installed version; no network requests or writes. |
-| `dotblaze ui add <name>` | Copy the selected component into `resources/views/components/ui/<name>.blade.html`. Requires installation first. Existing components are skipped, never silently overwritten. |
+| `dotblaze ui component install` | Publish shared `resources/css/ui.css` and add its import to `resources/css/app.css`. Safe to repeat; existing CSS is preserved and imports are not duplicated. |
+| `dotblaze ui component list` | List the components bundled in the installed version; no network requests or writes. |
+| `dotblaze ui component add <name>` | Copy the selected component into `resources/views/components/ui/<name>.blade.html`. Requires installation first. Existing components are skipped, never silently overwritten. |
 
 Templates and CSS ship inside the NuGet package; adding a component does not fetch files from a remote registry. The initial catalog has avatar, button, field, input, textarea, select, and checkbox. The kit has no JavaScript runtime, icon pack, or npm dependency of its own: its current controls use native HTML/CSS, while [Live](live.md) handles interactive requests. Installing unused libraries is unnecessary. Modal, dropdown, date picker, and custom select widgets are not in this initial catalog.
 
@@ -67,7 +67,7 @@ Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attribute
 
 Text and attribute values are HTML-encoded. Slots accept markup, so do not place untrusted strings into raw/unescaped output.
 
-The screenshots below are generated from the actual sample Blade components in light and dark themes, not mockups. Each `<picture>` selects the dark image when the browser reports `prefers-color-scheme: dark`, and otherwise uses the light image. No JavaScript is needed. Documentation renderers must preserve `<picture>` / `<source>` for automatic switching; a site-only theme toggle that does not change this media preference will need site-specific integration. Run `dotblaze ui install` once before adding components, then rebuild CSS/views after installation.
+The screenshots below are generated from the actual sample Blade components in light and dark themes, not mockups. Each `<picture>` selects the dark image when the browser reports `prefers-color-scheme: dark`, and otherwise uses the light image. No JavaScript is needed. Documentation renderers must preserve `<picture>` / `<source>` for automatic switching; a site-only theme toggle that does not change this media preference will need site-specific integration. Run `dotblaze ui component install` once before adding components, then rebuild CSS/views after installation.
 
 <a name="avatar"></a>
 
@@ -79,7 +79,7 @@ The screenshots below are generated from the actual sample Blade components in l
 </picture>
 
 ```sh
-dotblaze ui add avatar
+dotblaze ui component add avatar
 ```
 
 ```html
@@ -100,7 +100,7 @@ For a photo, pass `src="/images/profile.jpg"` and appropriate `alt` text. Initia
 </picture>
 
 ```sh
-dotblaze ui add button
+dotblaze ui component add button
 ```
 
 ```html
@@ -122,8 +122,8 @@ Buttons default to `type="button"`; use `type="submit"` inside a form. See [Live
 </picture>
 
 ```sh
-dotblaze ui add field
-dotblaze ui add input
+dotblaze ui component add field
+dotblaze ui component add input
 ```
 
 ```html
@@ -148,7 +148,7 @@ The field is a wrapper, not an input. Install the control used in its slot separ
 </picture>
 
 ```sh
-dotblaze ui add input
+dotblaze ui component add input
 ```
 
 ```html
@@ -168,7 +168,7 @@ Use a visible label, not only a placeholder. Native attributes such as `required
 </picture>
 
 ```sh
-dotblaze ui add textarea
+dotblaze ui component add textarea
 ```
 
 ```html
@@ -189,7 +189,7 @@ Initial content belongs in the slot, not a `value` attribute. For Live, add `liv
 </picture>
 
 ```sh
-dotblaze ui add select
+dotblaze ui component add select
 ```
 
 ```html
@@ -212,7 +212,7 @@ This is a native select, not a JavaScript dropdown. The closed control is pictur
 </picture>
 
 ```sh
-dotblaze ui add checkbox
+dotblaze ui component add checkbox
 ```
 
 ```html

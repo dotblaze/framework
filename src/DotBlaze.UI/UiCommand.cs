@@ -7,18 +7,24 @@ namespace DotBlaze.UI;
 /// <summary>Available only in applications referencing DotBlaze.UI.</summary>
 public sealed class UiCommand(IHostEnvironment environment) : Command
 {
-    public override string Signature => "ui {action? : install, list, or add} {name? : Component name for add}";
+    public override string Signature => "ui {group? : component} {action? : install, list, or add} {name? : Component name for add}";
     public override string Description => "Install UI assets and copy components from the DotBlaze.UI catalog";
 
     public override async Task<int> Handle()
     {
+        var group = Argument("group");
         var action = Argument("action");
         var name = Argument("name");
+        if (group is not null and not "component")
+        {
+            Error($"Unknown UI command group '{group}'. Use dotblaze ui component [install|list|add <name>].");
+            return 1;
+        }
         if (action is null && name is null)
         {
-            Line("dotblaze ui install       Set up shared CSS (safe to repeat)");
-            Line("dotblaze ui list          List available components");
-            Line("dotblaze ui add <name>    Copy an editable component into resources/views/components/ui");
+            Line("dotblaze ui component install       Set up shared CSS (safe to repeat)");
+            Line("dotblaze ui component list          List available components");
+            Line("dotblaze ui component add <name>    Copy an editable component into resources/views/components/ui");
             return 0;
         }
         if (action == "list" && name is null)
@@ -45,13 +51,13 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
             if (action == "add" && name is not null)
             {
                 if (!UiProvider.Components.Contains(name, StringComparer.Ordinal))
-                { Error($"Unknown UI component '{name}'. Run dotblaze ui list."); return 1; }
+                { Error($"Unknown UI component '{name}'. Run dotblaze ui component list."); return 1; }
                 var css = Destination("resources/css/app.css");
                 if (!File.Exists(Destination("resources/css/ui.css")) || !File.Exists(css) || !HasImport(await File.ReadAllTextAsync(css, Stopping)))
-                { Error("Run dotblaze ui install before adding components."); return 1; }
+                { Error("Run dotblaze ui component install before adding components."); return 1; }
                 return await Call($"vendor:publish --package=DotBlaze.UI --tag=ui-{name}");
             }
-            Error("Usage: dotblaze ui [install|list|add <name>]");
+            Error("Usage: dotblaze ui component [install|list|add <name>]");
             return 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
