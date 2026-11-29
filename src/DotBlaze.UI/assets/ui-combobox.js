@@ -8,7 +8,7 @@
   const fold = text => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const create = (tag, className, attributes = {}) => {
     const el = document.createElement(tag);
-    if (className) el.className = className;
+    if (className) el.className = className.trim();
     for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
     return el;
   };
@@ -37,12 +37,15 @@
 
     build() {
       const listId = `${this.key}-listbox`;
-      this.control = create("div", "ui-control ui-combobox-control");
+      // Caller classes for the generated parts (control-class, listbox-class, option-class, chip-class attributes).
+      const extra = name => this.root.dataset[name] ? " " + this.root.dataset[name] : "";
+      this.classes = { option: "ui-combobox-option" + extra("optionClass"), chip: "ui-combobox-chip" + extra("chipClass") };
+      this.control = create("div", "ui-control ui-combobox-control" + extra("controlClass"));
       this.input = create("input", "ui-combobox-input", {
         type: "text", id: `${this.key}-search`, role: "combobox", autocomplete: "off", spellcheck: "false",
         "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": listId,
       });
-      this.listbox = create("ul", "ui-combobox-listbox", { id: listId, role: "listbox", tabindex: "-1" });
+      this.listbox = create("ul", "ui-combobox-listbox" + extra("listboxClass"), { id: listId, role: "listbox", tabindex: "-1" });
       if (this.multiple) this.listbox.setAttribute("aria-multiselectable", "true");
       this.listbox.hidden = true;
       this.status = create("span", "ui-combobox-status", { role: "status" });
@@ -102,7 +105,7 @@
       const selected = [...select.selectedOptions].filter(option => option.value !== "" || !this.multiple);
       if (this.multiple) {
         this.chips.replaceChildren(...selected.map(option => {
-          const chip = create("span", "ui-combobox-chip");
+          const chip = create("span", this.classes.chip);
           chip.append(create("span", "ui-combobox-chip-label"));
           chip.firstChild.textContent = option.text;
           if (!select.disabled) {
@@ -131,7 +134,7 @@
         if (option.hidden || (this.multiple && option.value === "")) return;
         if (query && !fold(option.text).includes(query)) return;
         if (group && group.pending) { nodes.push(group.pending); group.pending = null; }
-        const li = create("li", "ui-combobox-option", { role: "option", id: `${this.listbox.id}-${option.index}`, "aria-selected": String(option.selected) });
+        const li = create("li", this.classes.option, { role: "option", id: `${this.listbox.id}-${option.index}`, "aria-selected": String(option.selected) });
         if (option.disabled || group?.disabled) li.setAttribute("aria-disabled", "true");
         li.textContent = option.text;
         this.items.push({ option, li });

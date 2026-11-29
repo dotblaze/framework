@@ -1,10 +1,16 @@
 @model Component
 @csharp
-    // Attributes go to the native select, which stays the form/live:model control; ui-combobox.js enhances it.
+    // Other attributes go to the native select, which stays the form/live:model control; ui-combobox.js enhances it.
+    // `class` styles the outer wrapper (layout and width; the list matches it). Part classes: control-class (the
+    // select and the enhanced control), listbox-class, option-class, and chip-class (applied by the script).
     var placeholder = Model.Attributes.Get("placeholder");
     var empty = Model.Attributes.Get("empty", "No results");
+    string Classes(string kit, string? extra) => string.Join(" ", new[] { kit, extra }.Where(c => !string.IsNullOrWhiteSpace(c)));
+    var control = Model.Attributes.Get("control-class");
 @endcsharp
-<div class="ui-combobox" data-ui-combobox data-placeholder="{{ placeholder }}" data-empty="{{ empty }}" live:ignore.self>
-    <select attributes="{{ Model.Attributes.Except("placeholder", "empty").Merge(new { @class = "ui-control" }) }}">{{ Model.Slot }}</select>
+<div class="{{ Classes("ui-combobox", Model.Attributes.Get("class")) }}" data-ui-combobox data-placeholder="{{ placeholder }}" data-empty="{{ empty }}"
+     data-control-class="{{ control }}" data-listbox-class="{{ Model.Attributes.Get("listbox-class") }}"
+     data-option-class="{{ Model.Attributes.Get("option-class") }}" data-chip-class="{{ Model.Attributes.Get("chip-class") }}" live:ignore.self>
+    <select attributes="{{ Model.Attributes.Except("class", "placeholder", "empty", "control-class", "listbox-class", "option-class", "chip-class").Merge(new { @class = Classes("ui-control", control) }) }}">{{ Model.Slot }}</select>
     <div class="ui-combobox-ui" live:ignore></div>
 </div>

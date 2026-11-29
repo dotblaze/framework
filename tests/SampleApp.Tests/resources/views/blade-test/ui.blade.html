@@ -1,5 +1,6 @@
 @model bool
-<x-ui.field for="test-name" label="Name" description="Public name" error="<bad>" class="custom-field">
+<x-ui.field for="test-name" label="Name" description="Public name" error="<bad>" class="custom-field"
+            label-class="custom-label" description-class="custom-description" error-class="custom-error">
     <x-ui.input id="test-name" name="Name" class="custom-input" value="<unsafe>" live:model.blur="Name" aria-invalid="true" aria-describedby="test-name-description test-name-error" disabled="{{ Model }}" />
 </x-ui.field>
 <x-ui.textarea id="test-bio" rows="7" live:model="Bio">{{ "<unsafe>" }}</x-ui.textarea>
@@ -8,6 +9,7 @@
 <x-ui.button id="test-button" variant="danger" loading="Saving" live:click="Save" live:target="Save" disabled="{{ Model }}" class="custom-button">Save</x-ui.button>
 <x-ui.button id="test-minimized" disabled>Disabled</x-ui.button>
 <x-ui.button id="test-ghost" variant="ghost" size="sm">Ghost</x-ui.button>
-<x-ui.combobox id="test-combo" name="Tags" multiple live:model="Tags" placeholder="Search tags" empty="Nothing found" disabled="{{ Model }}"><option value="a">A</option></x-ui.combobox>
+<x-ui.combobox id="test-combo" name="Tags" multiple live:model="Tags" placeholder="Search tags" empty="Nothing found" disabled="{{ Model }}"
+               class="max-w-sm" control-class="rounded-2xl" listbox-class="shadow-xl" option-class="py-3" chip-class="rounded-full"><option value="a">A</option></x-ui.combobox>
 <x-ui.avatar id="test-avatar" initials="<AB>" alt="Profile" />
 <x-ui.avatar id="test-photo" src="/photo.jpg" alt="Profile photo" />

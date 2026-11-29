@@ -57,15 +57,15 @@ Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Bl
 | Component | Behavior |
 |---|---|
 | `<x-ui.avatar src="/avatar.jpg" alt="Profile photo" />` | Image avatar; omit `src` and set `initials="AB"` for a text fallback. Give informative avatars `alt`; empty alt means decorative. |
-| `<x-ui.field for="id" label="Name">` | Required `for` matches its control's `id`. Optional `description` and `error` render associated text. Its slot holds one control. Other attributes belong to the field wrapper. |
+| `<x-ui.field for="id" label="Name">` | Required `for` matches its control's `id`. Optional `description` and `error` render associated text. Its slot holds one control. Other attributes (including `class`) belong to the field wrapper; `label-class`, `description-class`, and `error-class` style those parts. |
 | `<x-ui.input />` | Native input, defaults to `type="text"`. Pass `type="email"`, `name`, `value`, `required`, etc. |
 | `<x-ui.textarea>Text</x-ui.textarea>` | Native textarea, defaults to four rows. Initial text is the slot, not a `value` attribute. |
 | `<x-ui.select>…</x-ui.select>` | Native select. Supply option elements in the slot; use `selected` for server-rendered defaults. |
-| `<x-ui.combobox>…</x-ui.combobox>` | Searchable select, single or `multiple`. Supply option/optgroup elements in the slot like a native select; attributes go to the native select inside. Optional `placeholder` and `empty` (no-results text). Needs `ui-combobox.js`; without it the native select is shown. |
+| `<x-ui.combobox>…</x-ui.combobox>` | Searchable select, single or `multiple`. Supply option/optgroup elements in the slot like a native select; attributes go to the native select inside. Optional `placeholder` and `empty` (no-results text). `class` styles the outer wrapper (layout/width); `control-class`, `listbox-class`, `option-class`, and `chip-class` style the parts. Needs `ui-combobox.js`; without it the native select is shown. |
 | `<x-ui.checkbox />` | Native checkbox. Supply a label through a field or an external `<label for>`. Pass `checked` for its initial state. |
 | `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary` (outlined), `filled`, `ghost`, `danger`. Unknown variants fall back to primary. Sizes: default (40px), `size="sm"` (32px), `size="xs"` (24px). |
 
-Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attributes to the actual control, not a wrapper. Caller classes are appended to the kit class. Boolean expressions behave like native Razor attributes: false/null omit an attribute and true emits it. A literal `disabled="false"` is still a **disabled HTML control**; use a boolean expression instead. Minimized `disabled` and `checked` are supported.
+Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attributes to the actual control, not a wrapper. Caller classes are appended to the kit class and **override it**; see [Overriding and combining with classes](#classes). Boolean expressions behave like native Razor attributes: false/null omit an attribute and true emits it. A literal `disabled="false"` is still a **disabled HTML control**; use a boolean expression instead. Minimized `disabled` and `checked` are supported.
 
 Text and attribute values are HTML-encoded. Slots accept markup, so do not place untrusted strings into raw/unescaped output.
 
@@ -382,7 +382,55 @@ Keep a permanently disabled action as a plain `disabled` button without a loadin
 
 ## Styling
 
-The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius, light borders with a slightly stronger bottom edge and a subtle shadow, and a dark primary button (white in dark mode). The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element:
+- [Overriding and combining with classes](#classes)
+- [Theme tokens](#tokens)
+- [Copy a theme into app.css](#copy-a-theme)
+
+<a name="classes"></a>
+
+### Overriding and combining with classes
+
+Every rule in `ui.css` lives in the CSS cascade layer **`components`**. Tailwind v4 puts its utilities in the later `utilities` layer, and any CSS of yours that is not in a layer comes after both, so **a class you pass always wins over the kit's own style, regardless of selector specificity**, including hover, dark-mode, and variant rules. You do not need `!important` or Tailwind's `!` prefix.
+
+```html
+{{-- Combine: keep the variant and size, change only what you name. --}}
+<x-ui.button class="rounded-full bg-emerald-600 px-6 text-white hover:bg-emerald-700">Rounded emerald</x-ui.button>
+<x-ui.button variant="secondary" size="sm" class="border-dashed">Dashed small</x-ui.button>
+<x-ui.input id="search" class="h-12 rounded-full px-5" placeholder="Search…" />
+<x-ui.checkbox class="size-6 rounded-full checked:border-emerald-600 checked:bg-emerald-600" />
+<x-ui.avatar initials="TW" class="rounded-lg bg-emerald-600 text-white" />
+```
+
+`class` goes to the element the component renders: the button, input, textarea, select, checkbox, or avatar. Components with several parts accept a class attribute per part:
+
+| Component | `class` goes to | Part attributes |
+|---|---|---|
+| `<x-ui.field>` | the wrapper `div` | `label-class`, `description-class`, `error-class` |
+| `<x-ui.combobox>` | the outer wrapper (set width/margins here; the list matches its width) | `control-class` (the visible control, and the native select used without JavaScript), `listbox-class`, `option-class`, `chip-class` |
+
+```html
+<x-ui.field for="search" label="Search" label-class="text-xs uppercase tracking-wide" error-class="font-normal">
+    <x-ui.input id="search" />
+</x-ui.field>
+
+<x-ui.combobox id="tags" name="Tags" multiple class="max-w-sm" control-class="rounded-2xl"
+               listbox-class="rounded-2xl" option-class="rounded-xl" chip-class="rounded-full bg-emerald-100 text-emerald-800">
+    …
+</x-ui.combobox>
+```
+
+The kit classes are public too, so you can apply them to plain elements, for example a link that looks like a button: `<a href="/docs" class="ui-button ui-button-ghost">Docs</a>`. The available classes are `ui-button` with `ui-button-primary|secondary|filled|ghost|danger` and `ui-button-sm|xs`, `ui-control` (input, textarea, select), `ui-checkbox`, `ui-avatar`, `ui-field`, `ui-label`, `ui-description`, and `ui-error`.
+
+Classes change one element; to restyle the whole kit consistently, change the [theme tokens](#tokens) instead. Two notes:
+
+- Utility classes must appear in files Tailwind scans. Classes written in your views (including part attributes) are found by the standard `@source "../views"`; classes built at runtime from strings are not.
+- Plain CSS overrides work the same way: an unlayered rule such as `.ui-button { border-radius: 9999px; }` in your `app.css` overrides the kit. If you put your own CSS in a layer, declare it after `components` (for example in `utilities`). An app that copied `ui.css` before this change has unlayered kit rules, so utilities do not override them; republish or wrap that file's rules in `@layer components { … }`.
+
+<a name="tokens"></a>
+
+### Theme tokens
+
+The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius, light borders with a slightly stronger bottom edge and a subtle shadow, and a dark primary button (white in dark mode). The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element (in unlayered CSS, or any layer after `components`):
 
 ```css
 .profile-form {
@@ -392,7 +440,9 @@ The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius
 }
 ```
 
-Tokens are `--ui-accent`, `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-danger-foreground`, `--ui-surface`, `--ui-control` (input/checkbox/outlined-button background), `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-border-strong` (control bottom edge and checkbox border), `--ui-filled` / `--ui-filled-hover` (tinted backgrounds), `--ui-ring` (focus outline, defaults to the accent), `--ui-shadow`, `--ui-radius`, `--ui-space`, `--ui-height` (control and button height), and `--ui-avatar-size`. The checkbox check mark (`--ui-check`) and select chevron (`--ui-chevron`) are SVG data URLs; if you change `--ui-accent-foreground`, override `--ui-check` with a matching stroke color. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency. Caller classes are additive, not a guarantee of overriding CSS specificity.
+Tokens are `--ui-accent`, `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-danger-foreground`, `--ui-surface`, `--ui-control` (input/checkbox/outlined-button background), `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-border-strong` (control bottom edge and checkbox border), `--ui-filled` / `--ui-filled-hover` (tinted backgrounds), `--ui-ring` (focus outline, defaults to the accent), `--ui-shadow`, `--ui-radius`, `--ui-space`, `--ui-height` (control and button height), and `--ui-avatar-size`. The checkbox check mark (`--ui-check`) and select chevron (`--ui-chevron`) are SVG data URLs; if you change `--ui-accent-foreground`, override `--ui-check` with a matching stroke color. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency.
+
+<a name="copy-a-theme"></a>
 
 ### Copy a theme into app.css
 
@@ -463,7 +513,7 @@ The runnable sample is `/ui` in SampleApp:
 
 - [`app/Live/UiForm.cs`](../samples/SampleApp/app/Live/UiForm.cs): name/bio/visibility validation and a boolean preference. `Save` validates without writing to a database.
 - [`resources/views/live/ui-form.blade.html`](../samples/SampleApp/resources/views/live/ui-form.blade.html): the form components including a multiple combobox bound to a list, accessible descriptions/errors, loading and disabled buttons.
-- [`resources/views/home/Ui.blade.html`](../samples/SampleApp/resources/views/home/Ui.blade.html): demo page using the app layout.
+- [`resources/views/home/Ui.blade.html`](../samples/SampleApp/resources/views/home/Ui.blade.html): demo page using the app layout, including a **Custom classes** section that overrides and combines kit styles with utility classes and part attributes.
 - [`routes/web.cs`](../samples/SampleApp/routes/web.cs) and [`HomeController`](../samples/SampleApp/app/Http/Controllers/HomeController.cs): GET `/ui`, named `ui`.
 - [`resources/views/live/post-form.blade.html`](../samples/SampleApp/resources/views/live/post-form.blade.html): integration into the existing post creation form, preserving its ordinary POST action and CSRF token.
 
@@ -499,4 +549,4 @@ node ui.e2e.js
 node ui.combobox.e2e.js
 ```
 
-Set `BASE_URL` if your server uses a different URL. The Playwright test checks labels, description/error associations, keyboard interaction, focus after DOM updates, loading text, disabled-state restoration, CSS loading, and control values through real server responses. `ui.combobox.e2e.js` covers the combobox: the native fallback with JavaScript disabled, label focus and ARIA wiring, search and keyboard selection, single and multiple modes, Enter not submitting the form, and Live round trips, validation, and morphs while it is open. Both are included in `npm test` and the existing browser CI job. This is not a complete screen-reader or cross-browser accessibility audit.
+Set `BASE_URL` if your server uses a different URL. The Playwright test checks labels, description/error associations, keyboard interaction, focus after DOM updates, loading text, disabled-state restoration, CSS loading, and control values through real server responses. `ui.combobox.e2e.js` covers the combobox: the native fallback with JavaScript disabled, label focus and ARIA wiring, search and keyboard selection, single and multiple modes, Enter not submitting the form, and Live round trips, validation, and morphs while it is open. `ui.e2e.js` also checks that utility classes and part attributes override the kit styles in the built CSS. Both are included in `npm test` and the existing browser CI job. This is not a complete screen-reader or cross-browser accessibility audit.
