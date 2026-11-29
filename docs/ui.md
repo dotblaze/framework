@@ -61,7 +61,7 @@ Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Bl
 | `<x-ui.textarea>Text</x-ui.textarea>` | Native textarea, defaults to four rows. Initial text is the slot, not a `value` attribute. |
 | `<x-ui.select>…</x-ui.select>` | Native select. Supply option elements in the slot; use `selected` for server-rendered defaults. |
 | `<x-ui.checkbox />` | Native checkbox. Supply a label through a field or an external `<label for>`. Pass `checked` for its initial state. |
-| `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary`, `danger`. Unknown variants fall back to primary. |
+| `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary` (outlined), `filled`, `ghost`, `danger`. Unknown variants fall back to primary. Sizes: default (40px), `size="sm"` (32px), `size="xs"` (24px). |
 
 Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attributes to the actual control, not a wrapper. Caller classes are appended to the kit class. Boolean expressions behave like native Razor attributes: false/null omit an attribute and true emits it. A literal `disabled="false"` is still a **disabled HTML control**; use a boolean expression instead. Minimized `disabled` and `checked` are supported.
 
@@ -96,7 +96,7 @@ For a photo, pass `src="/images/profile.jpg"` and appropriate `alt` text. Initia
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui/button-dark.png">
-  <img src="images/ui/button.png" alt="Button variants: primary, secondary, danger, and disabled">
+  <img src="images/ui/button.png" alt="Button variants: primary, secondary, filled, ghost, danger, and disabled">
 </picture>
 
 ```sh
@@ -106,8 +106,17 @@ dotblaze ui component add button
 ```html
 <x-ui.button>Save changes</x-ui.button>
 <x-ui.button variant="secondary">Cancel</x-ui.button>
+<x-ui.button variant="filled">Filled</x-ui.button>
+<x-ui.button variant="ghost">Ghost</x-ui.button>
 <x-ui.button variant="danger">Delete</x-ui.button>
 <x-ui.button disabled>Disabled</x-ui.button>
+```
+
+Use `primary` sparingly, typically for a form's main submit action. `secondary` is the outlined neutral button for most other actions, `filled` is a quieter tinted button, and `ghost` has no background until hovered (toolbars, inline actions). For compact layouts pass `size="sm"` or `size="xs"`:
+
+```html
+<x-ui.button size="sm" variant="secondary">Edit</x-ui.button>
+<x-ui.button size="xs" variant="ghost">Copy</x-ui.button>
 ```
 
 Buttons default to `type="button"`; use `type="submit"` inside a form. See [Live Buttons](#buttons) for loading text and action bindings.
@@ -200,7 +209,7 @@ dotblaze ui component add select
 </x-ui.select>
 ```
 
-This is a native select, not a JavaScript dropdown. The closed control is pictured; the expanded option menu follows the browser/operating system. Use `selected` for a server-rendered default or `live:model` for Live binding.
+This is a native select, not a JavaScript dropdown. The kit replaces only the closed control's arrow with its own chevron (the native arrow returns in forced-colors/high-contrast mode). The closed control is pictured; the expanded option menu follows the browser/operating system. Use `selected` for a server-rendered default or `live:model` for Live binding.
 
 <a name="checkbox"></a>
 
@@ -220,6 +229,8 @@ dotblaze ui component add checkbox
 <label><x-ui.checkbox name="ProductUpdates" /> Product updates</label>
 <label><x-ui.checkbox disabled /> Unavailable option</label>
 ```
+
+The checkbox is still a native `<input type="checkbox">` (keyboard, form submission, and `live:model` are unchanged); only its box and check mark are drawn by CSS using the accent color. In forced-colors/high-contrast mode the browser's native checkbox is used.
 
 The wrapping label supplies an accessible name and a larger click target. You can instead use an explicit `id` and `<label for="...">`. The screenshots include demo spacing; add your own layout classes when placing components together.
 
@@ -245,7 +256,7 @@ npm --prefix tests/Browser run screenshots:ui
 
 The [script](../tests/Browser/ui.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on an available loopback port, and captures each `[data-ui-preview]` section from `/ui`. It stops the server in cleanup. It does not migrate or write the application's normal database/storage. Temporary run files and logs remain under the printed system-temp path for troubleshooting.
 
-Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser/font differences between operating systems may still affect pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all seven selected images switch dark → light → dark without a page reload.
+Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all seven selected images switch dark → light → dark without a page reload.
 
 To reuse an already running SampleApp, set `BASE_URL` to its origin before running the command. In this mode the script does **not** build, migrate, or stop that server; ensure its assets are current. When updating a component, regenerate and review its screenshot alongside the documentation changes.
 
@@ -296,7 +307,7 @@ Keep a permanently disabled action as a plain `disabled` button without a loadin
 
 ## Styling
 
-The stylesheet includes native focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element:
+The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius, light borders with a slightly stronger bottom edge and a subtle shadow, and a dark primary button (white in dark mode). The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element:
 
 ```css
 .profile-form {
@@ -306,7 +317,7 @@ The stylesheet includes native focus outlines, disabled states, and invalid-cont
 }
 ```
 
-Tokens are `--ui-accent`, `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-surface`, `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-radius`, `--ui-space`, and `--ui-avatar-size`. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency. Caller classes are additive, not a guarantee of overriding CSS specificity.
+Tokens are `--ui-accent`, `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-danger-foreground`, `--ui-surface`, `--ui-control` (input/checkbox/outlined-button background), `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-border-strong` (control bottom edge and checkbox border), `--ui-filled` / `--ui-filled-hover` (tinted backgrounds), `--ui-ring` (focus outline, defaults to the accent), `--ui-shadow`, `--ui-radius`, `--ui-space`, `--ui-height` (control and button height), and `--ui-avatar-size`. The checkbox check mark (`--ui-check`) and select chevron (`--ui-chevron`) are SVG data URLs; if you change `--ui-accent-foreground`, override `--ui-check` with a matching stroke color. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency. Caller classes are additive, not a guarantee of overriding CSS specificity.
 
 ### Copy a theme into app.css
 
@@ -338,14 +349,16 @@ Neutral surfaces have their own semantic tokens, so change the entire kit withou
     --color-ui-surface: var(--color-gray-50);
     --color-ui-text: var(--color-gray-950);
     --color-ui-muted: var(--color-gray-600);
-    --color-ui-border: var(--color-gray-500);
+    --color-ui-border: var(--color-gray-200);
+    --color-ui-border-strong: var(--color-gray-300);
 }
 @layer theme {
     .dark {
         --color-ui-surface: var(--color-gray-950);
         --color-ui-text: var(--color-gray-50);
         --color-ui-muted: var(--color-gray-300);
-        --color-ui-border: var(--color-gray-400);
+        --color-ui-border: var(--color-gray-800);
+        --color-ui-border-strong: var(--color-gray-700);
     }
 }
 ```

@@ -2,6 +2,18 @@
 @import "./ui.css";
 @source "../views";
 
+/* Inter ships with the sample (copied by npm run build) so pages and docs screenshots look the same on every OS. */
+@font-face {
+    font-family: "Inter Variable";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url("./inter.woff2") format("woff2-variations");
+}
+@theme {
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
 /* Documentation preview cards follow the same tokens as their UI components. */
 [data-ui-preview] {
     background: var(--ui-surface);

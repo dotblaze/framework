@@ -71,7 +71,7 @@ async function availablePort() {
       await page.emulateMedia({ colorScheme: mode });
       await page.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), mode);
       assert.equal(await page.locator('[data-ui-preview=button] .ui-button-primary').first().evaluate(el => getComputedStyle(el).backgroundColor),
-        mode === 'dark' ? 'rgb(165, 180, 252)' : 'rgb(67, 56, 202)', 'Build the sample UI CSS before taking screenshots');
+        mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(39, 39, 42)', 'Build the sample UI CSS before taking screenshots');
       for (const name of components) {
         const card = page.locator(`[data-ui-preview="${name}"]`);
         await card.scrollIntoViewIfNeeded();

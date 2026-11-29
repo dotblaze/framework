@@ -28,7 +28,9 @@ public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
         Assert.Contains("live:click=\"Save\"", html);
         Assert.Contains("live:loading.remove", html);
         Assert.Contains("role=\"status\">Saving</span>", html);
+        Assert.Contains("class=\"ui-button ui-button-ghost ui-button-sm\"", html);
         Assert.DoesNotContain("variant=", html);
+        Assert.DoesNotContain("size=", html);
         Assert.DoesNotContain(" loading=", Regex.Match(html, "<button[^>]*id=\"test-button\"[^>]*>").Value);
         foreach (var id in new[] { "test-name", "test-check", "test-button" })
         {
