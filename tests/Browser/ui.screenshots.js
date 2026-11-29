@@ -11,7 +11,7 @@ const { once } = require('node:events');
 const root = path.resolve(__dirname, '../..');
 const app = path.join(root, 'samples/SampleApp');
 const output = path.join(root, 'docs/images/ui');
-const components = ['avatar', 'button', 'field', 'input', 'textarea', 'select', 'combobox', 'checkbox'];
+const components = ["avatar", "button", "field", "input", "textarea", "select", "checkbox", "combobox", "accordion", "badge", "breadcrumbs", "callout", "card", "heading", "progress", "radio", "separator", "skeleton", "slider", "switch", "text", "toggle"];
 
 function run(command, args, cwd = app, env = process.env) {
   const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });

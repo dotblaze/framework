@@ -1,5 +1,5 @@
 {
   "private": true,
-  "scripts": { "test": "node live.dom.js && node live.features.js && node live.directives.js && node live.e2e.js && node live.server-features.e2e.js && node ui.e2e.js && node ui.combobox.e2e.js", "screenshots:ui": "node ui.screenshots.js" },
+  "scripts": { "test": "node live.dom.js && node live.features.js && node live.directives.js && node live.e2e.js && node live.server-features.e2e.js && node ui.e2e.js && node ui.combobox.e2e.js && node ui.foundation.e2e.js", "screenshots:ui": "node ui.screenshots.js" },
   "devDependencies": { "playwright": "1.63.0" }
 }

@@ -1,0 +1,4 @@
+@model Component
+<nav attributes="{{ Model.Attributes.Merge(new { @class = "ui-breadcrumbs", aria_label = "Breadcrumb" }) }}">
+    <ol>{{ Model.Slot }}</ol>
+</nav>

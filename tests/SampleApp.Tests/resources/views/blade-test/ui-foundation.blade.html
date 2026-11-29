@@ -1,0 +1,15 @@
+@model bool
+<x-ui.accordion heading="<encoded heading>" open="{{ Model }}" name="test-group"><strong>Content</strong></x-ui.accordion>
+<x-ui.heading level="3" id="semantic-heading">Heading</x-ui.heading>
+<x-ui.badge variant="unknown">Neutral</x-ui.badge>
+<x-ui.callout heading="<encoded title>" variant="danger">Body</x-ui.callout>
+<x-ui.breadcrumbs><li aria-current="page">Here</li></x-ui.breadcrumbs>
+<x-ui.card class="custom-card">Card</x-ui.card>
+<x-ui.text>Text</x-ui.text>
+<x-ui.separator />
+<x-ui.skeleton />
+<x-ui.progress value="25" aria-label="Progress" />
+<x-ui.radio id="foundation-radio" name="group" value="a" live:model="Choice" checked="{{ Model }}" disabled="{{ Model }}" />
+<x-ui.slider id="foundation-slider" live:model.change="Volume" value="25" min="0" max="100" disabled="{{ Model }}" />
+<x-ui.switch id="foundation-switch" live:model="Enabled" checked="{{ Model }}" disabled="{{ Model }}" />
+<x-ui.toggle id="foundation-toggle" label="<encoded label>" live:model="Bold" checked="{{ Model }}" disabled="{{ Model }}" />

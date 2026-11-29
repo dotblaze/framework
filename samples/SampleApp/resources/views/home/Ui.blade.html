@@ -126,4 +126,65 @@
             <x-ui.avatar id="custom-avatar" initials="TW" alt="Square avatar" class="rounded-lg bg-emerald-600 text-white" />
         </div>
     </section>
+
+    <h2 class="mt-12 mb-6 text-2xl font-bold">More components</h2>
+    <div class="grid gap-6">
+        <section data-ui-preview="accordion" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Accordion</h3>
+            <x-ui.accordion heading="Can I customize components?" name="catalog-faq" open>Yes. Published Blade files belong to your application.</x-ui.accordion>
+<x-ui.accordion heading="Does this need JavaScript?" name="catalog-faq">No. This uses native HTML details and summary.</x-ui.accordion>
+        </section>
+        <section data-ui-preview="badge" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Badge</h3>
+            <div class="flex gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge></div>
+        </section>
+        <section data-ui-preview="breadcrumbs" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Breadcrumbs</h3>
+            <x-ui.breadcrumbs><li><a href="/">Home</a></li><li><a href="/ui">Components</a></li><li aria-current="page">Settings</li></x-ui.breadcrumbs>
+        </section>
+        <section data-ui-preview="callout" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Callout</h3>
+            <x-ui.callout heading="Your changes are saved">Continue editing or return to your dashboard.</x-ui.callout>
+        </section>
+        <section data-ui-preview="card" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Card</h3>
+            <x-ui.card><h3 class="font-semibold mb-2">Project settings</h3><p>Manage the details of your workspace.</p></x-ui.card>
+        </section>
+        <section data-ui-preview="heading" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Heading</h3>
+            <x-ui.heading level="2">Build something useful</x-ui.heading>
+        </section>
+        <section data-ui-preview="progress" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Progress</h3>
+            <label for="catalog-progress" class="ui-label mb-3 block">Upload progress: 65%</label><x-ui.progress id="catalog-progress" value="65" max="100">65%</x-ui.progress>
+        </section>
+        <section data-ui-preview="radio" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Radio</h3>
+            <fieldset class="grid gap-3"><legend class="ui-label mb-3">Delivery method</legend><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="email" checked /> Email</label><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="sms" /> SMS</label><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="post" disabled /> Post (unavailable)</label></fieldset>
+        </section>
+        <section data-ui-preview="separator" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Separator</h3>
+            <p>Account details</p><x-ui.separator /><p>Notification preferences</p>
+        </section>
+        <section data-ui-preview="skeleton" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Skeleton</h3>
+            <div aria-busy="true" aria-label="Loading profile" class="grid gap-3"><x-ui.skeleton class="w-1/3 h-5" /><x-ui.skeleton /><x-ui.skeleton class="w-2/3" /></div>
+        </section>
+        <section data-ui-preview="slider" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Slider</h3>
+            <label for="catalog-volume" class="ui-label mb-3 block">Volume</label><x-ui.slider id="catalog-volume" name="volume" min="0" max="100" step="5" value="50" />
+        </section>
+        <section data-ui-preview="switch" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Switch</h3>
+            <div class="grid gap-4"><label class="flex gap-3 items-center"><x-ui.switch name="notifications" checked /> Notifications</label><label class="flex gap-3 items-center"><x-ui.switch name="marketing" /> Marketing emails</label><label class="flex gap-3 items-center"><x-ui.switch disabled /> Unavailable</label></div>
+        </section>
+        <section data-ui-preview="text" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Text</h3>
+            <x-ui.text>A readable paragraph using the muted theme color and comfortable line height.</x-ui.text>
+        </section>
+        <section data-ui-preview="toggle" class="rounded-xl bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Toggle</h3>
+            <div class="flex gap-3"><x-ui.toggle name="bold" label="Bold" checked /><x-ui.toggle name="italic" label="Italic" /><x-ui.toggle label="Locked" disabled /></div>
+        </section>
+    </div>
 @endsection

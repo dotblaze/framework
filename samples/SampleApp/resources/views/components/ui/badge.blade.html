@@ -1,0 +1,5 @@
+@model Component
+@csharp
+    var variant = Model.Attributes.Get("variant") switch { "success" => "success", "warning" => "warning", "danger" => "danger", _ => "neutral" };
+@endcsharp
+<span attributes="{{ Model.Attributes.Except("variant").Merge(new { @class = "ui-badge ui-badge-" + variant }) }}">{{ Model.Slot }}</span>

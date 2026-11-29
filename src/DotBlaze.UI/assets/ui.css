@@ -334,3 +334,47 @@
         .ui-combobox-option[aria-selected="true"]::before, .ui-combobox-chip-remove { background: CanvasText; }
     }
 }
+
+/* Native disclosure and foundational content controls. */
+@layer components {
+    .ui-accordion { border-bottom: 1px solid var(--ui-border); color: var(--ui-text); }
+    .ui-accordion-heading { padding: 1rem 0; font-weight: 500; cursor: pointer; }
+    .ui-accordion-content { padding: 0 0 1rem; color: var(--ui-muted); line-height: 1.6; }
+    .ui-badge { display: inline-flex; align-items: center; padding: .125rem .5rem; border-radius: .375rem; font-size: .75rem; font-weight: 500; background: var(--ui-filled); color: var(--ui-text); }
+    .ui-badge-success { background: #dcfce7; color: #166534; }
+    .ui-badge-warning { background: #fef3c7; color: #92400e; }
+    .ui-badge-danger { background: #fee2e2; color: #991b1b; }
+    .dark .ui-badge-success { background: #14532d; color: #bbf7d0; }
+    .dark .ui-badge-warning { background: #78350f; color: #fde68a; }
+    .dark .ui-badge-danger { background: #7f1d1d; color: #fecaca; }
+    .ui-breadcrumbs ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; color: var(--ui-muted); font-size: .875rem; }
+    .ui-breadcrumbs li + li::before { content: "/"; margin-right: .5rem; opacity: .6; }
+    .ui-breadcrumbs [aria-current] { color: var(--ui-text); }
+    .ui-breadcrumbs a:hover { text-decoration: underline; }
+    .ui-card, .ui-callout { padding: 1.25rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); color: var(--ui-text); background: var(--ui-surface); }
+    .ui-callout { background: var(--ui-filled); font-size: .875rem; line-height: 1.6; }
+    .ui-callout-heading { margin: 0 0 .25rem; font-weight: 600; }
+    .ui-callout-danger { border-color: var(--ui-danger); }
+    .ui-heading { margin: 0; font-size: 1.25rem; line-height: 1.4; font-weight: 600; color: var(--ui-text); }
+    h1.ui-heading { font-size: 1.875rem; }
+    h3.ui-heading, h4.ui-heading, h5.ui-heading, h6.ui-heading { font-size: 1rem; }
+    .ui-text { margin: 0; line-height: 1.6; color: var(--ui-muted); }
+    .ui-separator { margin: 1rem 0; border: 0; border-top: 1px solid var(--ui-border); }
+    .ui-skeleton { height: 1rem; border-radius: var(--ui-radius); background: var(--ui-filled-hover); }
+    .ui-progress { display: block; width: 100%; height: .625rem; overflow: hidden; border: 0; border-radius: 9999px; accent-color: var(--ui-accent); background: var(--ui-filled); }
+    .ui-progress::-webkit-progress-bar { background: var(--ui-filled); border-radius: 9999px; }
+    .ui-progress::-webkit-progress-value { background: var(--ui-accent); border-radius: 9999px; }
+    .ui-progress::-moz-progress-bar { background: var(--ui-accent); border-radius: 9999px; }
+    .ui-radio { width: 1.125rem; height: 1.125rem; margin: 0; vertical-align: middle; accent-color: var(--ui-accent); cursor: pointer; }
+    .ui-slider { display: block; width: 100%; accent-color: var(--ui-accent); cursor: pointer; }
+    .ui-switch { appearance: none; position: relative; display: inline-block; width: 2.5rem; height: 1.5rem; border: 1px solid var(--ui-border-strong); border-radius: 9999px; background: var(--ui-filled-hover); vertical-align: middle; cursor: pointer; }
+    .ui-switch::before { content: ""; display: block; width: 1.125rem; height: 1.125rem; margin: .125rem; border-radius: 50%; background: var(--ui-muted); }
+    .ui-switch:checked { background: var(--ui-accent); }
+    .ui-switch:checked::before { transform: translateX(1rem); background: var(--ui-accent-foreground); }
+    .ui-toggle { display: inline-flex; position: relative; }
+    .ui-toggle-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .ui-toggle-label { display: inline-block; padding: .5rem .875rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); font-size: .875rem; cursor: pointer; }
+    .ui-toggle-input:checked + .ui-toggle-label { background: var(--ui-accent); color: var(--ui-accent-foreground); border-color: var(--ui-accent); }
+    .ui-radio:focus-visible, .ui-slider:focus-visible, .ui-switch:focus-visible, .ui-accordion-heading:focus-visible, .ui-toggle-input:focus-visible + .ui-toggle-label { outline: 2px solid var(--ui-ring); outline-offset: 3px; }
+    .ui-radio:disabled, .ui-slider:disabled, .ui-switch:disabled, .ui-toggle-input:disabled + .ui-toggle-label { opacity: .5; cursor: not-allowed; }
+}

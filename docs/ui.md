@@ -1,6 +1,7 @@
 # UI Kit
 
 - [Scope and Setup](#setup)
+- [Additional components](#additional-components)
 - [Components](#components)
     - [Avatar](#avatar)
     - [Button](#button)
@@ -44,7 +45,7 @@ Without the global CLI, use `dotnet run -- ui component install` and `dotnet run
 | `dotblaze ui component list` | List the components bundled in the installed version; no network requests or writes. |
 | `dotblaze ui component add <name>` | Copy the selected component into `resources/views/components/ui/<name>.blade.html`. Requires installation first. Existing components are skipped, never silently overwritten. |
 
-Templates and CSS ship inside the NuGet package; adding a component does not fetch files from a remote registry. The catalog has avatar, button, field, input, textarea, select, combobox, and checkbox. The kit has no icon pack or npm dependency of its own, and its controls use native HTML/CSS, while [Live](live.md) handles interactive requests. The one exception is the opt-in [combobox](#combobox), which ships a small dependency-free script that is published only when you add that component. Modal, dropdown menu, and date picker widgets are not in the catalog yet.
+Templates and CSS ship inside the NuGet package; adding a component does not fetch files from a remote registry. The catalog has 22 components: accordion, avatar, badge, breadcrumbs, button, callout, card, checkbox, combobox, field, heading, input, progress, radio, select, separator, skeleton, slider, switch, text, textarea, and toggle. The kit has no icon pack or npm dependency of its own, and its controls use native HTML/CSS, while [Live](live.md) handles interactive requests. The one exception is the opt-in [combobox](#combobox), which ships a small dependency-free script that is published only when you add that component. Modal, dropdown menu, and date picker widgets are not in the catalog yet.
 
 Enable the existing [component tag helper](views.md#enabling-components) in `_ViewImports.cshtml`. The standard app already has `@addTagHelper *, DotBlaze` and `@using DotBlaze`. For Live forms, include `{{ Live.Scripts() }}` in the layout; ordinary HTML forms need no Live script. The installer does not rewrite your layout or npm configuration. With the standard Tailwind setup, views under `resources/views` are already scanned and UI uses plain CSS class names. Custom build setups must include the published stylesheet themselves.
 
@@ -309,6 +310,279 @@ The checkbox is still a native `<input type="checkbox">` (keyboard, form submiss
 
 The wrapping label supplies an accessible name and a larger click target. You can instead use an explicit `id` and `<label for="...">`. The screenshots include demo spacing; add your own layout classes when placing components together.
 
+<a name="additional-components"></a>
+
+## Additional components
+
+These use native HTML and need no additional JavaScript. They are DotBlaze implementations, not a claim of full Flux API compatibility. Upgrade/merge published `ui.css` when adding newly released components: install deliberately does not overwrite existing CSS.
+
+<a name="accordion"></a>
+
+### Accordion
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/accordion-dark.png">
+  <img src="images/ui/accordion.png" alt="Accordion component example">
+</picture>
+
+```sh
+dotblaze ui component add accordion
+```
+
+```html
+<x-ui.accordion heading="Can I customize components?" name="catalog-faq" open>Yes. Published Blade files belong to your application.</x-ui.accordion>
+<x-ui.accordion heading="Does this need JavaScript?" name="catalog-faq">No. This uses native HTML details and summary.</x-ui.accordion>
+```
+
+One disclosure per tag. Required `heading`; native `open` expands it initially. Give siblings the same `name` for exclusive opening in supporting browsers. Space/Enter toggle the focused summary. No special disabled or transition prop, nested heading slots, or custom find-in-page behavior is promised: this follows native details/summary behavior.
+
+<a name="badge"></a>
+
+### Badge
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/badge-dark.png">
+  <img src="images/ui/badge.png" alt="Badge component example">
+</picture>
+
+```sh
+dotblaze ui component add badge
+```
+
+```html
+<div class="flex gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge></div>
+```
+
+Variants: neutral (default), success, warning, danger. Unknown variants fall back to neutral. Keep meaningful status text instead of relying only on color.
+
+<a name="breadcrumbs"></a>
+
+### Breadcrumbs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/breadcrumbs-dark.png">
+  <img src="images/ui/breadcrumbs.png" alt="Breadcrumbs component example">
+</picture>
+
+```sh
+dotblaze ui component add breadcrumbs
+```
+
+```html
+<x-ui.breadcrumbs><li><a href="/">Home</a></li><li><a href="/ui">Components</a></li><li aria-current="page">Settings</li></x-ui.breadcrumbs>
+```
+
+Supply ordered `<li>` children and `aria-current="page"` on the current item. Default landmark label is Breadcrumb; override `aria-label` when several trails exist.
+
+<a name="callout"></a>
+
+### Callout
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/callout-dark.png">
+  <img src="images/ui/callout.png" alt="Callout component example">
+</picture>
+
+```sh
+dotblaze ui component add callout
+```
+
+```html
+<x-ui.callout heading="Your changes are saved">Continue editing or return to your dashboard.</x-ui.callout>
+```
+
+Optional `heading`, neutral or danger `variant`. Static callouts do not announce automatically. Explicitly use `role="alert"` for dynamically inserted urgent content, or `role="status"` for non-urgent updates.
+
+<a name="card"></a>
+
+### Card
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/card-dark.png">
+  <img src="images/ui/card.png" alt="Card component example">
+</picture>
+
+```sh
+dotblaze ui component add card
+```
+
+```html
+<x-ui.card><h3 class="font-semibold mb-2">Project settings</h3><p>Manage the details of your workspace.</p></x-ui.card>
+```
+
+An ordinary div container with padding and a slot. Supply your own headings, controls and spacing. Utilities override default styling.
+
+<a name="heading"></a>
+
+### Heading
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/heading-dark.png">
+  <img src="images/ui/heading.png" alt="Heading component example">
+</picture>
+
+```sh
+dotblaze ui component add heading
+```
+
+```html
+<x-ui.heading level="2">Build something useful</x-ui.heading>
+```
+
+`level` selects a real h1–h6 element (default 2). Invalid levels fail rendering. Use levels for document structure and utility classes for visual size.
+
+<a name="progress"></a>
+
+### Progress
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/progress-dark.png">
+  <img src="images/ui/progress.png" alt="Progress component example">
+</picture>
+
+```sh
+dotblaze ui component add progress
+```
+
+```html
+<label for="catalog-progress" class="ui-label mb-3 block">Upload progress: 65%</label><x-ui.progress id="catalog-progress" value="65" max="100">65%</x-ui.progress>
+```
+
+Native progress element, default max 100. Supply value for determinate progress; omit it for native indeterminate progress. Supply a label or aria-label. No upload tracking/polling is added automatically; indeterminate styling follows the browser.
+
+<a name="radio"></a>
+
+### Radio
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/radio-dark.png">
+  <img src="images/ui/radio.png" alt="Radio component example">
+</picture>
+
+```sh
+dotblaze ui component add radio
+```
+
+```html
+<fieldset class="grid gap-3"><legend class="ui-label mb-3">Delivery method</legend><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="email" checked /> Email</label><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="sms" /> SMS</label><label class="flex gap-3 items-center"><x-ui.radio name="delivery" value="post" disabled /> Post (unavailable)</label></fieldset>
+```
+
+Native radio input. Same name groups options; values identify choices. Label each input and use a fieldset/legend for the group. `live:model="Delivery"` binds a string property. Arrow keys and disabled states retain native behavior.
+
+<a name="separator"></a>
+
+### Separator
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/separator-dark.png">
+  <img src="images/ui/separator.png" alt="Separator component example">
+</picture>
+
+```sh
+dotblaze ui component add separator
+```
+
+```html
+<p>Account details</p><x-ui.separator /><p>Notification preferences</p>
+```
+
+Native horizontal thematic break (`hr`). Use a CSS border instead when the separator is purely decorative.
+
+<a name="skeleton"></a>
+
+### Skeleton
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/skeleton-dark.png">
+  <img src="images/ui/skeleton.png" alt="Skeleton component example">
+</picture>
+
+```sh
+dotblaze ui component add skeleton
+```
+
+```html
+<div aria-busy="true" aria-label="Loading profile" class="grid gap-3"><x-ui.skeleton class="w-1/3 h-5" /><x-ui.skeleton /><x-ui.skeleton class="w-2/3" /></div>
+```
+
+Static decorative placeholder, hidden from assistive technology. Size through classes/style; give the loading region an accessible name and aria-busy. No animation or fake content is generated.
+
+<a name="slider"></a>
+
+### Slider
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/slider-dark.png">
+  <img src="images/ui/slider.png" alt="Slider component example">
+</picture>
+
+```sh
+dotblaze ui component add slider
+```
+
+```html
+<label for="catalog-volume" class="ui-label mb-3 block">Volume</label><x-ui.slider id="catalog-volume" name="volume" min="0" max="100" step="5" value="50" />
+```
+
+Native range input; min/max/step/value are forwarded. Use a label and `live:model.change="Volume"` for Live numeric state. Keyboard changes/clamping follow browser semantics; validate values on the server too.
+
+<a name="switch"></a>
+
+### Switch
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/switch-dark.png">
+  <img src="images/ui/switch.png" alt="Switch component example">
+</picture>
+
+```sh
+dotblaze ui component add switch
+```
+
+```html
+<div class="grid gap-4"><label class="flex gap-3 items-center"><x-ui.switch name="notifications" checked /> Notifications</label><label class="flex gap-3 items-center"><x-ui.switch name="marketing" /> Marketing emails</label><label class="flex gap-3 items-center"><x-ui.switch disabled /> Unavailable</label></div>
+```
+
+Native checkbox with role=switch. `live:model="Notifications"` binds a boolean. Label it. checked/disabled/required/name/value retain native semantics; unchecked ordinary POST fields are omitted.
+
+<a name="text"></a>
+
+### Text
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/text-dark.png">
+  <img src="images/ui/text.png" alt="Text component example">
+</picture>
+
+```sh
+dotblaze ui component add text
+```
+
+```html
+<x-ui.text>A readable paragraph using the muted theme color and comfortable line height.</x-ui.text>
+```
+
+A paragraph with muted theme color. Slots can contain markup; use encoded Blade expressions for user content.
+
+<a name="toggle"></a>
+
+### Toggle
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui/toggle-dark.png">
+  <img src="images/ui/toggle.png" alt="Toggle component example">
+</picture>
+
+```sh
+dotblaze ui component add toggle
+```
+
+```html
+<div class="flex gap-3"><x-ui.toggle name="bold" label="Bold" checked /><x-ui.toggle name="italic" label="Italic" /><x-ui.toggle label="Locked" disabled /></div>
+```
+
+Required encoded `label`. A native checkbox styled as a selectable button, with checkbox semantics rather than aria-pressed. Space toggles it; attributes/classes target the input. Bind a boolean with live:model. Disabled controls remain non-interactive.
+
 <a name="screenshots"></a>
 
 ## Regenerating Screenshots
@@ -323,7 +597,7 @@ npx playwright install chromium
 cd ../..
 ```
 
-Then regenerate all sixteen images (eight components × two themes):
+Then regenerate all 44 images (22 components × two themes):
 
 ```sh
 npm --prefix tests/Browser run screenshots:ui
@@ -331,7 +605,7 @@ npm --prefix tests/Browser run screenshots:ui
 
 The [script](../tests/Browser/ui.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on an available loopback port, and captures each `[data-ui-preview]` section from `/ui` (the combobox is captured open, filtered by a search). It stops the server in cleanup. It does not migrate or write the application's normal database/storage. Temporary run files and logs remain under the printed system-temp path for troubleshooting.
 
-Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all eight selected images switch dark → light → dark without a page reload.
+Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all 22 selected images switch dark → light → dark without a page reload.
 
 To reuse an already running SampleApp, set `BASE_URL` to its origin before running the command. In this mode the script does **not** build, migrate, or stop that server; ensure its assets are current. When updating a component, regenerate and review its screenshot alongside the documentation changes.
 

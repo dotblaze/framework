@@ -1,0 +1,9 @@
+@model Component
+@csharp
+    var heading = Model.Attributes.Get("heading");
+    if (string.IsNullOrWhiteSpace(heading)) throw new InvalidOperationException("Accordion needs a heading.");
+@endcsharp
+<details attributes="{{ Model.Attributes.Except("heading").Merge(new { @class = "ui-accordion" }) }}">
+    <summary class="ui-accordion-heading">{{ heading }}</summary>
+    <div class="ui-accordion-content">{{ Model.Slot }}</div>
+</details>

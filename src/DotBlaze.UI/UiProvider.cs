@@ -9,7 +9,7 @@ namespace DotBlaze.UI;
 public sealed class UiProvider : Provider
 {
     internal const string ComboboxScript = "wwwroot/js/ui-combobox.js";
-    internal static readonly string[] Components = ["avatar", "button", "checkbox", "combobox", "field", "input", "select", "textarea"];
+    internal static readonly string[] Components = ["accordion", "avatar", "badge", "breadcrumbs", "button", "callout", "card", "checkbox", "combobox", "field", "heading", "input", "progress", "radio", "select", "separator", "skeleton", "slider", "switch", "text", "textarea", "toggle"];
 
     public override void Register(IServiceCollection services, IConfiguration config)
     {

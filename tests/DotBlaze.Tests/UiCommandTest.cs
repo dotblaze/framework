@@ -36,7 +36,7 @@ public sealed class UiCommandTest : IDisposable
         Assert.Contains("--custom: purple", css);
         Assert.Equal(0, (await Run("ui", "component", "install")).Code);
         Assert.Equal(css, await File.ReadAllTextAsync(path));
-        foreach (var name in new[] { "avatar", "button", "field", "input", "textarea", "select", "checkbox" })
+        foreach (var name in new[] { "avatar", "button", "field", "input", "textarea", "select", "checkbox", "accordion", "badge", "breadcrumbs", "callout", "card", "heading", "progress", "radio", "separator", "skeleton", "slider", "switch", "text", "toggle" })
             Assert.Equal(0, (await Run("ui", "component", "add", name)).Code);
         Assert.False(File.Exists(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
         var combobox = await Run("ui", "component", "add", "combobox");

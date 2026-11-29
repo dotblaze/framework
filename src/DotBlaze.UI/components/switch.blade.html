@@ -1,0 +1,2 @@
+@model Component
+<input type="checkbox" role="switch" attributes="{{ Model.Attributes.Except("type", "role").Merge(new { @class = "ui-switch" }) }}" />

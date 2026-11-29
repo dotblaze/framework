@@ -1,0 +1,2 @@
+@model Component
+<input type="range" attributes="{{ Model.Attributes.Except("type").Merge(new { @class = "ui-slider" }) }}" />
