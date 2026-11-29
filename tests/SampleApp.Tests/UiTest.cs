@@ -32,7 +32,15 @@ public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
         Assert.DoesNotContain("variant=", html);
         Assert.DoesNotContain("size=", html);
         Assert.DoesNotContain(" loading=", Regex.Match(html, "<button[^>]*id=\"test-button\"[^>]*>").Value);
-        foreach (var id in new[] { "test-name", "test-check", "test-button" })
+        Assert.Contains("<div class=\"ui-combobox\" data-ui-combobox data-placeholder=\"Search tags\" data-empty=\"Nothing found\" live:ignore.self>", html);
+        Assert.Contains("<div class=\"ui-combobox-ui\" live:ignore></div>", html);
+        var combo = Regex.Match(html, "<select[^>]*id=\"test-combo\"[^>]*>").Value;
+        Assert.Contains("class=\"ui-control\"", combo);
+        Assert.Contains(" multiple", combo);
+        Assert.Contains("live:model=\"Tags\"", combo);
+        Assert.DoesNotContain("placeholder=", combo);
+        Assert.DoesNotContain("empty=", combo);
+        foreach (var id in new[] { "test-name", "test-check", "test-button", "test-combo" })
         {
             var tag = Regex.Match(html, $"<[^>]+id=\"{id}\"[^>]*>").Value;
             Assert.NotEmpty(tag);
@@ -61,18 +69,23 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("aria-invalid=\"true\"", live.Html);
         Assert.Equal("", (string?)live.Data["Status"]);
 
-        Assert.Equal(HttpStatusCode.OK, (await live.Set(new { DisplayName = "<Ada>", Bio = "<hello>", Visibility = "public", Updates = true }, ("Save", []))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new { DisplayName = "<Ada>", Bio = "<hello>", Visibility = "public", Languages = new[] { "id", "jv" }, Updates = true }, ("Save", []))).StatusCode);
         Assert.Equal("<Ada>", (string?)live.Data["DisplayName"]);
         Assert.Equal("<hello>", (string?)live.Data["Bio"]);
         Assert.Equal("public", (string?)live.Data["Visibility"]);
         Assert.True((bool)live.Data["Updates"]!);
+        Assert.Equal(["id", "jv"], live.Data["Languages"]!.AsArray().Select(value => (string?)value));
+        Assert.Contains("<option value=\"jv\" selected=\"selected\">Javanese</option>", live.Html);
         Assert.Contains("Validated.", (string?)live.Data["Status"]);
         Assert.DoesNotContain("id=\"ui-name-error\"", live.Html);
         Assert.Contains("&lt;Ada&gt;", live.Html);
         Assert.DoesNotContain("<hello>", live.Html);
 
-        await live.Set(new { Visibility = "forged", Updates = false }, ("Save", []));
+        await live.Set(new { Visibility = "forged", Languages = new[] { "id", "xx" }, Updates = false }, ("Save", []));
         Assert.Contains("Choose private or public.", live.Html);
+        Assert.Contains("Choose languages from the list.", live.Html);
+        await live.Set(new { Visibility = "public", Languages = Array.Empty<string>() }, ("Save", []));
+        Assert.Contains("Choose at least one language.", live.Html);
         Assert.Equal("", (string?)live.Data["Status"]);
         Assert.False((bool)live.Data["Updates"]!);
     }

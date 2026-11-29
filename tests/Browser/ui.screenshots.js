@@ -11,7 +11,7 @@ const { once } = require('node:events');
 const root = path.resolve(__dirname, '../..');
 const app = path.join(root, 'samples/SampleApp');
 const output = path.join(root, 'docs/images/ui');
-const components = ['avatar', 'button', 'field', 'input', 'textarea', 'select', 'checkbox'];
+const components = ['avatar', 'button', 'field', 'input', 'textarea', 'select', 'combobox', 'checkbox'];
 
 function run(command, args, cwd = app, env = process.env) {
   const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
@@ -82,6 +82,16 @@ async function availablePort() {
           if ([...el.querySelectorAll('*')].some(node => node.tagName.toLowerCase().startsWith('x-')))
             throw new Error('An unrendered component tag was found');
         });
+        // Show the combobox searching: open the multiple select with a query, with room for its list in the card.
+        if (name === 'combobox') {
+          await page.locator('#catalog-languages-search').focus();
+          await page.keyboard.type('an');
+          await page.locator('#catalog-languages-listbox:not([hidden])').waitFor();
+          await card.evaluate(el => {
+            const overflow = el.querySelector('[role=listbox]:not([hidden])').getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+            el.style.paddingBottom = `${parseFloat(getComputedStyle(el).paddingBottom) + overflow + 32}px`;
+          });
+        }
         // Keep existing light image URLs as the Markdown fallback.
         const filename = `${name}${mode === 'dark' ? '-dark' : ''}.png`;
         const png = await card.screenshot({ path: path.join(output, filename), omitBackground: true, animations: 'disabled', caret: 'hide' });
@@ -98,6 +108,11 @@ async function availablePort() {
             .map(([x, y]) => context.getImageData(x, y, 1, 1).data[3]);
         }, png.toString('base64'));
         assert.deepEqual(alpha, [0, 0, 0, 0, 255], `${filename}: corners must be transparent and card opaque`);
+        if (name === 'combobox') {
+          await page.keyboard.press('Escape');
+          await page.evaluate(() => document.activeElement.blur());
+          await card.evaluate(el => { el.style.paddingBottom = ''; });
+        }
         console.log(`Saved docs/images/ui/${filename}`);
       }
     }

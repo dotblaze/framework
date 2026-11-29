@@ -38,6 +38,12 @@ public sealed class UiCommandTest : IDisposable
         Assert.Equal(css, await File.ReadAllTextAsync(path));
         foreach (var name in new[] { "avatar", "button", "field", "input", "textarea", "select", "checkbox" })
             Assert.Equal(0, (await Run("ui", "component", "add", name)).Code);
+        Assert.False(File.Exists(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
+        var combobox = await Run("ui", "component", "add", "combobox");
+        Assert.Equal(0, combobox.Code);
+        Assert.Contains("<script defer src=\"~/js/ui-combobox.js\"", combobox.Output);
+        Assert.Contains("data-ui-combobox", await File.ReadAllTextAsync(Path.Combine(root, "resources/views/components/ui/combobox.blade.html")));
+        Assert.Contains("window.DotBlazeCombobox", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
         var avatar = Path.Combine(root, "resources/views/components/ui/avatar.blade.html");
         Assert.Contains("ui-avatar", await File.ReadAllTextAsync(avatar));
         await File.WriteAllTextAsync(avatar, "my custom avatar");

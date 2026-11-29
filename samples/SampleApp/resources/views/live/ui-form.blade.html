@@ -18,6 +18,15 @@
             <option value="public" selected="{{ Model.Visibility == "public" }}">Public</option>
         </x-ui.select>
     </x-ui.field>
+    <x-ui.field for="ui-languages" label="Languages" description="Search and pick one or more." error="{{ Model.Error("Languages") }}">
+        <x-ui.combobox id="ui-languages" name="Languages" multiple live:model="Languages" placeholder="Search languages…"
+                       aria-invalid="{{ Model.Error("Languages") is null ? "false" : "true" }}"
+                       aria-describedby="{{ Model.Error("Languages") is null ? "ui-languages-description" : "ui-languages-description ui-languages-error" }}">
+            @foreach (var (code, language) in UiForm.LanguageNames)
+                <option value="{{ code }}" selected="{{ Model.Languages.Contains(code) }}">{{ language }}</option>
+            @endforeach
+        </x-ui.combobox>
+    </x-ui.field>
     <x-ui.field for="ui-updates" label="Receive product updates">
         <x-ui.checkbox id="ui-updates" name="Updates" live:model="Updates" checked="{{ Model.Updates }}" />
     </x-ui.field>

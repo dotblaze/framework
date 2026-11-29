@@ -1,0 +1,10 @@
+@model Component
+@csharp
+    // Attributes go to the native select, which stays the form/live:model control; ui-combobox.js enhances it.
+    var placeholder = Model.Attributes.Get("placeholder");
+    var empty = Model.Attributes.Get("empty", "No results");
+@endcsharp
+<div class="ui-combobox" data-ui-combobox data-placeholder="{{ placeholder }}" data-empty="{{ empty }}" live:ignore.self>
+    <select attributes="{{ Model.Attributes.Except("placeholder", "empty").Merge(new { @class = "ui-control" }) }}">{{ Model.Slot }}</select>
+    <div class="ui-combobox-ui" live:ignore></div>
+</div>

@@ -7,6 +7,7 @@
     <title>@yield('title', ViewData["Title"]) · {{ Config.Get<string>("app.name") }}</title>
     <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
     {{ Live.Scripts() }}
+    <script defer src="~/js/ui-combobox.js" asp-append-version="true"></script>
     <script defer src="~/build/alpine.js" asp-append-version="true"></script>
 </head>
 <body class="min-h-screen bg-gray-50 text-gray-900">

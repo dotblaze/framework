@@ -51,6 +51,42 @@
                 <option value="private">Private — only you</option>
             </x-ui.select>
         </section>
+        <section data-ui-preview="combobox" class="rounded-xl border border-gray-200 bg-white p-8">
+            <h3 class="mb-6 text-lg font-semibold">Combobox</h3>
+            <div class="grid gap-5">
+                <div>
+                    <label for="catalog-country" class="ui-label mb-2 block">Country</label>
+                    <x-ui.combobox id="catalog-country" placeholder="Select a country…">
+                        <option value="">Select a country…</option>
+                        <option value="au">Australia</option>
+                        <option value="id" selected>Indonesia</option>
+                        <option value="jp">Japan</option>
+                        <option value="my">Malaysia</option>
+                        <option value="nl">Netherlands</option>
+                        <option value="sg">Singapore</option>
+                        <option value="us">United States</option>
+                    </x-ui.combobox>
+                </div>
+                <div>
+                    <label for="catalog-languages" class="ui-label mb-2 block">Languages</label>
+                    <x-ui.combobox id="catalog-languages" multiple placeholder="Search languages…">
+                        <optgroup label="Southeast Asia">
+                            <option value="id" selected>Indonesian</option>
+                            <option value="jv" selected>Javanese</option>
+                            <option value="su">Sundanese</option>
+                            <option value="ms">Malay</option>
+                            <option value="vi">Vietnamese</option>
+                        </optgroup>
+                        <optgroup label="Other">
+                            <option value="en" selected>English</option>
+                            <option value="ja">Japanese</option>
+                            <option value="nl">Dutch</option>
+                            <option value="es">Spanish</option>
+                        </optgroup>
+                    </x-ui.combobox>
+                </div>
+            </div>
+        </section>
         <section data-ui-preview="checkbox" class="rounded-xl border border-gray-200 bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Checkbox</h3>
             <div class="grid gap-3">
