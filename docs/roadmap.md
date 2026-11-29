@@ -23,8 +23,8 @@
 
 Start with VS Code, then consider other editors once the language tooling is proven. The goal is a native DotBlaze experience, not PHP tooling applied to C# templates.
 
-- [x] **Initial VS Code extension (local VSIX).** Dedicated `dotblaze-blade` language, HTML/C# syntax highlighting, snippets, comments/brackets, directive folding, Emmet/Tailwind mappings, and static navigation to local views and anonymous components. Source, installation instructions and limitations: [`dotblaze/vscode-extension`](https://github.com/dotblaze/vscode-extension) (separate repository). This is not full C# IntelliSense and is not published to the Marketplace.
-- [ ] **Public extension release.** Resolve licensing and publisher ownership, publish the extension, then add its Marketplace recommendation to application templates.
+- [x] **Initial VS Code extension.** Dedicated `dotblaze-blade` language, HTML/C# syntax highlighting, snippets, comments/brackets, directive folding, Emmet/Tailwind mappings, and static navigation to local views and anonymous components. Install [DotBlaze from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=dotblaze.dotblaze-vscode); consult the listing for current features, requirements and limitations.
+- [x] **Public extension release.** Published as `dotblaze.dotblaze-vscode`; the application template and sample app recommend it and use the `dotblaze-blade` language.
 - [ ] **Application-aware tooling.** Component/attribute, view and named-route completion; hover, navigation and diagnostics based on application metadata. Include installed packages rather than hardcoding only built-in components.
 - [ ] **C# IntelliSense proof of concept.** Investigate the Blade-to-Razor/C# pipeline, generated-document/source-position mapping and language-service integration before committing to full semantic completion, diagnostics or rename.
 - [ ] **Safe formatting and additional editors.** Only introduce formatting once mixed HTML/C#/Blade syntax is preserved; reuse proven language-service capabilities for Rider or other editors where practical.
@@ -41,7 +41,7 @@ Build on existing [package discovery, resource publishing and commands](packages
 - [ ] **Curated package directory.** Begin with documentation listing purpose, maintainer, repository, supported versions and maintenance status; use NuGet for distribution. Defer marketplace accounts, ratings and installation services.
 - [ ] **Editor/package integration.** Installed component packages should participate in editor completion/navigation through existing declarations or metadata, without a second manually maintained component list.
 
-Suggested sequence: package template/compatibility guidance and the initial editor extension, an early IntelliSense feasibility check, package-aware component tooling, then a curated directory as community packages become available. Only the initial editor extension is implemented here; the remaining entries are plans, not published APIs.
+Suggested sequence: package template/compatibility guidance and the initial editor extension, an early IntelliSense feasibility check, package-aware component tooling, then a curated directory as community packages become available. The extension is maintained and released separately; unchecked entries describe ecosystem goals, not a complete inventory of its current capabilities or a published API contract.
 
 <a name="known-gaps"></a>
 

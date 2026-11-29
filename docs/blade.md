@@ -113,18 +113,26 @@ Blade views need `_ViewImports.cshtml` to declare `@inherits DotBlaze.DotBlazePa
 
 ### Editor Support
 
-In **VS Code**, install the [Laravel Blade Snippets](https://marketplace.visualstudio.com/items?itemName=onecentlin.laravel-blade) extension (`onecentlin.laravel-blade`) and map `.blade.html` files to its `blade` language. The application template and the sample app already include the setting in `.vscode/settings.json`, and VS Code offers the extension from `.vscode/extensions.json` when you open the application's folder:
+In **VS Code**, install [DotBlaze from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=dotblaze.dotblaze-vscode) (`dotblaze.dotblaze-vscode`), or run:
+
+```shell
+code --install-extension dotblaze.dotblaze-vscode
+```
+
+The application template and sample app recommend this extension in `.vscode/extensions.json` and map `.blade.html` to **DotBlaze Blade** in `.vscode/settings.json`:
 
 ```json
 {
-  "files.associations": { "*.blade.html": "blade" },
-  "emmet.includeLanguages": { "blade": "html" },
-  "tailwindCSS.includeLanguages": { "blade": "html" },
-  "[blade]": { "editor.formatOnSave": false }
+  "files.associations": { "*.blade.html": "dotblaze-blade" },
+  "emmet.includeLanguages": { "dotblaze-blade": "html" },
+  "tailwindCSS.includeLanguages": { "dotblaze-blade": "html" },
+  "[dotblaze-blade]": { "editor.formatOnSave": false }
 }
 ```
 
-Directives, echoes, and HTML are highlighted, and Emmet and Tailwind class completion work. The extension highlights the expressions inside `{{ }}` as PHP, which works well for C# property access and strings, but there is no C# IntelliSense inside Blade views; use a Razor view where you want it. Blade formatters (such as `blade-formatter`) expect PHP, so formatting on save is turned off for Blade files.
+For existing applications, replace the previous PHP Blade extension recommendation and `blade` language mappings with the values above. HTML, directives and expressions are highlighted as HTML/C# rather than PHP. Emmet uses HTML; install the separately recommended Tailwind CSS IntelliSense extension for class completion in a configured Tailwind project. See the Marketplace page for the current feature list and C# tooling requirements.
+
+Formatting on save remains disabled until a safe mixed HTML/C#/Blade formatter is available; PHP Blade formatters can rewrite C# expressions incorrectly.
 
 In **JetBrains Rider**, add `*.blade.html` to the Blade file type (Settings → Editor → File Types) if the Blade plugin is installed, or to HTML otherwise.
 

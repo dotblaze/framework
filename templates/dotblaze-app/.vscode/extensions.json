@@ -1,6 +1,6 @@
 {
   "recommendations": [
-    "onecentlin.laravel-blade",
+    "dotblaze.dotblaze-vscode",
     "bradlc.vscode-tailwindcss",
     "ms-dotnettools.csdevkit"
   ]
