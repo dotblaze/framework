@@ -9,6 +9,7 @@
     <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
     <Project Path="src/DotBlaze.Horizon/DotBlaze.Horizon.csproj" />
+    <Project Path="src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <Project Path="src/DotBlaze.Image/DotBlaze.Image.csproj" />
     <Project Path="src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />

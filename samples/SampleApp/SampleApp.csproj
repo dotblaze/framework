@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/DotBlaze/DotBlaze.csproj" />
     <ProjectReference Include="../../src/DotBlaze.UI/DotBlaze.UI.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <!-- Driver packages so the same app runs on every database in CI. -->
     <ProjectReference Include="../../src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />

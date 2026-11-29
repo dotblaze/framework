@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Inline SVG components for DotBlaze with bundled Heroicons, Lucide, and Feather icons.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <EmbeddedResource Include="svg/heroicon/*.svg" LogicalName="DotBlaze.Icon.heroicon-%(Filename)%(Extension)" />
+    <EmbeddedResource Include="svg/lucide/*.svg" LogicalName="DotBlaze.Icon.lucide-%(Filename)%(Extension)" />
+    <EmbeddedResource Include="svg/feather/*.svg" LogicalName="DotBlaze.Icon.feather-%(Filename)%(Extension)" />
+    <None Include="licenses/*;SOURCES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

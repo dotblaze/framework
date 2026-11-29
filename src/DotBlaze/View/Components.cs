@@ -85,6 +85,12 @@ public sealed class ComponentAttributes(IEnumerable<KeyValuePair<string, string?
     public override string ToString() => Component.Html(this);
 }
 
+/// <summary>Renders package-owned component names without a view. Return null for names the renderer does not own.</summary>
+public interface IComponentRenderer
+{
+    IHtmlContent? Render(string name, ComponentAttributes attributes);
+}
+
 /// <summary>
 /// Blade-style components (<c>&lt;x-name&gt;</c>, rendering <c>resources/views/components/name.cshtml</c>) and live component
 /// tags (<c>&lt;live:counter step="2" /&gt;</c>). Enable with <c>@addTagHelper *, DotBlaze</c> in <c>_ViewImports.cshtml</c>.
@@ -125,6 +131,15 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
         var content = await output.GetChildContentAsync();
         KeepConditionalAttributes(output);
         var attributes = new ComponentAttributes(output.Attributes.Select(a => KeyValuePair.Create(a.Name, Value(a))));
+
+        foreach (var renderer in ViewContext.HttpContext.RequestServices.GetServices<IComponentRenderer>())
+        {
+            if (renderer.Render(name, attributes) is not { } result) continue;
+            output.TagName = null;
+            output.Attributes.Clear();
+            output.Content.SetHtmlContent(result);
+            return;
+        }
 
         ((IViewContextAware)html).Contextualize(ViewContext);
         // <x-courier::alert> is the package view "courier::components.alert" (resources/views/vendor/courier/components/alert.cshtml).

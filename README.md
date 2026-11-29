@@ -44,6 +44,7 @@ dotblaze serve
 | `src/DotBlaze.Cli` | The `dotblaze` tool. |
 | `src/DotBlaze.Testing`, `src/DotBlaze.Tinker` | Test helpers, and the `dotblaze tinker` console (optional packages). |
 | `src/DotBlaze.Image` | Raster image processing with Magick.NET (optional package). |
+| `src/DotBlaze.Icon` | [Inline SVG icons](docs/icons.md): Heroicons, Lucide, and Feather (optional package). |
 | `src/DotBlaze.AI` | [AI agents, tools, streaming, media generation, and retrieval](docs/ai-sdk.md) (optional package). |
 | `src/DotBlaze.Horizon`, `src/DotBlaze.Telescope`, `src/DotBlaze.Pulse` | Dashboards for queues, debugging, and performance (optional packages). |
 | `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`), packed by `templates/DotBlaze.Templates.csproj`. |
