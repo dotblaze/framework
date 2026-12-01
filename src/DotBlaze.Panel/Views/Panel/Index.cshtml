@@ -1,0 +1,164 @@
+@model PanelView
+@{
+    Layout = null;
+    var resource = Model.Resource;
+    var root = Url.Content("~/admin");
+    var resourceUrl = root + "/" + resource?.Slug;
+    var heading = Model.Mode switch {
+        "create" => "Create record", "edit" => "Edit record", "delete" => "Delete record",
+        "list" => resource!.Label, _ => "Welcome to your panel"
+    };
+    string ListUrl(int page, string sort, bool desc) => resourceUrl + "?search=" + Uri.EscapeDataString(Model.Search)
+        + "&sort=" + Uri.EscapeDataString(sort) + "&direction=" + (desc ? "desc" : "asc") + "&page=" + page;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@heading · @Model.Title</title>
+    <link rel="stylesheet" href="@(root)/assets/ui.css" />
+    <link rel="stylesheet" href="@(root)/assets/panel.css" />
+</head>
+<body>
+<a href="#content" class="skip-link">Skip to content</a>
+<aside class="sidebar">
+    <a class="brand" href="@root"><span class="brand-mark" aria-hidden="true">D</span> @Model.Title</a>
+    <div class="nav-label">WORKSPACE</div>
+    <nav aria-label="Panel navigation">
+        <a href="@root" aria-current="@(resource is null ? "page" : null)">Overview</a>
+        @foreach (var item in Model.Navigation)
+        {
+            <a href="@(root)/@item.Slug" aria-current="@(resource?.Slug == item.Slug ? "page" : null)">@item.Label</a>
+        }
+    </nav>
+    <div class="sidebar-footer"><span class="version">MVP</span> DotBlaze.Panel<br /><a href="@Url.Content("~/")">← Back to application</a></div>
+</aside>
+<div class="workspace">
+    <header class="topbar"><span>Workspace / @(resource?.Label ?? "Overview")</span><span class="account">Authenticated workspace</span></header>
+    <main id="content" tabindex="-1">
+        <div class="page-heading">
+            <div><p class="eyebrow">CONTENT MANAGEMENT</p><h1>@heading</h1><p class="muted">@(Model.Mode == "list" ? "Manage your content, all in one place." : "A focused workspace for your application.")</p></div>
+            @if (Model.Mode == "list" && Model.CanCreate)
+            {
+                <a class="action primary" href="@(resourceUrl)/create">＋ Create record</a>
+            }
+        </div>
+        @if (TempData["panel.status"] is string status)
+        {
+            <div class="notice" role="status">@status</div>
+        }
+        @if (Model.Mode == "index")
+        {
+            <section class="card welcome">
+                <span class="eyebrow">YOUR RESOURCES</span><h2>Less boilerplate. More building.</h2>
+                <p class="muted">Choose a resource to browse, create, or edit records you have access to.</p>
+                <div class="resource-links">
+                @foreach (var item in Model.Navigation)
+                {
+                    <a class="resource-link" href="@(root)/@item.Slug"><strong>@item.Label</strong><span>Manage records →</span></a>
+                }
+                @if (Model.Navigation.Count == 0)
+                {
+                    <p>No resources available. Register a resource and grant access in your application provider.</p>
+                }
+                </div>
+            </section>
+        }
+        else if (Model.Mode == "list")
+        {
+            <section class="card">
+                <form method="get" action="@resourceUrl" class="toolbar" role="search">
+                    <label for="search" class="sr-only">Search @resource!.Label</label>
+                    <x-ui.input id="search" name="search" value="@Model.Search" placeholder="Search records…" maxlength="200" />
+                    <input type="hidden" name="sort" value="@Model.Sort" />
+                    <input type="hidden" name="direction" value="@(Model.Descending ? "desc" : "asc")" />
+                    <x-ui.button type="submit" variant="secondary">Search</x-ui.button>
+                    @if (Model.Search.Length > 0) { <a href="@resourceUrl">Clear</a> }
+                </form>
+                <x-ui.table label="@resource!.Label">
+                    <thead><tr>
+                    @foreach (var column in resource!.Columns)
+                    {
+                        <th scope="col" aria-sort="@(Model.Sort == column.Name ? (Model.Descending ? "descending" : "ascending") : null)">
+                        @if (column.Sortable)
+                        {
+                            <a href="@ListUrl(1, column.Name, Model.Sort == column.Name && !Model.Descending)">@column.Label <span aria-hidden="true">↕</span></a>
+                        }
+                        else { @column.Label }
+                        </th>
+                    }
+                    <th scope="col" class="row-actions">Actions</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Page!.Rows)
+                    {
+                        <tr>
+                        @foreach (var cell in row.Cells) { <td>@cell</td> }
+                        <td class="row-actions">
+                            @if (row.CanEdit) { <a href="@(resourceUrl)/@row.Id/edit">Edit</a> }
+                            @if (row.CanDelete) { <a class="danger-link" href="@(resourceUrl)/@row.Id/delete">Delete</a> }
+                        </td></tr>
+                    }
+                    @if (Model.Page!.Rows.Count == 0)
+                    {
+                        <tr><td colspan="@(resource!.Columns.Count + 1)" class="empty"><strong>No records found</strong><p>Create a record or try a different search.</p></td></tr>
+                    }
+                    </tbody>
+                </x-ui.table>
+                <footer class="pagination">
+                    <span>@Model.Page!.Total records · Page @Model.Page!.Page of @Model.Page!.LastPage</span>
+                    <nav aria-label="Pagination">
+                        @if (Model.Page!.Page > 1) { <a class="action" href="@ListUrl(Model.Page!.Page - 1, Model.Sort, Model.Descending)">← Previous</a> }
+                        @if (Model.Page!.Page < Model.Page!.LastPage) { <a class="action" href="@ListUrl(Model.Page!.Page + 1, Model.Sort, Model.Descending)">Next →</a> }
+                    </nav>
+                </footer>
+            </section>
+        }
+        else if (Model.Mode == "delete")
+        {
+            <section class="card form-card">
+                <h2>Delete this record?</h2><p>This removes record #@Model.Form!.Id. This action cannot be undone from the panel.</p>
+                <form method="post" action="@(resourceUrl)/@Model.Form!.Id/delete">
+                    @Html.AntiForgeryToken()
+                    <div class="form-actions"><a class="action" href="@resourceUrl">Cancel</a><x-ui.button type="submit" variant="danger">Delete record</x-ui.button></div>
+                </form>
+            </section>
+        }
+        else
+        {
+            var form = Model.Form!;
+            var action = Model.Mode == "create" ? resourceUrl + "/create" : resourceUrl + "/" + form.Id + "/edit";
+            <form method="post" action="@action" class="card form-card">
+                @Html.AntiForgeryToken()
+                <h2>Record details</h2><p class="muted">Fields marked * are required.</p>
+                @if (form.Errors.Count > 0) { <p role="alert" class="validation-summary">Please correct the fields below. Nothing has been saved.</p> }
+                @foreach (var field in resource!.Fields)
+                {
+                    var value = form.Values.GetValueOrDefault(field.Name, "");
+                    var error = form.Errors.GetValueOrDefault(field.Name);
+                    <x-ui.field for="@field.Name" label="@(field.Label + (field.Required ? " *" : ""))" error="@error">
+                    @if (field.Kind == FieldKind.Textarea)
+                    {
+                        <x-ui.textarea id="@field.Name" name="@field.Name" required="@field.Required" maxlength="@field.MaxLength" rows="8" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : field.Name + "-error")">@value</x-ui.textarea>
+                    }
+                    else if (field.Kind == FieldKind.Select)
+                    {
+                        <x-ui.select id="@field.Name" name="@field.Name" required="@field.Required" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : field.Name + "-error")">
+                            <option value="">Choose an option</option>
+                            @foreach (var option in field.Options!) { <option value="@option.Key" selected="@(value == option.Key)">@option.Value</option> }
+                        </x-ui.select>
+                    }
+                    else
+                    {
+                        <x-ui.input id="@field.Name" name="@field.Name" value="@value" required="@field.Required" maxlength="@field.MaxLength" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : field.Name + "-error")" />
+                    }
+                    </x-ui.field>
+                }
+                <div class="form-actions"><a class="action" href="@resourceUrl">Cancel</a><x-ui.button type="submit">@(Model.Mode == "create" ? "Create record" : "Save changes")</x-ui.button></div>
+            </form>
+        }
+        <footer class="page-footer">Built with DotBlaze.Panel</footer>
+    </main>
+</div>
+</body>
+</html>

@@ -78,6 +78,7 @@
 - ## Packages
     - [Package Directory](/docs/{{version}}/package-directory)
     - [Package Compatibility](/docs/{{version}}/package-compatibility)
+    - [Panel](/docs/{{version}}/panel)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
     - [Images](/docs/{{version}}/images)

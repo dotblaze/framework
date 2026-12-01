@@ -155,7 +155,7 @@ Run it by hand (**Actions > Publish > Run workflow**) to check the packages. A m
 
 Publishing uses [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), not a stored API key. The nuget.org policy for the `DotBlaze` owner trusts the workflow file `publish.yml` in `dotblaze/framework`. On a tag, `NuGet/login` exchanges GitHub's OIDC token for an API key that is valid for one hour. Do not rename the workflow file, because the policy names it.
 
-To publish a new version, push a tag, for example `git tag v1.1.0 && git push origin v1.1.0`. The version comes from the tag, and new applications created from the template reference that same version.
+To publish a new version, push a tag, for example `git tag v1.4.0 && git push origin v1.4.0`. The version comes from the tag, and new applications created from the template reference that same version.
 
 The one-time setup is done: the repository secret `NUGET_USER` holds the nuget.org profile name (not the email address) of the account that created the policy, and the `DotBlaze` organization has a confirmed email address. Without either, `NuGet/login` fails with HTTP 400 and nothing is pushed.
 

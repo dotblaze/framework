@@ -13,6 +13,7 @@
     <Project Path="src/DotBlaze.Image/DotBlaze.Image.csproj" />
     <Project Path="src/DotBlaze.Mcp/DotBlaze.Mcp.csproj" />
     <Project Path="src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
+    <Project Path="src/DotBlaze.Panel/DotBlaze.Panel.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
     <Project Path="src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />

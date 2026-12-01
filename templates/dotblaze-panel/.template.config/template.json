@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DotBlaze",
+  "classifications": ["DotBlaze", "Panel"],
+  "identity": "DotBlaze.Panel.Provider",
+  "name": "DotBlaze Panel provider (no demo resources)",
+  "shortName": "dotblaze-panel",
+  "sourceName": "PanelApp",
+  "preferNameDirectory": false,
+  "tags": { "language": "C#", "type": "item" },
+  "sources": [{ "modifiers": [{ "exclude": [".template.config/**", "README.md"] }] }]
+}

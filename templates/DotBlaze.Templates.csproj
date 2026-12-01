@@ -4,9 +4,9 @@
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>DotBlaze.Templates</PackageId>
-    <VersionPrefix>1.1.0</VersionPrefix>
+    <VersionPrefix>1.4.0</VersionPrefix>
     <Title>DotBlaze templates</Title>
-    <Description>DotBlaze application and package templates: dotnet new dotblaze-app and dotnet new dotblaze-package.</Description>
+    <Description>DotBlaze application, package, and panel provider templates: dotblaze-app, dotblaze-package, and dotblaze-panel.</Description>
     <Authors>DotBlaze contributors</Authors>
     <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
@@ -25,6 +25,7 @@
   <ItemGroup>
     <Content Include="dotblaze-app/**" Exclude="dotblaze-app/**/bin/**;dotblaze-app/**/obj/**;dotblaze-app/node_modules/**;dotblaze-app/wwwroot/build/**;dotblaze-app/database/*.db;dotblaze-app/storage/**;dotblaze-app/.env" />
     <Content Include="dotblaze-package/**" Exclude="dotblaze-package/**/bin/**;dotblaze-package/**/obj/**;dotblaze-package/artifacts/**;dotblaze-package/**/storage/**;dotblaze-package/**/.env" />
+    <Content Include="dotblaze-panel/**" Exclude="dotblaze-panel/**/bin/**;dotblaze-panel/**/obj/**" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
