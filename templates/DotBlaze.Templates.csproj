@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Packs templates/dotblaze-app as a template package: dotnet new install DotBlaze.Templates -->
+  <!-- Application and package templates: dotnet new install DotBlaze.Templates -->
 
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>DotBlaze.Templates</PackageId>
     <VersionPrefix>1.1.0</VersionPrefix>
     <Title>DotBlaze templates</Title>
-    <Description>Project template for DotBlaze applications: dotnet new dotblaze-app (or dotblaze new).</Description>
+    <Description>DotBlaze application and package templates: dotnet new dotblaze-app and dotnet new dotblaze-package.</Description>
     <Authors>DotBlaze contributors</Authors>
     <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Content Include="dotblaze-app/**" Exclude="dotblaze-app/**/bin/**;dotblaze-app/**/obj/**;dotblaze-app/node_modules/**;dotblaze-app/wwwroot/build/**;dotblaze-app/database/*.db;dotblaze-app/storage/**;dotblaze-app/.env" />
+    <Content Include="dotblaze-package/**" Exclude="dotblaze-package/**/bin/**;dotblaze-package/**/obj/**;dotblaze-package/artifacts/**;dotblaze-package/**/storage/**;dotblaze-package/**/.env" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

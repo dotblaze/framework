@@ -43,6 +43,11 @@ jobs:
       - run: dotnet test tests/DotBlaze.Tests
       - run: dotnet test tests/SampleApp.Tests
       - run: dotnet test tests/DotBlaze.Cli.Tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Package ecosystem smoke test
+        run: python tests/package-smoke.py
 
       # Smoke test through the packed tool and template: a new app must build with make:auth, migrate, and build its CSS.
       - run: |

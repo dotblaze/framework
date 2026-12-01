@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DotBlaze",
+  "classifications": ["DotBlaze", "Package"],
+  "identity": "DotBlaze.Package",
+  "name": "DotBlaze Package",
+  "shortName": "dotblaze-package",
+  "sourceName": "ExamplePackage",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "solution" },
+  "sources": [{ "modifiers": [{ "exclude": ["**/bin/**", "**/obj/**", ".template.config/**", "artifacts/**", "**/storage/**", "**/.env"] }] }]
+}

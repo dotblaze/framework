@@ -76,6 +76,8 @@
     - [Serialization](/docs/{{version}}/models-serialization)
     - [Factories](/docs/{{version}}/models-factories)
 - ## Packages
+    - [Package Directory](/docs/{{version}}/package-directory)
+    - [Package Compatibility](/docs/{{version}}/package-compatibility)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
     - [Images](/docs/{{version}}/images)

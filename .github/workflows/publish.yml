@@ -43,8 +43,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # New applications reference the version being released.
-          sed -i -E "s|(<PackageReference Include=\"DotBlaze\" Version=\")[^\"]+|\1${VERSION}|" templates/dotblaze-app/DotBlazeApp.csproj
+          # Both generated applications and package tests reference the release being packed.
+          find templates/dotblaze-app templates/dotblaze-package -name '*.csproj' -not -path '*/obj/*' -not -path '*/bin/*' -exec \
+            sed -i -E "s|(<PackageReference Include=\"DotBlaze(\.Testing)?\" Version=\")[^\"]+|\1${VERSION}|" {} +
           for project in src/*/*.csproj templates/DotBlaze.Templates.csproj; do
             dotnet pack "$project" -c Release -p:Version="$VERSION" -o artifacts
           done
@@ -58,6 +59,12 @@ jobs:
           dotnet new install "artifacts/DotBlaze.Templates.${VERSION}.nupkg"
           dotnet new dotblaze-app -n ReleaseSmoke -o "$RUNNER_TEMP/ReleaseSmoke"
           dotnet build "$RUNNER_TEMP/ReleaseSmoke"
+          dotnet new dotblaze-package -n Acme.ReleaseSmoke -o "$RUNNER_TEMP/ReleasePackage"
+          dotnet test "$RUNNER_TEMP/ReleasePackage/Acme.ReleaseSmoke.slnx"
+          dotnet pack "$RUNNER_TEMP/ReleasePackage/src/Acme.ReleaseSmoke" -p:Version="$VERSION" -o "$RUNNER_TEMP/package-feed"
+          dotnet add "$RUNNER_TEMP/ReleaseSmoke" package Acme.ReleaseSmoke --version "$VERSION" --source "$RUNNER_TEMP/package-feed"
+          dotnet run --project "$RUNNER_TEMP/ReleaseSmoke" -- Acme.ReleaseSmoke:hello Ada | tee "$RUNNER_TEMP/package-output"
+          grep -Fx 'Hello, Ada.' "$RUNNER_TEMP/package-output"
 
       - uses: actions/upload-artifact@v4
         with:

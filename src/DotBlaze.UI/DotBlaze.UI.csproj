@@ -15,6 +15,8 @@
     <EmbeddedResource Include="assets/ui-widgets.js" LogicalName="DotBlaze.UI.assets.ui-widgets.js" />
     <EmbeddedResource Include="assets/vendor/*" LogicalName="DotBlaze.UI.vendor.%(Filename)%(Extension)" />
     <EmbeddedResource Include="components/*.blade.html" LogicalName="DotBlaze.UI.components.%(Filename)%(Extension)" />
+    <!-- Editor-only sources follow runtime view paths; no duplicate component catalog. -->
+    <None Include="components/*.blade.html" Pack="true" PackagePath="tools/dotblaze/views/components/ui/" />
   </ItemGroup>
   <Import Project="../DotBlaze/build/DotBlaze.targets" />
   <ItemGroup>

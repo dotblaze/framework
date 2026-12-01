@@ -48,7 +48,7 @@ dotblaze serve
 | `src/DotBlaze.AI` | [AI agents, tools, streaming, media generation, and retrieval](docs/ai-sdk.md) (optional package). |
 | `src/DotBlaze.Mcp` | [MCP servers, clients, tools, resources, prompts, Apps and Skills](docs/mcp.md) (optional package; Laravel parity in progress). |
 | `src/DotBlaze.Horizon`, `src/DotBlaze.Telescope`, `src/DotBlaze.Pulse` | Dashboards for queues, debugging, and performance (optional packages). |
-| `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`), packed by `templates/DotBlaze.Templates.csproj`. |
+| `templates/dotblaze-app`, `templates/dotblaze-package` | Application and tested package templates (`dotnet new dotblaze-app` / `dotnet new dotblaze-package`), packed by `templates/DotBlaze.Templates.csproj`. |
 | `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
 | `tests/` | `DotBlaze.Tests` (with `DotBlaze.TestPackage`), `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
 | `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md), and a [comparison with Laravel](docs/compare-with-laravel.md)). |

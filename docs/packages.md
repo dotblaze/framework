@@ -15,6 +15,9 @@
     - [View Components](#view-components)
     - [Commands](#commands)
 - [Testing a Package](#testing-a-package)
+- [Editor / Package Integration](#editor-package-integration)
+- [Compatibility Contract](package-compatibility.md)
+- [Package Directory](package-directory.md)
 
 <a name="complete-example"></a>
 
@@ -80,7 +83,19 @@ A DotBlaze package is a normal .NET class library. You publish it to NuGet, or t
 
 ## Creating a Package
 
-Create a class library that references DotBlaze and the ASP.NET Core shared framework:
+Install a release of `DotBlaze.Templates` containing the package template, then generate a tested starting point:
+
+```shell
+dotnet new install DotBlaze.Templates
+dotnet new dotblaze-package -n Acme.Courier
+cd Acme.Courier
+dotnet test Acme.Courier.slnx
+dotnet pack src/Acme.Courier -c Release -o artifacts
+```
+
+The template includes one discoverable provider, a greeting service/command, a small host, an xUnit test using `DotBlaze.Testing`, and a README with a NuGet-only consumer check. It creates no empty resource folders. Rename the example command before publishing, fill in NuGet authors/repository/license metadata, and follow the [compatibility contract](package-compatibility.md). Browse maintained packages in the [package directory](package-directory.md). The template in this checkout is not a promise that an older installed template release contains it.
+
+To create the project manually, create a class library that references DotBlaze and the ASP.NET Core shared framework:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -384,3 +399,28 @@ The CLI runs its core generators locally and forwards other command names to `do
 Test a package in a small host application that references it. Use [`DotBlaze.Testing`](testing.md) to run requests and database assertions against that application.
 
 The framework's own tests use this setup. `tests/DotBlaze.TestPackage` is a package with a provider, merged configuration, embedded translations, a command, a model, and a migration, and `tests/DotBlaze.Tests/PackageTest.cs` tests each of them.
+
+The official package template supplies a small host that references the package but never registers its provider or names a package type. `DotBlaze.Testing.TestApp<Program>` starts that host and verifies its service was registered. Keep package tests on public APIs; the framework's own tests can access internals that third-party packages cannot.
+
+Project-reference tests alone do not prove packaging. Also pack a fresh version, install it into a separate application made with `dotnet new dotblaze-app`, and run the package's command without adding any C# reference to its types. The generated README contains those commands. The framework's cross-platform `python tests/package-smoke.py` automates this using a temporary feed and isolated template hive, verifies shipped UI editor sources, and runs in CI. It publishes nothing and uses unique prerelease versions to avoid stale NuGet caches. It requires Python 3 and .NET 10; standard NuGet dependencies may need network access. Release CI repeats the generated test and consumer check against the actual release packages.
+
+<a name="editor-package-integration"></a>
+
+## Editor / Package Integration
+
+For static Blade/Razor components, pack navigable source files under **`tools/dotblaze/views/`**, preserving the same paths that an application's `resources/views/` overrides use. The source paths are the declarations; no second component list or JSON catalog is required.
+
+For a Razor class library already using the standard vendor layout:
+
+```xml
+<ItemGroup>
+  <None Include="resources/views/vendor/courier/**/*.blade.html;resources/views/vendor/courier/**/*.cshtml"
+        Pack="true" PackagePath="tools/dotblaze/views/vendor/courier/%(RecursiveDir)" />
+</ItemGroup>
+```
+
+`tools/dotblaze/views/vendor/courier/components/alert.blade.html` declares `courier::alert`. `tools/dotblaze/views/components/ui/button.blade.html` declares `ui.button`. `DotBlaze.UI` packs its existing `components/*.blade.html` glob into that second layout, matching its runtime view-location expander. These are editor-only sources, not `contentFiles`: installation does not copy them into an app or change view compilation. They do not replace compiled/embedded runtime resources or the package attribute. Do not include secrets in packaged sources.
+
+The package-aware DotBlaze VS Code extension reads the selected project's `obj/project.assets.json` after restore. Only files listed for installed dependencies of that target framework participate, including transitive packages. Completion merges their names with local views; F12 prefers local overrides, otherwise opens the package source. Nothing runs during this static discovery. Missing/malformed restore data keeps local tooling working, and subsequent requests see updated restore data. If multiple projects or target frameworks are present, select the project/target with **DotBlaze: Select Project Context**.
+
+Package lookup requires a trusted, local filesystem workspace and the default `obj/project.assets.json` location. Custom intermediate paths, arbitrary renderer-generated names without view sources, and component attribute inference are not covered. The extension is released separately: install a version containing package-source discovery; older extensions only see local overrides.
