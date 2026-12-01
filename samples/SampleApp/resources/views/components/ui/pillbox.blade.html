@@ -1,2 +1,0 @@
-@model Component
-<div class="ui-pillbox" data-ui-pillbox><select multiple attributes="{{ Model.Attributes.Except("placeholder").Merge(new { @class = "ui-control" }) }}">{{ Model.Slot }}</select><div data-ui-pills></div><label class="ui-pillbox-entry">{{ Model.Attributes.Get("placeholder", "Add a tag") }}<input type="text" class="ui-control" data-ui-pill-input /><button type="button" data-ui-pill-add>Add</button></label></div>

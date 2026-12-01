@@ -83,6 +83,18 @@
         enableTime: kind !== 'date', noCalendar: kind === 'time', time_24hr: true,
         minuteIncrement: Math.max(1, Math.min(60, Number(root.dataset.minuteStep) || 1)),
         inline: root.hasAttribute('data-inline'), appendTo: host,
+        position: instance => {
+          if (instance.config.inline) return;
+          // Flatpickr's default uses document coordinates, but our host is inside a positioned root.
+          const calendar = instance.calendarContainer, field = input.getBoundingClientRect(), parent = root.getBoundingClientRect();
+          const above = window.innerHeight - field.bottom < calendar.offsetHeight + 2 && field.top >= calendar.offsetHeight + 2;
+          const left = Math.max(0, Math.min(field.left, document.documentElement.clientWidth - calendar.offsetWidth));
+          calendar.classList.toggle('arrowTop', !above);
+          calendar.classList.toggle('arrowBottom', above);
+          calendar.style.top = `${(above ? field.top - calendar.offsetHeight - 2 : field.bottom + 2) - parent.top - root.clientTop + root.scrollTop}px`;
+          calendar.style.left = `${left - parent.left - root.clientLeft + root.scrollLeft}px`;
+          calendar.style.right = 'auto';
+        },
         minDate: kind !== 'time' ? input.min || undefined : undefined,
         maxDate: kind !== 'time' ? input.max || undefined : undefined,
         minTime: kind === 'time' ? input.min || undefined : undefined,

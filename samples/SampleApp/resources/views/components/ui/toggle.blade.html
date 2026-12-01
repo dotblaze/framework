@@ -1,9 +1,0 @@
-@model Component
-@csharp
-    var label = Model.Attributes.Get("label");
-    if (string.IsNullOrWhiteSpace(label)) throw new InvalidOperationException("Toggle needs a label.");
-@endcsharp
-<label class="ui-toggle">
-    <input type="checkbox" attributes="{{ Model.Attributes.Except("label", "type").Merge(new { @class = "ui-toggle-input" }) }}" />
-    <span class="ui-toggle-label">{{ label }}</span>
-</label>

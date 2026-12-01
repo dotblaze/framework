@@ -1,7 +1,0 @@
-@model Component
-@csharp
-    var text = Model.Attributes.Get("text");
-    if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("Tooltip requires text.");
-    var id = "ui-tip-" + Guid.NewGuid().ToString("N");
-@endcsharp
-<span tabindex="0" aria-describedby="{{ id }}" attributes="{{ Model.Attributes.Except("text", "aria-describedby", "tabindex").Merge(new { @class = "ui-tooltip" }) }}">{{ Model.Slot }}<span role="tooltip" id="{{ id }}" class="ui-tooltip-content">{{ text }}</span></span>

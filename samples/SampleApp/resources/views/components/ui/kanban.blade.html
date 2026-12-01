@@ -1,2 +1,0 @@
-@model Component
-<div attributes="{{ Model.Attributes.Except("name", "value", "live:model").Merge(new { @class = "ui-kanban" }) }}" data-ui-kanban><input type="hidden" data-ui-kanban-state name="{{ Model.Attributes.Get("name") }}" live:model="{{ Model.Attributes.Get("live:model") }}" value="{{ Model.Attributes.Get("value", "{}") }}" /><div class="ui-kanban-columns">{{ Model.Slot }}</div><span data-ui-kanban-status class="ui-visually-hidden" role="status"></span></div>

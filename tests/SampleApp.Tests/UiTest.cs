@@ -1,11 +1,41 @@
 using System.Net;
+using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using DotBlaze;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace SampleApp.Tests;
 
 [Collection("app")]
+public class BuiltInUiTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task Catalog_and_live_components_render_without_published_templates()
+    {
+        using var browser = app.Browser();
+        var html = await browser.GetStringAsync("/ui");
+        Assert.DoesNotContain("<x-", html);
+        Assert.Contains("ui-button", html);
+        Assert.Contains("data-ui-picker=", html);
+        Assert.Contains("data-ui-rich-editor", html);
+        Assert.Contains("ui-combobox", html);
+    }
+}
+
+[Collection("app")]
 public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
 {
+    [Fact]
+    public async Task Local_override_takes_priority_over_package_default()
+    {
+        var html = await app.Render("blade-test/ui-override");
+        Assert.Contains("data-ui-test-override", html);
+        Assert.Contains("id=\"custom-text\"", html);
+        Assert.Contains(">Custom text</p>", html);
+        Assert.DoesNotContain("<x-", html);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -70,6 +100,80 @@ public class UiRenderingTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
 [Collection("app")]
 public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
 {
+    [Fact]
+    public async Task Component_resolves_to_package_without_local_override()
+    {
+        await app.Run(() =>
+        {
+            var services = ServiceScope.Current;
+            var context = new Microsoft.AspNetCore.Mvc.ActionContext(
+                new DefaultHttpContext { RequestServices = services },
+                new Microsoft.AspNetCore.Routing.RouteData(),
+                new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor());
+            var found = services.GetRequiredService<Microsoft.AspNetCore.Mvc.ViewEngines.ICompositeViewEngine>()
+                .FindView(context, "components/ui/button", false);
+            Assert.True(found.Success);
+            Assert.Equal("/components/button.cshtml", found.View.Path);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Each_helper_emits_only_its_own_assets(bool ui)
+    {
+        var response = await app.Server.SendAsync(context =>
+        {
+            context.Request.Method = "GET";
+            context.SetEndpoint(new Endpoint(async http =>
+            {
+                var tags = ui ? DotBlaze.UI.UI.Scripts() : DotBlaze.Live.Scripts();
+                using var writer = new StringWriter();
+                tags.WriteTo(writer, HtmlEncoder.Default);
+                await http.Response.WriteAsync(writer.ToString());
+            }, EndpointMetadataCollection.Empty, "Asset helper"));
+        });
+        Assert.Equal(200, response.Response.StatusCode);
+        var html = await new StreamReader(response.Response.Body).ReadToEndAsync();
+        Assert.Equal(ui, html.Contains("/js/ui-components.js"));
+        Assert.Equal(!ui, html.Contains("/_live/live.js"));
+        Assert.Equal(!ui, html.Contains("live-token"));
+    }
+
+    [Fact]
+    public async Task Layout_loads_live_and_ui_assets_in_dependency_order()
+    {
+        using var browser = app.Browser();
+        var html = await browser.GetStringAsync("/ui");
+        var urls = Regex.Matches(html, """(?:src|href)="(/(?:_live/|js/ui-|vendor/ui/)[^"]+)"\s*(?:defer>|/>)""")
+            .Select(match => match.Groups[1].Value).ToArray();
+        Assert.All(urls, url => Assert.Contains("?v=", url));
+        Assert.Equal(new[]
+        {
+            "/_live/live.js",
+            "/js/ui-combobox.js",
+            "/js/ui-components.js",
+            "/vendor/ui/purify.js",
+            "/vendor/ui/marked.js",
+            "/vendor/ui/turndown.js",
+            "/vendor/ui/quill.js",
+            "/vendor/ui/quill.css",
+            "/vendor/ui/chart.js",
+            "/vendor/ui/flatpickr.js",
+            "/vendor/ui/flatpickr.css",
+            "/vendor/ui/sortable.js",
+            "/js/ui-widgets.js",
+        }, urls.Select(url => url.Split('?')[0]));
+
+        foreach (var url in urls)
+        {
+            using var response = await browser.GetAsync(url);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains(url.Contains(".css?") ? "text/css" : "javascript", response.Content.Headers.ContentType!.MediaType!);
+        }
+    }
+
     [Fact]
     public async Task Demo_validates_and_round_trips_every_control_without_persistence()
     {

@@ -18,7 +18,21 @@ const assert = require('node:assert/strict');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.uiOpen), 'catalog-modal');
     await page.locator('[popovertarget=catalog-popover]').click();
     assert.equal(await page.locator('#catalog-popover').evaluate(el => el.matches(':popover-open')), true);
+    const popover = page.locator('#catalog-popover');
+    const trigger = page.locator('[popovertarget=catalog-popover]');
+    for (const scroll of [0, 80]) {
+      await page.evaluate(y => window.scrollBy(0, y), scroll);
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('#catalog-popover').getBoundingClientRect();
+        const button = document.querySelector('[popovertarget=catalog-popover]').getBoundingClientRect();
+        return Math.abs(panel.left - button.left) < 2 && Math.abs(panel.top - button.bottom - 8) < 2;
+      }, null, { timeout: 3000 });
+    }
     await page.keyboard.press('Escape');
+    assert.equal(await popover.evaluate(el => el.matches(':popover-open')), false);
+    await trigger.click();
+    await page.locator('[data-ui-preview=popover] h3').click();
+    assert.equal(await popover.evaluate(el => el.matches(':popover-open')), false);
     await page.locator('[data-ui-preview=dropdown] summary').click();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-ui-preview=dropdown] details').evaluate(el => el.open), false);

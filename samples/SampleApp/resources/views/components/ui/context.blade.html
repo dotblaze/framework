@@ -1,7 +1,0 @@
-@model Component
-@csharp
-    var id = Model.Attributes.Get("id");
-    if (string.IsNullOrWhiteSpace(id)) throw new InvalidOperationException("Context needs a unique id.");
-@endcsharp
-<div tabindex="0" attributes="{{ Model.Attributes.Except("label").Merge(new { @class = "ui-context" }) }}" data-ui-context>
-<span>{{ Model.Attributes.Get("label", "Right-click or press Shift+F10") }}</span><button type="button" data-ui-context-trigger aria-haspopup="true" aria-controls="{{ id }}-panel" aria-expanded="false">Actions</button><div id="{{ id }}-panel" class="ui-context-panel" hidden>{{ Model.Slot }}</div></div>

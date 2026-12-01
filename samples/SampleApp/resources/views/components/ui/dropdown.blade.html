@@ -1,2 +1,0 @@
-@model Component
-<details attributes="{{ Model.Attributes.Except("label").Merge(new { @class = "ui-dropdown" }) }}" data-ui-dropdown><summary>{{ Model.Attributes.Get("label", "Options") }}</summary><div class="ui-dropdown-panel">{{ Model.Slot }}</div></details>

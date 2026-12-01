@@ -1,8 +1,0 @@
-@model Component
-@csharp
-    var country = (Model.Attributes.Get("country") ?? "").ToUpperInvariant();
-    var label = Model.Attributes.Get("label");
-    if (country.Length != 2 || country.Any(c => c < 'A' || c > 'Z') || string.IsNullOrWhiteSpace(label)) throw new InvalidOperationException("Flag needs a two-letter country code and an accessible label.");
-    var flag = string.Concat(country.Select(c => char.ConvertFromUtf32(0x1F1E6 + c - 'A')));
-@endcsharp
-<span role="img" aria-label="{{ label }}" attributes="{{ Model.Attributes.Except("country", "label", "role", "aria-label").Merge(new { @class = "ui-flag" }) }}">{{ flag }}</span>

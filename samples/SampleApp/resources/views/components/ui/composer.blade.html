@@ -1,2 +1,0 @@
-@model Component
-<div class="ui-composer" data-ui-composer><textarea attributes="{{ Model.Attributes.Except("submit-label").Merge(new { @class = "ui-control", rows = "3", aria_label = "Message" }) }}">{{ Model.Slot }}</textarea><button type="submit" class="ui-button ui-button-primary" disabled="{{ Model.Attributes.Has("disabled") }}">{{ Model.Attributes.Get("submit-label", "Send") }}</button></div>

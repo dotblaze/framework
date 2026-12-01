@@ -1,5 +1,0 @@
-@model Component
-<div class="ui-rich-editor" data-ui-rich-editor>
-    <textarea attributes="{{ Model.Attributes.Merge(new { @class = "ui-control", rows = "6", aria_label = "Rich text content" }) }}">{{ Model.Slot }}</textarea>
-    <div data-ui-editor-host live:ignore></div>
-</div>

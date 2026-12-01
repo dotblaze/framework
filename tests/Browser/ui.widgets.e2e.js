@@ -48,7 +48,14 @@ const assert = require('node:assert/strict');
       assert.equal(await input.getAttribute('type'), 'text');
       assert.equal(await input.evaluate(el => el._flatpickr.config.disableMobile), true);
       await input.click();
-      await page.locator(`[data-ui-preview="${name}"] .flatpickr-calendar.open`).waitFor();
+      const calendar = page.locator(`[data-ui-preview="${name}"] .flatpickr-calendar.open`);
+      await calendar.waitFor();
+      await calendar.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+      const field = await input.boundingBox(), popup = await calendar.boundingBox();
+      const viewport = page.viewportSize();
+      assert.ok(popup.x >= 0 && popup.x + popup.width <= viewport.width, `${name}: popup outside viewport horizontally`);
+      assert.ok(popup.y >= 0 && popup.y + popup.height <= viewport.height, `${name}: popup outside viewport vertically`);
+      assert.ok(Math.min(Math.abs(popup.y - field.y - field.height), Math.abs(field.y - popup.y - popup.height)) <= 3, `${name}: popup detached from input`);
       await input.press('Escape');
       await input.evaluate(el => el._flatpickr.close());
     }
