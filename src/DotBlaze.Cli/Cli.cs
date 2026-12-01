@@ -53,7 +53,7 @@ internal static partial class Cli
         if (Generators.All.TryGetValue(args[0], out var builtIn))
             return builtIn.Run(project, args[1..], output, error);
 
-        var code = await Run(project.Directory, ["run", "--project", project.Path, "--", .. args]);
+        var code = await Run(project.Directory, CommandArguments(project.Path, args));
         if (args[0] == "list" && code == 0)
         {
             // After the app's list, whose ungrouped commands come first.
@@ -65,6 +65,11 @@ internal static partial class Cli
         }
         return code;
     }
+
+    // Protocol servers run a prebuilt application; build and launch-profile output would corrupt stdout.
+    internal static string[] CommandArguments(string project, string[] args) => args is ["mcp:start", ..]
+        ? ["run", "--no-build", "--no-launch-profile", "--project", project, "--", .. args]
+        : ["run", "--project", project, "--", .. args];
 
     internal static string[] ServeArguments(string project, string[] args)
     {

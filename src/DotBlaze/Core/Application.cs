@@ -31,8 +31,12 @@ public sealed class Application
     public static Application Create(string[] args)
     {
         var command = Commands.IsCommand(args) ? args : null;
+        // MCP reserves stdout for protocol frames, including during provider startup.
+        if (command is ["mcp:start", ..]) System.Console.SetOut(System.Console.Error);
         // Command arguments (e.g. --queue=emails) must not leak into configuration.
         var builder = WebApplication.CreateBuilder(Bootstrap(command is null ? args : []));
+        if (command is ["mcp:start", ..])
+            builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
         var root = builder.Environment.ContentRootPath;
 
         DotEnv.Load(Path.Combine(root, ".env"));

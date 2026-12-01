@@ -6,27 +6,6 @@
 - [Known Gaps](#known-gaps)
 - [Using Available APIs Today](#using-available-apis-today)
 
-<a name="planned"></a>
-
-## Planned
-
-- [ ] **MCP package.** A C#/.NET counterpart to [Laravel MCP](https://laravel.com/framework/docs/mcp), using [laravel/mcp](https://github.com/laravel/mcp) as the feature reference.
-    - Model Context Protocol servers over HTTP and local stdio, exposing tools, resources, resource templates, and prompts.
-    - JSON Schema input/output definitions, argument validation, dependency injection, authentication/authorization, and streaming responses.
-    - Client connections to external MCP servers, CLI generators, MCP Inspector integration, and testing helpers.
-
-<a name="editor-tooling"></a>
-
-## Editor Tooling
-
-Start with VS Code, then consider other editors once the language tooling is proven. The goal is a native DotBlaze experience, not PHP tooling applied to C# templates.
-
-- [x] **Initial VS Code extension.** Dedicated `dotblaze-blade` language, HTML/C# syntax highlighting, snippets, comments/brackets, directive folding, Emmet/Tailwind mappings, and static navigation to local views and anonymous components. Install [DotBlaze from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=dotblaze.dotblaze-vscode); consult the listing for current features, requirements and limitations.
-- [x] **Public extension release.** Published as `dotblaze.dotblaze-vscode`; the application template and sample app recommend it and use the `dotblaze-blade` language.
-- [ ] **Application-aware tooling.** Component/attribute, view and named-route completion; hover, navigation and diagnostics based on application metadata. Include installed packages rather than hardcoding only built-in components.
-- [ ] **C# IntelliSense proof of concept.** Investigate the Blade-to-Razor/C# pipeline, generated-document/source-position mapping and language-service integration before committing to full semantic completion, diagnostics or rename.
-- [ ] **Safe formatting and additional editors.** Only introduce formatting once mixed HTML/C#/Blade syntax is preserved; reuse proven language-service capabilities for Rider or other editors where practical.
-
 <a name="package-author-ecosystem"></a>
 
 ## Package Author Ecosystem

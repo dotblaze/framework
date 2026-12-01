@@ -61,6 +61,14 @@ public sealed class TempApp : IDisposable
 public class GeneratorTest
 {
     [Fact]
+    public void Mcp_stdio_uses_a_prebuilt_app_without_launch_profile_output()
+    {
+        Assert.Equal(["run", "--no-build", "--no-launch-profile", "--project", "app with spaces/Blog.csproj", "--", "mcp:start", "weather"],
+            Cli.CommandArguments("app with spaces/Blog.csproj", ["mcp:start", "weather"]));
+        Assert.Equal(["run", "--project", "Blog.csproj", "--", "list"], Cli.CommandArguments("Blog.csproj", ["list"]));
+    }
+
+    [Fact]
     public void Serve_watch_uses_dotnet_watch_and_preserves_forwarded_arguments()
     {
         const string project = "app with spaces/Blog.csproj";

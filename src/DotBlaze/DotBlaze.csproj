@@ -26,6 +26,7 @@
     <InternalsVisibleTo Include="DotBlaze.Horizon" />
     <InternalsVisibleTo Include="DotBlaze.Telescope" />
     <InternalsVisibleTo Include="DotBlaze.Pulse" />
+    <InternalsVisibleTo Include="DotBlaze.Mcp" />
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
     <EmbeddedResource Include="Dashboard/dashboard.css;Dashboard/dashboard.js" LogicalName="DotBlaze.Dashboard.%(Filename)%(Extension)" />

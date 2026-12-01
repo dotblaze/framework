@@ -11,6 +11,7 @@
     <Project Path="src/DotBlaze.Horizon/DotBlaze.Horizon.csproj" />
     <Project Path="src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <Project Path="src/DotBlaze.Image/DotBlaze.Image.csproj" />
+    <Project Path="src/DotBlaze.Mcp/DotBlaze.Mcp.csproj" />
     <Project Path="src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
@@ -30,6 +31,7 @@
     <Project Path="tests/DotBlaze.Cli.Tests/DotBlaze.Cli.Tests.csproj" />
     <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
     <Project Path="tests/DotBlaze.TestPackage/DotBlaze.TestPackage.csproj" />
+    <Project Path="tests/DotBlaze.Mcp.TestHost/DotBlaze.Mcp.TestHost.csproj" />
     <Project Path="tests/SampleApp.Tests/SampleApp.Tests.csproj" />
   </Folder>
 </Solution>

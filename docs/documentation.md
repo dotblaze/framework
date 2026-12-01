@@ -77,6 +77,7 @@
     - [Factories](/docs/{{version}}/models-factories)
 - ## Packages
     - [AI SDK](/docs/{{version}}/ai-sdk)
+    - [MCP](/docs/{{version}}/mcp)
     - [Images](/docs/{{version}}/images)
     - [Horizon](/docs/{{version}}/horizon)
     - [Pulse](/docs/{{version}}/pulse)

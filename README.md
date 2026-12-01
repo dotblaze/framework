@@ -46,6 +46,7 @@ dotblaze serve
 | `src/DotBlaze.Image` | Raster image processing with Magick.NET (optional package). |
 | `src/DotBlaze.Icon` | [Inline SVG icons](docs/icons.md): Heroicons, Lucide, and Feather (optional package). |
 | `src/DotBlaze.AI` | [AI agents, tools, streaming, media generation, and retrieval](docs/ai-sdk.md) (optional package). |
+| `src/DotBlaze.Mcp` | [MCP servers, clients, tools, resources, prompts, Apps and Skills](docs/mcp.md) (optional package; Laravel parity in progress). |
 | `src/DotBlaze.Horizon`, `src/DotBlaze.Telescope`, `src/DotBlaze.Pulse` | Dashboards for queues, debugging, and performance (optional packages). |
 | `templates/dotblaze-app` | The application template (`dotnet new dotblaze-app`), packed by `templates/DotBlaze.Templates.csproj`. |
 | `samples/SampleApp` | A blog that exercises every module; its tests are the framework's end-to-end tests. |
