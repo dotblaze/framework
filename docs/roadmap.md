@@ -10,8 +10,6 @@
 
 ## Planned
 
-- [ ] **A license.** The packages on nuget.org do not declare one yet; see [Releasing](contributions.md#releasing).
-- [ ] **Declaring the API stable (`1.0`).** Use DotBlaze in internal projects first, then freeze the public API.
 - [ ] **MCP package.** A C#/.NET counterpart to [Laravel MCP](https://laravel.com/framework/docs/mcp), using [laravel/mcp](https://github.com/laravel/mcp) as the feature reference.
     - Model Context Protocol servers over HTTP and local stdio, exposing tools, resources, resource templates, and prompts.
     - JSON Schema input/output definitions, argument validation, dependency injection, authentication/authorization, and streaming responses.
