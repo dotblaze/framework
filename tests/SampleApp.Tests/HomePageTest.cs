@@ -196,7 +196,7 @@ public class BlogFlowTest(BlogApp app) : IClassFixture<BlogApp>
     {
         var response = await app.Browser().PostAsync("/register", new FormUrlEncodedContent(Registration("csrf@example.com")));
         Assert.Equal((HttpStatusCode)419, response.StatusCode);
-        Assert.Contains("419 | Page Expired", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<strong>419</strong> Page Expired", await response.Content.ReadAsStringAsync());
 
         var json = new HttpRequestMessage(HttpMethod.Post, "/register") { Content = new FormUrlEncodedContent(Registration("csrf@example.com")) };
         json.Headers.Accept.ParseAdd("application/json");

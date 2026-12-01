@@ -54,7 +54,7 @@ public class EmailVerificationTest(BlogApp app) : IClassFixture<BlogApp>
         var refused = await browser.Submit("/verify-email", "/email/verification-notification", []);
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.InRange(int.Parse(refused.Headers.GetValues("Retry-After").Single()), 1, 60);
-        Assert.Contains("429 | Too Many Requests", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("<strong>429</strong> Too Many Requests", await refused.Content.ReadAsStringAsync());
 
         // Another user has their own count.
         var other = app.Browser();

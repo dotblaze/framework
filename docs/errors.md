@@ -33,10 +33,8 @@ The `debug` option in `config/App.cs` controls how much the browser sees about a
 debug = false,
 ```
 
-- **Debug on:** an unhandled exception shows ASP.NET Core's developer exception page, with the stack trace.
-- **Debug off:** the user gets a `500 | Server Error` page, or `{ "message": "Server Error" }` for JSON requests. The details only go to the logs.
-
-[HTTP exceptions](#http-exceptions) (404, 403, ...) render their error page either way.
+- **Debug on:** the DotBlaze developer exception page handles HTML errors, including an unmatched URL or an [HTTP exception](#http-exceptions). Select a stack frame to inspect its source and highlighted line, or expand library frames to trace a call into a dependency. Source excerpts require debug symbols and a matching file in the application's content root. The page includes request and runtime details, light/dark/system themes, and a **Copy as Markdown** action. For unhandled exceptions when the client requests a format other than HTML, ASP.NET Core supplies the developer exception response.
+- **Debug off:** HTTP errors use [custom error views](#custom-http-error-pages) or a built-in page. An unhandled exception displays `500 | Server Error` by default, or `{ "message": "Server Error" }` for JSON requests. The details only go to the logs.
 
 > [!WARNING]
 > Never turn debug on in production: the developer exception page shows your code, configuration values, and stack traces to anyone.
@@ -276,7 +274,7 @@ For JSON requests the response is `{ "message": "..." }`. For a 500 error the me
 
 ### Custom HTTP Error Pages
 
-To customize the page for a status, create `resources/views/errors/{status}`, as a Blade (`404.blade.html`) or Razor (`404.cshtml`) view. Its model is the `HttpException`:
+To customize the page for a status when debug is off, create `resources/views/errors/{status}`, as a Blade (`404.blade.html`) or Razor (`404.cshtml`) view. Its model is the `HttpException`:
 
 ```html
 {{-- resources/views/errors/404.blade.html --}}

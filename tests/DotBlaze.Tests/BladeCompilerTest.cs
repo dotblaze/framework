@@ -4,6 +4,25 @@ namespace DotBlaze.Tests;
 
 public class BladeCompilerTest
 {
+    [Theory]
+    [InlineData("😀\r\n  @endif", 6)]
+    [InlineData("😀\n  @endif", 5)]
+    [InlineData("<p>😀</p>\r\n{{ Model.Name", 11)]
+    public void Editor_validation_reports_original_offsets(string source, int offset)
+    {
+        var error = BladeCompiler.Validate(source);
+        Assert.NotNull(error);
+        Assert.Equal(offset, error.Value.Start);
+        Assert.Equal(1, error.Value.Length);
+        Assert.Throws<BladeException>(() => Compile(source));
+    }
+
+    [Fact]
+    public void Editor_validation_preserves_valid_template_compilation()
+    {
+        Assert.Null(BladeCompiler.Validate("@if (true)\r\n{{ Model.Name }}\r\n@endif"));
+    }
+
     // The "no layout" epilogue every view without @extends gets.
     const string NoLayout = "@{ Layout = null; }";
 

@@ -6,7 +6,7 @@ namespace DotBlaze;
 
 /// <summary>
 /// An exception that becomes an HTTP error response with <see cref="StatusCode"/>, like Symfony's HttpException in Laravel.
-/// Thrown by <c>Abort(404)</c>; the response is the <c>errors/{status}</c> view, or <c>{ "message": ... }</c> for JSON requests.
+/// Thrown by <c>Abort(404)</c>; HTML requests receive a debug page or an error view, and JSON requests receive <c>{ "message": ... }</c>.
 /// </summary>
 public class HttpException(int statusCode, string? message = null, IDictionary<string, string>? headers = null, Exception? inner = null)
     : Exception(string.IsNullOrEmpty(message) ? DefaultMessage(statusCode) : message, inner)
@@ -322,8 +322,7 @@ internal sealed class ExceptionHandler(IConfiguration config, IHostEnvironment e
     }
 
     /// <summary>
-    /// The error response for a status: <c>{ "message": ... }</c> for JSON requests, otherwise the <c>errors/{status}</c> view,
-    /// the <c>errors/4xx</c> or <c>errors/5xx</c> view, or a built-in page.
+    /// The error response for a status: JSON, the developer exception page in debug mode, or an error view with a built-in fallback.
     /// </summary>
     public async Task Write(HttpContext context, HttpException exception)
     {
@@ -332,6 +331,13 @@ internal sealed class ExceptionHandler(IConfiguration config, IHostEnvironment e
         foreach (var (name, value) in exception.Headers) response.Headers[name] = value;
 
         var json = JsonWhen?.Invoke(context, exception.InnerException ?? exception) ?? context.Request.WantsJson();
+        if (!json && Debug && context.RequestServices.GetService<DeveloperExceptionPage>() is { } debugPage)
+        {
+            var origin = exception.StackTrace is null ? exception.InnerException ?? exception : exception;
+            await debugPage.Write(context, origin, exception.Message);
+            return;
+        }
+
         if (!json && context.RequestServices.GetService<IViewRenderer>() is ViewRenderer views)
         {
             foreach (var view in new[] { $"errors/{exception.StatusCode}", $"errors/{exception.StatusCode / 100}xx" })

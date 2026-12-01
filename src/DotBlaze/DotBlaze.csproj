@@ -29,6 +29,7 @@
     <EmbeddedResource Include="Live/Assets/*.js" LogicalName="DotBlaze.Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Broadcasting/echo.js" LogicalName="DotBlaze.Broadcasting.echo.js" />
     <EmbeddedResource Include="Dashboard/dashboard.css;Dashboard/dashboard.js" LogicalName="DotBlaze.Dashboard.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Http/DebugPage/*.css;Http/DebugPage/*.js" LogicalName="DotBlaze.DebugPage.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

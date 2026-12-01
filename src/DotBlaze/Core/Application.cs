@@ -180,6 +180,8 @@ public sealed class Application
 
     static void AddWeb(IServiceCollection services, IConfiguration config, AppAssembly app)
     {
+        services.AddSingleton<DeveloperExceptionPage>();
+        services.AddSingleton<Microsoft.AspNetCore.Diagnostics.IDeveloperPageExceptionFilter>(services => services.GetRequiredService<DeveloperExceptionPage>());
         services.AddControllersWithViews(o =>
             {
                 o.ModelBinderProviders.Insert(0, new ModelBinderProvider());

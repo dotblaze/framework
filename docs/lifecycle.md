@@ -81,7 +81,7 @@ Every HTTP request passes through this pipeline, in order:
 2. **Static files** from `wwwroot`, and files on the `public` disk at its `url` (default `/storage`).
 3. **Method override**: a form field named `_method` turns a `POST` into `PUT`, `PATCH`, or `DELETE`, like Laravel's `@method`.
 4. **Service scope**: the request's services become the active scope for facades (see [below](#the-service-scope)).
-5. **Exception handler**: reports exceptions and renders error responses. `Abort(...)` and `ModelNotFoundException` (for example from route model binding) give their status page, `AuthorizationException` a `403`, and anything else a `500` page outside debug mode. See [Error Handling](errors.md).
+5. **Exception handler**: reports exceptions and renders error responses. `Abort(...)` uses the supplied status, `ModelNotFoundException` becomes `404`, and `AuthorizationException` becomes `403`. Debug mode shows the developer exception page for HTML errors. See [Error Handling](errors.md).
 6. **Routing**, which selects the endpoint.
 7. **Authentication**: the auth cookie is read and the current user is loaded, so `Auth.User<T>()` works.
 8. **Authorization**.

@@ -195,7 +195,7 @@ A real process variable `APP_ENV` overrides `.env`. A nonempty `APP_ENV` takes p
 
 Restart the application after changing `.env`; the host environment cannot change while running. This works with `dotblaze serve`, `dotblaze serve --watch`, `dotnet run`, and console commands.
 
-In `Development`, ASP.NET Core shows the detailed exception page. In any other environment DotBlaze shows an error page without details instead; the `debug` option in `config/App.cs` overrides this (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
+In `Development` and `Testing`, DotBlaze shows its detailed developer exception page in the browser. The `debug` option in `config/App.cs` overrides the environment default (see [Error Handling](errors.md#configuration)). You may check the environment in a [provider](providers.md) through `app.Environment.IsDevelopment()`.
 
 <a name="accessing-configuration-values"></a>
 

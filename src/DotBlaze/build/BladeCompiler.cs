@@ -79,6 +79,23 @@ namespace DotBlaze.Build
         /// <summary>Translate a Blade template to Razor. <paramref name="viewPath"/> (e.g. resources/views/post/Show.cshtml) keys @once blocks.</summary>
         public static string Compile(string source, string viewPath = "view") => new BladeCompiler(source, viewPath).Run();
 
+        /// <summary>Validate without throwing or emitting files. Returns the first strict compiler error with original UTF-16 offsets.</summary>
+        public static (int Start, int Length, string Message)? Validate(string source, string viewPath = "view")
+        {
+            try { Compile(source, viewPath); return null; }
+            catch (BladeException error)
+            {
+                var start = 0;
+                for (var line = 1; line < error.Line && start < source.Length; line++)
+                {
+                    var newline = source.IndexOf('\n', start);
+                    start = newline < 0 ? source.Length : newline + 1;
+                }
+                start = Math.Min(source.Length, start + Math.Max(0, error.Column - 1));
+                return (start, start < source.Length ? 1 : 0, error.Message);
+            }
+        }
+
         string Run()
         {
             while (pos < src.Length)
