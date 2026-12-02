@@ -9,6 +9,10 @@ public sealed class Repeater : Field<Repeater>
     Repeater(string name) : base(name) { InputType = "repeater"; DefaultValue = "[]"; }
     public static Repeater Make(string name) => new(name);
     public IReadOnlyList<Component> ItemSchema { get; private set; } = [];
+    public string? RelationshipName { get; private set; }
+    public string? OrderColumnName { get; private set; }
+    public Repeater Relationship(string? name = null) { RelationshipName = name ?? Name; return this; }
+    public Repeater OrderColumn(string name) { OrderColumnName = name; return this; }
     public int MinimumItems { get; private set; }
     public int MaximumItems { get; private set; } = 100;
     public bool IsReorderable { get; private set; } = true;
@@ -16,7 +20,7 @@ public sealed class Repeater : Field<Repeater>
     public Repeater Schema(params Component[] fields)
     {
         ItemSchema = fields;
-        if (ItemFields.Any(f => f is Repeater or FileUpload || f.IsDisabled)) throw new InvalidOperationException("Repeater items currently support editable scalar fields.");
+        if (ItemFields.Any(f => f is FileUpload || f.IsDisabled)) throw new InvalidOperationException("Repeater items cannot contain file uploads or disabled fields.");
         return this;
     }
     public Repeater MinItems(int count) { ArgumentOutOfRangeException.ThrowIfNegative(count); MinimumItems = count; return this; }
@@ -29,11 +33,11 @@ public sealed class Repeater : Field<Repeater>
     public static List<Dictionary<string, string>> ReadItems(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > 1000) throw new FormatException("Invalid repeater items.");
         return document.RootElement.EnumerateArray().Select(row => row.ValueKind == JsonValueKind.Object
             ? row.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ValueKind switch
-            { JsonValueKind.String => p.Value.GetString()!, JsonValueKind.Null => "", JsonValueKind.True => "true", JsonValueKind.False => "false", JsonValueKind.Number => p.Value.GetRawText(), _ => throw new FormatException("Repeater fields must be scalar values.") })
+            { JsonValueKind.String => p.Value.GetString()!, JsonValueKind.Null => "", JsonValueKind.True => "true", JsonValueKind.False => "false", JsonValueKind.Number or JsonValueKind.Array => p.Value.GetRawText(), _ => throw new FormatException("Repeater fields must be scalar values or nested arrays.") })
             : throw new FormatException("Invalid repeater item.")).ToList();
     }
     public override string? Validate(string value, IReadOnlyDictionary<string, string> state)
@@ -57,11 +61,12 @@ public sealed class Repeater : Field<Repeater>
         if (type != typeof(string) && elementType is null) throw new InvalidOperationException("A repeater needs a JSON string, array, or List<T> property.");
         var clean = rows.Select(row => global::DotBlaze.Schemas.Schema.Make().Components(ItemSchema.ToArray()).Visible(row).OfType<Field>().ToDictionary(f => f.Name, f =>
         {
-            if (f is FileUpload or Repeater || f.IsDisabled) throw new InvalidOperationException("Repeater items currently support scalar editable fields.");
+            if (f is FileUpload || f.IsDisabled) throw new InvalidOperationException("Repeater items cannot contain file uploads or disabled fields.");
             var property = elementType?.GetProperty(f.Name);
             if (elementType is not null && property?.SetMethod?.IsPublic != true) throw new InvalidOperationException($"Repeater item property {f.Name} must be writable.");
-            var fieldType = property?.PropertyType ?? (f.InputType == "number" ? typeof(decimal?) : f.InputType == "checkbox" ? typeof(bool) : typeof(string));
-            return f.ConvertValue(row.GetValueOrDefault(f.Name, ""), fieldType);
+            var fieldType = property?.PropertyType ?? (f is Repeater ? typeof(string) : f.InputType == "number" ? typeof(decimal?) : f.InputType == "checkbox" ? typeof(bool) : typeof(string));
+            var converted = f.ConvertValue(row.GetValueOrDefault(f.Name, f.DefaultValue), fieldType);
+            return f is Repeater && elementType is null ? JsonSerializer.Deserialize<JsonElement>((string)converted!) : converted;
         })).ToArray();
         var json = JsonSerializer.Serialize(clean);
         return type == typeof(string) ? json : JsonSerializer.Deserialize(json, type);

@@ -20,20 +20,25 @@
         <x-ui.field for="@id" label="@(field.LabelText + (field.IsRequired ? " *" : ""))" error="@error">
         @if (field is FileUpload upload)
         {
-            <input class="ui-control" type="file" id="@id" name="@field.Name" disabled="@field.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(Model.StatePath is null ? null : "Uploads." + field.Name)" />
-            @if (value.Length > 0) { <p class="muted">Stored file: @System.IO.Path.GetFileName(value)</p> }
+            <input class="ui-control" type="file" multiple="@upload.IsMultiple" id="@id" name="@field.Name" disabled="@field.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(Model.StatePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + field.Name)" />
+            @foreach (var stored in upload.Paths(value).Select((file, index) => (file, index)))
+            {
+                <p class="muted">Stored file: @System.IO.Path.GetFileName(stored.file)</p>
+                @if (upload.IsMultiple && Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="action" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + "," + stored.index + ")")">Remove this file</button> }
+            }
             @if (Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="action" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + ")")">Remove file</button> }
             <p class="muted">Maximum @(upload.MaximumBytes / 1024) KB</p>
         }
         else if (field is Repeater repeater)
         {
             var rows = Repeater.ReadItems(value);
-            string Modify(string operation, int index = 0, int position = 0) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + ")";
+            var repeaterPath = Model.StatePath?.StartsWith("RepeaterData.") == true ? Model.StatePath[13..].Replace(".", "__") + "__" + field.Name : field.Name;
+            string Modify(string operation, int index = 0, int position = 0) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(repeaterPath) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + ")";
             <div class="panel-repeater">
             @for (var i = 0; i < rows.Count; i++)
             {
-                <fieldset class="panel-section" live:key="@(field.Name + "-" + i)"><legend>Item @(i + 1)</legend>
-                    @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + field.Name + "." + i))
+                <fieldset class="panel-section" live:key="@(repeaterPath + "-" + i)"><legend>Item @(i + 1)</legend>
+                    @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i))
                     @if (!field.IsDisabled)
                     {
                         <div class="form-actions">

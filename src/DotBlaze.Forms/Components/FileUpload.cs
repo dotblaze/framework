@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using System.Text.Json;
 
 namespace DotBlaze.Forms.Components;
 
@@ -6,6 +7,25 @@ public sealed class FileUpload : Field<FileUpload>
 {
     FileUpload(string name) : base(name) { InputType = "file"; }
     public static FileUpload Make(string name) => new(name);
+    public bool IsMultiple { get; private set; }
+    public int MaximumFiles { get; private set; } = 10;
+    public FileUpload Multiple(bool enabled = true) { IsMultiple = enabled; DefaultValue = enabled ? "[]" : ""; return this; }
+    public FileUpload MaxFiles(int count) { ArgumentOutOfRangeException.ThrowIfLessThan(count, 1); MaximumFiles = count; return this; }
+    public List<string> Paths(string value) => IsMultiple ? (string.IsNullOrWhiteSpace(value) ? [] : JsonSerializer.Deserialize<List<string>>(value) ?? throw new FormatException("Invalid file list.")) : string.IsNullOrEmpty(value) ? [] : [value];
+    public override string ReadValue(object? value) => IsMultiple ? value is string text ? (text.Length == 0 ? "[]" : text) : JsonSerializer.Serialize(value ?? Array.Empty<string>()) : base.ReadValue(value);
+    public override object? ConvertValue(string value, Type type) => IsMultiple ? type == typeof(string) ? JsonSerializer.Serialize(Paths(value)) : JsonSerializer.Deserialize(JsonSerializer.Serialize(Paths(value)), type) : base.ConvertValue(value, type);
+    public override string? Validate(string value, IReadOnlyDictionary<string, string> state)
+    {
+        if (!IsMultiple) return base.Validate(value, state);
+        try
+        {
+            var paths = Paths(value);
+            if (paths.Any(string.IsNullOrWhiteSpace) || paths.Distinct().Count() != paths.Count) return "Invalid file list.";
+            if (IsRequired && paths.Count == 0) return $"{LabelText} is required.";
+            return paths.Count > MaximumFiles ? $"Upload at most {MaximumFiles} files." : base.Validate(value, state);
+        }
+        catch (JsonException) { return "Invalid file list."; }
+    }
     public string? DiskName { get; private set; }
     public string DirectoryName { get; private set; } = "panel";
     public long MaximumBytes { get; private set; } = 12 * 1024 * 1024;

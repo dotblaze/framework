@@ -131,24 +131,32 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         "view" => CanViewRecord(record), "edit" => CanEdit(record), "delete" => CanDelete(record),
         "custom" => action.Authorization(record), _ => Task.FromResult(false)
     };
-    ResourceForm ReadForm(T record, string? id) => new(id, Fields.ToDictionary(f => f.Name,
-        f => f.InputType == "password" ? "" : f.ReadValue(PropertyPath.Read(record, f.Name))), new Dictionary<string, string>());
+    async Task<ResourceForm> ReadForm(T record, string? id)
+    {
+        var values = new Dictionary<string, string>();
+        foreach (var field in Fields)
+            values[field.Name] = field is Repeater { RelationshipName: not null } repeater
+                ? await RelationshipRepeater.Read(record, repeater, Connection)
+                : field.InputType == "password" ? "" : field.ReadValue(PropertyPath.Read(record, field.Name));
+        return new(id, values, new Dictionary<string, string>());
+    }
     internal sealed override Task<ResourceForm> NewForm() => Task.FromResult(new ResourceForm(null,
         Fields.ToDictionary(f => f.Name, f => f.DefaultValue), new Dictionary<string, string>()));
     internal sealed override async Task<ResourceForm> Edit(string id)
     {
         var record = await Find(id);
         if (!await CanEdit(record)) throw new AuthorizationException();
-        return ReadForm(record, id);
+        return await ReadForm(record, id);
     }
-    internal sealed override async Task<ResourceForm> Save(string? id, IFormCollection input, Page? page = null, IReadOnlyDictionary<string, LiveFile?>? uploads = null)
+    internal sealed override async Task<ResourceForm> Save(string? id, IFormCollection input, Page? page = null, IReadOnlyDictionary<string, LiveFile?>? uploads = null, IReadOnlyDictionary<string, List<LiveFile>>? multipleUploads = null)
     {
         var record = id is null ? NewModel() : await Find(id);
         if (!(id is null ? await CanCreate() : await CanEdit(record))) throw new AuthorizationException();
         var values = Fields.ToDictionary(f => f.Name, f => input[f.Name].ToString());
+        var original = id is null ? await NewForm() : await ReadForm(record, id);
         foreach (var field in Fields.Where(f => f is FileUpload or Repeater && !input.ContainsKey(f.Name)))
-            values[field.Name] = id is null ? field.DefaultValue : field.ReadValue(PropertyPath.Read(record, field.Name));
-        foreach (var field in Fields.Where(f => f.IsDisabled)) values[field.Name] = field.ReadValue(PropertyPath.Read(record, field.Name));
+            values[field.Name] = original.Values[field.Name];
+        foreach (var field in Fields.Where(f => f.IsDisabled)) values[field.Name] = original.Values[field.Name];
         if (page is not null) await page.BeforeSave(values);
         var errors = new Dictionary<string, string>();
         var assignments = new Dictionary<PropertyInfo, object?>();
@@ -156,28 +164,38 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         var postedFiles = new List<(FileUpload Field, PropertyInfo Property, IFormFile File)>();
         foreach (var field in FormSchema.Visible(values).OfType<Field>().Where(f => !f.IsDisabled))
         {
+            if (field is Repeater { RelationshipName: not null } related)
+            {
+                if (related.Validate(values[field.Name], values) is { } problem) errors[field.Name] = problem;
+                continue;
+            }
             var properties = PropertyPath.Resolve(typeof(T), field.Name);
             if (properties.Length != 1 || properties[0].SetMethod?.IsPublic != true) throw new InvalidOperationException("Editable fields require direct writable model properties.");
             var value = values[field.Name];
             if (field is FileUpload upload)
             {
                 var posted = input.Files.GetFiles(field.Name);
-                if (posted.Count > 1) { errors[field.Name] = "Upload a single file."; continue; }
-                if (posted.Count == 1)
+                var files = upload.IsMultiple ? multipleUploads?.GetValueOrDefault(field.Name) ?? [] : uploads?.GetValueOrDefault(field.Name) is { } one ? new List<LiveFile> { one } : [];
+                List<string> retained;
+                try
                 {
-                    if (upload.ValidateFile(posted[0]) is { } postedError) errors[field.Name] = postedError;
-                    else postedFiles.Add((upload, properties[0], posted[0]));
-                    continue;
+                    retained = upload.Paths(value);
+                    var existing = upload.Paths(field.ReadValue(PropertyPath.Read(record, field.Name)));
+                    if (retained.Any(p => !existing.Contains(p))) { errors[field.Name] = "Upload a file; existing storage paths cannot be supplied."; continue; }
                 }
-                var existing = field.ReadValue(PropertyPath.Read(record, field.Name));
-                var file = uploads?.GetValueOrDefault(field.Name);
-                if (file is not null)
-                {
-                    if (upload.ValidateFile(file) is { } fileError) errors[field.Name] = fileError;
+                catch (Exception e) when (e is System.Text.Json.JsonException or FormatException) { errors[field.Name] = "Invalid file list."; continue; }
+                if (retained.Any(string.IsNullOrWhiteSpace) || retained.Distinct().Count() != retained.Count) { errors[field.Name] = "Invalid file list."; continue; }
+                var count = posted.Count + files.Count;
+                if (!upload.IsMultiple && count > 1) { errors[field.Name] = "Upload a single file."; continue; }
+                if (upload.IsMultiple && retained.Count + count > upload.MaximumFiles) { errors[field.Name] = $"Upload at most {upload.MaximumFiles} files."; continue; }
+                foreach (var file in posted)
+                    if (upload.ValidateFile(file) is { } problem) errors[field.Name] = problem;
+                    else postedFiles.Add((upload, properties[0], file));
+                foreach (var file in files)
+                    if (upload.ValidateFile(file) is { } problem) errors[field.Name] = problem;
                     else pendingFiles.Add((upload, properties[0], file));
-                    continue;
-                }
-                if (value.Length > 0 && value != existing) { errors[field.Name] = "Upload a file; existing storage paths cannot be supplied."; continue; }
+                if (count > 0) continue;
+
             }
             var error = input[field.Name].Count > 1 ? "Submit a single value." : field.Validate(value, values);
             if (error is not null) { errors[field.Name] = error; continue; }
@@ -190,11 +208,25 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         {
             foreach (var (field, property, file) in postedFiles)
             {
-                var path = await field.Store(file); storedFiles.Add((field, path)); assignments[property] = path; values[field.Name] = path;
+                var path = await field.Store(file); storedFiles.Add((field, path));
+                if (field.IsMultiple)
+                {
+                    var paths = field.Paths(values[field.Name]); paths.Add(path);
+                    values[field.Name] = System.Text.Json.JsonSerializer.Serialize(paths);
+                    assignments[property] = field.ConvertValue(values[field.Name], property.PropertyType);
+                }
+                else { assignments[property] = path; values[field.Name] = path; }
             }
             foreach (var (field, property, file) in pendingFiles)
             {
-                var path = await field.Store(file); storedFiles.Add((field, path)); assignments[property] = path; values[field.Name] = path;
+                var path = await field.Store(file); storedFiles.Add((field, path));
+                if (field.IsMultiple)
+                {
+                    var paths = field.Paths(values[field.Name]); paths.Add(path);
+                    values[field.Name] = System.Text.Json.JsonSerializer.Serialize(paths);
+                    assignments[property] = field.ConvertValue(values[field.Name], property.PropertyType);
+                }
+                else { assignments[property] = path; values[field.Name] = path; }
             }
             await DB.Connection(Connection).Transaction(async () =>
             {
@@ -202,6 +234,8 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
                 if (TenantOwnership() is { } ownership) ownership.Property.SetValue(record, ownership.Value);
                 await PrepareRecord(record, id is null);
                 await record.Save();
+                foreach (var related in FormSchema.Visible(values).OfType<Repeater>().Where(f => f.RelationshipName is not null && !f.IsDisabled))
+                    await RelationshipRepeater.Save(record, related, values[related.Name], Connection);
                 await AfterRecordSaved(record, id is null);
                 if (page is not null) await page.AfterSave(record);
             });
@@ -217,7 +251,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     {
         var record = await Find(id);
         if (!await CanDelete(record)) throw new AuthorizationException();
-        return ReadForm(record, id);
+        return await ReadForm(record, id);
     }
     internal sealed override async Task Delete(string id)
     {

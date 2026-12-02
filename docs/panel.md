@@ -215,7 +215,23 @@ Repeater.Make("Links").Schema(
 
 `MaxSize` is in KB. Uploads use signed temporary Live files, or multipart HTTP files, then save a randomly named path on the selected storage disk. Image validation checks the file signature; SVG/HTML are not accepted by `.Image()`. Arbitrary uploads use an inert `.bin` extension. `.AcceptedFileTypes(...)` additionally checks declared MIME types. Storage paths supplied by the browser cannot reference another file. Failed database saves remove newly stored files. Existing files are deliberately retained when replaced or cleared, since another record may reference them; applications can implement their own orphan cleanup.
 
-Repeaters support add/remove/clone/reorder controls, item counts, declared scalar item schemas, per-item validation, and stripping undeclared keys. Bind to a JSON string or an array / `List<TItem>` property with a suitable EF value converter. JSON values are converted to the DTO's property types. Relation-backed repeaters, nested repeaters, file fields inside repeaters, and disabled item fields are not implemented; use a relation manager for related models. Interactive repeater editing requires Live/JavaScript.
+Repeaters support add/remove/clone/reorder controls, nested schemas, recursive validation, item counts at every level, and stripping undeclared keys. Bind to a JSON string or an array / `List<TItem>` property with a suitable EF value converter. Nested values are persisted as JSON arrays and converted to nested DTO property types. Interactive editing requires Live/JavaScript. File fields inside repeaters and disabled item fields remain unsupported.
+
+```csharp
+FileUpload.Make("Gallery").Multiple().MaxFiles(6).Image()
+    .Disk("public").Directory("gallery").MaxSize(2048);
+
+Repeater.Make("Sections").Schema(
+    TextInput.Make("Title").Required(),
+    Repeater.Make("Links").Schema(TextInput.Make("Url").Required()).MaxItems(10));
+
+Repeater.Make("Lines").Relationship().OrderColumn("Position").Cloneable()
+    .Schema(TextInput.Make("Description").Required(), TextInput.Make("Quantity").Numeric());
+```
+
+Multiple uploads bind to a JSON string, `string[]`, or `List<string>` with an appropriate EF converter. New selections append to retained files; individual removal and clearing are available. The server verifies retained paths against the existing record, checks every incoming file and the combined count, and rolls back newly stored files on failure.
+
+`Relationship()` uses the field name as an EF has-many navigation; pass a navigation name to override it. Children are created, updated, and deleted inside the parent's transaction. Child policies (`view`, `create`, `update`, `delete`) are enforced, foreign keys are assigned from the parent, and foreign/duplicate child identities are rejected. Clone clears child identities recursively. `OrderColumn` persists ordering in a writable numeric child property; omit it when ordering does not need persistence. Relationships may themselves contain relationship repeaters. Parent and children must share the database connection. Single-column keys are required; use a relation manager for many-to-many/polymorphic associations. Do not declare primary/foreign keys as editable item fields.
 
 ## Import and export
 
@@ -252,7 +268,11 @@ Import definitions live in `DotBlaze.Actions.Imports`; export definitions in `.E
 
 Import/export actions can add `.Authorize(...)` to restrict access beyond resource policies; the condition is checked again on confirmation. Exports offer a column selector and CSV/XLSX format, preserve current table search/filter/sort, and honor both resource scoping and record view policy. CSV formula prefixes are escaped; XLSX uses literal inline text cells rather than formulas. Headers/formatters are explicitly declared by the exporter, so hidden model properties are not exported implicitly.
 
-Transfers currently execute within the request: maximum 5 MB input, default 1,000 rows, configurable up to 10,000, and 10 MB output. Oversized exports are rejected instead of silently truncated. Background batches, progress notifications, and resumable jobs are not implemented. Use smaller filtered transfers until those are added. Import accepts CSV; export produces CSV and XLSX.
+Transfers run within the request by default. Add `.Queued(queue: "transfers", connection: "database")` to either action to dispatch through the framework queue. Start the normal queue worker for that connection and queue. A `sync` connection still executes immediately. Limits remain 5 MB input, default 1,000 rows (up to 10,000), and 10 MB output. Oversized exports are rejected. Import accepts CSV; export produces CSV and XLSX.
+
+Queued transfers capture mapping, selected columns, format, search, filters, user and tenant. The worker reloads the user and rechecks panel/tenant/action access; downloads recheck access again. Use **Check transfer result** for the export or failed-row report. The latest 20 transfers for that user/page/tenant are restored after a page reload.
+
+Input/results are stored privately under `storage/framework/panel-transfers`, outside the public storage disk. Web and worker processes must share this directory. Include completed artifacts in your application's retention/cleanup policy; there is no automatic expiry. Transfers use one job, not chunked resumable batches. A durable start marker prevents duplicate delivery from replaying partially committed imports. If a worker is killed mid-transfer, inspect saved rows and worker logs before submitting a new transfer; automatic retry does not replay it. Progress notifications and a notification inbox are not included.
 
 ## Tenancy
 
@@ -306,9 +326,9 @@ The working sample is `samples/SampleApp/app/Panel/Resources/Posts`, with `app/P
 
 ## Coverage and remaining work
 
-Implemented and exercised: package boundaries, panel providers/discovery, multiple panel paths, resource page registration, form/table/infolist configuration classes, typed scalar forms, section layouts, conditional/reactive fields, search/sort/select filters/pagination, policy checks, view/create/edit/delete, custom action forms and confirmations, atomic bulk delete, stats widgets, flash feedback, generators, a NuGet-only consumer, has-many/many-to-many relation managers, attach/detach, file uploads, scalar-schema repeaters, CSV imports with failed-row reports, CSV/XLSX exports, tenant routing/scoping, and panel plugins.
+Implemented and exercised: package boundaries, panel providers/discovery, multiple panel paths, resource page registration, form/table/infolist configuration classes, typed scalar forms, section layouts, conditional/reactive fields, search/sort/select filters/pagination, policy checks, view/create/edit/delete, custom action forms and confirmations, atomic bulk delete, stats widgets, flash feedback, generators, a NuGet-only consumer, has-many/many-to-many relation managers, attach/detach, file uploads, nested/relationship repeaters, CSV imports with failed-row reports, CSV/XLSX exports with optional queued execution, multiple-file uploads, tenant routing/scoping, and panel plugins.
 
-Not yet implemented: relationship selects, polymorphic relation managers, rich editors, nested/relationship repeaters, multiple-file uploads, builder fields, wizard/tabs, table inline editing/summaries/grouping/reordering, restore/force-delete/replicate actions, queued import/export, arbitrary custom panel pages, chart widgets, notification inbox, global search, user-menu configuration, themes/render hooks, separate auth guards, and concurrent-edit conflict detection. Standalone form/table renderers are also pending. The existence of separate packages does not imply the full Filament catalogue is implemented.
+Not yet implemented: relationship selects, polymorphic relation managers, rich editors, builder fields, wizard/tabs, table inline editing/summaries/grouping/reordering, restore/force-delete/replicate actions, arbitrary custom panel pages, chart widgets, notification inbox, global search, user-menu configuration, themes/render hooks, separate auth guards, and concurrent-edit conflict detection. Standalone form/table renderers are also pending. The existence of separate packages does not imply the full Filament catalogue is implemented.
 
 Validation in this change uses SQLite and Chromium. The existing CI database matrix can exercise panel route tests, but this change does not claim all database providers have been verified locally.
 

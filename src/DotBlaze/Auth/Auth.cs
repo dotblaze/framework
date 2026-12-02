@@ -43,6 +43,8 @@ public static class Auth
     /// </summary>
     public static Task PasswordConfirmed() => Session.Put(RequirePassword.SessionKey, Date.UtcNow.ToUnixTimeSeconds());
     public static Task Logout() => Manager.Logout();
+    /// <summary>Run trusted background work as a freshly loaded user, without creating a login session.</summary>
+    public static Task RunAs(string identifier, Func<Task> work) => Manager.RunAs(identifier, work);
     public static bool Check() => Manager.User is not null;
     public static bool Guest() => !Check();
     public static T? User<T>() where T : class, IAuthenticatable => Manager.User as T;
@@ -136,6 +138,20 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
             new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!),
         ], "Session"));
         Context.Items[UserKey] = user;
+    }
+
+    public async Task RunAs(string identifier, Func<Task> work)
+    {
+        var previous = accessor.HttpContext;
+        var context = new DefaultHttpContext { RequestServices = ServiceScope.Current };
+        accessor.HttpContext = context;
+        try
+        {
+            var user = await FindBy(null, identifier) ?? throw new AuthorizationException();
+            SetUser(user);
+            await work();
+        }
+        finally { accessor.HttpContext = previous; }
     }
 
     public async Task Logout()

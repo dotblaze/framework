@@ -13,6 +13,7 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
     [Locked] public string PageKey { get; set; } = "";
     [Locked] public string? RecordId { get; set; }
     [Locked] public string? TenantKey { get; set; }
+    [Locked] public List<string> Transfers { get; set; } = [];
     public string Search { get; set; } = "";
     public string Sort { get; set; } = "";
     public bool Descending { get; set; }
@@ -41,6 +42,7 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
         await runtime.Initialize(PanelId, TenantKey);
         Model = await runtime.Build(PanelId, PageKey, RecordId, Search, Sort, Descending, PageNumber, FilterValues);
         if (Model.Form is { } form) Fill(form, Model.Resource!);
+        if (Model.Mode == "list") Transfers = await TransferJob.ForCurrentUser(PanelId, PageKey, TenantKey);
         foreach (var filter in Model.Resource!.Filters) FilterValues.TryAdd(filter.Name, "");
     }
     public override async Task Hydrate() { await runtime.Initialize(PanelId, TenantKey); await runtime.Resolve(PanelId, PageKey); }
@@ -96,7 +98,7 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
     {
         var (options, resource, route, page) = await runtime.Resolve(PanelId, PageKey);
         if (route.Operation is not ("create" or "edit")) throw new AuthorizationException();
-        var form = await resource.Save(route.Operation == "create" ? null : RecordId, FormInput(), page, Uploads);
+        var form = await resource.Save(route.Operation == "create" ? null : RecordId, FormInput(), page, Uploads, MultipleUploads);
         ResetErrors();
         if (form.Errors.Count > 0)
         {
@@ -154,6 +156,7 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
             try
             {
                 var csv = ReadImport(import);
+                if (import.IsQueued) { await QueueTransfer(import, csv, Actions.Exports.ExportFormat.Csv); CancelAction(); return; }
                 var result = await resource.Import(import, csv, ColumnMapping);
                 Status = $"Imported {result.SuccessfulRows} rows; {result.Failures.Count} failed.";
                 if (result.Failures.Count > 0)
@@ -171,6 +174,7 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
             try
             {
                 var format = ExportFormat switch { "csv" => Actions.Exports.ExportFormat.Csv, "xlsx" => Actions.Exports.ExportFormat.Xlsx, _ => throw new ArgumentException("Choose CSV or XLSX.") };
+                if (export.IsQueued) { await QueueTransfer(export, null, format); CancelAction(); return; }
                 var file = await resource.Export(export, ExportColumnNames, format, Search, Sort, Descending, FilterValues);
                 Download(file.Content, file.Name, file.ContentType); CancelAction(); Status = "Export ready."; return;
             }
@@ -198,6 +202,29 @@ public sealed class ResourcePageComponent(PanelRuntime runtime) : PanelFormCompo
         Status = action.Kind is "delete" or "delete-bulk" ? "Record deleted." : "Action completed.";
         CancelAction(); SelectedRecords.Clear();
         if (RecordId is not null && action.Kind == "delete") { Flash("panel.status", Status); Redirect(Local(options.ResourceUrl(resource))); SkipRender(); }
+    }
+    async Task QueueTransfer(PanelAction action, Actions.CsvData? csv, Actions.Exports.ExportFormat format)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        await TransferJob.Write(id, ".request", new TransferRequest(Auth.Id()!.ToString()!, PanelId, PageKey, TenantKey, action.Name,
+            csv, new(ColumnMapping), new(ExportColumnNames), format, Search, Sort, Descending, new(FilterValues)));
+        var dispatch = new TransferJob { TransferId = id }.Dispatch();
+        var queue = action is Actions.ImportAction import ? import.QueueName : ((Actions.ExportAction)action).QueueName;
+        var connection = action is Actions.ImportAction input ? input.QueueConnection : ((Actions.ExportAction)action).QueueConnection;
+        dispatch = dispatch.OnQueue(queue); if (connection is not null) dispatch = dispatch.OnConnection(connection);
+        await dispatch;
+        Transfers.Add(id); Status = "Transfer queued. Check its result below.";
+    }
+    public async Task CheckTransfer(string id)
+    {
+        if (!Transfers.Contains(id)) throw new AuthorizationException();
+        var request = await TransferJob.Read<TransferRequest>(id, ".request");
+        if (request.Panel != PanelId || request.Page != PageKey || request.Tenant != TenantKey) throw new AuthorizationException();
+        await TransferJob.Authorize(request);
+        if (!File.Exists(TransferJob.PathFor(id, ".result"))) { Status = "Transfer waiting or running. If the worker stopped, inspect its log before retrying."; return; }
+        var result = await TransferJob.Read<TransferResult>(id, ".result");
+        Status = result.Status;
+        if (result.File is { } file) Download(file.Content, file.Name, file.ContentType);
     }
     public async Task PreviewImport()
     {

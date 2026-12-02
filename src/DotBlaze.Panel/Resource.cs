@@ -33,7 +33,7 @@ public abstract class Resource
     internal abstract Task<ResourcePage> List(string search, string sort, bool descending, int page, IReadOnlyDictionary<string, string> filters);
     internal abstract Task<ResourceForm> NewForm();
     internal abstract Task<ResourceForm> Edit(string id);
-    internal abstract Task<ResourceForm> Save(string? id, IFormCollection input, Resources.Pages.Page? page = null, IReadOnlyDictionary<string, LiveFile?>? uploads = null);
+    internal abstract Task<ResourceForm> Save(string? id, IFormCollection input, Resources.Pages.Page? page = null, IReadOnlyDictionary<string, LiveFile?>? uploads = null, IReadOnlyDictionary<string, List<LiveFile>>? multipleUploads = null);
     internal abstract Task<ResourceForm> ConfirmDelete(string id);
     internal abstract Task Delete(string id);
     internal abstract Task DeleteSelected(IReadOnlyList<string> ids);

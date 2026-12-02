@@ -1,6 +1,7 @@
 @model DotBlaze.Panel.Live.ResourcePageComponent
 <div>
     @if (Model.Status is not null) { <div role="status" class="notice">@Model.Status</div> }
+    @foreach (var transfer in Model.Transfers) { <button type="button" class="action" live:click="@("CheckTransfer(" + System.Text.Json.JsonSerializer.Serialize(transfer) + ")")">Check transfer result</button> }
     @await Html.PartialAsync("/Views/Panel/Content.cshtml", Model.Model)
     @if (Model.MountedAction is { } action)
     {

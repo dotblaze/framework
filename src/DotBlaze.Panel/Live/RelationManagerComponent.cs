@@ -72,7 +72,7 @@ public sealed class RelationManagerComponent(PanelRuntime runtime) : PanelFormCo
         Manager = await Resolve(true); ResetErrors();
         if (Operation is "create" or "edit")
         {
-            var form = await Manager.Save(Operation == "create" ? null : EditingId, FormInput(), uploads: Uploads);
+            var form = await Manager.Save(Operation == "create" ? null : EditingId, FormInput(), uploads: Uploads, multipleUploads: MultipleUploads);
             if (form.Errors.Count > 0) { foreach (var (key, error) in form.Errors) AddError("Data." + key, error); return; }
         }
         else if (Operation == "delete") await Manager.Delete(EditingId!);
@@ -81,7 +81,7 @@ public sealed class RelationManagerComponent(PanelRuntime runtime) : PanelFormCo
         else throw new AuthorizationException();
         CancelAction();
     }
-    public void CancelAction() { Operation = null; EditingId = null; Form = null; Data.Clear(); Uploads.Clear(); RepeaterData.Clear(); ResetErrors(); }
+    public void CancelAction() { Operation = null; EditingId = null; Form = null; Data.Clear(); Uploads.Clear(); MultipleUploads.Clear(); RepeaterData.Clear(); ResetErrors(); }
     public void ApplySearch() => PageNumber = 1;
     public void SortBy(string column) { Descending = Sort == column && !Descending; Sort = column; PageNumber = 1; }
     public void GoToPage(int page) => PageNumber = page;
