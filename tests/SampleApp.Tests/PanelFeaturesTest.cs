@@ -19,6 +19,31 @@ public sealed class PanelFeaturesTest(BlogApp app) : IClassFixture<BlogApp>
     static byte[] Download(LiveDriver live) => Convert.FromBase64String(live.Effects.GetProperty("download").GetProperty("content").GetString()!);
 
     [Fact]
+    public async Task Panel_migration_defaults_and_pivot_cascades_work_across_providers()
+    {
+        await app.SignUp("panel-migration@example.test");
+        var owner = await UserFor("panel-migration@example.test");
+        await app.Run(async () =>
+        {
+            // Omit links to exercise the SQL default rather than the model initializer.
+            var postId = await DB.Table("posts").InsertGetId(new { user_id = owner.Id, title = "Migration default", body = "Body" });
+            Assert.Equal("[]", await DB.Table("posts").Where("id", postId).Value("links"));
+            var tagId = await DB.Table("tags").InsertGetId(new { user_id = owner.Id, name = "Migration tag" });
+            await DB.Table("post_tag").Insert(new { post_id = postId, tag_id = tagId });
+            await DB.Table("posts").Where("id", postId).Delete();
+            Assert.Equal(0, await DB.Table("post_tag").Where("tag_id", tagId).Count());
+            Assert.Equal(1, await DB.Table("tags").Where("id", tagId).Count());
+            postId = await DB.Table("posts").InsertGetId(new { user_id = owner.Id, title = "Second post", body = "Body" });
+            await DB.Table("post_tag").Insert(new { post_id = postId, tag_id = tagId });
+            await DB.Table("tags").Where("id", tagId).Delete();
+            Assert.Equal(0, await DB.Table("post_tag").Where("post_id", postId).Count());
+            Assert.Equal(1, await DB.Table("posts").Where("id", postId).Count());
+            await DB.Table("users").Where("id", owner.Id).Delete();
+            Assert.Equal(0, await DB.Table("posts").Where("id", postId).Count());
+        });
+    }
+
+    [Fact]
     public async Task Repeater_and_upload_validate_and_persist_only_declared_values()
     {
         var browser = await app.SignUp("panel-fields@example.test");
