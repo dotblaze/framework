@@ -5,9 +5,11 @@ An **item template for an existing DotBlaze application**, not a demo applicatio
 After referencing `DotBlaze.Panel` and installing `DotBlaze.Templates`:
 
 ```sh
-dotnet new dotblaze-panel -n YourAppNamespace -o app/Providers
+dotnet new dotblaze-panel -n YourAppNamespace -o app/Providers/Panel
 ```
 
-The generated provider denies panel access until you configure `CanAccess` and register resources. Set `-n` to the application's root namespace. Configure the application's existing login first (`dotblaze make:auth` when needed). No models, migrations, sample accounts, seed data, or UI asset copies are generated. Do not generate a second provider if your app already calls `AddPanel`.
+The generated `AdminPanelProvider` denies access until you configure `.Access(...)`. It discovers resources in `YourAppNamespace.Panel.Resources`. Set `-n` to the application's root namespace. Configure the application's existing login first (`dotblaze make:auth` when needed). No models, migrations, sample accounts, seed data, or UI asset copies are generated. Do not generate a second provider for an already registered panel.
 
-The separate working example is `samples/SampleApp/app/Panel/PostResource.cs`. See `docs/panel.md` for the resource contract and MVP limits.
+Alternatively, use `dotblaze make:panel Admin` from the installed package. Generate resource/schema/table/page classes with `dotblaze make:panel-resource Product --generate --view` after creating and building the model.
+
+The separate working example is `samples/SampleApp/app/Panel/Resources/Posts`. See `docs/panel.md` for usage and current feature coverage.

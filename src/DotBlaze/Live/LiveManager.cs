@@ -47,7 +47,7 @@ internal sealed class LiveRegistry
     public LiveRegistry(AppAssembly app)
     {
         byName = new(StringComparer.Ordinal);
-        foreach (var type in app.Types(typeof(LiveComponent)))
+        foreach (var type in app.Types(typeof(LiveComponent)).Where(t => !t.ContainsGenericParameters))
             if (!byName.TryAdd(NameOf(type), type))
                 throw new InvalidOperationException($"Two live components are named '{NameOf(type)}': {byName[NameOf(type)].FullName} and {type.FullName}.");
     }
@@ -57,7 +57,7 @@ internal sealed class LiveRegistry
     /// <summary>Route middleware aliases not run again on live updates.</summary>
     public HashSet<string> NonPersistent { get; } = new(StringComparer.Ordinal) { "guest", "signed", "csrf", "trim-strings" };
 
-    public static string NameOf(Type type) => Naming.Snake(type.Name).Replace('_', '-');
+    public static string NameOf(Type type) => type.GetCustomAttribute<LiveNameAttribute>()?.Name ?? Naming.Snake(type.Name).Replace('_', '-');
 }
 
 /// <summary>Reflection data per component type: state properties, callable actions, hooks, and listeners.</summary>

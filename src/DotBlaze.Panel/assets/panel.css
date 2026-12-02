@@ -51,6 +51,19 @@ h2 { font-size: 18px; letter-spacing: -.35px; }
 .resource-link { display: grid; gap: 20px; border: 1px solid #e3e6ef; border-radius: 8px; padding: 24px; min-width: 220px; }
 .resource-link span { color: #4338ca; font-size: 12px; }
 .page-footer { margin-top: 30px; color: #777e91; font-size: 11px; }
+.panel-grid { display: grid; grid-template-columns: repeat(var(--panel-columns, 1), minmax(0, 1fr)); gap: 18px; }
+.panel-grid > * { min-width: 0; }
+.panel-section { border: 1px solid #e3e6ef; border-radius: 10px; padding: 20px; grid-column: 1 / -1; }
+.panel-section legend { font-weight: 600; padding: 0 8px; }
+.panel-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; margin-bottom: 24px; }
+.stat-value { font-size: 30px; }
+.panel-badge { display: inline-block; border-radius: 5px; padding: 3px 8px; background: #eef2ff; color: #4338ca; }
+.panel-infolist { display: grid; gap: 20px; }
+.panel-infolist dt { color: #777e91; font-size: 12px; }
+.panel-infolist dd { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel-modal { width: min(calc(100% - 40px), 560px); max-height: 90dvh; overflow-y: auto; box-shadow: 0 24px 60px #0003; margin: auto; border: 0; }
+.panel-modal::backdrop { background: #11182780; }
+@media (max-width: 760px) { .panel-grid { grid-template-columns: minmax(0, 1fr); } }
 .sr-only, .skip-link { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 .skip-link:focus { clip: auto; width: auto; height: auto; padding: 15px; z-index: 10; background: white; }
 @media (max-width: 760px) { .sidebar { position: static; width: auto; padding: 18px; border-right: 0; border-bottom: 1px solid #e7e9f1; } .sidebar nav { display: flex; margin-top: 16px; flex-wrap: wrap; } .nav-label, .sidebar-footer, .account { display: none; } .workspace { margin-left: 0; } .topbar { height: 48px; padding: 0 20px; } main { padding: 24px 16px; } .page-heading { align-items: flex-start; flex-direction: column; } .pagination { flex-wrap: wrap; } .toolbar { flex-wrap: wrap; } .form-card { padding: 20px; } }

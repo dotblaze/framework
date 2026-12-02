@@ -18,12 +18,22 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
       Password: 'preview-password-123', PasswordConfirmation: 'preview-password-123'
     } });
     assert.equal(registered.status(), 200);
-    const links = [...fs.readFileSync(serverLog, 'utf8').matchAll(/https?:\/\/[^/\s]+(\/verify-email\/[^\s"<]+)/g)];
+    const logBytes = fs.readFileSync(serverLog);
+    const logText = logBytes.toString(logBytes[0] === 0xff && logBytes[1] === 0xfe ? 'utf16le' : 'utf8');
+    const links = [...logText.matchAll(/https?:\/\/[^/\s]+(\/verify-email\/[^\s"<]+)/g)];
     assert.ok(links.length, 'verification email logged');
     const verified = await context.request.get(base + links.at(-1)[1].replace(/=3D/g, '=').replace(/&amp;/g, '&'));
     assert.equal(verified.status(), 200);
     const page = await context.newPage();
     const errors = [];
+    const live = action => Promise.all([
+      page.waitForResponse(response => response.url().includes('/_live/update') && response.request().method() === 'POST'),
+      action()
+    ]).then(async ([response]) => {
+      assert.equal(response.status(), 200);
+      await response.finished();
+      await page.evaluate(() => Promise.all(window.Live.all().map(component => component.chain)));
+    });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + '/admin');
     await page.getByRole('navigation', { name: 'Panel navigation' }).getByRole('link', { name: 'Posts', exact: true }).click();
@@ -35,24 +45,33 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
       await page.waitForURL('**/admin/posts');
       assert.ok(await page.getByRole('status').isVisible());
     }
-    await page.getByRole('link', { name: 'Title', exact: false }).click();
+    await live(() => page.getByRole('link', { name: 'Title', exact: false }).click());
     assert.equal(await page.locator('tbody tr').count(), 3);
     if (process.env.PANEL_SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(process.env.PANEL_SCREENSHOT_DIR, 'panel-desktop.png'), fullPage: true });
     }
     await page.getByRole('textbox', { name: 'Search Posts' }).fill('Your next');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await live(() => page.getByRole('button', { name: 'Search', exact: true }).click());
+    await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
     assert.equal(await page.locator('tbody tr').count(), 1);
     await page.getByRole('link', { name: 'Edit', exact: true }).click();
     await page.getByLabel('Title').fill('An edited panel record');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.waitForURL('**/admin/posts');
     const row = page.getByRole('row').filter({ hasText: 'An edited panel record' });
-    await row.getByRole('link', { name: 'Delete', exact: true }).click();
-    assert.ok(await page.getByRole('heading', { name: 'Delete this record?' }).isVisible());
-    await page.getByRole('button', { name: 'Delete record', exact: true }).click();
-    await page.waitForURL('**/admin/posts');
+    await live(() => row.getByRole('link', { name: 'Delete', exact: true }).click());
+    await page.getByRole('dialog').waitFor();
+    assert.ok(await page.evaluate(() => document.querySelector('dialog').contains(document.activeElement)), 'focus enters modal');
+    await live(() => page.keyboard.press('Escape'));
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await live(() => row.getByRole('link', { name: 'Delete', exact: true }).click());
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 2);
     assert.equal(await page.locator('tbody tr').count(), 2);
+    for (const checkbox of await page.getByRole('checkbox', { name: /^Select record/ }).all()) await checkbox.check();
+    await live(() => page.getByRole('button', { name: 'Delete selected', exact: true }).click());
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await page.getByText('No records found', { exact: true }).waitFor();
     await page.getByRole('link', { name: 'Create record' }).click();
     if (process.env.PANEL_SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(process.env.PANEL_SCREENSHOT_DIR, 'panel-form.png'), fullPage: true });
@@ -61,8 +80,58 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     assert.ok(await page.getByLabel('Title').isVisible());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await page.locator('x-ui\\:input').count(), 0);
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.getByLabel('Title').fill('Advanced panel record');
+    await page.getByLabel('Body').fill('Upload and repeater from Chromium.');
+    await live(() => page.getByRole('button', { name: 'Add item', exact: true }).click());
+    await page.getByLabel('Label', { exact: false }).fill('Docs');
+    await page.getByLabel('Url', { exact: false }).fill('https://example.test/docs');
+    await live(() => page.getByRole('button', { name: 'Clone item', exact: true }).click());
+    assert.equal(await page.getByRole('button', { name: 'Remove item', exact: true }).count(), 2);
+    await live(() => page.getByRole('button', { name: 'Remove item', exact: true }).last().click());
+    await live(() => page.locator('input[type=file]').setInputFiles({ name: 'cover.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') }));
+    await page.getByRole('button', { name: 'Create record', exact: true }).click();
+    await page.waitForURL('**/admin/posts');
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    assert.equal(await page.getByLabel('Label', { exact: false }).inputValue(), 'Docs');
+    await page.getByText(/Stored file:/).waitFor();
+    await live(() => page.getByRole('button', { name: 'Create related record', exact: true }).click());
+    await page.getByRole('dialog').getByLabel('Name').fill('Chromium tag');
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await page.getByRole('cell', { name: 'Chromium tag', exact: true }).waitFor();
+    await live(() => page.getByRole('button', { name: 'Detach', exact: true }).click());
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await live(() => page.getByRole('button', { name: 'Attach record', exact: true }).click());
+    await page.getByRole('dialog').getByLabel('Record', { exact: true }).selectOption({ label: 'Chromium tag' });
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await page.getByRole('cell', { name: 'Chromium tag', exact: true }).waitFor();
+    await page.goto(base + '/admin/posts');
+    await live(() => page.getByRole('button', { name: 'Import', exact: true }).click());
+    await live(() => page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'posts.csv', mimeType: 'text/csv', buffer: Buffer.from('Title,Body\nBrowser imported,Imported content\n') }));
+    await live(() => page.getByRole('button', { name: 'Preview columns', exact: true }).click());
+    await page.getByText('1 rows. Map the CSV headers to the fields below.').waitFor();
+    await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
+    await page.getByText('Imported 1 rows; 0 failed.', { exact: true }).waitFor();
+    await page.getByRole('cell', { name: 'Browser imported', exact: true }).waitFor();
+    for (const format of ['csv', 'xlsx']) {
+      await live(() => page.getByRole('button', { name: 'Export', exact: true }).click());
+      await page.getByRole('dialog').getByLabel('Format').selectOption(format);
+      const [download] = await Promise.all([page.waitForEvent('download'), live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click())]);
+      assert.equal(download.suggestedFilename(), 'posts.' + format);
+      const bytes = fs.readFileSync(await download.path());
+      if (format === 'csv') assert.ok(bytes.toString('utf8').includes('Browser imported'));
+      else assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+    }
+    await page.goto(base + '/workspace');
+    await page.getByRole('link', { name: 'Panel demo', exact: true }).click();
+    const tenantRoot = new URL(page.url()).pathname;
+    assert.match(tenantRoot, /^\/workspace\/\d+$/);
+    await page.getByRole('navigation', { name: 'Panel navigation' }).getByRole('link', { name: 'Posts', exact: true }).click();
+    assert.equal(new URL(page.url()).pathname, tenantRoot + '/posts');
+    await page.getByRole('cell', { name: 'Browser imported', exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('Panel browser: CRUD, search, sorting, confirmation, responsive form and console passed.');
+    console.log('Panel browser: CRUD, tables, modals, responsive forms, upload, repeater, relations, import, CSV/XLSX export and tenant/plugin navigation passed.');
   } finally {
     await browser.close();
   }

@@ -17,7 +17,7 @@ public sealed class SelectPanelApp : BlogApp
         base.ConfigureWebHost(builder);
         builder.ConfigureTestServices(services =>
         {
-            var options = (PanelOptions)services.Single(s => s.ServiceType == typeof(PanelOptions)).ImplementationInstance!;
+            var options = (PanelOptions)services.Single(s => s.ServiceType == typeof(PanelOptions) && ((PanelOptions)s.ImplementationInstance!).IdValue == "admin").ImplementationInstance!;
             options.Resource<SelectPostResource>();
             services.AddScoped<SelectPostResource>();
         });

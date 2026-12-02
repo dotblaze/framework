@@ -1,0 +1,14 @@
+using DotBlaze.Panel;
+using SampleApp.Models;
+using SampleApp.Workspace;
+
+namespace SampleApp.Providers.Panel;
+
+public sealed class WorkspacePanelProvider : PanelProvider
+{
+    public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
+        .Id("workspace").Path("workspace").BrandName("Personal workspace")
+        .Access(_ => Task.FromResult(Auth.Check()))
+        .Tenant<User>(ownershipRelationship: "User")
+        .Plugin(new PublishingPlugin());
+}

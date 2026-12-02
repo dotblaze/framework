@@ -3,23 +3,31 @@
     <Project Path="samples/SampleApp/SampleApp.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/DotBlaze.Actions/DotBlaze.Actions.csproj" />
     <Project Path="src/DotBlaze.AI/DotBlaze.AI.csproj" />
     <Project Path="src/DotBlaze.Cli/DotBlaze.Cli.csproj" />
     <Project Path="src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
     <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
+    <Project Path="src/DotBlaze.Forms/DotBlaze.Forms.csproj" />
     <Project Path="src/DotBlaze.Horizon/DotBlaze.Horizon.csproj" />
     <Project Path="src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <Project Path="src/DotBlaze.Image/DotBlaze.Image.csproj" />
+    <Project Path="src/DotBlaze.Infolists/DotBlaze.Infolists.csproj" />
     <Project Path="src/DotBlaze.Mcp/DotBlaze.Mcp.csproj" />
     <Project Path="src/DotBlaze.Pulse/DotBlaze.Pulse.csproj" />
+    <Project Path="src/DotBlaze.Notifications/DotBlaze.Notifications.csproj" />
     <Project Path="src/DotBlaze.Panel/DotBlaze.Panel.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
+    <Project Path="src/DotBlaze.Schemas/DotBlaze.Schemas.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
+    <Project Path="src/DotBlaze.Support/DotBlaze.Support.csproj" />
+    <Project Path="src/DotBlaze.Tables/DotBlaze.Tables.csproj" />
     <Project Path="src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />
     <Project Path="src/DotBlaze.Testing/DotBlaze.Testing.csproj" />
     <Project Path="src/DotBlaze.Tinker/DotBlaze.Tinker.csproj" />
     <Project Path="src/DotBlaze.UI/DotBlaze.UI.csproj" />
+    <Project Path="src/DotBlaze.Widgets/DotBlaze.Widgets.csproj" />
     <Project Path="src/DotBlaze/DotBlaze.csproj" />
   </Folder>
   <Folder Name="/templates/">

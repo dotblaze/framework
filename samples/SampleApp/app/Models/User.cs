@@ -1,6 +1,6 @@
 namespace SampleApp.Models;
 
-public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable
+public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable, DotBlaze.Panel.Contracts.IHasTenants
 {
     public long Id { get; set; }
     [Fillable] public string Name { get; set; } = "";
@@ -15,4 +15,7 @@ public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPasswor
     public DateTime? UpdatedAt { get; set; }
 
     public List<Post> Posts { get; set; } = [];
+    // This sample uses each user's personal workspace as a tenant.
+    Task<IEnumerable<object>> DotBlaze.Panel.Contracts.IHasTenants.GetTenants(DotBlaze.Panel.PanelOptions panel) => Task.FromResult<IEnumerable<object>>([this]);
+    Task<bool> DotBlaze.Panel.Contracts.IHasTenants.CanAccessTenant(object tenant) => Task.FromResult(tenant is User user && user.Id == Id && EmailVerifiedAt is not null);
 }

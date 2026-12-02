@@ -1,0 +1,45 @@
+@model DotBlaze.Panel.Live.RelationManagerComponent
+@{
+    string Call(string method, params object[] args) => method + "(" + string.Join(",", args.Select(a => System.Text.Json.JsonSerializer.Serialize(a))) + ")";
+}
+<section class="card panel-relation">
+    <div class="page-heading"><h2>@Model.Manager.Label</h2><div>
+        @if (Model.CanCreate) { <button class="action" type="button" live:click="CreateRecord">Create related record</button> }
+        @if (Model.CanAttach) { <button class="action" type="button" live:click="AttachRecord">Attach record</button> }
+    </div></div>
+    <form class="toolbar" live:submit="ApplySearch"><label>Search related records<input class="ui-control" live:model="Search" maxlength="200" /></label><button class="action" type="submit">Search</button></form>
+    <x-ui.table label="@Model.Manager.Label">
+        <thead><tr>@foreach (var column in Model.Manager.Columns)
+        { <th scope="col">@if (column.IsSortable) { <button class="action" type="button" live:click="@Call("SortBy", column.Name)">@column.LabelText</button> } else { @column.LabelText }</th> }<th scope="col">Actions</th></tr></thead>
+        <tbody>@foreach (var row in Model.Records.Rows)
+        {
+            <tr live:key="related-@row.Id">@foreach (var cell in row.Cells) { <td>@cell</td> }<td>
+            @foreach (var action in row.Actions.Where(a => a.Kind is "edit" or "delete"))
+            { <button class="action" type="button" live:click="@Call(action.Kind == "edit" ? "EditRecord" : "DeleteRecord", row.Id)">@action.LabelText</button> }
+            @if (Model.CanAttach) { <button class="action" type="button" live:click="@Call("DetachRecord", row.Id)">Detach</button> }
+            </td></tr>
+        }
+        @if (Model.Records.Rows.Count == 0) { <tr><td colspan="@(Model.Manager.Columns.Count + 1)">No related records found.</td></tr> }
+        </tbody>
+    </x-ui.table>
+    <footer class="pagination"><span>@Model.Records.Total records</span>
+        @if (Model.PageNumber > 1) { <button class="action" type="button" live:click="@Call("GoToPage", Model.PageNumber - 1)">Previous</button> }
+        @if (Model.PageNumber < Model.Records.LastPage) { <button class="action" type="button" live:click="@Call("GoToPage", Model.PageNumber + 1)">Next</button> }
+    </footer>
+    @if (Model.Operation is not null)
+    {
+        <dialog data-panel-dialog live:ignore.self class="panel-modal card" aria-label="Related record" live:key="relation-dialog">
+            <h2>@(Model.Operation switch { "create" => "Create related record", "edit" => "Edit related record", "attach" => "Attach record", "detach" => "Detach record?", _ => "Delete related record?" })</h2>
+            <form live:submit="ConfirmAction">
+                @if (Model.Form is { } form)
+                { @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(Model.Manager.FormSchema.Items, form.Values, form.Errors, "Data")) }
+                @if (Model.Operation == "attach")
+                {
+                    <label>Search candidates<input class="ui-control" live:model.live="AttachSearch" maxlength="200" /></label>
+                    <label for="attach-@Model.Id">Record</label><select id="attach-@Model.Id" class="ui-control" live:model="AttachedId" required><option value="">Choose a record</option>@foreach (var item in Model.Options) { <option value="@item.Key">@item.Value</option> }</select>
+                }
+                <div class="form-actions"><button type="button" data-panel-cancel class="action" live:click="CancelAction">Cancel</button><button type="submit" class="action primary">Confirm</button></div>
+            </form>
+        </dialog>
+    }
+</section>

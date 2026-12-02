@@ -1,65 +1,99 @@
+using System.Text.RegularExpressions;
+using DotBlaze.Panel.Resources.Pages;
+using DotBlaze.Widgets;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 [assembly: DotBlaze.DotBlazePackage]
 
 namespace DotBlaze.Panel;
 
-public sealed class PanelOptions
+public abstract class PanelProvider : Provider
 {
-    public string Title { get; set; } = "Control panel";
-    public Func<HttpContext, Task<bool>> CanAccess { get; set; } = _ => Task.FromResult(false);
-    internal List<Type> Resources { get; } = [];
-    public void Resource<T>() where T : Resource => Resources.Add(typeof(T));
+    public abstract Panel Panel(Panel panel);
+    public override void Register(IServiceCollection services, IConfiguration config) => services.AddPanel(Panel(global::DotBlaze.Panel.Panel.Make()));
 }
 
 public static class PanelServices
 {
-    /// <summary>Opt into /admin. Access and resource operations deny by default, including in Development.</summary>
     public static IServiceCollection AddPanel(this IServiceCollection services, Action<PanelOptions> configure)
     {
-        if (services.Any(s => s.ServiceType == typeof(PanelOptions)))
-            throw new InvalidOperationException("Only one panel can be registered.");
-        var options = new PanelOptions();
-        configure(options);
+        var options = new PanelOptions(); configure(options); return Register(services, options);
+    }
+    public static IServiceCollection AddPanel(this IServiceCollection services, Panel panel) => Register(services, panel);
+    static IServiceCollection Register(IServiceCollection services, PanelOptions options)
+    {
+        if (!Regex.IsMatch(options.IdValue, "^[a-z][a-z0-9-]*$") || !Regex.IsMatch(options.PathValue, "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)*$"))
+            throw new InvalidOperationException("Panel IDs and paths must use lowercase URL segments.");
+        foreach (var existing in services.Where(s => s.ServiceType == typeof(PanelOptions)).Select(s => (PanelOptions)s.ImplementationInstance!))
+            if (existing.IdValue == options.IdValue || existing.PathValue == options.PathValue || existing.PathValue.StartsWith(options.PathValue + "/") || options.PathValue.StartsWith(existing.PathValue + "/"))
+                throw new InvalidOperationException("Panel IDs and non-overlapping paths must be unique.");
         services.AddSingleton(options);
-        foreach (var type in options.Resources.Distinct()) services.AddScoped(type);
+        foreach (var type in options.ResourceTypes.Distinct())
+        {
+            if (type.IsAbstract || type.ContainsGenericParameters || !typeof(Resource).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete resource types.");
+            services.TryAddScoped(type);
+        }
+        foreach (var type in options.WidgetTypes.Distinct())
+        {
+            if (type.IsAbstract || !typeof(StatsOverviewWidget).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete widget types.");
+            services.TryAddScoped(type);
+        }
+        services.TryAddScoped<PanelRuntime>();
+        services.TryAddScoped<PanelContext>();
         return services;
     }
 }
 
-public sealed class PanelProvider : Provider
+public sealed class PanelPackageProvider : Provider
 {
     public override void Register(IServiceCollection services, IConfiguration config) =>
-        services.AddMvcCore().AddApplicationPart(typeof(PanelProvider).Assembly);
+        services.AddMvcCore().AddApplicationPart(typeof(PanelPackageProvider).Assembly);
 
     public override void Boot(WebApplication app)
     {
-        if (app.Services.GetService<PanelOptions>() is not { } options) return;
-        using (var scope = app.Services.CreateScope())
+        using var scope = app.Services.CreateScope();
+        foreach (var options in app.Services.GetServices<PanelOptions>())
         {
             var slugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var type in options.Resources)
+            options.Routes.Clear();
+            Route.Prefix(options.Root).Name("panel." + options.IdValue + ".").Middleware(["auth", .. options.MiddlewareNames]).Group(() =>
             {
-                var resource = (Resource)scope.ServiceProvider.GetRequiredService(type);
-                if (!Regex.IsMatch(resource.Slug, "^[a-z][a-z0-9-]*$") || resource.Slug == "assets" || !slugs.Add(resource.Slug))
-                    throw new InvalidOperationException("Resource slugs must be unique lowercase URL segments; 'assets' is reserved.");
-            }
+                Route.Get<PanelController>("", c => c.Index).Name("index");
+                Route.Get<PanelController>("/assets/{asset}", c => c.Asset).Name("asset");
+                if (options.HasTenancy) Route.Get<PanelController>("/{tenant}", c => c.Index).Name("tenant-index");
+                var tenantPrefix = options.HasTenancy ? "/{tenant}" : "";
+                foreach (var type in options.ResourceTypes.Distinct())
+                {
+                    var resource = (Resource)scope.ServiceProvider.GetRequiredService(type);
+                    if (!Regex.IsMatch(resource.Slug, "^[a-z][a-z0-9-]*$") || resource.Slug == "assets" || !slugs.Add(resource.Slug))
+                        throw new InvalidOperationException("Resource slugs must be unique lowercase URL segments; 'assets' is reserved.");
+                    var patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var (key, registration) in resource.GetPages())
+                    {
+                        if (!Regex.IsMatch(key, "^[a-z][a-z0-9-]*$") || !Regex.IsMatch(registration.Path, "^/(?:[a-z][a-z0-9-]*|\\{record\\})?(?:/(?:[a-z][a-z0-9-]*|\\{record\\}))*$"))
+                            throw new InvalidOperationException("Use safe page names and paths containing only literals and {record}.");
+                        var page = (Page)ActivatorUtilities.CreateInstance(scope.ServiceProvider, registration.PageType);
+                        if (page.Operation is not ("list" or "create" or "edit" or "view")) throw new InvalidOperationException("Unsupported resource page operation.");
+                        if (!page.ResourceType.IsAssignableFrom(type)) throw new InvalidOperationException("A page must belong to its resource.");
+                        if ((page.Operation is "edit" or "view") != registration.Path.Contains("{record}")) throw new InvalidOperationException("Record pages require {record}; list/create pages cannot contain it.");
+                        var path = "/" + resource.Slug + registration.Path.TrimEnd('/');
+                        if (!patterns.Add(path)) throw new InvalidOperationException("Page paths must be unique.");
+                        var name = resource.Slug + "." + key;
+                        options.Routes.Add(name, new(type, registration.PageType, page.Operation, path));
+                        Route.Get<PanelController>(tenantPrefix + path, c => c.Show).Name(name);
+                        if (page.Operation is "create" or "edit") Route.Post<PanelController>(tenantPrefix + path, c => c.Submit).Name(name + ".save");
+                    }
+                    var delete = "/" + resource.Slug + "/{record}/delete";
+                    if (!patterns.Add(delete)) throw new InvalidOperationException("The delete path is reserved.");
+                    options.Routes.Add(resource.Slug + ".delete", new(type, null, "delete", delete));
+                    Route.Get<PanelController>(tenantPrefix + delete, c => c.Show).Name(resource.Slug + ".delete");
+                    Route.Post<PanelController>(tenantPrefix + delete, c => c.Submit).Name(resource.Slug + ".delete.save");
+                }
+                Route.Get<PanelController>("/{resource}", c => c.Unknown).Name("unknown");
+            });
         }
-        Route.Prefix("/admin").Name("panel.").Middleware("auth").Group(() =>
-        {
-            Route.Get<PanelController>("", c => c.Index).Name("index");
-            Route.Get<PanelController>("/assets/{asset}", c => c.Asset);
-            Route.Get<PanelController>("/{resource}", c => c.List).Name("list");
-            Route.Get<PanelController>("/{resource}/create", c => c.Create);
-            Route.Post<PanelController>("/{resource}/create", c => c.Store);
-            Route.Get<PanelController>("/{resource}/{id:long}/edit", c => c.Edit);
-            Route.Post<PanelController>("/{resource}/{id:long}/edit", c => c.Update);
-            Route.Get<PanelController>("/{resource}/{id:long}/delete", c => c.ConfirmDelete);
-            Route.Post<PanelController>("/{resource}/{id:long}/delete", c => c.Delete);
-        });
     }
 }

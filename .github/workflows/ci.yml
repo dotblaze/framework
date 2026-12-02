@@ -48,6 +48,8 @@ jobs:
           python-version: '3.x'
       - name: Package ecosystem smoke test
         run: python tests/package-smoke.py
+      - name: Panel NuGet consumer smoke test
+        run: python tests/panel-package-smoke.py
 
       # Smoke test through the packed tool and template: a new app must build with make:auth, migrate, and build its CSS.
       - run: |

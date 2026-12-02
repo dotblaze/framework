@@ -3,6 +3,19 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 
 namespace DotBlaze;
 
+/// <summary>Stable package-qualified identity, for example panel::resource-page.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class LiveNameAttribute : Attribute
+{
+    public string Name { get; }
+    public LiveNameAttribute(string name)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z][a-z0-9-]*(::[a-z][a-z0-9-]*)?$"))
+            throw new ArgumentException("Use a kebab-case name, optionally qualified by package::.");
+        Name = name;
+    }
+}
+
 /// <summary>
 /// A Livewire-style component: public properties are its state, public methods are actions the browser can call.
 /// The view is resources/views/live/{name}.cshtml (name = kebab-case class name) with the component as its model.

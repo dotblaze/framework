@@ -99,7 +99,9 @@ Live components are part of the `DotBlaze` package. Add the script to your layou
 dotblaze make:live Counter
 ```
 
-This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and a [Blade view](blade.md), `resources/views/live/counter.blade.html`, and adds the namespace to `_ViewImports.cshtml`. A component's **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.blade.html` (or `{name}.cshtml` for a Razor view) with the component as `@model`. Override `View` to use another view. Component classes must have unique names in the application.
+This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and a [Blade view](blade.md), `resources/views/live/counter.blade.html`, and adds the namespace to `_ViewImports.cshtml`. A component's default **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.blade.html` (or `{name}.cshtml` for a Razor view) with the component as `@model`. Override `View` to use another view. Component identities must be unique across the application and its packages.
+
+Package components can declare an explicit identity with `[LiveName("package::component-name")]`. Render them with `Live.Render("package::component-name")` or `Live.Render<YourComponent>()`, and override `View` to select the package's compiled view. Names accept lowercase kebab case, optionally qualified by `package::`. Duplicate identities fail registration; open generic component types are not registered.
 
 > [!NOTE]
 > The namespace is `LiveComponents`, not `Live`: a namespace called `Live` would hide the `Live` facade.

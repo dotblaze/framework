@@ -13,7 +13,15 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Database.SqlServer | SQL Server driver | [Source](../src/DotBlaze.Database.SqlServer), [database](database.md) |
 | DotBlaze.Redis | Redis-backed framework services | [Source](../src/DotBlaze.Redis), [Redis](redis.md) |
 | DotBlaze.Storage.S3 | S3-compatible storage | [Source](../src/DotBlaze.Storage.S3), [filesystem](filesystem.md) |
-| DotBlaze.Panel | Resource-based admin panel (MVP) | [Source](../src/DotBlaze.Panel), [Panel](panel.md) |
+| DotBlaze.Panel | Resource-based admin framework and Live runtime | [Source](../src/DotBlaze.Panel), [Panel](panel.md) |
+| DotBlaze.Schemas | Component trees and section layouts | [Source](../src/DotBlaze.Schemas), [Panel](panel.md) |
+| DotBlaze.Forms | Declarative scalar fields and validation | [Source](../src/DotBlaze.Forms), [Panel](panel.md) |
+| DotBlaze.Tables | Columns, query filters, search and pagination | [Source](../src/DotBlaze.Tables), [Panel](panel.md) |
+| DotBlaze.Actions | Record and bulk action definitions | [Source](../src/DotBlaze.Actions), [Panel](panel.md) |
+| DotBlaze.Infolists | Read-only entry definitions | [Source](../src/DotBlaze.Infolists), [Panel](panel.md) |
+| DotBlaze.Widgets | Stats overview widgets | [Source](../src/DotBlaze.Widgets), [Panel](panel.md) |
+| DotBlaze.Notifications | Panel flash feedback | [Source](../src/DotBlaze.Notifications), [Panel](panel.md) |
+| DotBlaze.Support | Declared property paths and scalar conversion | [Source](../src/DotBlaze.Support), [Panel](panel.md) |
 | DotBlaze.UI | Blade UI components | [Source](../src/DotBlaze.UI), [UI](ui.md) |
 | DotBlaze.Icon | Inline SVG icon sets | [Source](../src/DotBlaze.Icon), [icons](icons.md) |
 | DotBlaze.Image | Raster image processing | [Source](../src/DotBlaze.Image), [images](images.md) |

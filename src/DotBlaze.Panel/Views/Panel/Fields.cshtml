@@ -1,0 +1,77 @@
+@model SchemaView
+@using DotBlaze.Forms.Components
+@using DotBlaze.Schemas.Components
+@foreach (var component in Model.Components.Where(c => c.IsVisible(Model.Values)))
+{
+    if (component is Section section)
+    {
+        <fieldset class="panel-section"><legend>@(section.LabelText)</legend><p class="muted">@(section.DescriptionText)</p>
+            <div class="panel-grid" style="--panel-columns:@(section.ColumnCount)">
+                @await Html.PartialAsync("/Views/Panel/Fields.cshtml", Model with { Components = section.Children })
+            </div>
+        </fieldset>
+    }
+    else if (component is Field field)
+    {
+        var value = Model.Values.GetValueOrDefault(field.Name, field.DefaultValue);
+        var error = Model.Errors.GetValueOrDefault(field.Name);
+        var path = Model.StatePath is null ? null : Model.StatePath + "." + field.Name;
+        var id = (Model.StatePath ?? "form") + "-" + field.Name;
+        <x-ui.field for="@id" label="@(field.LabelText + (field.IsRequired ? " *" : ""))" error="@error">
+        @if (field is FileUpload upload)
+        {
+            <input class="ui-control" type="file" id="@id" name="@field.Name" disabled="@field.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(Model.StatePath is null ? null : "Uploads." + field.Name)" />
+            @if (value.Length > 0) { <p class="muted">Stored file: @System.IO.Path.GetFileName(value)</p> }
+            @if (Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="action" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + ")")">Remove file</button> }
+            <p class="muted">Maximum @(upload.MaximumBytes / 1024) KB</p>
+        }
+        else if (field is Repeater repeater)
+        {
+            var rows = Repeater.ReadItems(value);
+            string Modify(string operation, int index = 0, int position = 0) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + ")";
+            <div class="panel-repeater">
+            @for (var i = 0; i < rows.Count; i++)
+            {
+                <fieldset class="panel-section" live:key="@(field.Name + "-" + i)"><legend>Item @(i + 1)</legend>
+                    @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + field.Name + "." + i))
+                    @if (!field.IsDisabled)
+                    {
+                        <div class="form-actions">
+                        @if (rows.Count > repeater.MinimumItems) { <button type="button" class="action" live:click="@Modify("delete", i)">Remove item</button> }
+                        @if (repeater.IsCloneable) { <button type="button" class="action" live:click="@Modify("clone", i)">Clone item</button> }
+                        @if (repeater.IsReorderable && i > 0) { <button type="button" class="action" live:click="@Modify("move", i, i - 1)" aria-label="Move item @(i + 1) up">Move up</button> }
+                        @if (repeater.IsReorderable && i + 1 < rows.Count) { <button type="button" class="action" live:click="@Modify("move", i, i + 1)">Move down</button> }
+                        </div>
+                    }
+                </fieldset>
+            }
+            @if (!field.IsDisabled && rows.Count < repeater.MaximumItems) { <button type="button" class="action" live:click="@Modify("add")">Add item</button> }
+            </div>
+        }
+        else if (field.InputType == "textarea")
+        {
+            <textarea class="ui-control" id="@id" name="@field.Name" rows="@((field as Textarea)?.RowCount ?? 5)" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")">@value</textarea>
+        }
+        else if (field.InputType == "select")
+        {
+            <select class="ui-control" id="@id" name="@field.Name" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")">
+                <option value="">Choose an option</option>
+                @foreach (var option in field.Choices) { <option value="@option.Key" selected="@(value == option.Key)">@option.Value</option> }
+            </select>
+        }
+        else if (field.InputType == "checkbox")
+        {
+            @if (path?.StartsWith("RepeaterData.") == true)
+            {
+                <select class="ui-control" id="@id" disabled="@field.IsDisabled" live:model="@path"><option value="false" selected="@(value != "true")">No</option><option value="true" selected="@(value == "true")">Yes</option></select>
+            }
+            else { <input type="checkbox" id="@id" name="@field.Name" value="true" checked="@(value == "true")" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" /> }
+        }
+        else
+        {
+            <input class="ui-control" type="@field.InputType" id="@id" name="@field.Name" value="@value" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" min="@field.Minimum" max="@field.Maximum" step="@(field.InputType == "number" ? "any" : null)" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")" />
+        }
+        @if (field.HelperTextValue is not null) { <p class="muted">@field.HelperTextValue</p> }
+        </x-ui.field>
+    }
+}
