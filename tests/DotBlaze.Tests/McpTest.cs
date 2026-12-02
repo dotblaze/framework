@@ -135,26 +135,42 @@ public sealed class McpTest
         public string Handle() => "<!doctype html><html lang=\"en\"><title>Test</title><body>Test</body></html>";
     }
 
-    [Fact]
-    public async Task Http_progress_streams_and_foreign_origins_are_rejected()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Http_progress_streams_and_foreign_origins_are_rejected(bool completeResponseFirst)
     {
         await using var app = await Start();
         await using var client = Client.Web(Address(app) + "/mcp/test");
-        var progress = new ImmediateProgress();
         var sdk = await client.Connect();
-        var result = await sdk.CallToolAsync("progress", progress: progress);
+        var token = Guid.NewGuid().ToString("N");
+        var progress = new TaskCompletionSource<System.Text.Json.Nodes.JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var responseCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // The SDK dispatches notifications independently of responses. Keep the registration
+        // alive until progress arrives, including when the final tool response completes first.
+        await using var registration = sdk.RegisterNotificationHandler(NotificationMethods.ProgressNotification, async (notification, cancellationToken) =>
+        {
+            if (notification.Params?["progressToken"]?.GetValue<string>() != token) return;
+            if (completeResponseFirst) await responseCompleted.Task.WaitAsync(deadline.Token);
+            progress.TrySetResult(notification.Params!);
+        });
+        var result = await sdk.CallToolAsync(new CallToolRequestParams
+        {
+            Name = "progress",
+            Meta = new() { ["progressToken"] = token },
+        }, cancellationToken: deadline.Token);
+        responseCompleted.TrySetResult();
         Assert.NotEqual(true, result.IsError);
-        Assert.Contains(progress.Values, value => value.Progress == 1);
+        Assert.Equal("done", ((TextContentBlock)result.Content.Single()).Text);
+        var notification = await progress.Task.WaitAsync(deadline.Token);
+        Assert.Equal(1, notification["progress"]!.GetValue<double>());
+        Assert.Equal(1, notification["total"]!.GetValue<double>());
+        Assert.Equal("done", notification["message"]!.GetValue<string>());
         using var http = new HttpClient();
         http.DefaultRequestHeaders.Add("Origin", "https://untrusted.example");
         var response = await http.PostAsync(Address(app) + "/mcp/test", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    sealed class ImmediateProgress : IProgress<ProgressNotificationValue>
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<ProgressNotificationValue> Values { get; } = new();
-        public void Report(ProgressNotificationValue value) => Values.Enqueue(value);
     }
 
     [Fact]
