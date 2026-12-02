@@ -16,10 +16,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .sidebar nav a[aria-current] { background: #eef0ff; color: #4338ca; }
 .sidebar-footer { margin-top: auto; line-height: 2.5; color: #72788b; font-size: 12px; }
 .version { border: 1px solid #dadde7; border-radius: 4px; padding: 2px 5px; margin-right: 5px; font-size: 9px; }
-.workspace { margin-left: 244px; }
+.workspace { margin-left: 244px; min-width: 0; }
 .topbar { height: 74px; border-bottom: 1px solid #e7e9f1; background: white; display: flex; justify-content: space-between; align-items: center; padding: 0 38px; color: #737a8b; font-size: 12px; }
 .account { color: #50586c; }
-main { max-width: 1400px; margin: auto; padding: 42px 38px; }
+main { width: 100%; min-width: 0; max-width: 1400px; margin: auto; padding: 42px 38px; }
 h1 { font-size: 29px; letter-spacing: -.9px; margin: 9px 0; font-weight: 700; }
 h2 { font-size: 18px; letter-spacing: -.35px; }
 .muted { color: #71788b; line-height: 1.7; }
@@ -55,7 +55,10 @@ h2 { font-size: 18px; letter-spacing: -.35px; }
 .panel-grid > * { min-width: 0; }
 .panel-section { border: 1px solid #e3e6ef; border-radius: 10px; padding: 20px; grid-column: 1 / -1; }
 .panel-section legend { font-weight: 600; padding: 0 8px; }
-.panel-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; margin-bottom: 24px; }
+.panel-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 18px; margin-bottom: 24px; }
+.panel-stats .welcome { padding: 24px; }
+.welcome > :first-child { margin-top: 0; }
+.welcome > :last-child { margin-bottom: 0; }
 .stat-value { font-size: 30px; }
 .panel-badge { display: inline-block; border-radius: 5px; padding: 3px 8px; background: #eef2ff; color: #4338ca; }
 .panel-infolist { display: grid; gap: 20px; }

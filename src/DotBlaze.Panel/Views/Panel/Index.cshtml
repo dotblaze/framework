@@ -1,15 +1,17 @@
 @model PanelView
-@{ Layout = null; var root = Url.Content("~" + Model.Options.Root); }
+@{ Layout = null; var root = Url.Content("~" + Model.Options.Root);
+    var panelVersion = typeof(PanelRuntime).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    var uiVersion = typeof(DotBlaze.UI.UiProvider).Assembly.ManifestModule.ModuleVersionId.ToString("N"); }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@(Model.Resource?.Label ?? "Dashboard") · @Model.Title</title>
-    <link rel="stylesheet" href="@(root)/assets/ui.css" />
-    <link rel="stylesheet" href="@(root)/assets/panel.css" />
+    <link rel="stylesheet" href="@(root)/assets/ui.css?v=@uiVersion" />
+    <link rel="stylesheet" href="@(root)/assets/panel.css?v=@panelVersion" />
     @DotBlaze.Live.Scripts()
-    <script defer src="@(root)/assets/panel.js"></script>
+    <script defer src="@(root)/assets/panel.js?v=@panelVersion"></script>
 </head>
 <body>
 <a href="#content" class="skip-link">Skip to content</a>
@@ -38,17 +40,17 @@
             <h1>Dashboard</h1>
             @if (Model.Options.HasTenancy && PanelContext.Current.Tenant is null)
             {
-                <section class="card"><h2>Choose a tenant</h2>
+                <section class="card welcome"><h2>Choose a tenant</h2>
                 @foreach (var tenant in Model.Tenants) { <a class="action" href="@(root + "/" + Uri.EscapeDataString(tenant.Key))">@tenant.Value</a> }
                 </section>
             }
             <div class="panel-stats">
             @foreach (var stat in Model.Stats)
             {
-                <section class="card"><p>@stat.Label</p><strong class="stat-value">@stat.Value</strong><p class="muted">@stat.DescriptionText</p></section>
+                <section class="card welcome"><p>@stat.Label</p><strong class="stat-value">@stat.Value</strong><p class="muted">@stat.DescriptionText</p></section>
             }
             </div>
-            <section class="card"><h2>Your resources</h2><div class="resource-links">
+            <section class="card welcome"><h2>Your resources</h2><div class="resource-links">
             @foreach (var resource in Model.Navigation)
             {
                 <a class="resource-link" href="@Url.Content("~" + Model.Options.ResourceUrl(resource))"><strong>@resource.Label</strong><span>Manage records →</span></a>

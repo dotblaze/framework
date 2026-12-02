@@ -36,6 +36,15 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + '/admin');
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'dashboard fits viewport');
+      assert.ok(await page.locator('main .card').evaluateAll(cards => cards.length > 0 && cards.every(card => {
+        const style = getComputedStyle(card);
+        return parseFloat(style.paddingLeft) >= 20 && parseFloat(style.paddingRight) >= 20;
+      })), 'dashboard cards have inner spacing');
+    }
+    await page.setViewportSize({ width: 1280, height: 850 });
     await page.getByRole('navigation', { name: 'Panel navigation' }).getByRole('link', { name: 'Posts', exact: true }).click();
     for (const title of ['Welcome to DotBlaze.Panel', 'A resource, not another controller', 'Your next product starts here']) {
       await page.getByRole('link', { name: 'Create record' }).click();
