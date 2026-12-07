@@ -33,6 +33,16 @@ GET form, so search, sorting, pagination, page size and grouping still work.
 Columns live in `DotBlaze.Tables.Columns`. The name is a property path (`"Author.Name"` works); the label defaults to the
 name split into words.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-dark.png">
+  <img src="images/panel/tables.png" alt="A table with column types, inline editing, summaries and pagination">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-empty-dark.png">
+  <img src="images/panel/tables-empty.png" alt="The empty state with a call to action">
+</picture>
+
 ### Common options
 
 ```csharp
@@ -107,6 +117,11 @@ ColorColumn.Make("Color").Copyable();
 ### Editable columns
 
 Select, toggle, checkbox and text input columns save as soon as the value changes. The value goes to the page's
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-columns-dark.png">
+  <img src="images/panel/tables-columns.png" alt="The column manager dropdown">
+</picture>
 `UpdateColumnState(record, column, value)`, which only accepts editable columns of the table, loads the record through the
 resource's query (so it is scoped like the rest of the resource), checks `CanEdit`, validates, converts and saves.
 
@@ -176,6 +191,11 @@ accepted, and values are passed to the database as parameters. The query builder
 
 ### Filter layouts
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-filters-dark.png">
+  <img src="images/panel/tables-filters.png" alt="Filters in a dropdown with the active-count badge">
+</picture>
+
 ```csharp
 table.Filters([...], FiltersLayout.AboveContent);   // Dropdown (default), AboveContent, AboveContentCollapsible, BeforeContent, AfterContent
 table.FiltersFormColumns(2);
@@ -236,6 +256,11 @@ Users pick a group and direction in the toolbar (`GroupingSettingsHidden()` hide
 
 Instead of rows, records can be cards built from `Split`, `Stack` and `Panel` (namespace `DotBlaze.Tables.Columns.Layout`):
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-gallery-dark.png">
+  <img src="images/panel/tables-gallery.png" alt="A grid content layout">
+</picture>
+
 ```csharp
 table.Columns(
         Split.Make(
@@ -250,6 +275,11 @@ table.Columns(
 ### Custom data
 
 A table can show records that do not come from the database:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-custom-query-dark.png">
+  <img src="images/panel/tables-custom-query.png" alt="A table fed by a custom query">
+</picture>
 
 ```csharp
 table.Records(() => supplier.Items());                  // or .Records(state => ...) to use search/filters yourself

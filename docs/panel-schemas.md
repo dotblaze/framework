@@ -61,6 +61,16 @@ The collapsed state is kept in the browser and survives live updates (validation
 
 ## Tabs
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/schemas-tabs-dark.png">
+  <img src="images/panel/schemas-tabs.png" alt="Tabs with icons and a badge inside a form">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/schemas-tab-details-dark.png">
+  <img src="images/panel/schemas-tab-details.png" alt="The Details tab with a fieldset and collapsible sections">
+</picture>
+
 ```csharp
 Tabs.Make("Settings",
     Tab.Make("General").Icon("heroicon-o-cog-6-tooth").Schema(...),
@@ -75,6 +85,11 @@ Tabs are ARIA tabs (arrow keys, Home/End). All tabs stay in the form, so saving 
 errors are marked, and the first one opens.
 
 ## Wizard
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/schemas-wizard-dark.png">
+  <img src="images/panel/schemas-wizard.png" alt="A wizard with a step header">
+</picture>
 
 ```csharp
 Wizard.Make(

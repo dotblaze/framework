@@ -14,6 +14,11 @@ public override Schema Infolist(Schema schema) => schema.Components(
 
 ## Common options
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/infolist-dark.png">
+  <img src="images/panel/infolist.png" alt="An infolist with sections, tabs, badges, copyable text, color and icon entries">
+</picture>
+
 ```csharp
 TextEntry.Make("Author.Name")          // property path
     .Label("Author").HiddenLabel().InlineLabel()

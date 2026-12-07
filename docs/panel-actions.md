@@ -47,6 +47,21 @@ Colors are panel palettes (`primary`, `gray`, `danger`, `success`, `warning`, `i
 
 A form modal (the data is validated with the fields' rules before the handler runs):
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-create-modal-dark.png">
+  <img src="images/panel/actions-create-modal.png" alt="A create action in a modal">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/slide-over-dark.png">
+  <img src="images/panel/slide-over.png" alt="A slide-over action with a form">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-view-modal-dark.png">
+  <img src="images/panel/actions-view-modal.png" alt="A view modal">
+</picture>
+
 ```csharp
 Action.Make("retitle")
     .Schema(TextInput.Make("Title").Required().MaxLength(255))
@@ -76,6 +91,16 @@ Esc closes them, and clicking the backdrop closes them unless disabled.
 
 ## Grouping actions
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/action-group-dark.png">
+  <img src="images/panel/action-group.png" alt="An action group dropdown on a row">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-row-menu-dark.png">
+  <img src="images/panel/actions-row-menu.png" alt="A grouped row menu with a destructive action">
+</picture>
+
 ```csharp
 table.RecordActions(
     ViewAction.Make(), EditAction.Make(),
@@ -88,6 +113,11 @@ Groups work in table rows and in page headers. Items are authorized one by one; 
 The dropdown is keyboard accessible (arrow keys, Esc) and positioned so table scrolling does not clip it.
 
 ## Bulk actions
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-bulk-dark.png">
+  <img src="images/panel/actions-bulk.png" alt="Bulk selection with a bulk action bar">
+</picture>
 
 ```csharp
 table.ToolbarActions(BulkActionGroup.Make(
@@ -105,6 +135,11 @@ whole action runs in one transaction. Records an action does not apply to (resto
 Selection checkboxes are shown by the table when it has bulk actions.
 
 ## Prebuilt actions
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/delete-modal-dark.png">
+  <img src="images/panel/delete-modal.png" alt="The delete confirmation modal">
+</picture>
 
 | Action | Does | Policy |
 | --- | --- | --- |

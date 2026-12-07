@@ -265,7 +265,7 @@ summary .fi-badge-count { position: static; display: inline-block; margin-left: 
 :where(.dark) .ui-table td, :where(.dark) .fi-ta-record, :where(.dark) .fi-ta-filters-above { border-color: rgb(255 255 255 / 0.1); }
 :where(.dark) .ui-table thead, :where(.dark) .fi-ta-filter-indicators, :where(.dark) .fi-ta-group-header td, :where(.dark) .fi-ta-summary-row td, :where(.dark) .fi-ta-panel, :where(.dark) .fi-ta-qb-group { background: rgb(255 255 255 / 0.05); }
 :where(.dark) .ui-table th, :where(.dark) .ui-table td, :where(.dark) .fi-ta-text-item, :where(.dark) .fi-ta-header-heading, :where(.dark) .fi-ta-filters-heading,
-:where(.dark) .fi-ta-empty-state-heading, :where(.dark) .fi-ta-group-heading, :where(.dark) .fi-ta-summary-value { color: white; }
+:where(.dark) .fi-ta-empty-state-heading, :where(.dark) .fi-ta-group-heading, :where(.dark) .fi-ta-summary-value, :where(.dark) .fi-ta-summary-heading, :where(.dark) .fi-ta-header h2 { color: white; }
 :where(.dark) .ui-table tbody tr:hover, :where(.dark) .fi-ta-record:hover, :where(.dark) .fi-dropdown-item:hover, :where(.dark) .fi-ta-striped .ui-table tbody tr.fi-ta-row:nth-child(even) { background: rgb(255 255 255 / 0.05); }
 :where(.dark) .fi-ta .fi-badge, :where(.dark) .fi-ta-ctn-wrapper .fi-badge { background: color-mix(in oklab, var(--color-400, var(--primary-400)) 10%, transparent); color: var(--color-400, var(--primary-400)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-400, var(--primary-400)) 30%, transparent); }
 :where(.dark) .fi-ta-text-item.fi-colored { color: var(--color-400); }

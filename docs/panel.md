@@ -101,7 +101,10 @@ described in [Panel shell](panel-shell.md#styling).
 Page titles use the singular `ModelLabel` ("Create Post", "Edit Post"). It defaults to `Label` without a trailing
 plural "s"; override it for irregular plurals (`public override string ModelLabel => "Category";`).
 
-![Panel list page](images/panel/list.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/list-dark.png">
+  <img src="images/panel/list.png" alt="Panel list page with search, filters, column manager, row actions and pagination">
+</picture>
 
 Named routes include the panel ID: `panel.admin.index`, `panel.admin.products.index`, and the keys returned by `GetPages()`. Use the generated paths or `PanelOptions.ResourceUrl` when creating links.
 
@@ -357,6 +360,139 @@ python tests/panel-package-smoke.py
 The package smoke test creates a temporary NuGet feed, installs only packed dependencies in a fresh app, runs both generators, compiles the generated classes, checks overwrite/path protection, and exercises authentication, compiled views/assets, Live validation/save, Guid keys, and typed scalar updates. It publishes nothing.
 
 `tests/Browser/panel.e2e.js` exercises real Chromium CRUD, search, sorting, dialog focus/Escape, bulk deletion, mobile forms, upload/repeater persistence, relation creation/attach/detach, CSV imports, CSV/XLSX downloads, and tenant/plugin navigation against a running SampleApp with log mail and synchronous queue drivers.
+
+## Screenshots
+
+Every screenshot is taken from the real SampleApp panel in light and dark mode (the page picks the matching image). Regenerate them with `npm --prefix tests/Browser run screenshots:panel`; see [Regenerating screenshots](#regenerating-screenshots).
+
+### Dashboard
+
+Stats, charts and a custom widget.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/dashboard-dark.png">
+  <img src="images/panel/dashboard.png" alt="Dashboard: Stats, charts and a custom widget.">
+</picture>
+
+### List page
+
+Search, filters, column manager and record actions.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/list-dark.png">
+  <img src="images/panel/list.png" alt="List page: Search, filters, column manager and record actions.">
+</picture>
+
+### Create page
+
+A form in sections with a sticky action bar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/create-dark.png">
+  <img src="images/panel/create.png" alt="Create page: A form in sections with a sticky action bar.">
+</picture>
+
+### Edit page
+
+The same schema filled with the record.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/edit-dark.png">
+  <img src="images/panel/edit.png" alt="Edit page: The same schema filled with the record.">
+</picture>
+
+### View page
+
+Infolist entries for a read-only record.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/view-dark.png">
+  <img src="images/panel/view.png" alt="View page: Infolist entries for a read-only record.">
+</picture>
+
+### Confirmation modal
+
+Destructive actions ask first.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/delete-modal-dark.png">
+  <img src="images/panel/delete-modal.png" alt="Confirmation modal: Destructive actions ask first.">
+</picture>
+
+### Slide-over
+
+Action forms in a modal or a slide-over.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/slide-over-dark.png">
+  <img src="images/panel/slide-over.png" alt="Slide-over: Action forms in a modal or a slide-over.">
+</picture>
+
+### Tables
+
+Column types, inline editing, summaries and grouping.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-dark.png">
+  <img src="images/panel/tables.png" alt="Tables: Column types, inline editing, summaries and grouping.">
+</picture>
+
+### Forms
+
+Every field type.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/forms-create-dark.png">
+  <img src="images/panel/forms-create.png" alt="Forms: Every field type.">
+</picture>
+
+### Schemas
+
+Tabs, sections and wizards.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/schemas-tabs-dark.png">
+  <img src="images/panel/schemas-tabs.png" alt="Schemas: Tabs, sections and wizards.">
+</picture>
+
+### Infolists
+
+Entries with icons, badges, copy buttons and tabs.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/infolist-dark.png">
+  <img src="images/panel/infolist.png" alt="Infolists: Entries with icons, badges, copy buttons and tabs.">
+</picture>
+
+### Notifications
+
+Toasts and the database notification slide-over.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/database-notifications-dark.png">
+  <img src="images/panel/database-notifications.png" alt="Notifications: Toasts and the database notification slide-over.">
+</picture>
+
+### Responsive
+
+The list page on a 390px phone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/mobile-list-dark.png">
+  <img src="images/panel/mobile-list.png" alt="Responsive: The list page on a 390px phone.">
+</picture>
+
+### Regenerating screenshots
+
+```sh
+npm --prefix samples/SampleApp install
+npm --prefix tests/Browser install
+npx --prefix tests/Browser playwright install chromium
+npm --prefix tests/Browser run screenshots:panel
+```
+
+The [script](../tests/Browser/panel.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on a free loopback port, registers and verifies a user, creates demo records through the panel and captures 33 screens, each in light and dark mode (66 images in `docs/images/panel`). Set `BASE_URL` and `SERVER_LOG` to reuse a running app instead. The script fails if the browser reports a script error. The UI kit screenshots are generated the same way ([DotBlaze.UI](ui.md#screenshots)).
+
 
 ## More
 

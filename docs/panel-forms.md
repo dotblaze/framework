@@ -15,6 +15,11 @@ Form state is a set of strings, so each field converts its value. Lists and obje
 
 These methods exist on every field (`Field<TSelf>`):
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/forms-create-dark.png">
+  <img src="images/panel/forms-create.png" alt="The form showcase create page with every field type">
+</picture>
+
 ```csharp
 TextInput.Make("Name")
     .Label("Full name")                       // default label: "FullName" -> "Full Name"
@@ -38,6 +43,11 @@ TextInput.Make("Name")
 ## Validation
 
 Rules run on the server when the form is saved. A live field also checks its sync rules each time it updates. `Required` runs first, and the other rules are skipped when the value is empty.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/forms-validation-dark.png">
+  <img src="images/panel/forms-validation.png" alt="Inline validation errors and the error banner">
+</picture>
 
 ```csharp
 TextInput.Make("Email").Email().Required().Unique<User>(ignoreRecord: true);

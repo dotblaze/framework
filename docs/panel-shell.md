@@ -11,6 +11,11 @@ The working example is `samples/SampleApp/app/Providers/Panel/AdminPanelProvider
 
 Register widgets on the panel. The default dashboard shows them, ordered by `Sort`:
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/dashboard-dark.png">
+  <img src="images/panel/dashboard.png" alt="Dashboard with stats overview, line and doughnut chart widgets and a custom widget">
+</picture>
+
 ```csharp
 panel.Widgets(typeof(AccountWidget), typeof(PanelInfoWidget), typeof(PostStats), typeof(PostsChart));
 // or discover every widget in a namespace
@@ -53,6 +58,11 @@ The number of cards per row is 3 or 4, picked from the number of stats as Filame
 
 Charts use Chart.js, which loads from the panel's `vendor.chart.js` only on pages that have a chart. Colors come from the
 panel palette, and the charts follow dark mode.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/custom-page-dark.png">
+  <img src="images/panel/custom-page.png" alt="Custom Reports page with a filtered chart widget">
+</picture>
 
 ```csharp
 public sealed class PostsChart : ChartWidget
@@ -103,6 +113,11 @@ Wrap the view in `<section class="fi-wi fi-section card">` to match the built-in
 
 ### Toasts
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/toast-dark.png">
+  <img src="images/panel/toast.png" alt="A toast notification after an action">
+</picture>
+
 ```csharp
 using DotBlaze.Notifications;
 
@@ -125,6 +140,11 @@ Dispatch(Notification.BrowserEvent, Notification.Make().Title("Done").Success().
 Action URLs must be relative or `http(s)`. Data from the client is cleaned by `Notification.FromArray`.
 
 ### Database notifications
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/database-notifications-dark.png">
+  <img src="images/panel/database-notifications.png" alt="Database notifications slide-over with unread badge, actions and mark-as-read">
+</picture>
 
 ```csharp
 panel.DatabaseNotifications().DatabaseNotificationsPolling("30s");   // null turns polling off
@@ -154,6 +174,11 @@ Broadcast notifications appear as toasts in the user's open tabs, through the fr
 ### Groups and items
 
 Resources and pages are listed in the sidebar automatically. Groups appear in the order you declare them:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/navigation-groups-dark.png">
+  <img src="images/panel/navigation-groups.png" alt="Collapsible navigation groups with icons and a badge">
+</picture>
 
 ```csharp
 panel.NavigationGroups(
@@ -185,6 +210,16 @@ The same members exist on custom pages.
 
 ### Sidebar, top navigation and breadcrumbs
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/sidebar-collapsed-dark.png">
+  <img src="images/panel/sidebar-collapsed.png" alt="Sidebar collapsed to icons">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/mobile-drawer-dark.png">
+  <img src="images/panel/mobile-drawer.png" alt="Sidebar as a drawer on a phone">
+</picture>
+
 ```csharp
 panel.SidebarCollapsibleOnDesktop()        // collapse to icons; the state is remembered
      .SidebarFullyCollapsibleOnDesktop()   // or hide the sidebar completely
@@ -200,6 +235,11 @@ Under 1024px the sidebar becomes a drawer, opened with the "Open sidebar" button
 
 The user menu shows the avatar, the user's name, a theme switcher (light, dark, system), the profile link, your items
 and "Sign out":
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/user-menu-dark.png">
+  <img src="images/panel/user-menu.png" alt="User menu with theme switcher and sign out">
+</picture>
 
 ```csharp
 panel.Profile("/settings")

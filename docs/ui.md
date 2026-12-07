@@ -1371,6 +1371,10 @@ Classes change one element; to restyle the whole kit consistently, change the [t
 
 <a name="tokens"></a>
 
+### Filament v5 look
+
+The kit follows the Filament v5 design language: zinc grays, `rounded-lg` controls with a 1px ring, small shadows, the primary color for focus rings and filled buttons, and `.dark` on `<html>` for dark mode. `badge`, `button`, `callout`, `progress` and `toast` accept a `color` attribute (`primary`, `gray`, `danger`, `success`, `warning` or `info`; for example `<x-ui.badge color="success">`) that selects the matching panel palette through `--color-{50..950}` custom properties, so one rule styles every shade in both themes. The same tokens drive [DotBlaze.Panel](panel.md#screenshots), so a page built from `<x-ui.*>` components matches the panel. All images in this document are generated from the sample's `/ui` page in light and dark mode; see [Regenerating Screenshots](#screenshots).
+
 ### Theme tokens
 
 The default look follows Filament v5 / Tailwind v4: a zinc gray scale and an amber primary color; 36px controls and buttons, 14px text, `rounded-lg` (8px) controls with a gray-950/10 ring and `shadow-xs`, a 2px primary-600 ring on focus, semibold buttons (the primary button is amber-500 with amber-950 text for 4.5:1 contrast; amber-400 in dark mode), `rounded-md` badges with an inset ring, `rounded-xl` cards, callouts, modals, toasts and contained tabs with a gray-950/5 ring and `shadow-sm`, `rounded-lg shadow-lg` dropdowns and pickers, and gray-950 tooltips. Flatpickr, Quill and Chart.js (`--ui-chart-1` … `--ui-chart-4`) are themed to match. The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element (in unlayered CSS, or any layer after `components`):
