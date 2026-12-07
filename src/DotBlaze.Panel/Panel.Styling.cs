@@ -91,4 +91,10 @@ public static class PanelsRenderHook
     public const string TopbarStart = "panels::topbar.start", TopbarEnd = "panels::topbar.end", UserMenuBefore = "panels::user-menu.before", UserMenuAfter = "panels::user-menu.after";
     public const string ContentStart = "panels::content.start", ContentEnd = "panels::content.end", PageStart = "panels::page.start", PageEnd = "panels::page.end";
     public const string FooterStart = "panels::footer";
+    public const string GlobalSearchBefore = "panels::global-search.before", GlobalSearch = "panels::global-search", GlobalSearchAfter = "panels::global-search.after";
+    public const string PageHeaderActionsBefore = "panels::page.header.actions.before", PageHeaderActionsAfter = "panels::page.header.actions.after";
+    public const string PageHeaderWidgetsBefore = "panels::page.header-widgets.before", PageHeaderWidgetsAfter = "panels::page.header-widgets.after";
+    public const string PageFooterWidgetsBefore = "panels::page.footer-widgets.before", PageFooterWidgetsAfter = "panels::page.footer-widgets.after";
+    public const string UserMenuProfileBefore = "panels::user-menu.profile.before", UserMenuProfileAfter = "panels::user-menu.profile.after";
+    public const string DatabaseNotificationsBefore = "panels::topbar.database-notifications.before";
 }

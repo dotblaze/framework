@@ -1,4 +1,7 @@
 using DotBlaze.Panel;
+using DotBlaze.Panel.Navigation;
+using DotBlaze.Support.Colors;
+using DotBlaze.Widgets;
 using SampleApp.Models;
 using SampleApp.Panel.Widgets;
 
@@ -10,7 +13,19 @@ public sealed class AdminPanelProvider : PanelProvider
         .Id("admin")
         .Path("admin")
         .BrandName("Sample workspace")
+        .Colors(new { primary = Color.Indigo, gray = Color.Zinc })
         .Access(_ => Task.FromResult(Auth.User<User>()?.EmailVerifiedAt is not null))
         .DiscoverResources(typeof(AdminPanelProvider).Assembly, "SampleApp.Panel.Resources")
-        .Widgets(typeof(PostStats));
+        .DiscoverPages(typeof(AdminPanelProvider).Assembly, "SampleApp.Panel.Pages")
+        .Widgets(typeof(AccountWidget), typeof(PanelInfoWidget), typeof(PostStats), typeof(PostsChart), typeof(PostCoversChart), typeof(LatestPosts))
+        .NavigationGroups(NavigationGroup.Make("Insights"), NavigationGroup.Make("Help").Collapsed())
+        .NavigationItems(
+            NavigationItem.Make("Notifications").Url("/notifications").Icon("heroicon-o-envelope").Group("Help").Sort(1),
+            NavigationItem.Make("Back to the site").Url("/").Icon("heroicon-o-arrow-uturn-left").Group("Help").Sort(2))
+        .UserMenuItems(MenuItem.Make().Label("Settings").Icon("heroicon-m-cog-6-tooth").Url("/settings"))
+        .Profile("/settings")
+        .SidebarCollapsibleOnDesktop()
+        .DatabaseNotifications()
+        .DatabaseNotificationsPolling("30s")
+        .BroadcastNotifications();
 }

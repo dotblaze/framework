@@ -1,0 +1,61 @@
+@model DotBlaze.Panel.Pages.PageView
+@* A custom page or the dashboard: header (breadcrumbs, heading, actions), header widgets, the page view, dashboard widgets, footer widgets. *@
+@{ var current = Model.Page; var options = Model.Panel.Options; var dashboard = current as DotBlaze.Panel.Pages.Dashboard;
+    var breadcrumbs = current.GetBreadcrumbs();
+    var actions = current.GetHeaderActions().Where(a => a.UrlResolver is not null && a.IsVisibleFor(null)).ToArray();
+    var slug = current.Slug.Length == 0 ? "dashboard" : current.Slug; }
+<div class="fi-page fi-page-@slug">
+    @options.RenderHook(PanelsRenderHook.PageStart)
+    <header class="fi-header page-header">
+        <div>
+            @if (breadcrumbs.Count > 0 && options.HasBreadcrumbs)
+            {
+                <nav class="fi-breadcrumbs breadcrumbs" aria-label="Breadcrumbs"><ol class="fi-breadcrumbs-list">
+                @foreach (var (url, label) in breadcrumbs)
+                {
+                    <li class="fi-breadcrumbs-item">@if (url != breadcrumbs.Keys.First()) { @PanelIcons.Svg(PanelIconAlias.BreadcrumbsSeparator, "fi-icon fi-breadcrumbs-item-separator") }<a class="fi-breadcrumbs-item-label" href="@url">@label</a></li>
+                }
+                </ol></nav>
+            }
+            <h1 class="fi-header-heading">@current.Title</h1>
+            @if (current.Subheading is not null) { <p class="fi-header-subheading">@current.Subheading</p> }
+        </div>
+        @if (actions.Length > 0)
+        {
+            <div class="fi-header-actions-ctn header-actions">
+                @options.RenderHook(PanelsRenderHook.PageHeaderActionsBefore)
+                @foreach (var action in actions)
+                {
+                    <a class="fi-btn@((action.ColorName ?? "primary") switch { "primary" => " fi-btn-primary", "danger" => " fi-btn-danger", _ => "" })" href="@action.UrlResolver!(null)" target="@(action.OpensUrlInNewTab ? "_blank" : null)">@PanelIcons.Optional(action.IconName)@action.LabelText</a>
+                }
+                @options.RenderHook(PanelsRenderHook.PageHeaderActionsAfter)
+            </div>
+        }
+    </header>
+    @if (dashboard is not null && options.HasTenancy && PanelContext.Current.Tenant is null)
+    {
+        <section class="card fi-tenant-chooser"><h2>Choose a tenant</h2><p class="muted">Pick the workspace you want to manage.</p>
+            <div class="tenant-list">
+            @foreach (var tenant in Model.Panel.Tenants) { <a class="resource-link" href="@(Url.Content("~" + options.Root) + "/" + Uri.EscapeDataString(tenant.Key))"><span class="resource-link-icon">@PanelIcons.Svg("o-home")</span><strong>@tenant.Value</strong>@PanelIcons.Svg("m-chevron-right")</a> }
+            </div>
+        </section>
+    }
+    @if (Model.HeaderWidgets.Count > 0)
+    {
+        @options.RenderHook(PanelsRenderHook.PageHeaderWidgetsBefore)
+        @await Html.PartialAsync("/Views/Panel/Widgets/_Grid.cshtml", new WidgetGridView(Model.HeaderWidgets, current.GetHeaderWidgetsColumns(), "fi-page-header-widgets"))
+        @options.RenderHook(PanelsRenderHook.PageHeaderWidgetsAfter)
+    }
+    @if (current.View is { } view) { <div class="fi-page-content">@await Html.PartialAsync(view, Model)</div> }
+    @if (dashboard is not null && Model.Widgets.Count > 0)
+    {
+        @await Html.PartialAsync("/Views/Panel/Widgets/_Grid.cshtml", new WidgetGridView(Model.Widgets, dashboard.GetColumns(), "fi-dashboard-widgets"))
+    }
+    @if (Model.FooterWidgets.Count > 0)
+    {
+        @options.RenderHook(PanelsRenderHook.PageFooterWidgetsBefore)
+        @await Html.PartialAsync("/Views/Panel/Widgets/_Grid.cshtml", new WidgetGridView(Model.FooterWidgets, current.GetFooterWidgetsColumns(), "fi-page-footer-widgets"))
+        @options.RenderHook(PanelsRenderHook.PageFooterWidgetsAfter)
+    }
+    @options.RenderHook(PanelsRenderHook.PageEnd)
+</div>

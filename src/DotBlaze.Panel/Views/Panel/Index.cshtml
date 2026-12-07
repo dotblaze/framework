@@ -1,144 +1,105 @@
 @model PanelView
-@{ Layout = null; var root = Url.Content("~" + Model.Options.Root);
+@inject PanelRuntime Runtime
+@{ Layout = null; var options = Model.Options; var root = Url.Content("~" + options.Root);
     var panelVersion = typeof(PanelRuntime).Assembly.ManifestModule.ModuleVersionId.ToString("N");
     var uiVersion = typeof(DotBlaze.UI.UiProvider).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-    var home = Url.Content("~" + Model.Options.ContentRoot);
-    var user = DotBlaze.Auth.User<DotBlaze.IAuthenticatable>();
-    string? UserText(string property) => user?.GetType().GetProperty(property)?.GetValue(user) as string;
-    var userName = UserText("Name") ?? UserText("Email") ?? "Account";
-    var userEmail = UserText("Email");
-    var initials = string.Concat(userName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
-    var brandInitial = Model.Title.Length > 0 ? char.ToUpperInvariant(Model.Title[0]).ToString() : "D"; }
+    var home = Url.Content("~" + (options.ContentRoot.Length == 0 ? "/" : options.ContentRoot));
+    var shell = new ShellView(Model, options.HasNavigation ? await Runtime.NavigationGroups(Model) : [], PanelShell.User(options), root, home);
+    var pageTitle = Model.CustomPage?.Title ?? Model.Resource?.Label ?? "Dashboard";
+    var bodyClasses = "fi-body fi-panel-" + options.IdValue
+        + (options.HasNavigation ? " fi-body-has-navigation" : "")
+        + (options.HasTopNavigation ? " fi-body-has-top-navigation" : " fi-body-has-sidebar")
+        + (options.IsSidebarCollapsibleOnDesktop ? " fi-body-sidebar-collapsible" : "")
+        + (options.IsSidebarFullyCollapsibleOnDesktop ? " fi-body-sidebar-fully-collapsible" : "")
+        + (options.HasBreadcrumbs ? "" : " fi-body-no-breadcrumbs");
+    var notifications = DotBlaze.Notifications.Notification.Pending(Context);
+    var legacyStatus = notifications.Count == 0 ? TempData["panel.status"] as string : null;
+    var legacyType = TempData["panel.status-type"] as string; }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="fi" data-theme-default="@options.DefaultThemeModeValue">
 <head>
-    @Model.Options.RenderHook(PanelsRenderHook.HeadStart)
+    @options.RenderHook(PanelsRenderHook.HeadStart)
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@(Model.Resource?.Label ?? "Dashboard") · @Model.Title</title>
+    <title>@pageTitle · @Model.Title</title>
+    @if (options.FaviconUrl is { } favicon) { <link rel="icon" href="@favicon" /> }
+    @if (options.HasDarkMode)
+    {
+        @* Applies the stored theme before the first paint (localStorage "theme": light, dark or system). *@
+        <script>(()=>{const d=document.documentElement,m=localStorage.getItem('theme')||d.dataset.themeDefault||'system';if(m==='dark'||m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)d.classList.add('dark')})()</script>
+    }
     <link rel="stylesheet" href="@(root)/assets/ui.css?v=@uiVersion" />
     <link rel="stylesheet" href="@(root)/assets/panel.css?v=@panelVersion" />
-    <style>@Html.Raw(Model.Options.ColorCss())</style>
-    @if (Model.Options.PrimaryColorValue is { } primary) { <style>:root { --fi-primary: @primary; }</style> }
-    @foreach (var theme in Model.Options.ThemeStylesheets) { <link rel="stylesheet" href="@theme" /> }
+    <style>@Html.Raw(options.ColorCss())</style>
+    @if (options.PrimaryColorValue is { } primary) { <style>:root { --fi-primary: @primary; }</style> }
+    @if (options.SidebarWidthValue is { } sidebarWidth) { <style>:root { --fi-sidebar-width: @sidebarWidth; }</style> }
+    @if (options.CollapsedSidebarWidthValue is { } collapsedWidth) { <style>:root { --fi-collapsed-sidebar-width: @collapsedWidth; }</style> }
+    @foreach (var theme in options.ThemeStylesheets) { <link rel="stylesheet" href="@theme" /> }
     @DotBlaze.Live.Scripts()
     <script defer src="@(root)/assets/ui-components.js?v=@uiVersion"></script>
     <script defer src="@(root)/assets/panel.js?v=@panelVersion"></script>
-    @Model.Options.RenderHook(PanelsRenderHook.HeadEnd)
+    @if (options.HasBroadcastNotifications)
+    {
+        @if (options.SignalRScriptUrl is { } signalR) { <script defer src="@Url.Content("~" + signalR)"></script> }
+        @DotBlaze.Broadcast.Scripts()
+    }
+    @options.RenderHook(PanelsRenderHook.HeadEnd)
 </head>
-<body class="fi-body fi-panel-@Model.Options.IdValue">
-@Model.Options.RenderHook(PanelsRenderHook.BodyStart)
+<body class="@bodyClasses" data-fi-assets="@(root)/assets" data-fi-panel="@options.IdValue" data-fi-dark-mode="@(options.HasDarkMode ? "true" : "false")" data-fi-broadcast="@(options.HasBroadcastNotifications ? "true" : "false")">
+@options.RenderHook(PanelsRenderHook.BodyStart)
 <a href="#content" class="skip-link">Skip to content</a>
-<aside class="sidebar">
-    <div class="sidebar-header"><a class="brand" href="@home"><span class="brand-mark" aria-hidden="true">@brandInitial</span><span>@Model.Title</span></a></div>
-    <nav aria-label="Panel navigation">
-        @Model.Options.RenderHook(PanelsRenderHook.SidebarNavStart)
-        <div class="nav-group">
-            <a href="@home" aria-current="@(Model.Resource is null ? "page" : null)">@PanelIcons.Svg(Model.Resource is null ? "m-home" : "o-home", "fi-icon-lg") Dashboard</a>
-            @if (Model.Options.HasTenancy) { <a href="@root">@PanelIcons.Svg("o-arrows-right-left", "fi-icon-lg") Switch tenant</a> }
-        </div>
-        @foreach (var group in Model.Navigation.GroupBy(r => r.NavigationGroup))
-        {
-            <div class="nav-group">
-                @if (group.Key is not null) { <div class="nav-label">@group.Key</div> }
-                @foreach (var resource in group)
-                {
-                    var current = Model.Resource?.Slug == resource.Slug;
-                    <a href="@Url.Content("~" + Model.Options.ResourceUrl(resource))" aria-current="@(current ? "page" : null)">@PanelIcons.Svg("o-rectangle-stack", "fi-icon-lg") @resource.Label</a>
-                }
-            </div>
-        }
-        @Model.Options.RenderHook(PanelsRenderHook.SidebarNavEnd)
-    </nav>
-    @Model.Options.RenderHook(PanelsRenderHook.SidebarFooter)
-    <div class="sidebar-footer"><span>DotBlaze.Panel</span><a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle", "fi-icon-sm") Back to application</a></div>
-</aside>
-<div class="workspace">
-    <header class="topbar">
-        @Model.Options.RenderHook(PanelsRenderHook.TopbarStart)
-        @Model.Options.RenderHook(PanelsRenderHook.UserMenuBefore)
-        <details class="account">
-            <summary><span class="account-name">@userName</span><span class="avatar" aria-hidden="true">@initials</span><span class="sr-only">Open user menu</span></summary>
-            <div class="account-menu">
-                @if (userEmail is not null) { <p>@userEmail</p> }
-                <a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle") Back to application</a>
-            </div>
-        </details>
-        @Model.Options.RenderHook(PanelsRenderHook.UserMenuAfter)
-        @Model.Options.RenderHook(PanelsRenderHook.TopbarEnd)
-    </header>
-    <main id="content" tabindex="-1">
-        @Model.Options.RenderHook(PanelsRenderHook.ContentStart)
-        @if (TempData["panel.status"] is string message)
-        {
-            <div class="fi-notifications"><div role="status" class="notice">@PanelIcons.Svg("o-check-circle", "fi-icon-lg")<span>@message</span><button type="button" class="fi-icon-btn" data-panel-dismiss aria-label="Close notification">@PanelIcons.Svg("m-x-mark")</button></div></div>
-        }
-        @if (Model.Resource is null)
-        {
-            <div class="page-header"><h1>Dashboard</h1></div>
-            @if (Model.Options.HasTenancy && PanelContext.Current.Tenant is null)
+<div class="fi-layout">
+    @if (options.HasNavigation) { @await Html.PartialAsync("/Views/Panel/Shell/Sidebar.cshtml", shell) }
+    <div class="fi-main-ctn">
+        @await Html.PartialAsync("/Views/Panel/Shell/Topbar.cshtml", shell)
+        <main id="content" tabindex="-1" class="fi-main fi-width-@(Model.CustomPage?.MaxContentWidth ?? options.MaxContentWidthValue)">
+            @options.RenderHook(PanelsRenderHook.ContentStart)
+            @if (Model.CustomPage is not null)
             {
-                <section class="card"><h2>Choose a tenant</h2><p class="muted">Pick the workspace you want to manage.</p>
-                    <div class="tenant-list">
-                    @foreach (var tenant in Model.Tenants) { <a class="resource-link" href="@(root + "/" + Uri.EscapeDataString(tenant.Key))"><span class="resource-link-icon">@PanelIcons.Svg("o-home")</span><strong>@tenant.Value</strong>@PanelIcons.Svg("m-chevron-right")</a> }
-                    </div>
-                </section>
+                @await Html.PartialAsync("/Views/Panel/Pages/CustomPage.cshtml", Model.PageModel)
             }
-            <div class="fi-widgets">
-                <section class="card fi-account-widget">
-                    <span class="avatar avatar-lg" aria-hidden="true">@initials</span>
-                    <div><h2>Welcome</h2><p>@userName</p></div>
-                </section>
-                <section class="card fi-account-widget">
-                    <span class="brand-mark" aria-hidden="true">@brandInitial</span>
-                    <div><h2>@Model.Title</h2><p>@Model.Navigation.Count @(Model.Navigation.Count == 1 ? "resource" : "resources") in this panel</p></div>
-                </section>
-            </div>
-            @if (Model.Widgets.Count > 0)
+            else if (Context.Response.StatusCode == 422)
             {
-                <div class="fi-wi">
-                @foreach (var widget in Model.Widgets)
-                {
-                    <div class="fi-wi-widget-wrapper" style="@(widget.ColumnSpan == "full" ? "grid-column:1/-1" : "grid-column:span " + widget.ColumnSpan)">@await PanelViews.Widget(Html, widget)</div>
-                }
-                </div>
+                @await Html.PartialAsync("/Views/Panel/Content.cshtml", Model)
             }
-            @if (Model.Navigation.Count > 0)
+            else
             {
-                <section class="card"><h2>Your resources</h2><div class="resource-links">
-                @foreach (var resource in Model.Navigation)
+                @(await DotBlaze.Live.Render<DotBlaze.Panel.Live.ResourcePageComponent>(new {
+                    PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey, Model.RecordId, Model.Search, Model.Sort, Model.Descending,
+                    PageNumber = Model.Page?.Page ?? 1, FilterValues = new Dictionary<string, string>(Model.FilterValues)
+                }))
+                @if (Model.Mode is "edit" or "view")
                 {
-                    <a class="resource-link" href="@Url.Content("~" + Model.Options.ResourceUrl(resource))"><span class="resource-link-icon">@PanelIcons.Svg("o-rectangle-stack")</span><span><strong>@resource.Label</strong><small>Manage records</small></span>@PanelIcons.Svg("m-chevron-right")</a>
-                }
-                </div></section>
-            }
-        }
-        else if (Context.Response.StatusCode == 422)
-        {
-            @await Html.PartialAsync("/Views/Panel/Content.cshtml", Model)
-        }
-        else
-        {
-            @(await DotBlaze.Live.Render<DotBlaze.Panel.Live.ResourcePageComponent>(new {
-                PanelId = Model.Options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey, Model.RecordId, Model.Search, Model.Sort, Model.Descending,
-                PageNumber = Model.Page?.Page ?? 1, FilterValues = new Dictionary<string, string>(Model.FilterValues)
-            }))
-            @if (Model.Mode is "edit" or "view")
-            {
-                @foreach (var relation in Model.Resource!.GetRelations())
-                {
-                    @(await DotBlaze.Live.Render<DotBlaze.Panel.Live.RelationManagerComponent>(new {
-                        PanelId = Model.Options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey,
-                        OwnerId = Model.RecordId, Relation = relation.Name
-                    }))
+                    @foreach (var relation in Model.Resource!.GetRelations())
+                    {
+                        @(await DotBlaze.Live.Render<DotBlaze.Panel.Live.RelationManagerComponent>(new {
+                            PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey,
+                            OwnerId = Model.RecordId, Relation = relation.Name
+                        }))
+                    }
                 }
             }
-        }
-        @Model.Options.RenderHook(PanelsRenderHook.ContentEnd)
-        @Model.Options.RenderHook(PanelsRenderHook.FooterStart)
-        <footer class="page-footer">Built with DotBlaze.Panel</footer>
-    </main>
+            @options.RenderHook(PanelsRenderHook.ContentEnd)
+        </main>
+        @options.RenderHook(PanelsRenderHook.FooterStart)
+        <footer class="fi-footer page-footer">Built with DotBlaze.Panel</footer>
+    </div>
 </div>
-@Model.Options.RenderHook(PanelsRenderHook.BodyEnd)
+@* Toasts: Notification.Make()...Send() and the older "panel.status" flash. *@
+<div class="fi-no" aria-label="Notifications" role="region">
+    @foreach (var notification in notifications) { @await Html.PartialAsync("/Views/Panel/Shell/Notification.cshtml", notification) }
+    @if (legacyStatus is { Length: > 0 })
+    {
+        var flash = DotBlaze.Notifications.Notification.Make().Title(legacyStatus);
+        flash = legacyType is "danger" or "warning" or "info" ? flash.Status(legacyType) : flash.Success();
+        @await Html.PartialAsync("/Views/Panel/Shell/Notification.cshtml", flash)
+    }
+</div>
+<div class="fi-no-icon-templates" hidden aria-hidden="true">
+    <span data-icon="success">@PanelIcons.Svg(PanelIconAlias.NotificationsSuccess, "fi-icon-lg")</span><span data-icon="danger">@PanelIcons.Svg(PanelIconAlias.NotificationsDanger, "fi-icon-lg")</span>
+    <span data-icon="warning">@PanelIcons.Svg(PanelIconAlias.NotificationsWarning, "fi-icon-lg")</span><span data-icon="info">@PanelIcons.Svg(PanelIconAlias.NotificationsInfo, "fi-icon-lg")</span>
+    <span data-icon="close">@PanelIcons.Svg(PanelIconAlias.NotificationsCloseButton)</span>
+</div>
+@options.RenderHook(PanelsRenderHook.BodyEnd)
 </body>
 </html>

@@ -7,6 +7,9 @@ public abstract class StatsOverviewWidget : Widget
     /// <summary>The stats after Load(); filled by the panel before rendering.</summary>
     public IReadOnlyList<Stat> Stats { get; private set; } = [];
     public override async Task Load() => Stats = await GetStats();
+    /// <summary>Stat cards per row from the lg breakpoint; null picks 3 or 4 from the number of stats, as Filament does.</summary>
+    public virtual int? Columns => null;
+    public int ResolvedColumns => Columns is int n and > 0 and <= 6 ? n : Stats.Count < 3 ? Math.Max(Stats.Count, 1) : Stats.Count % 3 != 1 ? 3 : 4;
 }
 
 public sealed class Stat
@@ -34,5 +37,18 @@ public sealed class Stat
     public Stat Icon(string icon) { IconName = icon; return this; }
     /// <summary>A small sparkline drawn under the value.</summary>
     public Stat Chart(params double[] values) { ChartValues = values; return this; }
+    /// <summary>Extra HTML attributes for the stat card.</summary>
+    public IReadOnlyDictionary<string, string> ExtraAttributeValues => extraAttributes;
+    readonly Dictionary<string, string> extraAttributes = new(StringComparer.OrdinalIgnoreCase);
+    public Stat ExtraAttributes(IReadOnlyDictionary<string, string> attributes)
+    {
+        foreach (var (name, value) in attributes)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-zA-Z_:][-a-zA-Z0-9_:.]*$") || name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Use safe attribute names (event handlers are not allowed).", nameof(attributes));
+            extraAttributes[name] = value;
+        }
+        return this;
+    }
     public Stat Url(string url, bool openInNewTab = false) { UrlValue = url; OpensUrlInNewTab = openInNewTab; return this; }
 }

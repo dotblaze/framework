@@ -1,0 +1,17 @@
+@model SampleApp.Panel.Widgets.LatestPosts
+<section class="fi-section fi-wi-latest-posts">
+    <header class="fi-section-header">
+        <div class="fi-section-header-text"><h3 class="fi-section-header-heading">{{ Model.Heading }}</h3></div>
+    </header>
+    <div class="fi-section-content">
+        @if (Model.Posts.Count == 0)
+            <p class="muted">No posts yet.</p>
+        @else
+            <ul class="fi-wi-latest-posts-list">
+                @foreach (var post in Model.Posts)
+                    <li><a class="fi-link fi-link-primary" href="/admin/posts/{{ post.Id }}/edit">{{ post.Title }}</a> <span class="muted">{{ post.Excerpt }}</span></li>
+                @endforeach
+            </ul>
+        @endif
+    </div>
+</section>

@@ -15,6 +15,7 @@ public static class PanelIcons
     public static string Resolve(string name)
     {
         if (PanelContext.CurrentOrNull?.Panel?.IconAliases.TryGetValue(name, out var alias) == true) name = alias;
+        else if (PanelIconAlias.Defaults.TryGetValue(name, out var fallback)) name = fallback;
         return name.Length > 2 && name[1] == '-' && name[0] is 'o' or 'm' or 's' or 'c' ? "heroicon-" + name : name;
     }
 

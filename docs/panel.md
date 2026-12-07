@@ -90,10 +90,13 @@ Register another provider with a unique `.Id()` and non-overlapping `.Path()` fo
 
 ### Appearance
 
-The panel ships its own stylesheet in the style of Filament: a sidebar with grouped navigation, breadcrumbs, tables in
-ring-bordered containers with icon row actions, confirmation modals and toast notifications. The primary color is amber
-by default; change it with `.PrimaryColor("#6366f1")` (any hex, `rgb()`, `hsl()`, `oklch()` or named CSS color). Lighter
-and darker shades are derived from it, and you can override the `--fi-primary` CSS variable instead.
+The panel ships its own stylesheet in the style of Filament: a collapsible sidebar with grouped navigation (a drawer on
+phones), a topbar with the notifications bell and the user menu, breadcrumbs, tables in ring-bordered containers with
+icon row actions, confirmation modals and toast notifications. The primary color is amber by default; change it with
+`.PrimaryColor("#6366f1")` or a full set with `.Colors(new { primary = Color.Indigo, gray = Color.Zinc })`. Shades are
+derived from any CSS color, and you can override the `--fi-primary` CSS variable instead. `.DarkMode()` adds a light,
+dark and system theme switcher. Brand logo, favicon, font, content width, icon aliases, CSS hooks and render hooks are
+described in [Panel shell](panel-shell.md#styling).
 
 Page titles use the singular `ModelLabel` ("Create Post", "Edit Post"). It defaults to `Label` without a trailing
 plural "s"; override it for irregular plurals (`public override string ModelLabel => "Category";`).
@@ -328,7 +331,7 @@ Import `DotBlaze.Panel.Contracts`. `Register` configures resources/widgets befor
 
 Subclass `DotBlaze.Widgets.StatsOverviewWidget`, return `Stat.Make(label, value).Description(text)` from `GetStats()`, and register the type with `.Widgets(typeof(YourStats))`. Override `CanView()` when a widget needs its own permission. Scope the widget's queries explicitly.
 
-Use `DotBlaze.Notifications.Notification.Make().Title("Saved").Success().Send()` for flash feedback. This is distinct from the core `DotBlaze.Notification` delivery abstraction. Database/broadcast notification UI is not implemented in Panel.
+Use `DotBlaze.Notifications.Notification.Make().Title("Saved").Success().Send()` for flash feedback. This is distinct from the core `DotBlaze.Notification` delivery abstraction. Chart, account and custom widgets, database (bell) and broadcast notifications are described in [Panel shell](panel-shell.md).
 
 ## Existing applications and sample
 
@@ -354,3 +357,7 @@ python tests/panel-package-smoke.py
 The package smoke test creates a temporary NuGet feed, installs only packed dependencies in a fresh app, runs both generators, compiles the generated classes, checks overwrite/path protection, and exercises authentication, compiled views/assets, Live validation/save, Guid keys, and typed scalar updates. It publishes nothing.
 
 `tests/Browser/panel.e2e.js` exercises real Chromium CRUD, search, sorting, dialog focus/Escape, bulk deletion, mobile forms, upload/repeater persistence, relation creation/attach/detach, CSV imports, CSV/XLSX downloads, and tenant/plugin navigation against a running SampleApp with log mail and synchronous queue drivers.
+
+## More
+
+- [Panel shell](panel-shell.md): widgets, notifications, navigation, user menu, custom pages and styling.

@@ -12,6 +12,8 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     }
     IActionResult Render(PanelView model) => View("/Views/Panel/Index.cshtml", model);
     public async Task<IActionResult> Index() => Render(await runtime.Build(Current().Panel));
+    /// <summary>A custom page (Panel.Pages).</summary>
+    public async Task<IActionResult> Page() { var current = Current(); return Render(await runtime.BuildPage(current.Panel, current.Page)); }
     public IActionResult Unknown() => throw new AuthorizationException();
 
     public async Task<IActionResult> Show(string? record = null, string search = "", string sort = "", string direction = "asc", int page = 1)
