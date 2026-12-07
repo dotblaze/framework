@@ -124,19 +124,21 @@ const shots = process.env.PANEL_SCREENSHOT_DIR;
     await live(() => dialog().getByRole('button', { name: 'Save changes', exact: true }).click());
     await page.getByRole('cell', { name: 'Write the action docs', exact: true }).waitFor();
 
+    const openFilters = async () => { if (!await page.locator('details.fi-ta-filters-dropdown[open]').count()) await page.locator('summary[aria-label="Filter"]').click(); };
     const docs = page.getByRole('row').filter({ hasText: 'Write the action docs' });
     await docs.getByRole('button', { name: 'Actions', exact: true }).click();
     assert.equal(await page.getByRole('menu').getByRole('menuitem', { name: 'Restore' }).count(), 0, 'restore only on trashed records');
     await live(() => page.getByRole('menu').getByRole('menuitem', { name: 'Delete' }).click());
     await live(() => dialog().getByRole('button', { name: 'Confirm', exact: true }).click());
     await page.getByRole('cell', { name: 'Write the action docs', exact: true }).waitFor({ state: 'detached' });
-    await live(() => page.getByLabel('Trashed records').selectOption('only'));
+    await openFilters(); await live(() => page.locator('.fi-ta-filters').getByLabel('Trashed records').selectOption('only'));
+    await page.locator('summary[aria-label="Filter"]').click();
     const trashed = page.getByRole('row').filter({ hasText: 'Write the action docs' });
     await trashed.getByRole('button', { name: 'Actions', exact: true }).click();
     await live(() => page.getByRole('menu').getByRole('menuitem', { name: 'Restore' }).click());
     await live(() => dialog().getByRole('button', { name: 'Confirm', exact: true }).click());
     await page.getByText('No records found', { exact: true }).waitFor();
-    await live(() => page.getByLabel('Trashed records').selectOption(''));
+    await openFilters(); await live(() => page.locator('.fi-ta-filters').getByLabel('Trashed records').selectOption(''));
 
     for (const checkbox of await page.getByRole('checkbox', { name: /^Select record/ }).all()) await checkbox.check();
     await page.getByRole('button', { name: 'Bulk actions' }).click();
