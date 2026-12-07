@@ -10,5 +10,6 @@ public sealed class WorkspacePanelProvider : PanelProvider
         .Id("workspace").Path("workspace").BrandName("Personal workspace")
         .Access(_ => Task.FromResult(Auth.Check()))
         .Tenant<User>(ownershipRelationship: "User")
+        .Widgets(typeof(DotBlaze.Widgets.AccountWidget), typeof(DotBlaze.Widgets.PanelInfoWidget))
         .Plugin(new PublishingPlugin());
 }

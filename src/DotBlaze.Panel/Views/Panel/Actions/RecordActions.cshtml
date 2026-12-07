@@ -1,0 +1,3 @@
+@model RecordActionsView
+@* The actions in a table row (already authorized for the row's record); ActionGroups render as dropdowns. *@
+@PanelActions.RenderAll(new ActionTriggerContext(Model.Page, Url, "row", Model.Row.Record, Model.Row.Id), Model.Row.Actions)

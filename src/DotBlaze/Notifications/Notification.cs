@@ -100,6 +100,14 @@ public static class NotifiableExtensions
         return DatabaseNotification.Where(n => n.NotifiableType == type && n.NotifiableId == id && n.ReadAt == null).AsQueryable()
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now).SetProperty(n => n.UpdatedAt, now));
     }
+
+    /// <summary>Delete every database notification of the notifiable; returns how many were deleted.</summary>
+    /// <remarks>Unordered on purpose: MySQL refuses a DELETE built from the ordered Notifications() query.</remarks>
+    public static Task<int> DeleteNotifications(this INotifiable notifiable)
+    {
+        var (type, id) = Notifiables.Morph(notifiable);
+        return DatabaseNotification.Where(n => n.NotifiableType == type && n.NotifiableId == id).AsQueryable().ExecuteDeleteAsync();
+    }
 }
 
 internal static class Notifiables

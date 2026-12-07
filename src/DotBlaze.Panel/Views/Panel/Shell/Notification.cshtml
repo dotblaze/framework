@@ -1,0 +1,20 @@
+@model DotBlaze.Notifications.Notification
+@* A toast. 70-notifications.js moves it into the .fi-no stack, closes it after data-duration ms and skips ids already shown. *@
+@{ var icon = Model.ResolvedIcon; var color = Model.ResolvedIconColor ?? "gray"; }
+<div class="fi-no-notification notice@(Model.StatusName is null ? "" : " fi-status-" + Model.StatusName)@(Model.ColorName is null ? "" : " fi-colored fi-color-" + Model.ColorName)" role="status" data-fi-notification="@Model.IdValue" data-duration="@(Model.DurationMilliseconds?.ToString() ?? "persistent")">
+    @if (icon is not null) { <span class="fi-no-notification-icon fi-color-@color">@PanelIcons.Svg(icon, "fi-icon-lg")</span> }
+    <div class="fi-no-notification-main">
+        @if (Model.TitleText is not null) { <span class="fi-no-notification-title">@Model.TitleText</span> }
+        @if (Model.BodyText is not null) { <p class="fi-no-notification-body">@Model.BodyText</p> }
+        @if (Model.ActionList.Count > 0)
+        {
+            <div class="fi-no-notification-actions">
+            @foreach (var action in Model.ActionList.Where(a => a.UrlValue is not null))
+            {
+                <a class="@(action.Display == "button" ? "fi-btn fi-btn-sm" : "fi-link") fi-color-@(action.ColorName ?? (action.Display == "button" ? "primary" : "gray"))" href="@action.UrlValue" target="@(action.OpensUrlInNewTab ? "_blank" : null)" rel="@(action.OpensUrlInNewTab ? "noopener" : null)" data-panel-close="@(action.Closes ? "" : null)">@action.LabelText</a>
+            }
+            </div>
+        }
+    </div>
+    <button type="button" class="fi-icon-btn fi-no-notification-close-btn" data-panel-dismiss aria-label="Close notification">@PanelIcons.Svg(PanelIconAlias.NotificationsCloseButton)</button>
+</div>

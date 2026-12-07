@@ -1,0 +1,29 @@
+/* Relation managers */
+.panel-relation h2 { font-size: 1rem; }
+
+@media (max-width: 1024px) {
+    .fi-widgets, .panel-stats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+    .sidebar { position: static; width: auto; box-shadow: 0 1px 0 var(--fi-ring); }
+    .sidebar-header { height: 3.5rem; padding: 0 1rem; box-shadow: none; }
+    .sidebar nav { flex-direction: row; flex-wrap: wrap; gap: 0.25rem; padding: 0 1rem 0.75rem; overflow: visible; }
+    .sidebar nav a { padding: 0.375rem 0.625rem; }
+    .nav-group { flex-direction: row; flex-wrap: wrap; }
+    .nav-group + .nav-group { margin-top: 0; }
+    .nav-label, .sidebar-footer, .account-name { display: none; }
+    .workspace { margin-left: 0; min-height: 0; }
+    .topbar { display: none; }
+    main { padding: 1.5rem 1rem; gap: 1.5rem; }
+    h1 { font-size: 1.5rem; line-height: 2rem; }
+    .panel-grid, .panel-infolist { grid-template-columns: minmax(0, 1fr); }
+    .toolbar, .fi-ta-header, .pagination { padding-left: 1rem; padding-right: 1rem; }
+    .toolbar-end { margin-left: 0; width: 100%; }
+    .fi-search { width: 100%; }
+    .ui-table th:first-child, .ui-table td:first-child { padding-left: 1rem; }
+    .ui-table th:last-child, .ui-table td:last-child { padding-right: 1rem; }
+    .fi-section-content, .card { padding: 1.25rem; }
+    .fi-account-widget { flex-wrap: wrap; }
+}
+.fi-remove-upload { align-self: flex-start; }
+.fi-self-start { align-self: flex-start; }

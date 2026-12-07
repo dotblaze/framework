@@ -48,7 +48,7 @@ public sealed class TransferJob : Job, IShouldQueue
         await runtime.Initialize(request.Panel, request.Tenant);
         var (_, resource, route, page) = await runtime.Resolve(request.Panel, request.Page);
         if (route.Operation != "list") throw new AuthorizationException();
-        var action = resource.ToolbarActions.Concat(page?.GetHeaderActions() ?? []).SingleOrDefault(a => a.Name == request.Action) ?? throw new AuthorizationException();
+        var action = Live.ResourcePageComponent.HeaderActionDefinitions(resource, route.Operation, page).SelectMany(a => a.Flatten()).SingleOrDefault(a => a.Name == request.Action && a.Kind is "import" or "export") ?? throw new AuthorizationException();
         if (action.HasAuthorization && !await action.Authorization(null)) throw new AuthorizationException();
         if (request.Action == "import" && !await resource.CanCreate()) throw new AuthorizationException();
         return resource;
@@ -67,7 +67,7 @@ public sealed class TransferJob : Job, IShouldQueue
             {
                 var resource = await Authorize(request);
                 var (_, _, _, page) = await Facade.Resolve<PanelRuntime>().Resolve(request.Panel, request.Page);
-                var action = resource.ToolbarActions.Concat(page?.GetHeaderActions() ?? []).Single(a => a.Name == request.Action);
+                var action = Live.ResourcePageComponent.HeaderActionDefinitions(resource, "list", page).SelectMany(a => a.Flatten()).Single(a => a.Name == request.Action);
                 TransferResult result;
                 if (action is ImportAction import && request.Csv is { } csv)
                 {

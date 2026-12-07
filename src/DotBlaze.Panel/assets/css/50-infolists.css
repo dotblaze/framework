@@ -1,0 +1,87 @@
+/* Infolist */
+.panel-infolist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin: 0; }
+.panel-infolist.panel-grid { grid-template-columns: repeat(var(--panel-columns, 2), minmax(0, 1fr)); }
+.panel-infolist > div:not(.fi-sc-component) { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.panel-infolist > div > dt { font-size: 0.875rem; font-weight: 500; line-height: 1.5rem; color: var(--fi-gray-950); }
+.panel-infolist > div > dd { margin: 0; font-size: 0.875rem; line-height: 1.5rem; color: var(--fi-gray-600); white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel-infolist dd.panel-badge { align-self: flex-start; }
+
+/* Entries: label above the value (or inline), hint on the right of the label. */
+.fi-in-entry { display: grid; gap: 0.5rem; margin: 0; min-width: 0; }
+.fi-in-entry-label-ctn { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; }
+.fi-in-entry-label { font-size: 0.875rem; font-weight: 500; line-height: 1.5rem; color: var(--gray-950); }
+.fi-in-entry-hint { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--color-600, var(--gray-500)); }
+.fi-in-entry-hint .fi-icon-sm { color: var(--color-500, var(--gray-400)); }
+.fi-in-entry-content { margin: 0; min-width: 0; display: grid; gap: 0.5rem; font-size: 0.875rem; line-height: 1.5rem; color: var(--gray-950); }
+.fi-in-entry-helper-text { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--gray-500); }
+.fi-in-placeholder { font-size: 0.875rem; line-height: 1.5rem; color: var(--gray-400); }
+@media (min-width: 640px) {
+    .fi-in-entry.fi-in-entry-has-inline-label { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; column-gap: 1rem; }
+    .fi-in-entry.fi-in-entry-has-inline-label > .fi-in-entry-content { grid-column: span 2 / span 2; }
+}
+.fi-in-entry.fi-align-center > .fi-in-entry-content { justify-items: center; }
+.fi-in-entry.fi-align-end > .fi-in-entry-content { justify-items: end; }
+
+/* Text entry */
+.fi-in-text { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0; min-width: 0; }
+.fi-in-text.fi-in-text-has-badges { gap: 0.375rem; }
+.fi-in-text-item { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--gray-950); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.fi-in-text-item.fi-color { color: var(--color-600); }
+.fi-in-text-item + .fi-in-text-item { margin-inline-start: 0.25rem; }
+.fi-in-text-item.fi-line-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.fi-in-text-item a, .fi-badge a { color: inherit; }
+.fi-in-text-item a { color: var(--color-600, var(--primary-600)); }
+.fi-in-text-item a:hover { text-decoration: underline; }
+.fi-in-text-icon { display: inline-flex; color: var(--color-500, var(--gray-400)); }
+.fi-in-text-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.25rem; width: 100%; }
+.fi-in-text-list.fi-bulleted { list-style: disc; padding-inline-start: 1.25rem; }
+.fi-in-text-list.fi-bulleted > li::marker { color: var(--gray-400); }
+.fi-in-text-list-more { margin-inline-start: 0.375rem; font-size: 0.875rem; color: var(--gray-500); }
+button.fi-in-text-list-more { border: 0; background: none; padding: 0; color: var(--primary-600); cursor: pointer; }
+.fi-in-text-rich { min-width: 0; }
+
+/* Icon, image, color, code, key-value and repeatable entries */
+.fi-in-icon { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.fi-in-image { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.fi-in-image img { display: block; max-width: 100%; object-fit: cover; border-radius: 0.5rem; }
+.fi-in-image img.fi-circular { border-radius: 9999px; }
+.fi-in-image img.fi-square { border-radius: 0.25rem; }
+.fi-in-image.fi-stacked { gap: 0; }
+.fi-in-image.fi-stacked > * + * { margin-inline-start: -0.5rem; }
+.fi-in-image.fi-stacked img { box-shadow: 0 0 0 2px white; }
+.fi-in-image-remaining { display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--gray-100); color: var(--gray-500); font-size: 0.75rem; font-weight: 500; box-shadow: 0 0 0 2px white; }
+.fi-in-color { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.fi-in-color-item { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.fi-in-color-swatch { display: inline-block; width: 1.5rem; height: 1.5rem; border-radius: 0.375rem; box-shadow: inset 0 0 0 1px rgb(3 7 18 / 0.1); }
+.fi-in-color-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; color: var(--gray-700); }
+.fi-in-code { border-radius: 0.5rem; overflow: hidden; background: var(--gray-950); box-shadow: 0 0 0 1px var(--fi-ring); min-width: 0; }
+.fi-in-code-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.25rem 0.5rem 0.25rem 0.875rem; border-bottom: 1px solid rgb(255 255 255 / 0.1); }
+.fi-in-code-language { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--gray-400); }
+.fi-in-code .fi-copy-btn { color: var(--gray-400); }
+.fi-in-code .fi-copy-btn:hover { background: rgb(255 255 255 / 0.1); color: white; }
+.fi-in-code pre { margin: 0; padding: 0.875rem; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; line-height: 1.375rem; color: var(--gray-100); white-space: pre; }
+.fi-in-key-value { width: 100%; border-collapse: separate; border-spacing: 0; border-radius: 0.5rem; overflow: hidden; box-shadow: 0 0 0 1px var(--gray-200); font-size: 0.875rem; }
+.fi-in-key-value th { padding: 0.5rem 0.75rem; text-align: start; font-weight: 500; color: var(--gray-950); background: var(--gray-50); }
+.fi-in-key-value td { padding: 0.5rem 0.75rem; border-top: 1px solid var(--gray-200); color: var(--gray-950); overflow-wrap: anywhere; }
+.fi-in-key-value td + td, .fi-in-key-value th + th { border-inline-start: 1px solid var(--gray-200); }
+.fi-in-repeatable { display: grid; grid-template-columns: repeat(var(--panel-columns, 1), minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.fi-in-repeatable.fi-contained > .fi-in-repeatable-item { padding: 1rem; border-radius: 0.75rem; background: white; box-shadow: 0 0 0 1px var(--gray-200); }
+.fi-in-repeatable-item > .panel-grid { gap: 1rem; }
+.fi-in-repeatable-table-ctn { overflow-x: auto; border-radius: 0.75rem; box-shadow: 0 0 0 1px var(--gray-200); }
+.fi-in-repeatable-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.fi-in-repeatable-table th { padding: 0.5rem 0.75rem; text-align: start; font-weight: 500; color: var(--gray-950); background: var(--gray-50); }
+.fi-in-repeatable-table td { padding: 0.5rem 0.75rem; border-top: 1px solid var(--gray-200); vertical-align: top; }
+.fi-in-repeatable-table .fi-in-entry-label-ctn { display: none; }
+@media (max-width: 760px) { .fi-in-repeatable { grid-template-columns: minmax(0, 1fr); } }
+
+/* Dark mode */
+:where(.dark) .fi-in-entry-label, :where(.dark) .fi-in-entry-content, :where(.dark) .fi-in-text-item, :where(.dark) .fi-in-key-value th,
+:where(.dark) .fi-in-key-value td, :where(.dark) .fi-in-repeatable-table th, :where(.dark) .panel-infolist > div > dt { color: white; }
+:where(.dark) .fi-in-text-item.fi-color { color: var(--color-400); }
+:where(.dark) .fi-in-entry-helper-text, :where(.dark) .fi-in-placeholder { color: var(--gray-400); }
+:where(.dark) .fi-in-key-value, :where(.dark) .fi-in-repeatable-table-ctn, :where(.dark) .fi-in-repeatable.fi-contained > .fi-in-repeatable-item { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
+:where(.dark) .fi-in-key-value th, :where(.dark) .fi-in-repeatable-table th { background: rgb(255 255 255 / 0.05); }
+:where(.dark) .fi-in-key-value td, :where(.dark) .fi-in-repeatable-table td, :where(.dark) .fi-in-key-value td + td { border-color: rgb(255 255 255 / 0.1); }
+:where(.dark) .fi-in-repeatable.fi-contained > .fi-in-repeatable-item { background: rgb(255 255 255 / 0.03); }
+:where(.dark) .fi-in-color-value { color: var(--gray-300); }
+:where(.dark) .fi-in-image.fi-stacked img, :where(.dark) .fi-in-image-remaining { box-shadow: 0 0 0 2px var(--gray-900); }

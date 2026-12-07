@@ -18,13 +18,23 @@
         </section>
         <section data-ui-preview="button" class="rounded-xl border border-gray-200 bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Button</h3>
-            <div class="flex flex-wrap gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <x-ui.button>Save changes</x-ui.button>
                 <x-ui.button variant="secondary">Cancel</x-ui.button>
                 <x-ui.button variant="filled">Filled</x-ui.button>
                 <x-ui.button variant="ghost">Ghost</x-ui.button>
                 <x-ui.button variant="danger">Delete</x-ui.button>
+                <x-ui.button variant="link">Link</x-ui.button>
                 <x-ui.button disabled>Disabled</x-ui.button>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+                <x-ui.button color="success">Approve</x-ui.button>
+                <x-ui.button color="info">Preview</x-ui.button>
+                <x-ui.button color="warning">Archive</x-ui.button>
+                <x-ui.button variant="secondary" color="danger">Revoke</x-ui.button>
+                <x-ui.button variant="filled" color="primary">Duplicate</x-ui.button>
+                <x-ui.button size="sm" variant="secondary">Small</x-ui.button>
+                <x-ui.button size="xs" variant="secondary">Extra small</x-ui.button>
             </div>
         </section>
         <section data-ui-preview="field" class="rounded-xl border border-gray-200 bg-white p-8">
@@ -136,7 +146,7 @@
         </section>
         <section data-ui-preview="badge" class="rounded-xl bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Badge</h3>
-            <div class="flex gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge></div>
+            <div class="flex flex-wrap gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge><x-ui.badge variant="info">Scheduled</x-ui.badge><x-ui.badge color="primary">Featured</x-ui.badge></div>
         </section>
         <section data-ui-preview="breadcrumbs" class="rounded-xl bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Breadcrumbs</h3>
@@ -144,7 +154,7 @@
         </section>
         <section data-ui-preview="callout" class="rounded-xl bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Callout</h3>
-            <x-ui.callout heading="Your changes are saved">Continue editing or return to your dashboard.</x-ui.callout>
+            <div class="grid gap-4"><x-ui.callout heading="Your changes are saved">Continue editing or return to your dashboard.</x-ui.callout><x-ui.callout heading="Trial ends in 3 days" color="warning">Add a payment method to keep your workspace.</x-ui.callout></div>
         </section>
         <section data-ui-preview="card" class="rounded-xl bg-white p-8">
             <h3 class="mb-6 text-lg font-semibold">Card</h3>
@@ -227,7 +237,7 @@
 <x-ui.flag country="ID" label="Indonesia" /> <x-ui.flag country="JP" label="Japan" />
 </section>
 <section data-ui-preview="icon" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Icon</h3>
-<div class="flex gap-5"><x-ui.icon name="check" label="Complete" /><x-ui.icon name="search" label="Search" /><x-ui.icon name="plus" label="Add" /><x-ui.icon name="menu" label="Menu" /></div>
+<div class="flex gap-5"><x-ui.icon name="check" label="Complete" /><x-ui.icon name="search" label="Search" /><x-ui.icon name="plus" label="Add" /><x-ui.icon name="menu" label="Menu" /><x-ui.icon name="check" label="Approved" color="success" /><x-ui.icon name="close" label="Rejected" color="danger" /></div>
 </section>
 <section data-ui-preview="item" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Item</h3>
 <x-ui.item><span>Project proposal</span><small>Updated today</small></x-ui.item>
@@ -239,7 +249,7 @@
 <x-ui.profile name="Alex Morgan" description="Product designer"><span class="ui-avatar" aria-hidden="true">AM</span></x-ui.profile>
 </section>
 <section data-ui-preview="table" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Table</h3>
-<x-ui.table label="Projects"><caption>Current projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Status</th></tr></thead><tbody><tr><th scope="row">Website</th><td>In progress</td></tr><tr><th scope="row">Mobile app</th><td>Planned</td></tr></tbody></x-ui.table>
+<x-ui.card class="ui-card-table"><x-ui.table label="Projects"><caption>Current projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Status</th></tr></thead><tbody><tr><th scope="row">Website</th><td>In progress</td></tr><tr><th scope="row">Mobile app</th><td>Planned</td></tr></tbody></x-ui.table></x-ui.card>
 </section>
 <section data-ui-preview="timeline" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Timeline</h3>
 <x-ui.timeline aria-label="Order history"><li><time datetime="2026-01-10">Jan 10</time><strong>Order received</strong><p>Your order is being prepared.</p></li><li><time datetime="2026-01-11">Jan 11</time><strong>Dispatched</strong><p>On its way.</p></li></x-ui.timeline>
@@ -263,7 +273,7 @@
 <x-ui.tabs><div role="tablist" aria-label="Project details"><button type="button" role="tab" id="catalog-tab-overview" aria-controls="catalog-panel-overview" aria-selected="true">Overview</button><button type="button" role="tab" id="catalog-tab-settings" aria-controls="catalog-panel-settings" aria-selected="false">Settings</button></div><section role="tabpanel" id="catalog-panel-overview" aria-labelledby="catalog-tab-overview">Project overview</section><section role="tabpanel" id="catalog-panel-settings" aria-labelledby="catalog-tab-settings" hidden>Project settings</section></x-ui.tabs>
 </section>
 <section data-ui-preview="toast" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Toast</h3>
-<button type="button" class="ui-button ui-button-secondary" data-ui-toast-show="catalog-toast">Save changes</button><x-ui.toast id="catalog-toast">Changes saved.</x-ui.toast>
+<button type="button" class="ui-button ui-button-secondary" data-ui-toast-show="catalog-toast">Save changes</button><x-ui.toast id="catalog-toast" color="success">Changes saved.</x-ui.toast>
 </section>
 <section data-ui-preview="command" class="rounded-xl p-8"><h3 class="mb-6 text-lg font-semibold">Command</h3>
 <x-ui.command label="Find an action"><button type="button" data-ui-command-item>New project</button><button type="button" data-ui-command-item>Open settings</button><a href="#components" data-ui-command-item>Browse components</a></x-ui.command>

@@ -1,0 +1,37 @@
+@model DotBlaze.Widgets.StatsOverviewWidget
+<div class="fi-wi-stats-overview panel-stats-ctn">
+    @if (Model.Heading is not null || Model.Description is not null)
+    {
+        <div class="fi-wi-stats-overview-header">
+            @if (Model.Heading is not null) { <h3 class="fi-wi-stats-overview-header-heading">@Model.Heading</h3> }
+            @if (Model.Description is not null) { <p class="fi-wi-stats-overview-header-description">@Model.Description</p> }
+        </div>
+    }
+    <div class="fi-wi-stats-overview-stats-ctn panel-stats fi-stats-cols-@Model.ResolvedColumns">
+    @foreach (var stat in Model.Stats)
+    {
+        var color = stat.ColorName ?? "gray";
+        @* The opening tag is built in C# because it carries the stat's extra attributes. *@
+        @(new Microsoft.AspNetCore.Html.HtmlContentBuilder().AppendHtml("<section class=\"card fi-stat fi-wi-stats-overview-stat fi-color-").Append(color).AppendHtml(stat.ChartValues.Count > 1 ? " fi-has-chart\"" : "\"").AppendHtml(PanelViews.Attributes(stat.ExtraAttributeValues)).AppendHtml(">"))
+            <div class="fi-wi-stats-overview-stat-content">
+                <p class="fi-stat-label fi-wi-stats-overview-stat-label-ctn">@PanelIcons.Optional(stat.IconName, "fi-icon fi-wi-stats-overview-stat-icon")<span class="fi-wi-stats-overview-stat-label">@stat.Label</span></p>
+                <strong class="stat-value fi-wi-stats-overview-stat-value">@if (stat.UrlValue is not null) { <a href="@stat.UrlValue" target="@(stat.OpensUrlInNewTab ? "_blank" : null)">@stat.Value</a> } else { @stat.Value }</strong>
+                @if (stat.DescriptionText is not null)
+                {
+                    <p class="fi-stat-description fi-wi-stats-overview-stat-description">@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "before") { @PanelIcons.Svg(stat.DescriptionIconName, "fi-icon") }<span>@stat.DescriptionText</span>@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "after") { @PanelIcons.Svg(stat.DescriptionIconName, "fi-icon") }</p>
+                }
+            </div>
+            @if (stat.ChartValues.Count > 1)
+            {
+                var min = stat.ChartValues.Min(); var range = Math.Max(stat.ChartValues.Max() - min, 1e-9);
+                var coords = stat.ChartValues.Select((v, i) => FormattableString.Invariant($"{i * 100.0 / (stat.ChartValues.Count - 1):0.##},{22 - (v - min) / range * 20:0.##}")).ToArray();
+                var line = string.Join(" ", coords);
+                <svg class="fi-stat-chart fi-wi-stats-overview-stat-chart" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                    <polygon class="fi-stat-chart-area" points="@("0,24 " + line + " 100,24")" />
+                    <polyline class="fi-stat-chart-line" points="@line" fill="none" vector-effect="non-scaling-stroke" />
+                </svg>
+            }
+        @Html.Raw("</section>")
+    }
+    </div>
+</div>

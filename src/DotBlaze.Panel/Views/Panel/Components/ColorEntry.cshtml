@@ -1,0 +1,19 @@
+@model ComponentView
+@* Color entry: a swatch of a CSS color, optionally copyable. *@
+@{
+    var entry = (DotBlaze.Infolists.Components.ColorEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var colors = DotBlaze.Infolists.Components.Entry.Items(state).Select(DotBlaze.Infolists.Components.ColorEntry.SafeColor).Where(c => c is not null).Cast<string>().ToList();
+}
+@SchemaViews.EntryStart(Model, "color")
+@if (colors.Count == 0) { @SchemaViews.Placeholder(entry) }
+else
+{
+    <div class="fi-in-color">
+        @foreach (var color in colors)
+        {
+            <span class="fi-in-color-item"><span class="fi-in-color-swatch" style="background-color:@color" role="img" aria-label="@color" title="@color"></span>@if (entry.IsCopyable) { <span class="fi-in-color-value">@color</span>@SchemaViews.CopyButton(color, entry.CopyMessageText) }</span>
+        }
+    </div>
+}
+@SchemaViews.EntryEnd(Model)

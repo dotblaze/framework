@@ -1,0 +1,26 @@
+@model FilterView
+@* A select filter: a select, or with Multiple() a (searchable) checkbox list. *@
+@{ var filter = (DotBlaze.Tables.Filters.SelectFilter)Model.Filter; var id = "filter-" + filter.Name; var values = filter.Values(Model.State); }
+<div class="fi-ta-filter fi-fo-field">
+@if (filter.IsMultiple)
+{
+    <fieldset class="fi-ta-filter-options" data-fi-ta-options>
+        <legend class="fi-fo-field-label">@filter.LabelText</legend>
+        @if (filter.IsSearchable) { <div class="fi-search fi-ta-filter-search">@PanelIcons.Svg("m-magnifying-glass")<input class="ui-control" type="text" placeholder="Search" aria-label="Search @filter.LabelText options" data-fi-ta-options-search /></div> }
+        <div class="fi-ta-filter-option-list">
+        @foreach (var option in filter.Choices)
+        {
+            <label class="fi-fo-checkbox" data-fi-ta-option="@option.Value.ToLowerInvariant()"><input type="checkbox" name="filter.@filter.Name" value="@option.Key" checked="@values.Contains(option.Key)" live:model="@(Model.Live ? "FilterLists." + filter.Name : null)" /> <span>@option.Value</span></label>
+        }
+        </div>
+    </fieldset>
+}
+else
+{
+    <label class="fi-fo-field-label" for="@id">@filter.LabelText</label>
+    <select class="ui-control" id="@id" name="filter.@filter.Name" live:model="@(Model.Live ? "FilterValues." + filter.Name : null)" data-fi-ta-searchable="@(filter.IsSearchable ? "true" : null)">
+        <option value="">@filter.PlaceholderText</option>
+        @foreach (var option in filter.Choices) { <option value="@option.Key" selected="@(values.Contains(option.Key))">@option.Value</option> }
+    </select>
+}
+</div>

@@ -1,0 +1,41 @@
+/* Toasts: .fi-no (stack, top right) > .fi-no-notification (.fi-status-{success|danger|warning|info}). */
+.fi-no { position: fixed; top: 1rem; right: 1rem; z-index: 50; display: flex; flex-direction: column; gap: 0.75rem; width: min(24rem, calc(100% - 2rem)); pointer-events: none; }
+.fi-no:empty { display: none; }
+.fi-no-notification { pointer-events: auto; display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border-radius: 0.75rem; background: var(--fi-surface); color: var(--fi-text);
+    font-size: 0.875rem; line-height: 1.25rem; box-shadow: var(--fi-shadow-lg), 0 0 0 1px var(--fi-ring); animation: fi-notice-in 200ms ease-out; transition: opacity 200ms, transform 200ms; }
+.fi-no-notification.fi-leaving { opacity: 0; transform: translateX(1rem); }
+.fi-no-notification.fi-colored { background: color-mix(in srgb, var(--color-50) 100%, var(--fi-surface)); box-shadow: var(--fi-shadow-lg), 0 0 0 1px color-mix(in srgb, var(--color-600) 20%, transparent); }
+:where(.dark) .fi-no-notification.fi-colored { background: color-mix(in srgb, var(--color-400) 10%, var(--gray-900)); }
+.fi-no-notification-icon { display: flex; color: var(--color-400, var(--gray-400)); }
+.fi-no-notification-main { flex: 1; min-width: 0; display: grid; gap: 0.25rem; overflow-wrap: anywhere; }
+.fi-no-notification-title { font-weight: 500; color: var(--fi-text); }
+.fi-no-notification-date { font-size: 0.75rem; color: var(--fi-text-muted); }
+.fi-no-notification-body { color: var(--fi-text-muted); }
+.fi-no-notification-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
+.fi-no-notification-actions:empty { display: none; }
+.fi-no-notification-close-btn { width: 1.5rem; height: 1.5rem; margin: -0.125rem -0.25rem 0 0; }
+.notice[hidden], .fi-no-notification[hidden] { display: none; }
+@keyframes fi-notice-in { from { opacity: 0; transform: translateX(1rem); } }
+.fi-transfers { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+/* Database notifications: the slide-over (.fi-modal.fi-modal-slide-over) */
+.fi-modal-slide-over { position: fixed; inset: 0; z-index: 45; }
+.fi-modal-close-overlay { position: absolute; inset: 0; background: rgb(3 7 18 / 0.5); animation: fi-fade-in 150ms ease-out; }
+:where(.dark) .fi-modal-close-overlay { background: rgb(3 7 18 / 0.75); }
+.fi-modal-slide-over .fi-modal-window { position: absolute; inset: 0 0 0 auto; width: min(28rem, 100%); display: flex; flex-direction: column; overflow-y: auto; background: var(--fi-surface); box-shadow: var(--fi-shadow-lg), 0 0 0 1px var(--fi-ring); animation: fi-slide-in 200ms ease-out; }
+@keyframes fi-slide-in { from { transform: translateX(100%); } }
+@keyframes fi-fade-in { from { opacity: 0; } }
+.fi-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1.5rem 1.5rem 1rem; }
+.fi-modal-heading { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; font-weight: 600; }
+.fi-no-database-actions { display: flex; gap: 1rem; padding: 0 1.5rem 1rem; }
+.fi-no-database-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fi-divider); }
+.fi-no-database-item { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--fi-divider); font-size: 0.875rem; }
+.fi-no-database-item.fi-unread { background: var(--gray-50); }
+.fi-no-database-item.fi-unread::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.125rem; background: var(--primary-600); }
+:where(.dark) .fi-no-database-item.fi-unread { background: rgb(255 255 255 / 0.03); }
+.fi-no-database-empty { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 3rem 1.5rem; text-align: center; }
+.fi-no-database-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 9999px; background: var(--gray-100); color: var(--gray-500); margin-bottom: 0.5rem; }
+:where(.dark) .fi-no-database-empty-icon { background: rgb(255 255 255 / 0.05); color: var(--gray-400); }
+.fi-no-database-empty-heading { font-size: 1rem; font-weight: 600; }
+.fi-no-database-empty-description { font-size: 0.875rem; color: var(--fi-text-muted); }
+.fi-topbar-database-notifications { display: flex; }

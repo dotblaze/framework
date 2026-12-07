@@ -9,21 +9,27 @@ namespace DotBlaze.Panel;
 using Schema = global::DotBlaze.Schemas.Schema;
 
 public enum FieldKind { Text, Textarea, Select }
-public sealed record ResourceRow(string Id, IReadOnlyList<string> Cells, IReadOnlyList<PanelAction> Actions);
+public sealed record ResourceRow(string Id, IReadOnlyList<string> Cells, IReadOnlyList<PanelAction> Actions)
+{
+    /// <summary>The model instance for the row, used by column views.</summary>
+    public object? Record { get; init; }
+}
 public sealed record ResourcePage(IReadOnlyList<ResourceRow> Rows, int Total, int Page, int LastPage);
 public sealed record ResourceForm(string? Id, IReadOnlyDictionary<string, string> Values, IReadOnlyDictionary<string, string> Errors);
 public sealed record ResourceEntry(string Label, string Value, bool Badge);
 
-public abstract class Resource
+public abstract partial class Resource
 {
     public abstract string Slug { get; }
     public abstract string Label { get; }
+    /// <summary>The singular name of one record, used in page titles such as "Edit Post". Defaults to Label without a plural "s".</summary>
+    public virtual string ModelLabel => Label.Length > 3 && Label.EndsWith('s') && !Label.EndsWith("ss") ? Label[..^1] : Label;
     public virtual string? NavigationGroup => null;
     public virtual int NavigationSort => 0;
     public abstract Schema FormSchema { get; }
     public abstract IReadOnlyList<Field> Fields { get; }
-    public abstract IReadOnlyList<TextColumn> Columns { get; }
-    public abstract IReadOnlyList<SelectFilter> Filters { get; }
+    public abstract IReadOnlyList<Column> Columns { get; }
+    public abstract IReadOnlyList<BaseFilter> Filters { get; }
     public abstract IReadOnlyList<PanelAction> ToolbarActions { get; }
     public virtual Task<bool> CanView() => Task.FromResult(false);
     public virtual Task<bool> CanCreate() => Task.FromResult(false);
@@ -38,6 +44,10 @@ public abstract class Resource
     internal abstract Task Delete(string id);
     internal abstract Task DeleteSelected(IReadOnlyList<string> ids);
     internal abstract Task<IReadOnlyList<ResourceEntry>> ViewRecord(string id);
+    /// <summary>The record shown on a view page, after authorization.</summary>
+    internal abstract Task<object> ViewedRecord(string id);
+    /// <summary>The infolist schema of the view page.</summary>
+    public abstract Schema InfolistSchema { get; }
     internal abstract Task<PanelAction> ResolveAction(string name, string id);
     internal abstract Task ExecuteAction(string name, string id, IReadOnlyDictionary<string, string> data);
     internal abstract IReadOnlyList<Actions.Imports.ImportColumn> ImportColumns(Actions.ImportAction action);

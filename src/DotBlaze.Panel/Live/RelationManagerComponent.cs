@@ -3,7 +3,7 @@ using DotBlaze.Panel.Resources.RelationManagers;
 namespace DotBlaze.Panel.Live;
 
 [LiveName("panel::relation-manager")]
-public sealed class RelationManagerComponent(PanelRuntime runtime) : PanelFormComponent
+public sealed partial class RelationManagerComponent(PanelRuntime runtime) : PanelFormComponent
 {
     [Locked] public string PanelId { get; set; } = "";
     [Locked] public string PageKey { get; set; } = "";

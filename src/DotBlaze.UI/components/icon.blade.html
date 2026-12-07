@@ -8,7 +8,9 @@
         _ => throw new InvalidOperationException("Icons: check, close, plus, search, chevron-down, menu.")
     };
     var label = Model.Attributes.Get("label");
+    var colorName = Model.Attributes.Get("color");
+    var color = colorName is "primary" or "gray" or "danger" or "success" or "warning" or "info" ? " ui-color-" + colorName : "";
 @endcsharp
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"
      role="{{ label is null ? null : "img" }}" aria-label="{{ label }}" aria-hidden="{{ label is null ? "true" : null }}"
-     attributes="{{ Model.Attributes.Except("name", "label", "role", "aria-label", "aria-hidden").Merge(new { @class = "ui-icon" }) }}"><path d="{{ path }}" /></svg>
+     attributes="{{ Model.Attributes.Except("name", "label", "role", "aria-label", "aria-hidden", "color").Merge(new { @class = "ui-icon" + color }) }}"><path d="{{ path }}" /></svg>

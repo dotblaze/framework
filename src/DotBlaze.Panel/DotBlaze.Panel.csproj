@@ -10,12 +10,13 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <ProjectReference Include="../DotBlaze.UI/DotBlaze.UI.csproj" />
+    <ProjectReference Include="../DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <ProjectReference Include="../DotBlaze.Forms/DotBlaze.Forms.csproj" />
     <ProjectReference Include="../DotBlaze.Tables/DotBlaze.Tables.csproj" />
     <ProjectReference Include="../DotBlaze.Infolists/DotBlaze.Infolists.csproj" />
     <ProjectReference Include="../DotBlaze.Widgets/DotBlaze.Widgets.csproj" />
     <ProjectReference Include="../DotBlaze.Notifications/DotBlaze.Notifications.csproj" />
-    <EmbeddedResource Include="assets/panel.css" />
-    <EmbeddedResource Include="assets/panel.js" />
+    <EmbeddedResource Include="assets/css/*.css" LogicalName="DotBlaze.Panel.assets.css.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/js/*.js" LogicalName="DotBlaze.Panel.assets.js.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

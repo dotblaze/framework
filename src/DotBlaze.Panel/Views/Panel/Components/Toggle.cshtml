@@ -1,0 +1,25 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* An on/off switch. Inside repeater and builder items the switch writes "true"/"false" into a hidden state input. *@
+@{ var field = (Toggle)Model.Component; var item = PanelFields.InItem(Model);
+   var style = $"--fi-toggle-on:var(--{field.OnColorName}-600);--fi-toggle-off:{(field.OffColorName == "gray" ? "var(--gray-200)" : $"var(--{field.OffColorName}-600)")}";
+   var input = PanelFields.Control(Model, "input", bind: !item).Attr("type", "checkbox").Attr("value", "true").Attr("role", "switch").Class("fi-toggle-input")
+       .Attr("checked", Model.Value is "true" or "1" or "on").Attr("data-fi-bool", item ? Model.Id + "-state" : null);
+   var toggle = new HtmlTag("span").Class("fi-toggle").Attr("style", style).Attr("aria-hidden", "true")
+       .Html(new HtmlTag("span").Class("fi-toggle-thumb").Html(PanelIcons.Optional(field.OnIconName, "fi-icon-sm fi-toggle-on-icon")).Html(PanelIcons.Optional(field.OffIconName, "fi-icon-sm fi-toggle-off-icon"))); }
+@if (!field.IsInline)
+{
+    @PanelFields.FieldStart(Model)
+    @if (item) { @PanelFields.State(Model) }
+    <span class="fi-fo-toggle">@input@toggle</span>
+    @PanelFields.FieldEnd(Model)
+}
+else
+{
+    <div class="fi-fo-field ui-field fi-fo-checkbox-field@(Model.Error is null ? "" : " fi-invalid")" data-field="@field.Name">
+        @if (item) { @PanelFields.State(Model) }
+        <label class="fi-fo-checkbox fi-fo-toggle" for="@Model.Id">@input@toggle<span class="fi-fo-field-label@(field.IsLabelHidden ? " sr-only" : "")"><span>@field.LabelText</span>@if (field.IsRequired) { <sup class="fi-fo-field-label-required-mark" aria-hidden="true">*</sup> }</span></label>
+        @if (Model.Error is not null) { <p id="@(Model.Id)-error" class="fi-fo-field-error ui-error" role="alert">@Model.Error</p> }
+        @if (field.HelperTextValue is not null) { <p id="@(Model.Id)-helper" class="fi-fo-field-hint fi-fo-field-helper-text">@field.HelperTextValue</p> }
+    </div>
+}

@@ -1,0 +1,68 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* Repeater and Builder: items as cards with a header (label, reorder, clone, delete, collapse) and the item schema.
+   A builder adds an "Add to …" menu of its blocks. Item state lives in RepeaterData and changes through ModifyRepeater. *@
+@{ var items = (IItemsField)Model.Component; var field = Model.Field(); var builder = Model.Component as Builder;
+   var statePath = Model.Schema.StatePath;
+   List<Dictionary<string, string>> rows;
+   try { rows = items.ReadRows(Model.Value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { rows = []; }
+   var repeaterPath = statePath?.StartsWith("RepeaterData.") == true ? statePath[13..].Replace(".", "__") + "__" + field.Name : field.Name;
+   var live = statePath is not null;
+   var editable = live && !field.IsDisabled;
+   string Modify(string operation, int index = 0, int position = 0, string? block = null) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(repeaterPath) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + (block is null ? "" : "," + System.Text.Json.JsonSerializer.Serialize(block)) + ")"; }
+@PanelFields.FieldStart(Model, labelFor: false)
+<div class="panel-repeater fi-fo-repeater@(builder is null ? "" : " fi-fo-builder")" role="group" aria-labelledby="@(Model.Id)-label">
+    @if (!live) { @PanelFields.State(Model) }
+    @if (rows.Count > 0)
+    {
+        <ul class="fi-fo-repeater-items@(items.GridColumns > 1 ? " fi-grid" : "")" style="@(items.GridColumns > 1 ? "--fi-columns:" + items.GridColumns : null)">
+        @for (var i = 0; i < rows.Count; i++)
+        {
+            var label = items.ItemLabel(rows[i], i);
+            var block = builder?.FindBlock(rows[i].GetValueOrDefault(Builder.TypeKey));
+            var columns = block?.ColumnCount ?? items.ItemColumns;
+            <li class="fi-repeater-item fi-fo-repeater-item@(items.IsCollapsed ? " fi-collapsed" : "")" live:key="@(repeaterPath + "-" + i)" live:ignore.self aria-label="@label">
+                <div class="fi-repeater-item-header fi-fo-repeater-item-header">
+                    @if (items.IsCollapsible) { <button type="button" class="fi-icon-btn fi-fo-repeater-collapse" data-fi-item-collapse aria-label="Collapse item" title="Collapse">@PanelIcons.Svg("m-chevron-down", "fi-icon-sm")</button> }
+                    @if (block?.IconName is { } icon && builder!.HasBlockIcons) { @PanelIcons.Svg(icon, "fi-icon-sm fi-fo-builder-block-icon") }
+                    <h3 class="fi-fo-repeater-item-header-label">@label</h3>
+                    @if (editable)
+                    {
+                        <div class="fi-fo-repeater-item-actions">
+                        @if (items.IsReorderable && i > 0) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i - 1)" aria-label="Move item @(i + 1) up" title="Move up">@PanelIcons.Svg("m-arrow-up", "fi-icon-sm")</button> }
+                        @if (items.IsReorderable && i + 1 < rows.Count) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i + 1)" aria-label="Move down" title="Move down">@PanelIcons.Svg("m-arrow-down", "fi-icon-sm")</button> }
+                        @if (items.IsCloneable && rows.Count < items.MaximumItems) { <button type="button" class="fi-icon-btn" live:click="@Modify("clone", i)" aria-label="Clone item" title="Clone item">@PanelIcons.Svg("m-document-duplicate", "fi-icon-sm")</button> }
+                        @if (items.IsDeletable && rows.Count > items.MinimumItems) { <button type="button" class="fi-icon-btn fi-danger" live:click="@Modify("delete", i)" aria-label="Remove item" title="Remove item">@PanelIcons.Svg("m-trash", "fi-icon-sm")</button> }
+                        </div>
+                    }
+                </div>
+                <div class="fi-repeater-item-content fi-fo-repeater-item-content">
+                    <div class="panel-grid" style="--panel-columns:@columns">
+                        @await PanelViews.Schema(Html, new SchemaView(items.SchemaFor(rows[i]), rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i) { Columns = columns, Record = Model.Schema.Record, Operation = Model.Schema.Operation })
+                    </div>
+                </div>
+            </li>
+        }
+        </ul>
+    }
+    @if (editable && items.IsAddable && rows.Count < items.MaximumItems)
+    {
+        @if (builder is null)
+        {
+            <button type="button" class="fi-btn fi-repeater-add fi-fo-repeater-add" live:click="@Modify("add")">@PanelIcons.Svg("m-plus", "fi-icon-sm") @items.AddActionLabelText</button>
+        }
+        else
+        {
+            <details class="fi-dropdown fi-fo-builder-add">
+                <summary class="fi-btn fi-fo-repeater-add">@PanelIcons.Svg("m-plus", "fi-icon-sm") @items.AddActionLabelText</summary>
+                <div class="fi-dropdown-panel" role="menu">
+                    @foreach (var definition in builder.BlockDefinitions)
+                    {
+                        <button type="button" role="menuitem" class="fi-dropdown-list-item" live:click="@Modify("add", 0, 0, definition.Name)">@PanelIcons.Optional(definition.IconName, "fi-icon-sm")<span>@definition.LabelText</span></button>
+                    }
+                </div>
+            </details>
+        }
+    }
+</div>
+@PanelFields.FieldEnd(Model)

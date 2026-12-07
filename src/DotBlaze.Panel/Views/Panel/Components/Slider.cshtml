@@ -1,0 +1,29 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* A range slider; Dual() renders two handles that write [from, to] into the hidden state input. *@
+@{ var field = (Slider)Model.Component;
+   IReadOnlyList<decimal> values;
+   try { values = field.Values(Model.Value); } catch (Exception e) when (e is FormatException or OverflowException or System.Text.Json.JsonException) { values = []; }
+   var min = field.Minimum!.Value; var max = field.Maximum!.Value;
+   HtmlTag Range(int handle, decimal value, bool bind) => (bind ? PanelFields.Control(Model, "input") : PanelFields.Control(Model, "input", bind: false).Attr("id", Model.Id + (handle == 0 ? "" : "-to")).Attr("data-fi-handle", handle))
+       .Attr("type", "range").Class("fi-fo-slider-input").Attr("min", min).Attr("max", max).Attr("step", field.StepValue).Attr("value", value)
+       .Attr("aria-label", field.IsDual ? (handle == 0 ? "Minimum " : "Maximum ") + field.LabelText : null).Attr("required", null);
+   var from = values.Count > 0 ? values[0] : min; var to = values.Count > 1 ? values[1] : max; }
+@PanelFields.FieldStart(Model)
+<div class="fi-fo-slider@(field.IsDual ? " fi-dual" : "")" data-fi-field="slider" data-min="@PanelFields.Number(min)" data-max="@PanelFields.Number(max)">
+    @if (field.IsDual)
+    {
+        @PanelFields.State(Model)
+        <div class="fi-fo-slider-track">@Range(0, from, false)@Range(1, to, false)</div>
+    }
+    else
+    {
+        <div class="fi-fo-slider-track">@Range(0, from, true)</div>
+    }
+    @if (field.HasTooltips)
+    {
+        <div class="fi-fo-slider-values" live:ignore><output class="fi-fo-slider-tooltip" data-fi-output="0">@PanelFields.Number(from)</output>@if (field.IsDual) { <span aria-hidden="true">–</span><output class="fi-fo-slider-tooltip" data-fi-output="1">@PanelFields.Number(to)</output> }</div>
+    }
+    @if (field.HasPips) { <div class="fi-fo-slider-pips" aria-hidden="true"><span>@PanelFields.Number(min)</span><span>@PanelFields.Number((min + max) / 2)</span><span>@PanelFields.Number(max)</span></div> }
+</div>
+@PanelFields.FieldEnd(Model)

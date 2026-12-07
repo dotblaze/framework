@@ -1,0 +1,8 @@
+@model CellView
+@* The default cell: the formatted state, linked when the column has a URL. *@
+@{ var text = Model.Display; var url = Model.Column.UrlResolver?.Invoke(Model.Record); }
+<div class="fi-ta-text@(Model.Column.IsWrapped ? " fi-wrapped" : "")" title="@Model.Column.TooltipText">
+@if (text.Length == 0 && Model.Column.PlaceholderText is not null) { <span class="fi-ta-placeholder">@Model.Column.PlaceholderText</span> }
+else if (url is not null) { <a href="@url" target="@(Model.Column.OpensUrlInNewTab ? "_blank" : null)" rel="@(Model.Column.OpensUrlInNewTab ? "noopener" : null)">@text</a> }
+else { @text }
+</div>

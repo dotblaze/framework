@@ -1,0 +1,27 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* DatePicker, DateTimePicker and TimePicker: a native input, or with Native(false) a flatpickr calendar that writes
+   the ISO state into a hidden state input. *@
+@{ var field = (Field)Model.Component;
+   var picker = (IDateTimeField)Model.Component;
+   var isNative = picker.IsNative; var hasSeconds = picker.HasSeconds; var hasTime = picker.HasTime; var hasDate = picker.HasDate;
+   var min = picker.MinDateValue; var max = picker.MaxDateValue; var display = picker.DisplayFormatValue;
+   var disabledDates = picker.DisabledDateValues; var firstDay = picker.FirstDayOfWeekValue;
+   var mode = !hasTime ? "date" : !hasDate ? "time" : "datetime";
+   var icon = mode == "time" ? "o-clock" : "o-calendar"; }
+@PanelFields.FieldStart(Model)
+@if (isNative)
+{
+    var input = PanelFields.Control(Model, "input").Attr("type", field.InputType).Attr("value", Model.Value).Class("fi-input ui-control")
+        .Attr("min", min).Attr("max", max).Attr("step", hasTime && hasSeconds ? "1" : null);
+    @PanelFields.Affixed(Model, input)
+}
+else
+{
+    var visible = PanelFields.Control(Model, "input", bind: false).Attr("type", "text").Class("fi-input ui-control").Attr("data-fi-picker-input", "").Attr("autocomplete", "off").Attr("value", Model.Value.Replace('T', ' '));
+    <div class="fi-fo-date-time-picker" data-fi-field="date" data-mode="@mode" data-seconds="@(hasSeconds ? "true" : "false")" data-min="@min" data-max="@max" data-format="@display" data-disabled-dates="@PanelFields.Json(disabledDates)" data-first-day="@firstDay">
+        @PanelFields.State(Model)
+        @PanelFields.Affixed(Model, new HtmlTag("div").Attr("live:ignore", "").Class("fi-fo-date-time-picker-ui").Html(visible), new HtmlTag("span").Class("fi-input-wrp-icon-ctn").Html(PanelIcons.Svg(icon, "fi-icon fi-input-wrp-icon")))
+    </div>
+}
+@PanelFields.FieldEnd(Model)

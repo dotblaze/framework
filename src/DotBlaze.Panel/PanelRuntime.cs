@@ -5,10 +5,43 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DotBlaze.Panel;
 
+/// <summary>
+/// What a schema renders against: its components, the form state (Values/Errors, bound under StatePath when live),
+/// and for infolists the Record being displayed. Operation is create, edit, view or action.
+/// </summary>
 public sealed record SchemaView(IReadOnlyList<Schemas.Component> Components, IReadOnlyDictionary<string, string> Values,
-    IReadOnlyDictionary<string, string> Errors, string? StatePath = null);
+    IReadOnlyDictionary<string, string> Errors, string? StatePath = null)
+{
+    public object? Record { get; init; }
+    public string Operation { get; init; } = "edit";
+    /// <summary>Columns of the grid the components are placed in.</summary>
+    public int Columns { get; init; } = 1;
+    public static SchemaView ForRecord(IReadOnlyList<Schemas.Component> components, object record, int columns = 1) =>
+        new(components, new Dictionary<string, string>(), new Dictionary<string, string>()) { Record = record, Operation = "view", Columns = columns };
+}
 
-public sealed class PanelView
+/// <summary>The model of a component view: the component and the schema it renders in.</summary>
+public sealed record ComponentView(Schemas.Component Component, SchemaView Schema)
+{
+    public string Id => (Schema.StatePath ?? "form") + "-" + Component.Name;
+    public string? StatePath => Schema.StatePath is null ? null : Schema.StatePath + "." + Component.Name;
+    public string Value => Schema.Values.GetValueOrDefault(Component.Name, (Component as Forms.Components.Field)?.DefaultValue ?? "");
+    public string? Error => Schema.Errors.GetValueOrDefault(Component.Name);
+    /// <summary>Renders the child components (of a layout component) in a grid with the given column count.</summary>
+    public SchemaView Children(IReadOnlyList<Schemas.Component> children, int columns = 1) => Schema with { Components = children, Columns = columns };
+}
+
+/// <summary>The model of a table cell view.</summary>
+public sealed record CellView(Tables.Columns.Column Column, object Record, string RecordId, bool Live, string? ResourceSlug = null)
+{
+    public object? State => Column.State(Record);
+    public string Display => Column.Display(Record);
+}
+
+/// <summary>The model of a table filter view: the filter and the current filter state (bound under FilterValues when live).</summary>
+public sealed record FilterView(Tables.Filters.BaseFilter Filter, IReadOnlyDictionary<string, string> State, bool Live);
+
+public sealed partial class PanelView
 {
     public required PanelOptions Options { get; init; }
     public string Title => Options.Title;
@@ -17,7 +50,11 @@ public sealed class PanelView
     public ResourcePage? Page { get; init; }
     public ResourceForm? Form { get; set; }
     public IReadOnlyList<ResourceEntry> Entries { get; init; } = [];
-    public IReadOnlyList<Stat> Stats { get; init; } = [];
+    /// <summary>The record on a view page.</summary>
+    public object? Record { get; init; }
+    public IReadOnlyList<Stat> Stats => Widgets.OfType<StatsOverviewWidget>().SelectMany(w => w.Stats).ToArray();
+    /// <summary>Loaded, authorized widgets of the dashboard (or page), in order.</summary>
+    public IReadOnlyList<Widget> Widgets { get; init; } = [];
     public IReadOnlyList<Actions.Action> HeaderActions { get; init; } = [];
     public string Mode { get; init; } = "index";
     public string PageKey { get; init; } = "";
@@ -31,7 +68,7 @@ public sealed class PanelView
     public IReadOnlyDictionary<string, string> Tenants { get; init; } = new Dictionary<string, string>();
 }
 
-public sealed class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvider services, IHttpContextAccessor accessor)
+public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvider services, IHttpContextAccessor accessor)
 {
     internal async Task Initialize(string panelId, string? tenantKey = null)
     {
@@ -49,6 +86,19 @@ public sealed class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvi
         }
         if (context.Booted.Add(options.IdValue))
             foreach (var plugin in options.Plugins) await plugin.Boot(context);
+    }
+    /// <summary>Resolves, authorizes and loads widgets, ordered by Sort.</summary>
+    internal async Task<IReadOnlyList<Widget>> LoadWidgets(IEnumerable<Type> types)
+    {
+        var widgets = new List<Widget>();
+        foreach (var type in types.Distinct())
+        {
+            var widget = (Widget)(services.GetService(type) ?? ActivatorUtilities.CreateInstance(services, type));
+            if (!await widget.CanView()) continue;
+            await widget.Load();
+            widgets.Add(widget);
+        }
+        return widgets.OrderBy(w => w.Sort).ToArray();
     }
     internal PanelOptions Options(string id) => panels.SingleOrDefault(p => p.IdValue == id) ?? throw new AuthorizationException();
     internal async Task<Resource> Relation(string panelId, string pageKey, string ownerId, string relation, bool write = false)
@@ -91,18 +141,15 @@ public sealed class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvi
         var navigation = await Navigation(options);
         if (pageKey.Length == 0)
         {
-            var stats = new List<Stat>();
-            foreach (var widgetType in options.HasTenancy && PanelContext.Current.Tenant is null ? [] : options.WidgetTypes)
-            {
-                var widget = (StatsOverviewWidget)services.GetRequiredService(widgetType);
-                if (await widget.CanView()) stats.AddRange(await widget.GetStats());
-            }
+            var dashboard = await BuildPage(panelId, null);
             var tenants = new Dictionary<string, string>();
             if (options.TenantResolver is { } resolver && Auth.User<IAuthenticatable>() is Contracts.IHasTenants user)
                 foreach (var tenant in await user.GetTenants(options))
                     if (resolver.ModelType.IsInstanceOfType(tenant) && await user.CanAccessTenant(tenant))
                         tenants[resolver.Key(tenant)] = tenant.GetType().GetProperty("Name")?.GetValue(tenant)?.ToString() ?? resolver.Key(tenant);
-            return new() { Options = options, Navigation = navigation, Stats = stats, Tenants = tenants };
+            var view = new PanelView { Options = options, Navigation = navigation, Widgets = dashboard.Widgets, Tenants = tenants, CustomPage = dashboard.CustomPage };
+            view.PageModel = new() { Page = dashboard.CustomPage!, Panel = view, Widgets = dashboard.Widgets, HeaderWidgets = dashboard.PageModel!.HeaderWidgets, FooterWidgets = dashboard.PageModel.FooterWidgets };
+            return view;
         }
         var (_, resource, route, pageDefinition) = await Resolve(panelId, pageKey);
         search ??= "";
@@ -110,7 +157,7 @@ public sealed class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvi
         filters ??= new Dictionary<string, string>();
         if (page < 1 || page > 1000000 || search.Length > 200 || sort.Length > 200 ||
             sort.Length > 0 && !resource.Columns.Any(c => c.Name == sort && c.IsSortable)) throw new ArgumentException("Invalid table parameters.");
-        if (filters.Any(f => !resource.Filters.Any(d => d.Name == f.Key && (f.Value.Length == 0 || d.Choices.ContainsKey(f.Value))))) throw new ArgumentException("Invalid filter.");
+        if (filters.Any(f => !resource.Filters.Any(d => d.StateKeys.Contains(f.Key))) || resource.Filters.Any(d => d.Validate(filters) is not null)) throw new ArgumentException("Invalid filter.");
         var mode = route.Operation;
         if (mode is "edit" or "view" or "delete" && string.IsNullOrEmpty(id)) throw new ArgumentException("A record is required.");
         if (mode == "create" && !await resource.CanCreate()) throw new AuthorizationException();
@@ -132,6 +179,7 @@ public sealed class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvi
             Page = mode == "list" ? await resource.List(search.Trim(), sort, descending, page, filters) : null,
             Form = mode switch { "create" => await resource.NewForm(), "edit" => await resource.Edit(id!), "delete" => await resource.ConfirmDelete(id!), _ => null },
             Entries = mode == "view" ? await resource.ViewRecord(id!) : [],
+            Record = mode == "view" ? await resource.ViewedRecord(id!) : null,
             HeaderActions = headerActions
         };
     }

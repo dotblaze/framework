@@ -38,7 +38,7 @@ public static class PanelServices
         }
         foreach (var type in options.WidgetTypes.Distinct())
         {
-            if (type.IsAbstract || !typeof(StatsOverviewWidget).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete widget types.");
+            if (type.IsAbstract || !typeof(Widget).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete widget types.");
             services.TryAddScoped(type);
         }
         services.TryAddScoped<PanelRuntime>();
@@ -91,6 +91,15 @@ public sealed class PanelPackageProvider : Provider
                     options.Routes.Add(resource.Slug + ".delete", new(type, null, "delete", delete));
                     Route.Get<PanelController>(tenantPrefix + delete, c => c.Show).Name(resource.Slug + ".delete");
                     Route.Post<PanelController>(tenantPrefix + delete, c => c.Submit).Name(resource.Slug + ".delete.save");
+                }
+                options.PageRoutes.Clear();
+                foreach (var type in options.PageTypes.Distinct().Where(t => !typeof(Pages.Dashboard).IsAssignableFrom(t)))
+                {
+                    var custom = (Pages.Page)ActivatorUtilities.CreateInstance(scope.ServiceProvider, type);
+                    if (!Regex.IsMatch(custom.Slug, "^[a-z][a-z0-9-]*$") || custom.Slug == "assets" || !slugs.Add(custom.Slug))
+                        throw new InvalidOperationException($"Page slugs must be unique lowercase URL segments; '{custom.Slug}' is taken or invalid.");
+                    options.PageRoutes.Add("page-" + custom.Slug, type);
+                    Route.Get<PanelController>(tenantPrefix + "/" + custom.Slug, c => c.Page).Name("page-" + custom.Slug);
                 }
                 Route.Get<PanelController>("/{resource}", c => c.Unknown).Name("unknown");
             });

@@ -1,0 +1,35 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* A select. Native by default; Searchable(), Native(false) and Multiple() enhance it with the DotBlaze.UI combobox.
+   A multiple select writes its JSON array into a hidden state input. *@
+@{ var field = (Select)Model.Component;
+   var options = field.GetOptions(Model.Schema.Values);
+   List<string> selected;
+   try { selected = field.SelectedValues(Model.Value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { selected = []; }
+   var select = PanelFields.Control(Model, "select", bind: !field.IsMultiple).Class("fi-select-input ui-control").Attr("multiple", field.IsMultiple)
+       .Attr("data-fi-multiple", field.IsMultiple ? Model.Id + "-state" : null);
+   if (!field.IsMultiple)
+   {
+       var placeholder = new HtmlTag("option").Attr("value", "").Text(field.PlaceholderText ?? "Choose an option")
+           .Attr("disabled", !field.IsPlaceholderSelectable && Model.Value.Length > 0);
+       select.Html(placeholder);
+   }
+   foreach (var (key, label) in options)
+       select.Html(new HtmlTag("option").Attr("value", key).Attr("selected", selected.Contains(key)).Attr("disabled", field.OptionDisabled?.Invoke(key, label) == true).Text(label));
+   var native = field.IsNative && !field.IsMultiple; }
+@PanelFields.FieldStart(Model)
+@if (native)
+{
+    @PanelFields.Affixed(Model, select)
+}
+else
+{
+    <div class="fi-fo-select" data-fi-field="select">
+        @if (field.IsMultiple) { @PanelFields.State(Model) }
+        <div class="ui-combobox fi-fo-select-combobox" data-ui-combobox data-placeholder="@(field.SearchPrompt ?? field.PlaceholderText ?? (field.IsMultiple ? "Choose options" : "Choose an option"))" data-empty="@field.NoResultsMessage" live:ignore.self>
+            @select
+            <div class="ui-combobox-ui" live:ignore></div>
+        </div>
+    </div>
+}
+@PanelFields.FieldEnd(Model)

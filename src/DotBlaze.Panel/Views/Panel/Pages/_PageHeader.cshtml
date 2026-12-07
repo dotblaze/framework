@@ -1,0 +1,24 @@
+@model PanelView
+@* The page heading, breadcrumbs and header actions (GetHeaderActions of the page, authorized for the page's record). *@
+@{
+    var resource = Model.Resource!;
+    var listUrl = Url.PageUrl(Model, "list");
+    var heading = Model.Mode switch { "create" => "Create " + resource.ModelLabel, "edit" => "Edit " + resource.ModelLabel, "view" => "View " + resource.ModelLabel, "delete" => "Delete " + resource.ModelLabel, _ => resource.Label };
+    var crumb = Model.Mode switch { "create" => "Create", "edit" => "Edit", "view" => "View", "delete" => "Delete", _ => "List" };
+    var actions = await PanelActions.HeaderActions(Model);
+    // Without live components only links can run, and the create link needs the create page.
+    if (Model.Mode == "list" && !Model.CanCreate) { actions = actions.Where(a => a.Kind != "create" || a.OpensInModal).ToList(); }
+}
+<header class="page-header fi-header">
+    <div>
+        <nav class="breadcrumbs" aria-label="Breadcrumbs"><ol>
+            <li><a href="@listUrl">@resource.Label</a></li>
+            <li>@PanelIcons.Svg("m-chevron-right")<span>@crumb</span></li>
+        </ol></nav>
+        <h1>@heading</h1>
+    </div>
+    @if (actions.Count > 0)
+    {
+        <div class="header-actions fi-ac">@PanelActions.RenderAll(new ActionTriggerContext(Model, Url, "header", Model.Record, Model.Mode is "edit" or "view" ? Model.RecordId : null), actions)</div>
+    }
+</header>

@@ -74,7 +74,7 @@ const assert = require('node:assert/strict');
     assert.equal(await chart.evaluate(el => DotBlazeWidgets.get(el).instance.data.datasets.length), 2);
     const light = await chart.evaluate(el => DotBlazeWidgets.get(el).instance.data.datasets.map(s => s.borderColor));
     await page.evaluate(() => document.documentElement.classList.add('dark'));
-    await page.waitForFunction(() => DotBlazeWidgets.get(document.querySelector('[data-ui-chart]')).instance.data.datasets[0].borderColor !== '#257de0');
+    await page.waitForFunction(first => DotBlazeWidgets.get(document.querySelector('[data-ui-chart]')).instance.data.datasets[0].borderColor !== first, light[0]);
     assert.notDeepEqual(await chart.evaluate(el => DotBlazeWidgets.get(el).instance.data.datasets.map(s => s.borderColor)), light);
     await chart.evaluate(el => { el.dataset.chartType = 'bar'; el.setAttribute('data-stacked', ''); DotBlazeWidgets.init(el); });
     assert.equal(await chart.evaluate(el => DotBlazeWidgets.get(el).instance.config.type), 'bar');

@@ -1,5 +1,7 @@
 @model Component
 @csharp
-    var variant = Model.Attributes.Get("variant") switch { "success" => "success", "warning" => "warning", "danger" => "danger", _ => "neutral" };
+    var variant = Model.Attributes.Get("variant") switch { "success" => "success", "warning" => "warning", "danger" => "danger", "info" => "info", _ => "neutral" };
+    var colorName = Model.Attributes.Get("color");
+    var color = colorName is "primary" or "gray" or "danger" or "success" or "warning" or "info" ? " ui-color-" + colorName : "";
 @endcsharp
-<span attributes="{{ Model.Attributes.Except("variant").Merge(new { @class = "ui-badge ui-badge-" + variant }) }}">{{ Model.Slot }}</span>
+<span attributes="{{ Model.Attributes.Except("variant", "color").Merge(new { @class = "ui-badge ui-badge-" + variant + color }) }}">{{ Model.Slot }}</span>
