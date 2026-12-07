@@ -4,6 +4,8 @@
     var danger = Model.Operation is "delete" or "detach";
     var confirm = Model.Operation is "delete" or "detach";
     var records = Model.Records;
+    // Columns come from the manager's table definition, rendered by the same column views as resource tables.
+    var columns = Model.Manager.TableDefinition is { } definition ? PanelTableViews.VisibleColumns(definition, null) : Model.Manager.Columns;
 }
 <section class="fi-ta panel-relation">
     <header class="fi-ta-header"><h2>@Model.Manager.Label</h2><div class="header-actions">
@@ -15,14 +17,14 @@
         <button class="fi-btn" type="submit">Search</button>
     </div></form>
     <x-ui.table label="@Model.Manager.Label">
-        <thead><tr>@foreach (var column in Model.Manager.Columns)
+        <thead><tr>@foreach (var column in columns)
         {
             var sorted = Model.Sort == column.Name;
             <th scope="col" aria-sort="@(sorted ? (Model.Descending ? "descending" : "ascending") : null)">@if (column.IsSortable) { <button class="fi-sort" type="button" live:click="@Call("SortBy", column.Name)">@column.LabelText @PanelIcons.Svg(!sorted ? "m-chevron-up-down" : Model.Descending ? "m-chevron-down" : "m-chevron-up")</button> } else { @column.LabelText }</th>
         }<th scope="col" class="row-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>@foreach (var row in records.Rows)
         {
-            <tr live:key="related-@row.Id">@foreach (var cell in row.Cells) { <td>@cell</td> }<td class="row-actions"><div class="row-actions-inner">
+            <tr live:key="related-@row.Id">@if (row.Record is not null && Model.Manager.TableDefinition is not null) { foreach (var column in columns) { @PanelTableViews.CellStart(column)@await PanelViews.Cell(Html, new CellView(column, row.Record, row.Id, true, Model.Manager.Slug))@Html.Raw("</td>") } } else { foreach (var cell in row.Cells) { <td>@cell</td> } }<td class="row-actions"><div class="row-actions-inner">
             @foreach (var action in row.Actions.Where(a => a.Kind is "edit" or "delete"))
             {
                 if (action.Kind == "edit") { <button class="fi-link fi-link-primary" type="button" live:click="@Call("EditRecord", row.Id)">@PanelIcons.Svg("m-pencil-square") @action.LabelText</button> }
@@ -31,7 +33,7 @@
             @if (Model.CanAttach) { <button class="fi-link fi-link-danger" type="button" live:click="@Call("DetachRecord", row.Id)">@PanelIcons.Svg("m-link-slash") Detach</button> }
             </div></td></tr>
         }
-        @if (records.Rows.Count == 0) { <tr><td colspan="@(Model.Manager.Columns.Count + 1)" class="empty"><div class="fi-empty"><span class="fi-empty-icon">@PanelIcons.Svg("o-x-mark", "fi-icon-lg")</span><strong>No related records found.</strong></div></td></tr> }
+        @if (records.Rows.Count == 0) { <tr><td colspan="@(columns.Count + 1)" class="empty"><div class="fi-empty"><span class="fi-empty-icon">@PanelIcons.Svg("o-x-mark", "fi-icon-lg")</span><strong>No related records found.</strong></div></td></tr> }
         </tbody>
     </x-ui.table>
     <footer class="pagination"><span>@records.Total records</span>

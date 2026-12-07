@@ -12,6 +12,7 @@ public class DatabaseSeeder : Seeder
             await User.Factory().Create(new { Name = "Test User", Email = "test@example.com" });
 
         await Call<PostSeeder>();
+        await Call<CatalogProductSeeder>();
     }
 }
 

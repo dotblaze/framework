@@ -1,0 +1,9 @@
+@model CellView
+@* An inline select; changes are saved with UpdateColumnState (validated and authorized on the server). *@
+@{ var column = (DotBlaze.Tables.Columns.SelectColumn)Model.Column; var value = column.InputValue(Model.Record); var disabled = !Model.Live || column.IsDisabledFor(Model.Record); }
+<div class="fi-ta-select">
+    <select class="ui-control fi-ta-input" aria-label="@column.LabelText for record @Model.RecordId" disabled="@disabled" data-fi-column-state="select" data-record="@Model.RecordId" data-column="@column.Name" live:key="@("select-" + Model.RecordId + "-" + column.Name + "-" + value)">
+        @if (column.PlaceholderOption is not null) { <option value="">@column.PlaceholderOption</option> }
+        @foreach (var option in column.Choices) { <option value="@option.Key" selected="@(option.Key == value)">@option.Value</option> }
+    </select>
+</div>

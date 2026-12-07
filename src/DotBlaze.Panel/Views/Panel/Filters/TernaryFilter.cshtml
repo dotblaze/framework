@@ -1,0 +1,11 @@
+@model FilterView
+@* A ternary filter: all / true / false. *@
+@{ var filter = (DotBlaze.Tables.Filters.TernaryFilter)Model.Filter; var id = "filter-" + filter.Name; var value = Model.State.GetValueOrDefault(filter.Name, ""); }
+<div class="fi-ta-filter fi-fo-field">
+    <label class="fi-fo-field-label" for="@id">@filter.LabelText</label>
+    <select class="ui-control" id="@id" name="filter.@filter.Name" live:model="@(Model.Live ? "FilterValues." + filter.Name : null)">
+        <option value="" selected="@(value == "")">@filter.PlaceholderText</option>
+        <option value="true" selected="@(value == "true")">@filter.TrueLabelText</option>
+        <option value="false" selected="@(value == "false")">@filter.FalseLabelText</option>
+    </select>
+</div>
