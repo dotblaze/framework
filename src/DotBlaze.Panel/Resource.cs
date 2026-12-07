@@ -18,6 +18,8 @@ public abstract class Resource
 {
     public abstract string Slug { get; }
     public abstract string Label { get; }
+    /// <summary>The singular name of one record, used in page titles such as "Edit Post". Defaults to Label without a plural "s".</summary>
+    public virtual string ModelLabel => Label.Length > 3 && Label.EndsWith('s') && !Label.EndsWith("ss") ? Label[..^1] : Label;
     public virtual string? NavigationGroup => null;
     public virtual int NavigationSort => 0;
     public abstract Schema FormSchema { get; }

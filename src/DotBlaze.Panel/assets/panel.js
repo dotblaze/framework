@@ -18,3 +18,10 @@
     new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });
     sync();
 })();
+document.addEventListener('click', event => {
+    const dismiss = event.target.closest?.('[data-panel-dismiss]');
+    if (dismiss) dismiss.closest('[role="status"]')?.setAttribute('hidden', '');
+    for (const menu of document.querySelectorAll('details.account[open]')) {
+        if (!menu.contains(event.target)) menu.removeAttribute('open');
+    }
+});

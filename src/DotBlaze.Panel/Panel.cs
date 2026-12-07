@@ -8,6 +8,8 @@ namespace DotBlaze.Panel;
 public class PanelOptions
 {
     public string Title { get; set; } = "Control panel";
+    /// <summary>The panel's primary color (a CSS color such as "#6366f1"); null keeps the default amber.</summary>
+    public string? PrimaryColorValue { get; internal set; }
     public Func<HttpContext, Task<bool>> CanAccess { get; set; } = _ => Task.FromResult(false);
     public string IdValue { get; internal set; } = "admin";
     public string PathValue { get; internal set; } = "admin";
@@ -36,6 +38,13 @@ public sealed class Panel : PanelOptions
     public Panel Id(string id) { IdValue = id; return this; }
     public Panel Path(string path) { PathValue = path.Trim('/'); return this; }
     public Panel BrandName(string name) { Title = name; return this; }
+    /// <summary>Sets the primary color used for buttons, links and the active navigation item; shades derive from it.</summary>
+    public Panel PrimaryColor(string color)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(color, @"^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklch|oklab)\([0-9a-zA-Z.,%/ \-]+\)|[a-zA-Z]+)$"))
+            throw new ArgumentException("Use a CSS color such as #6366f1, rgb(99 102 241) or oklch(...).", nameof(color));
+        PrimaryColorValue = color; return this;
+    }
     public Panel Access(Func<HttpContext, Task<bool>> access) { CanAccess = access; return this; }
     public Panel Resources(params Type[] resources) { ResourceTypes.AddRange(resources); return this; }
     public Panel DiscoverResources(Assembly assembly, string @namespace)

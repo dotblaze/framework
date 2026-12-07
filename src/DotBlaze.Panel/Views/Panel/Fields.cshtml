@@ -5,7 +5,7 @@
 {
     if (component is Section section)
     {
-        <fieldset class="panel-section"><legend>@(section.LabelText)</legend><p class="muted">@(section.DescriptionText)</p>
+        <fieldset class="panel-section"><legend>@(section.LabelText)</legend>@if (section.DescriptionText is not null) { <p class="muted">@(section.DescriptionText)</p> }
             <div class="panel-grid" style="--panel-columns:@(section.ColumnCount)">
                 @await Html.PartialAsync("/Views/Panel/Fields.cshtml", Model with { Components = section.Children })
             </div>
@@ -17,17 +17,43 @@
         var error = Model.Errors.GetValueOrDefault(field.Name);
         var path = Model.StatePath is null ? null : Model.StatePath + "." + field.Name;
         var id = (Model.StatePath ?? "form") + "-" + field.Name;
-        <x-ui.field for="@id" label="@(field.LabelText + (field.IsRequired ? " *" : ""))" error="@error">
+        var invalid = error is null ? null : "true";
+        var describedBy = error is null ? null : id + "-error";
+        var inlineCheckbox = field.InputType == "checkbox" && path?.StartsWith("RepeaterData.") != true;
+        <div class="fi-fo-field ui-field">
+        @if (inlineCheckbox)
+        {
+            <label class="fi-fo-checkbox" for="@id"><input type="checkbox" id="@id" name="@field.Name" value="true" checked="@(value == "true")" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@invalid" aria-describedby="@describedBy" /><span>@field.LabelText @if (field.IsRequired) { <sup aria-hidden="true">*</sup> }</span></label>
+        }
+        else
+        {
+            <label for="@id" class="fi-fo-field-label ui-label"><span>@field.LabelText</span>@if (field.IsRequired) { <sup aria-hidden="true">*</sup> }</label>
+        }
         @if (field is FileUpload upload)
         {
-            <input class="ui-control" type="file" multiple="@upload.IsMultiple" id="@id" name="@field.Name" disabled="@field.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(Model.StatePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + field.Name)" />
-            @foreach (var stored in upload.Paths(value).Select((file, index) => (file, index)))
-            {
-                <p class="muted">Stored file: @System.IO.Path.GetFileName(stored.file)</p>
-                @if (upload.IsMultiple && Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="action" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + "," + stored.index + ")")">Remove this file</button> }
-            }
-            @if (Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="action" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + ")")">Remove file</button> }
-            <p class="muted">Maximum @(upload.MaximumBytes / 1024) KB</p>
+            var stored = upload.Paths(value).Select((file, index) => (file, index)).ToList();
+            <div class="fi-fo-file-upload">
+                <div class="fi-dropzone">
+                    @PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg")
+                    <p>Drag &amp; drop @(upload.IsMultiple ? "files" : "a file") here, or choose @(upload.IsMultiple ? "them" : "one") · up to @(upload.MaximumBytes / 1024) KB</p>
+                    <input type="file" multiple="@upload.IsMultiple" id="@id" name="@field.Name" disabled="@field.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(Model.StatePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + field.Name)" aria-invalid="@invalid" aria-describedby="@describedBy" />
+                </div>
+                @if (stored.Count > 0)
+                {
+                    <ul class="fi-files">
+                    @foreach (var item in stored)
+                    {
+                        <li><span>@PanelIcons.Svg("o-paper-clip", "fi-icon-sm") Stored file: @System.IO.Path.GetFileName(item.file)</span>
+                        @if (upload.IsMultiple && Model.StatePath is not null && !field.IsDisabled) { <button type="button" class="fi-link fi-link-danger" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + "," + item.index + ")")">Remove this file</button> }
+                        </li>
+                    }
+                    </ul>
+                }
+                @if (Model.StatePath is not null && !field.IsDisabled && !string.IsNullOrEmpty(value))
+                {
+                    <button type="button" class="fi-link fi-link-danger fi-remove-upload" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(field.Name) + ")")">@PanelIcons.Svg("m-trash") Remove @(upload.IsMultiple ? "all files" : "file")</button>
+                }
+            </div>
         }
         else if (field is Repeater repeater)
         {
@@ -37,46 +63,51 @@
             <div class="panel-repeater">
             @for (var i = 0; i < rows.Count; i++)
             {
-                <fieldset class="panel-section" live:key="@(repeaterPath + "-" + i)"><legend>Item @(i + 1)</legend>
-                    @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i))
+                <fieldset class="fi-repeater-item" live:key="@(repeaterPath + "-" + i)">
+                    <legend class="sr-only">Item @(i + 1)</legend>
+                    <div class="fi-repeater-item-header"><h3 aria-hidden="true">Item @(i + 1)</h3>
                     @if (!field.IsDisabled)
                     {
-                        <div class="form-actions">
-                        @if (rows.Count > repeater.MinimumItems) { <button type="button" class="action" live:click="@Modify("delete", i)">Remove item</button> }
-                        @if (repeater.IsCloneable) { <button type="button" class="action" live:click="@Modify("clone", i)">Clone item</button> }
-                        @if (repeater.IsReorderable && i > 0) { <button type="button" class="action" live:click="@Modify("move", i, i - 1)" aria-label="Move item @(i + 1) up">Move up</button> }
-                        @if (repeater.IsReorderable && i + 1 < rows.Count) { <button type="button" class="action" live:click="@Modify("move", i, i + 1)">Move down</button> }
+                        <div>
+                        @if (repeater.IsReorderable && i > 0) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i - 1)" aria-label="Move item @(i + 1) up" title="Move up">@PanelIcons.Svg("m-arrow-up", "fi-icon-sm")</button> }
+                        @if (repeater.IsReorderable && i + 1 < rows.Count) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i + 1)" aria-label="Move down" title="Move down">@PanelIcons.Svg("m-arrow-down", "fi-icon-sm")</button> }
+                        @if (repeater.IsCloneable) { <button type="button" class="fi-icon-btn" live:click="@Modify("clone", i)" aria-label="Clone item" title="Clone item">@PanelIcons.Svg("m-document-duplicate", "fi-icon-sm")</button> }
+                        @if (rows.Count > repeater.MinimumItems) { <button type="button" class="fi-icon-btn fi-danger" live:click="@Modify("delete", i)" aria-label="Remove item" title="Remove item">@PanelIcons.Svg("m-trash", "fi-icon-sm")</button> }
                         </div>
                     }
+                    </div>
+                    <div class="fi-repeater-item-content">
+                        @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i))
+                    </div>
                 </fieldset>
             }
-            @if (!field.IsDisabled && rows.Count < repeater.MaximumItems) { <button type="button" class="action" live:click="@Modify("add")">Add item</button> }
+            @if (!field.IsDisabled && rows.Count < repeater.MaximumItems) { <button type="button" class="fi-btn fi-repeater-add" live:click="@Modify("add")">@PanelIcons.Svg("m-plus") Add item</button> }
             </div>
         }
         else if (field.InputType == "textarea")
         {
-            <textarea class="ui-control" id="@id" name="@field.Name" rows="@((field as Textarea)?.RowCount ?? 5)" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")">@value</textarea>
+            <textarea class="ui-control" id="@id" name="@field.Name" rows="@((field as Textarea)?.RowCount ?? 5)" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@invalid" aria-describedby="@describedBy">@value</textarea>
         }
         else if (field.InputType == "select")
         {
-            <select class="ui-control" id="@id" name="@field.Name" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")">
+            <select class="ui-control" id="@id" name="@field.Name" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@invalid" aria-describedby="@describedBy">
                 <option value="">Choose an option</option>
                 @foreach (var option in field.Choices) { <option value="@option.Key" selected="@(value == option.Key)">@option.Value</option> }
             </select>
         }
         else if (field.InputType == "checkbox")
         {
-            @if (path?.StartsWith("RepeaterData.") == true)
+            @if (!inlineCheckbox)
             {
                 <select class="ui-control" id="@id" disabled="@field.IsDisabled" live:model="@path"><option value="false" selected="@(value != "true")">No</option><option value="true" selected="@(value == "true")">Yes</option></select>
             }
-            else { <input type="checkbox" id="@id" name="@field.Name" value="true" checked="@(value == "true")" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" /> }
         }
         else
         {
-            <input class="ui-control" type="@field.InputType" id="@id" name="@field.Name" value="@value" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" min="@field.Minimum" max="@field.Maximum" step="@(field.InputType == "number" ? "any" : null)" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")" />
+            <input class="ui-control" type="@field.InputType" id="@id" name="@field.Name" value="@value" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" min="@field.Minimum" max="@field.Maximum" step="@(field.InputType == "number" ? "any" : null)" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@invalid" aria-describedby="@describedBy" />
         }
-        @if (field.HelperTextValue is not null) { <p class="muted">@field.HelperTextValue</p> }
-        </x-ui.field>
+        @if (field.HelperTextValue is not null) { <p class="fi-fo-field-hint">@field.HelperTextValue</p> }
+        @if (error is not null) { <p id="@(id)-error" class="fi-fo-field-error ui-error" role="alert">@error</p> }
+        </div>
     }
 }

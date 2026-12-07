@@ -6,95 +6,154 @@
     var listUrl = PageUrl("list");
     string ListUrl(int page, string sort, bool descending) => listUrl + "?search=" + Uri.EscapeDataString(Model.Search) + "&sort=" + Uri.EscapeDataString(sort) + "&direction=" + (descending ? "desc" : "asc") + "&page=" + page + string.Concat(Model.FilterValues.Select(f => "&filter." + Uri.EscapeDataString(f.Key) + "=" + Uri.EscapeDataString(f.Value)));
     string Call(string method, params object?[] args) => method + "(" + string.Join(",", args.Select(a => System.Text.Json.JsonSerializer.Serialize(a))) + ")";
-    var heading = Model.Mode switch { "create" => "Create " + resource.Label, "edit" => "Edit " + resource.Label, "view" => "View " + resource.Label, "delete" => "Delete " + resource.Label, _ => resource.Label };
+    var heading = Model.Mode switch { "create" => "Create " + resource.ModelLabel, "edit" => "Edit " + resource.ModelLabel, "view" => "View " + resource.ModelLabel, "delete" => "Delete " + resource.ModelLabel, _ => resource.Label };
+    var crumb = Model.Mode switch { "create" => "Create", "edit" => "Edit", "view" => "View", "delete" => "Delete", _ => "List" };
+    var bulkDelete = live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk");
+    var headerTransfers = new List<DotBlaze.Actions.Action>();
+    if (live && Model.Mode == "list")
+    {
+        foreach (var action in resource.ToolbarActions.Concat(Model.HeaderActions).Where(a => a.Kind is "import" or "export").DistinctBy(a => a.Name))
+        {
+            if (action.Kind == "import" && !await resource.CanCreate() || action.HasAuthorization && !await action.Authorization(null)) { continue; }
+            headerTransfers.Add(action);
+        }
+    }
 }
-<div class="page-heading"><div><p class="eyebrow">CONTENT MANAGEMENT</p><h1>@heading</h1></div>
-    @if (Model.Mode == "list" && Model.CanCreate && Model.HeaderActions.Any(a => a.Kind == "create")) { <a class="action primary" href="@PageUrl("create")">Create record</a> }
-    @if (Model.Mode == "edit" && live && Model.HeaderActions.Any(a => a.Kind == "delete")) { <button type="button" class="action" live:click="@Call("MountAction", "delete", Model.RecordId)">Delete</button> }
-</div>
+<header class="page-header">
+    <div>
+        <nav class="breadcrumbs" aria-label="Breadcrumbs"><ol>
+            <li><a href="@listUrl">@resource.Label</a></li>
+            <li>@PanelIcons.Svg("m-chevron-right")<span>@crumb</span></li>
+        </ol></nav>
+        <h1>@heading</h1>
+    </div>
+    <div class="header-actions">
+        @foreach (var action in headerTransfers)
+        {
+            <button type="button" class="fi-btn" live:click="@Call("MountAction", action.Name)">@PanelIcons.Svg(action.Kind == "import" ? "o-arrow-up-tray" : "o-arrow-down-tray") @action.LabelText</button>
+        }
+        @if (Model.Mode == "list" && Model.CanCreate && Model.HeaderActions.FirstOrDefault(a => a.Kind == "create") is { } create) { <a class="fi-btn fi-btn-primary" href="@PageUrl("create")">@PanelIcons.Svg("m-plus") @create.LabelText</a> }
+        @if (Model.Mode == "view") { <a class="fi-btn" href="@listUrl">Back to list</a> }
+        @if (Model.Mode == "edit" && live && Model.HeaderActions.Any(a => a.Kind == "delete")) { <button type="button" class="fi-btn fi-btn-danger" live:click="@Call("MountAction", "delete", Model.RecordId)">@PanelIcons.Svg("m-trash") Delete</button> }
+    </div>
+</header>
 @if (Model.Mode == "list")
 {
-    <section class="card">
+    var page = Model.Page!;
+    var first = page.Total == 0 ? 0 : page.Page < page.LastPage ? (page.Page - 1) * page.Rows.Count + 1 : page.Total - page.Rows.Count + 1;
+    var last = page.Total == 0 ? 0 : first + page.Rows.Count - 1;
+    var pages = new SortedSet<int> { 1, page.LastPage, page.Page, page.Page - 1, page.Page + 1 }.Where(p => p >= 1 && p <= page.LastPage).ToList();
+    <section class="fi-ta">
         <form method="get" action="@listUrl" class="toolbar" role="search" live:submit="@(live ? "ApplySearch" : null)">
-            <label for="search" class="sr-only">Search @resource.Label</label>
-            <input class="ui-control" id="search" name="search" value="@Model.Search" placeholder="Search records…" maxlength="200" live:model="@(live ? "Search" : null)" />
-            <input type="hidden" name="sort" value="@Model.Sort" /><input type="hidden" name="direction" value="@(Model.Descending ? "desc" : "asc")" />
-            @foreach (var filter in resource.Filters)
-            {
-                <label>@filter.LabelText<select class="ui-control" name="filter.@filter.Name" live:model.live="@(live ? "FilterValues." + filter.Name : null)">
-                    <option value="">All</option>
-                    @foreach (var option in filter.Choices) { <option value="@option.Key" selected="@(Model.FilterValues.GetValueOrDefault(filter.Name) == option.Key)">@option.Value</option> }
-                </select></label>
-            }
-            <x-ui.button type="submit" variant="secondary">Search</x-ui.button>
-            @if (Model.Search.Length > 0) { <a href="@listUrl">Clear</a> }
+            <div class="toolbar-start">
+                @if (bulkDelete)
+                {
+                    var bulk = resource.ToolbarActions.First(a => a.Kind == "delete-bulk");
+                    <button type="button" class="fi-btn" live:click="@Call("MountAction", bulk.Name)">@PanelIcons.Svg("o-trash") @bulk.LabelText</button>
+                }
+            </div>
+            <div class="toolbar-end">
+                <input type="hidden" name="sort" value="@Model.Sort" /><input type="hidden" name="direction" value="@(Model.Descending ? "desc" : "asc")" />
+                @foreach (var filter in resource.Filters)
+                {
+                    <label class="fi-filter">@PanelIcons.Svg("m-funnel", "fi-icon-sm") @filter.LabelText<select class="ui-control" name="filter.@filter.Name" live:model.live="@(live ? "FilterValues." + filter.Name : null)">
+                        <option value="">All</option>
+                        @foreach (var option in filter.Choices) { <option value="@option.Key" selected="@(Model.FilterValues.GetValueOrDefault(filter.Name) == option.Key)">@option.Value</option> }
+                    </select></label>
+                }
+                <div class="fi-search">
+                    <label for="search" class="sr-only">Search @resource.Label</label>
+                    @PanelIcons.Svg("m-magnifying-glass")
+                    <input class="ui-control" id="search" name="search" value="@Model.Search" placeholder="Search" maxlength="200" live:model="@(live ? "Search" : null)" />
+                </div>
+                <button type="submit" class="fi-btn">Search</button>
+                @if (Model.Search.Length > 0) { <a class="fi-link" href="@listUrl">Clear</a> }
+            </div>
         </form>
-        @if (live)
-        {
-            @foreach (var action in resource.ToolbarActions.Concat(Model.HeaderActions).Where(a => a.Kind is "delete-bulk" or "import" or "export").DistinctBy(a => a.Name))
-            {
-                if (action.Kind == "import" && !await resource.CanCreate() || action.Kind is "import" or "export" && action.HasAuthorization && !await action.Authorization(null)) { continue; }
-                <button type="button" class="action" live:click="@Call("MountAction", action.Name)">@action.LabelText</button>
-            }
-        }
         <x-ui.table label="@resource.Label">
             <thead><tr>
-                @if (live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk")) { <th scope="col">Select</th> }
+                @if (bulkDelete) { <th scope="col" class="fi-ta-selection"><span class="sr-only">Select</span></th> }
                 @foreach (var column in resource.Columns)
                 {
-                    <th scope="col" aria-sort="@(Model.Sort == column.Name ? (Model.Descending ? "descending" : "ascending") : null)">
-                    @if (column.IsSortable) { <a href="@ListUrl(1, column.Name, Model.Sort == column.Name && !Model.Descending)" live:click.prevent="@(live ? Call("SortBy", column.Name) : null)">@column.LabelText ↕</a> }
+                    var sorted = Model.Sort == column.Name;
+                    <th scope="col" aria-sort="@(sorted ? (Model.Descending ? "descending" : "ascending") : null)">
+                    @if (column.IsSortable) { <a href="@ListUrl(1, column.Name, sorted && !Model.Descending)" live:click.prevent="@(live ? Call("SortBy", column.Name) : null)">@column.LabelText @PanelIcons.Svg(!sorted ? "m-chevron-up-down" : Model.Descending ? "m-chevron-down" : "m-chevron-up")</a> }
                     else { @column.LabelText }
                     </th>
                 }
-                <th scope="col" class="row-actions">Actions</th>
+                <th scope="col" class="row-actions"><span class="sr-only">Actions</span></th>
             </tr></thead>
             <tbody>
-                @foreach (var row in Model.Page!.Rows)
+                @foreach (var row in page.Rows)
                 {
                     <tr live:key="record-@row.Id">
-                        @if (live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk")) { <td><input type="checkbox" value="@row.Id" live:model="SelectedRecords" aria-label="Select record @row.Id" /></td> }
+                        @if (bulkDelete) { <td class="fi-ta-selection"><input type="checkbox" value="@row.Id" live:model="SelectedRecords" aria-label="Select record @row.Id" /></td> }
                         @for (var i = 0; i < row.Cells.Count; i++) { <td>@if (resource.Columns[i].IsBadge) { <span class="panel-badge">@row.Cells[i]</span> } else { @row.Cells[i] }</td> }
-                        <td class="row-actions">
+                        <td class="row-actions"><div class="row-actions-inner">
                         @foreach (var action in row.Actions)
                         {
-                            if (action.Kind is "edit" or "view") { <a href="@PageUrl(action.Kind, row.Id)">@action.LabelText</a> }
-                            else if (action.Kind == "delete") { <a class="danger-link" href="@PageUrl("delete", row.Id)" live:click.prevent="@(live ? Call("MountAction", "delete", row.Id) : null)">@action.LabelText</a> }
-                            else if (live) { <button type="button" class="action" live:click="@Call("MountAction", action.Name, row.Id)">@action.LabelText</button> }
+                            if (action.Kind == "view") { <a class="fi-link" href="@PageUrl("view", row.Id)">@PanelIcons.Svg("m-eye") @action.LabelText</a> }
+                            else if (action.Kind == "edit") { <a class="fi-link fi-link-primary" href="@PageUrl("edit", row.Id)">@PanelIcons.Svg("m-pencil-square") @action.LabelText</a> }
+                            else if (action.Kind == "delete") { <a class="fi-link fi-link-danger" href="@PageUrl("delete", row.Id)" live:click.prevent="@(live ? Call("MountAction", "delete", row.Id) : null)">@PanelIcons.Svg("m-trash") @action.LabelText</a> }
+                            else if (live) { <button type="button" class="fi-link" live:click="@Call("MountAction", action.Name, row.Id)">@action.LabelText</button> }
                         }
-                        </td>
+                        </div></td>
                     </tr>
                 }
-                @if (Model.Page!.Rows.Count == 0) { <tr><td colspan="@(resource.Columns.Count + 2)" class="empty">No records found</td></tr> }
+                @if (page.Rows.Count == 0)
+                {
+                    <tr><td colspan="@(resource.Columns.Count + 2)" class="empty"><div class="fi-empty"><span class="fi-empty-icon">@PanelIcons.Svg("o-x-mark", "fi-icon-lg")</span><strong>No records found</strong>@if (Model.Search.Length > 0) { <p>Try a different search.</p> }</div></td></tr>
+                }
             </tbody>
         </x-ui.table>
-        <footer class="pagination"><span>@Model.Page!.Total records · Page @Model.Page!.Page of @Model.Page!.LastPage</span><nav aria-label="Pagination">
-            @if (Model.Page!.Page > 1) { <a class="action" href="@ListUrl(Model.Page.Page - 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", Model.Page.Page - 1) : null)">← Previous</a> }
-            @if (Model.Page!.Page < Model.Page.LastPage) { <a class="action" href="@ListUrl(Model.Page.Page + 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", Model.Page.Page + 1) : null)">Next →</a> }
-        </nav></footer>
+        <footer class="pagination"><span>@(page.Total == 0 ? "0 records" : $"Showing {first} to {last} of {page.Total} records")</span>
+            @if (page.LastPage > 1)
+            {
+                <nav aria-label="Pagination"><div class="fi-pages">
+                    @if (page.Page > 1) { <a href="@ListUrl(page.Page - 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", page.Page - 1) : null)" aria-label="Previous page" rel="prev">@PanelIcons.Svg("m-chevron-left")</a> }
+                    @for (var i = 0; i < pages.Count; i++)
+                    {
+                        var number = pages[i];
+                        if (i > 0 && number - pages[i - 1] > 1) { <span aria-hidden="true">…</span> }
+                        if (number == page.Page) { <span aria-current="page">@number</span> }
+                        else { <a href="@ListUrl(number, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", number) : null)" aria-label="Page @number">@number</a> }
+                    }
+                    @if (page.Page < page.LastPage) { <a href="@ListUrl(page.Page + 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", page.Page + 1) : null)" aria-label="Next page" rel="next">@PanelIcons.Svg("m-chevron-right")</a> }
+                </div></nav>
+            }
+        </footer>
     </section>
 }
 else if (Model.Mode == "view")
 {
-    <section class="card"><dl class="panel-infolist">
+    <section class="fi-section"><div class="fi-section-content"><dl class="panel-infolist">
     @foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }
-    </dl><a href="@listUrl">Back to list</a></section>
+    </dl></div></section>
 }
 else if (Model.Mode == "delete")
 {
-    <section class="card form-card"><h2>Delete this record?</h2><p>This action cannot be undone from the panel.</p>
-        <form method="post" action="@PageUrl("delete", Model.RecordId)">@Html.AntiForgeryToken()<div class="form-actions"><a class="action" href="@listUrl">Cancel</a><x-ui.button type="submit" variant="danger">Delete record</x-ui.button></div></form>
+    <section class="fi-section fi-modal-confirm"><div class="fi-modal-header"><span class="fi-modal-icon fi-danger">@PanelIcons.Svg("o-trash", "fi-icon-lg")</span><h2>Delete this record?</h2><p>This action cannot be undone from the panel.</p></div>
+        <form method="post" action="@PageUrl("delete", Model.RecordId)">@Html.AntiForgeryToken()<div class="fi-modal-footer"><a class="fi-btn" href="@listUrl">Cancel</a><button type="submit" class="fi-btn fi-btn-danger">Delete record</button></div></form>
     </section>
 }
 else
 {
-    <form method="post" enctype="multipart/form-data" action="@PageUrl(Model.Mode, Model.RecordId)" class="card form-card" live:submit="@(live ? "Save" : null)">
+    var sectioned = resource.FormSchema.Items.Count > 0 && resource.FormSchema.Items.All(c => c is DotBlaze.Schemas.Components.Section);
+    <form method="post" enctype="multipart/form-data" action="@PageUrl(Model.Mode, Model.RecordId)" class="form-stack" live:submit="@(live ? "Save" : null)">
         @Html.AntiForgeryToken()
-        <h2>Record details</h2><p class="muted">Fields marked * are required.</p>
-        @if (Model.Form!.Errors.Count > 0) { <p role="alert" class="validation-summary">Please correct the fields below. Nothing has been saved.</p> }
-        <div class="panel-grid" style="--panel-columns:@resource.FormSchema.ColumnCount">
-            @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null))
-        </div>
-        <div class="form-actions"><a class="action" href="@listUrl">Cancel</a><x-ui.button type="submit">@(Model.Mode == "create" ? "Create record" : "Save changes")</x-ui.button></div>
+        @if (Model.Form!.Errors.Count > 0) { <p role="alert" class="validation-summary">@PanelIcons.Svg("m-exclamation-triangle") Please correct the fields below. Nothing has been saved.</p> }
+        @if (sectioned)
+        {
+            <div class="panel-grid" style="--panel-columns:@resource.FormSchema.ColumnCount">
+                @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null))
+            </div>
+        }
+        else
+        {
+            <div class="fi-section"><div class="fi-section-content"><div class="panel-grid" style="--panel-columns:@resource.FormSchema.ColumnCount">
+                @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null))
+            </div></div></div>
+        }
+        <div class="form-actions"><button type="submit" class="fi-btn fi-btn-primary">@(Model.Mode == "create" ? "Create record" : "Save changes")</button><a class="fi-btn" href="@listUrl">Cancel</a></div>
     </form>
 }

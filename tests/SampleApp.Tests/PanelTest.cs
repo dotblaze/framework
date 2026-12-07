@@ -12,6 +12,26 @@ namespace SampleApp.Tests;
 public class PanelTest(BlogApp app) : IClassFixture<BlogApp>
 {
     [Fact]
+    public void Primary_color_accepts_css_colors_and_rejects_injection()
+    {
+        Assert.Equal("#6366f1", DotBlaze.Panel.Panel.Make().PrimaryColor("#6366f1").PrimaryColorValue);
+        Assert.Equal("oklch(0.6 0.2 260)", DotBlaze.Panel.Panel.Make().PrimaryColor("oklch(0.6 0.2 260)").PrimaryColorValue);
+        Assert.Throws<ArgumentException>(() => DotBlaze.Panel.Panel.Make().PrimaryColor("red; } body { display: none"));
+        Assert.Throws<ArgumentException>(() => DotBlaze.Panel.Panel.Make().PrimaryColor("#fff</style><script>"));
+    }
+
+    [Fact]
+    public async Task Panel_pages_use_the_singular_model_label()
+    {
+        Assert.Equal("Post", new SampleApp.Panel.Resources.Posts.PostResource().ModelLabel);
+        Assert.Equal("Denied", new DeniedResource().ModelLabel);
+        var browser = await app.SignUp("panel-label@example.test");
+        var form = await browser.GetStringAsync("/admin/posts/create");
+        Assert.Contains("Create Post", form);
+        Assert.Contains("--fi-primary", await browser.GetStringAsync("/admin/assets/panel.css"));
+    }
+
+    [Fact]
     public async Task Crud_validates_encodes_and_ignores_undeclared_fields()
     {
         var browser = await app.SignUp("panel-crud@example.test");

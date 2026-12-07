@@ -1,7 +1,14 @@
 @model PanelView
 @{ Layout = null; var root = Url.Content("~" + Model.Options.Root);
     var panelVersion = typeof(PanelRuntime).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-    var uiVersion = typeof(DotBlaze.UI.UiProvider).Assembly.ManifestModule.ModuleVersionId.ToString("N"); }
+    var uiVersion = typeof(DotBlaze.UI.UiProvider).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    var home = Url.Content("~" + Model.Options.ContentRoot);
+    var user = DotBlaze.Auth.User<DotBlaze.IAuthenticatable>();
+    string? UserText(string property) => user?.GetType().GetProperty(property)?.GetValue(user) as string;
+    var userName = UserText("Name") ?? UserText("Email") ?? "Account";
+    var userEmail = UserText("Email");
+    var initials = string.Concat(userName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    var brandInitial = Model.Title.Length > 0 ? char.ToUpperInvariant(Model.Title[0]).ToString() : "D"; }
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,52 +17,87 @@
     <title>@(Model.Resource?.Label ?? "Dashboard") · @Model.Title</title>
     <link rel="stylesheet" href="@(root)/assets/ui.css?v=@uiVersion" />
     <link rel="stylesheet" href="@(root)/assets/panel.css?v=@panelVersion" />
+    @if (Model.Options.PrimaryColorValue is { } primary) { <style>:root { --fi-primary: @primary; }</style> }
     @DotBlaze.Live.Scripts()
     <script defer src="@(root)/assets/panel.js?v=@panelVersion"></script>
 </head>
 <body>
 <a href="#content" class="skip-link">Skip to content</a>
 <aside class="sidebar">
-    <a class="brand" href="@Url.Content("~" + Model.Options.ContentRoot)"><span class="brand-mark" aria-hidden="true">D</span> @Model.Title</a>
+    <div class="sidebar-header"><a class="brand" href="@home"><span class="brand-mark" aria-hidden="true">@brandInitial</span><span>@Model.Title</span></a></div>
     <nav aria-label="Panel navigation">
-        <a href="@Url.Content("~" + Model.Options.ContentRoot)" aria-current="@(Model.Resource is null ? "page" : null)">Dashboard</a>
-        @if (Model.Options.HasTenancy) { <a href="@root">Switch tenant</a> }
+        <div class="nav-group">
+            <a href="@home" aria-current="@(Model.Resource is null ? "page" : null)">@PanelIcons.Svg(Model.Resource is null ? "m-home" : "o-home", "fi-icon-lg") Dashboard</a>
+            @if (Model.Options.HasTenancy) { <a href="@root">@PanelIcons.Svg("o-arrows-right-left", "fi-icon-lg") Switch tenant</a> }
+        </div>
         @foreach (var group in Model.Navigation.GroupBy(r => r.NavigationGroup))
         {
-            @if (group.Key is not null) { <div class="nav-label">@group.Key</div> }
-            @foreach (var resource in group)
-            {
-                <a href="@Url.Content("~" + Model.Options.ResourceUrl(resource))" aria-current="@(Model.Resource?.Slug == resource.Slug ? "page" : null)">@resource.Label</a>
-            }
+            <div class="nav-group">
+                @if (group.Key is not null) { <div class="nav-label">@group.Key</div> }
+                @foreach (var resource in group)
+                {
+                    var current = Model.Resource?.Slug == resource.Slug;
+                    <a href="@Url.Content("~" + Model.Options.ResourceUrl(resource))" aria-current="@(current ? "page" : null)">@PanelIcons.Svg("o-rectangle-stack", "fi-icon-lg") @resource.Label</a>
+                }
+            </div>
         }
     </nav>
-    <div class="sidebar-footer">DotBlaze.Panel<br /><a href="@Url.Content("~/")">Back to application</a></div>
+    <div class="sidebar-footer"><span>DotBlaze.Panel</span><a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle", "fi-icon-sm") Back to application</a></div>
 </aside>
 <div class="workspace">
-    <header class="topbar"><span>@Model.Title / @(Model.Resource?.Label ?? "Dashboard")</span></header>
+    <header class="topbar">
+        <details class="account">
+            <summary><span class="account-name">@userName</span><span class="avatar" aria-hidden="true">@initials</span><span class="sr-only">Open user menu</span></summary>
+            <div class="account-menu">
+                @if (userEmail is not null) { <p>@userEmail</p> }
+                <a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle") Back to application</a>
+            </div>
+        </details>
+    </header>
     <main id="content" tabindex="-1">
-        @if (TempData["panel.status"] is string message) { <div role="status" class="notice">@message</div> }
+        @if (TempData["panel.status"] is string message)
+        {
+            <div class="fi-notifications"><div role="status" class="notice">@PanelIcons.Svg("o-check-circle", "fi-icon-lg")<span>@message</span><button type="button" class="fi-icon-btn" data-panel-dismiss aria-label="Close notification">@PanelIcons.Svg("m-x-mark")</button></div></div>
+        }
         @if (Model.Resource is null)
         {
-            <h1>Dashboard</h1>
+            <div class="page-header"><h1>Dashboard</h1></div>
             @if (Model.Options.HasTenancy && PanelContext.Current.Tenant is null)
             {
-                <section class="card welcome"><h2>Choose a tenant</h2>
-                @foreach (var tenant in Model.Tenants) { <a class="action" href="@(root + "/" + Uri.EscapeDataString(tenant.Key))">@tenant.Value</a> }
+                <section class="card"><h2>Choose a tenant</h2><p class="muted">Pick the workspace you want to manage.</p>
+                    <div class="tenant-list">
+                    @foreach (var tenant in Model.Tenants) { <a class="resource-link" href="@(root + "/" + Uri.EscapeDataString(tenant.Key))"><span class="resource-link-icon">@PanelIcons.Svg("o-home")</span><strong>@tenant.Value</strong>@PanelIcons.Svg("m-chevron-right")</a> }
+                    </div>
                 </section>
             }
-            <div class="panel-stats">
-            @foreach (var stat in Model.Stats)
-            {
-                <section class="card welcome"><p>@stat.Label</p><strong class="stat-value">@stat.Value</strong><p class="muted">@stat.DescriptionText</p></section>
-            }
+            <div class="fi-widgets">
+                <section class="card fi-account-widget">
+                    <span class="avatar avatar-lg" aria-hidden="true">@initials</span>
+                    <div><h2>Welcome</h2><p>@userName</p></div>
+                </section>
+                <section class="card fi-account-widget">
+                    <span class="brand-mark" aria-hidden="true">@brandInitial</span>
+                    <div><h2>@Model.Title</h2><p>@Model.Navigation.Count @(Model.Navigation.Count == 1 ? "resource" : "resources") in this panel</p></div>
+                </section>
             </div>
-            <section class="card welcome"><h2>Your resources</h2><div class="resource-links">
-            @foreach (var resource in Model.Navigation)
+            @if (Model.Stats.Count > 0)
             {
-                <a class="resource-link" href="@Url.Content("~" + Model.Options.ResourceUrl(resource))"><strong>@resource.Label</strong><span>Manage records →</span></a>
+                <div class="panel-stats">
+                @foreach (var stat in Model.Stats)
+                {
+                    <section class="card fi-stat"><p class="fi-stat-label">@stat.Label</p><strong class="stat-value">@stat.Value</strong>@if (stat.DescriptionText is not null) { <p class="fi-stat-description">@stat.DescriptionText</p> }</section>
+                }
+                </div>
             }
-            </div></section>
+            @if (Model.Navigation.Count > 0)
+            {
+                <section class="card"><h2>Your resources</h2><div class="resource-links">
+                @foreach (var resource in Model.Navigation)
+                {
+                    <a class="resource-link" href="@Url.Content("~" + Model.Options.ResourceUrl(resource))"><span class="resource-link-icon">@PanelIcons.Svg("o-rectangle-stack")</span><span><strong>@resource.Label</strong><small>Manage records</small></span>@PanelIcons.Svg("m-chevron-right")</a>
+                }
+                </div></section>
+            }
         }
         else if (Context.Response.StatusCode == 422)
         {

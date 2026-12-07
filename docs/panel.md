@@ -88,6 +88,18 @@ Define `viewPanel` in the application. Resource discovery is limited to the supp
 
 Register another provider with a unique `.Id()` and non-overlapping `.Path()` for a second panel. Each panel has its own access callback, resources, widgets and `.Middleware(...)`. Both currently use the application's authentication system; separate guards/login experiences are not implemented.
 
+### Appearance
+
+The panel ships its own stylesheet in the style of Filament: a sidebar with grouped navigation, breadcrumbs, tables in
+ring-bordered containers with icon row actions, confirmation modals and toast notifications. The primary color is amber
+by default; change it with `.PrimaryColor("#6366f1")` (any hex, `rgb()`, `hsl()`, `oklch()` or named CSS color). Lighter
+and darker shades are derived from it, and you can override the `--fi-primary` CSS variable instead.
+
+Page titles use the singular `ModelLabel` ("Create Post", "Edit Post"). It defaults to `Label` without a trailing
+plural "s"; override it for irregular plurals (`public override string ModelLabel => "Category";`).
+
+![Panel list page](images/panel/list.png)
+
 Named routes include the panel ID: `panel.admin.index`, `panel.admin.products.index`, and the keys returned by `GetPages()`. Use the generated paths or `PanelOptions.ResourceUrl` when creating links.
 
 ## Resource, form and table
