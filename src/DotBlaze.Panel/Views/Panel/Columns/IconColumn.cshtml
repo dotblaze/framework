@@ -1,0 +1,7 @@
+@model CellView
+@* An icon column: an icon (and color) for the state; boolean() shows a check or a cross. *@
+@{ var column = (DotBlaze.Tables.Columns.IconColumn)Model.Column; var icon = column.Resolve(Model.Record); }
+<div class="fi-ta-icon fi-size-@column.SizeValue" title="@(column.Tooltip(Model.Record) ?? Model.Display)">
+@if (icon is { } shown) { <span class="fi-ta-icon-item @PanelTableViews.ColorClass(shown.Color, "gray")">@PanelIcons.Svg(shown.Icon, "fi-icon")</span><span class="sr-only">@Model.Display</span> }
+else if (column.PlaceholderText is not null) { <span class="fi-ta-placeholder">@column.PlaceholderText</span> }
+</div>

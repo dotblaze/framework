@@ -8,5 +8,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze.Actions/DotBlaze.Actions.csproj" />
+    <ProjectReference Include="../DotBlaze.Forms/DotBlaze.Forms.csproj" />
   </ItemGroup>
 </Project>

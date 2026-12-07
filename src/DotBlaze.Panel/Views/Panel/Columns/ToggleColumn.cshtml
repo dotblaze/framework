@@ -1,0 +1,9 @@
+@model CellView
+@* An inline switch; changes are saved with UpdateColumnState (authorized on the server). *@
+@{ var column = (DotBlaze.Tables.Columns.ToggleColumn)Model.Column; var on = column.IsOn(Model.Record); var disabled = !Model.Live || column.IsDisabledFor(Model.Record); }
+<div class="fi-ta-toggle">
+    <label class="fi-ta-switch @PanelTableViews.ColorClass(on ? column.OnColorName : column.OffColorName)" live:key="@("toggle-" + Model.RecordId + "-" + column.Name + "-" + on)">
+        <input type="checkbox" role="switch" checked="@on" disabled="@disabled" aria-label="@column.LabelText for record @Model.RecordId" data-fi-column-state="toggle" data-record="@Model.RecordId" data-column="@column.Name" />
+        <span class="fi-ta-switch-track" aria-hidden="true"><span class="fi-ta-switch-thumb">@PanelIcons.Optional(on ? column.OnIconName : column.OffIconName, "fi-icon-sm")</span></span>
+    </label>
+</div>
