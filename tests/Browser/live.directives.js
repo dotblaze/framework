@@ -4,8 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const assets = path.join(__dirname, '../../src/DotBlaze/Live/Assets');
-const runtime = ['morphdom.min.js', 'live.js', 'navigate.js'].map(f => fs.readFileSync(path.join(assets, f), 'utf8')).join('\n');
-const alpine = fs.readFileSync(path.join(__dirname, '../../samples/SampleApp/wwwroot/build/alpine.js'), 'utf8');
+const runtime = fs.readFileSync(path.join(assets, 'live.js'), 'utf8');
 const attr = value => JSON.stringify(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 const data = { Name: '<b>safe</b>', Open: true, Count: 0, Url: 'javascript:alert(1)' };
 const body = `
@@ -27,7 +26,7 @@ const body = `
   <div id="leave" live:transition.20ms>leave</div>
 `;
 const main = (initial = true, content = body) => `<section live:id="main" ${initial ? `live:snapshot="${attr({data, memo: {}})}" live:checksum="test"` : ''}>${content}</section>`;
-const html = () => `<!doctype html><html><head><script defer src="/_live/live.js"></script><script defer src="/alpine.js"></script></head><body>
+const html = () => `<!doctype html><html><head><script defer src="/_live/live.js"></script></head><body>
   <a id="prefix" href="/one" live:current="active selected">One</a><a id="exact" href="/one" live:current.exact="active">Exact</a><a id="other-link" href="/on" live:current="active">Other</a><a id="next" href="/two" live:navigate>Next</a>
   <div id="portal"></div>${main()}<section live:id="other" live:snapshot='{"data":{},"memo":{}}' live:checksum="test"></section>
 </body></html>`;
@@ -51,7 +50,6 @@ const html = () => `<!doctype html><html><head><script defer src="/_live/live.js
     await page.route('http://live.test/**', route => {
       const request = route.request(), url = new URL(request.url());
       if (url.pathname === '/_live/live.js') return route.fulfill({ contentType: 'application/javascript', body: runtime });
-      if (url.pathname === '/alpine.js') return route.fulfill({ contentType: 'application/javascript', body: alpine });
       if (url.pathname.startsWith('/_live/')) {
         const payload = request.postDataJSON();
         calls.push({ path: url.pathname, payload, accept: request.headers().accept });

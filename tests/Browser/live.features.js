@@ -4,8 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const assets = path.join(__dirname, '../../src/DotBlaze/Live/Assets');
-const runtime = ['morphdom.min.js', 'live.js', 'navigate.js'].map(f => fs.readFileSync(path.join(assets, f), 'utf8')).join('\n');
-const alpine = fs.readFileSync(path.join(__dirname, '../../samples/SampleApp/wwwroot/build/alpine.js'), 'utf8');
+const runtime = fs.readFileSync(path.join(assets, 'live.js'), 'utf8');
 const attr = value => JSON.stringify(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 const component = (id, data, body, memo = {}, initial = true, extra = '') =>
   `<section live:id="${id}" ${extra} ${initial ? `live:snapshot="${attr({ data, memo })}" live:checksum="test"` : ''}>${body}</section>`;
@@ -34,7 +33,7 @@ const parent = (data, initial = true) => component('parent', data, initial
   ? component('child', { Label: data.Label, Value: data.Selected }, '<span>child</span>', childMemo)
   : `<section live:id="child" live:props="${attr({ values: { Label: data.Label, Value: data.Selected }, token: 'signed-parent' })}"></section>`, {}, initial);
 const documentHtml = name => `<!doctype html><html><head><title>${name}</title><meta name="live-token" content="token-${name}">
-  <script defer src="/_live/live.js?v=test"></script><script defer src="/alpine.js"></script>
+  <script defer src="/_live/live.js?v=test"></script>
   </head><body><a id="next" live:navigate href="/two">Next</a>${main()}
   ${component('other', { Count: 0 }, '<span>other</span>')}
   ${parent({ Label: 'first', Selected: 1 })}
@@ -62,7 +61,6 @@ const documentHtml = name => `<!doctype html><html><head><title>${name}</title><
     await page.route('http://live.test/**', async route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/_live/live.js') return route.fulfill({ contentType: 'application/javascript', body: runtime });
-      if (url.pathname === '/alpine.js') return route.fulfill({ contentType: 'application/javascript', body: alpine });
       if (url.pathname === '/_live/upload') {
         if (uploadMode === 'hold') { heldUpload = route; return; }
         return route.fulfill({ status: uploadMode === 'error' ? 413 : 200, json: uploadMode === 'error' ? { message: 'Too big' } : { tokens: ['uploaded-token'] } });

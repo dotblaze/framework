@@ -76,7 +76,7 @@ jobs:
           dotblaze db:check
           npm install --no-audit --no-fund
           npm run build
-          test -s wwwroot/build/app.css && test -s wwwroot/build/alpine.js
+          test -s wwwroot/build/app.css
 
   # Live components in a real browser: the sample app with Playwright (tests/Browser/live.e2e.js).
   browser:
@@ -89,6 +89,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - working-directory: src/DotBlaze/Live
+        run: npm ci && npm run build && git diff --exit-code -- Assets
       - working-directory: samples/SampleApp
         run: npm install --no-audit --no-fund && npm run build
       - working-directory: tests/Browser

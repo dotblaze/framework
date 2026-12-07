@@ -111,12 +111,10 @@ export default defineConfig(({ command }) => ({
 
 ```javascript
 // resources/js/app.js
-import Alpine from "alpinejs";
-window.Alpine = Alpine;
-Alpine.start();
+// Application-specific JavaScript. Live.Scripts() supplies Alpine.
 ```
 
-Keep the template's `resources/css/app.css`. In `resources/views/layouts/app.blade.html`, replace the old `app.css` link and `alpine.js` script with the following, keeping Live before Alpine:
+Keep the template's `resources/css/app.css`. In `resources/views/layouts/app.blade.html`, use the following layout assets:
 
 ```html
 {{ Live.Scripts() }}

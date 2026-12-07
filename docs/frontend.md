@@ -15,7 +15,7 @@
 
 DotBlaze renders HTML on the server with [Blade templates](blade.md) and Razor views (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
 
-The template build is intentionally small: the Tailwind CLI compiles your CSS, and Alpine's prebuilt file is copied next to it. Both end up in `wwwroot/build`. Applications can opt into the [Vite facade](vite.md) for a development server and manifest-based production assets.
+The Tailwind CLI compiles your CSS into `wwwroot/build`. The Live runtime includes Alpine. Applications can opt into the [Vite facade](vite.md) for a development server and manifest-based production assets.
 
 For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `@Live.Scripts()` to the layout.
 
@@ -30,10 +30,7 @@ npm install
 npm run build
 ```
 
-The `build` script in `package.json` does two things:
-
-1. Compiles `resources/css/app.css` with the Tailwind CLI into a minified `wwwroot/build/app.css`.
-2. Copies `node_modules/alpinejs/dist/cdn.min.js` to `wwwroot/build/alpine.js`.
+The build compiles `resources/css/app.css` into a minified `wwwroot/build/app.css`.
 
 `wwwroot/build` is ignored by git, so run the build after cloning a project and as part of every [deployment](deployment.md#building-frontend-assets).
 
@@ -47,7 +44,7 @@ While developing, `npm run dev` runs Tailwind in watch mode and rebuilds `app.cs
 npm run dev
 ```
 
-Run it in one terminal and `dotnet watch` in another. `npm run dev` only rebuilds the CSS; it does not copy Alpine, so run `npm run build` at least once first.
+Run it in one terminal and `dotnet watch` in another.
 
 <a name="tailwind-css"></a>
 
@@ -87,7 +84,7 @@ The layout at `resources/views/layouts/app.blade.html` includes both files:
 
 ```html
 <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
-<script defer src="~/build/alpine.js" asp-append-version="true"></script>
+{{ Live.Scripts() }}
 ```
 
 `asp-append-version="true"` is an ASP.NET Core tag helper that appends a hash of the file's contents to the URL (`app.css?v=...`). Browsers can cache the files for as long as you like, and a new build automatically produces a new URL, much like the versioned file names Laravel's Vite integration generates. The tag helpers are enabled in `_ViewImports.cshtml` with `@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers`.
@@ -102,7 +99,7 @@ Any file in `wwwroot` is served as a static file. To add a script of your own, p
 <script defer src="~/js/app.js" asp-append-version="true"></script>
 ```
 
-If you need an npm package other than Alpine, either copy its prebuilt browser file in the `build` script the same way Alpine is copied, or introduce a bundler of your choice. DotBlaze does not depend on the build tool; it only serves what ends up in `wwwroot`.
+If you need an npm package other than Alpine, either copy its prebuilt browser file in the `build` script, or introduce a bundler of your choice. DotBlaze does not depend on the build tool; it only serves what ends up in `wwwroot`.
 
 <a name="complete-example"></a>
 

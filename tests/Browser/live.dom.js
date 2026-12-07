@@ -15,7 +15,6 @@ const path = require('node:path');
       </section>
     `);
     const assets = path.join(__dirname, '../../src/DotBlaze/Live/Assets');
-    await page.addScriptTag({ path: path.join(assets, 'morphdom.min.js') });
     await page.addScriptTag({ path: path.join(assets, 'live.js') });
 
     const result = await page.evaluate(() => {

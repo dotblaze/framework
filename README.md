@@ -54,6 +54,18 @@ dotblaze serve
 | `tests/` | `DotBlaze.Tests` (with `DotBlaze.TestPackage`), `SampleApp.Tests`, `DotBlaze.Cli.Tests`, and the Playwright browser test in `tests/Browser`. |
 | `docs/` | The documentation, one page per topic ([table of contents](docs/documentation.md), and a [comparison with Laravel](docs/compare-with-laravel.md)). |
 
+## Developing the Live JavaScript runtime
+
+Applications use the bundled runtime through `Live.Scripts()`. When editing the framework's JavaScript, start the watcher from the repository root:
+
+```shell
+cd src/DotBlaze/Live
+npm ci
+npm run dev
+```
+
+Run `npm ci` on first setup and after the lockfile changes. The watcher rebuilds the four bundles in `Assets/` as you edit `js/`. Use `npm run build` for a one-time build. Rebuild and restart the .NET application to serve the updated embedded assets. See [Live Components](docs/live.md#installation) for bundle options.
+
 ## Tests
 
 ```shell

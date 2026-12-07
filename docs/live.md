@@ -79,17 +79,20 @@ Everything travels over plain HTTP requests (no WebSocket, no server-side sessio
 
 ## Installation
 
-Live components are part of the `DotBlaze` package. Add the script to your layout's `<head>`, before Alpine:
+Live components are part of the `DotBlaze` package. Add the script to your layout's `<head>`:
 
 ```html
 <head>
     ...
     @Live.Scripts()
-    <script defer src="~/build/alpine.js" asp-append-version="true"></script>
 </head>
 ```
 
-`@Live.Scripts()` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client, navigation, and [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it.
+`@Live.Scripts()` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client, navigation, Alpine.js, and [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it. Remove any separate Alpine script when upgrading so Alpine starts once.
+
+Use `Live.Scripts(csp: true)` for a policy without `unsafe-eval`. Use `Live.Scripts(esm: true)` for a module script, or combine both options. The browser modules at `/_live/live.esm.js` and `/_live/live.csp.esm.js` export named `Live` and `Alpine` bindings. Load one variant per page. When importing it from another module on the same page, use the same versioned URL emitted by the helper.
+
+To rebuild the framework assets, run `npm ci` followed by `npm run build` in `src/DotBlaze/Live`. Edit `js/directives/live-*.js` for individual directives. Their mount and refresh order lives in `js/directives/index.js`. Navigation, morphing and file transfers live in `js/features/`, transport in `js/request/`, and the Alpine bridge in `js/$live.js`. Commit the generated files in `Assets/` alongside their source changes. `npm run dev` watches the source files.
 
 <a name="creating-components"></a>
 
@@ -911,7 +914,7 @@ These directives evaluate JavaScript expressions against the component's **clien
 - `live:show` toggles display while keeping the element in the DOM. Pair it with `live:cloak` to avoid a flash before initialization, and `live:transition` to animate changes.
 - `live:bind:attribute` binds one attribute; `live:bind` accepts an object of attribute/value pairs. `false` or `null` removes an attribute; `true` writes an empty boolean attribute. Write expressions and attribute names as trusted application code. Executable bindings such as inline event attributes and unsafe URL schemes are refused. Use `live:text` rather than inserting HTML from user input.
 
-Like action argument expressions, these expressions are evaluated with JavaScript's `Function` constructor in the browser. They require a CSP that permits this evaluation; a strict CSP without `unsafe-eval` is not supported by this runtime. Never construct expressions from untrusted input. They are not authorization or validation: enforce both again on the server. Avoid mixing competing bindings on the same attribute/element, such as `live:show` and Alpine `x-show` controlling the same display style.
+The default build evaluates directive expressions and action arguments as JavaScript. The CSP build uses Alpine's CSP expression syntax for both. Never construct expressions from untrusted input. They are not authorization or validation: enforce both again on the server. Avoid mixing competing bindings on the same attribute/element, such as `live:show` and Alpine `x-show` controlling the same display style.
 
 <a name="init-and-intersect"></a>
 
@@ -1060,7 +1063,7 @@ Use stable `live:key` values when conditionally rendering multiple teleport temp
 
 ## Alpine.js
 
-Alpine works inside components. `$live` reads and changes the component from Alpine:
+The standalone runtime registers the Anchor, Collapse, Focus, Intersect, Mask, Morph, Persist, Resize and Sort plugins in `js/plugins/index.js`. Alpine works inside components. `$live` reads and changes the component from Alpine:
 
 ```html
 <div x-data>
@@ -1144,7 +1147,7 @@ await form.Set(new { Title = "" });
 form.AssertHasErrors("Title");
 ```
 
-See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures (using the sample's built Alpine asset). `live.directives.js` covers the directive reference, scoped CSS boundaries, Teleport/Alpine lifecycle, pointer/keyboard sorting, downloads, and streaming success/error/cancellation. `live.e2e.js` drives the running sample end to end. `live.server-features.e2e.js` exercises computed caching/invalidation, scoped styles, directives, Teleport, real downloads, and incremental streaming against the real `/_live` endpoints (no HTTP mocks). All five run with `npm test` in `tests/Browser` (job `browser` in CI). The sample must run in `Testing` (`APP_ENV=Testing`); the feature fixture at `/_testing/live-features` is not routed in other environments. Use a separate test database/storage, `mail.default=log`, `queue.default=sync`, and pass `BASE_URL` and `SERVER_LOG` to the browser tests. Optional `E2E_SCREENSHOT` saves the feature page screenshot. The server-side `LiveComputedStylesTest` and `LiveEffectsTest` cover computed invalidation/isolation, styles, download validation, signed snapshots, incremental output, and stream failures.
+See [Testing Live Components](http-tests.md#testing-live-components) for every method. `tests/Browser/live.dom.js` checks DOM morphing; `live.features.js` checks browser behavior against deterministic HTTP fixtures. `live.directives.js` covers the directive reference, scoped CSS boundaries, Teleport/Alpine lifecycle, pointer/keyboard sorting, downloads, and streaming success/error/cancellation. `live.e2e.js` drives the running sample end to end. `live.server-features.e2e.js` exercises computed caching/invalidation, scoped styles, directives, Teleport, real downloads, and incremental streaming against the real `/_live` endpoints (no HTTP mocks). All five run with `npm test` in `tests/Browser` (job `browser` in CI). The sample must run in `Testing` (`APP_ENV=Testing`); the feature fixture at `/_testing/live-features` is not routed in other environments. Use a separate test database/storage, `mail.default=log`, `queue.default=sync`, and pass `BASE_URL` and `SERVER_LOG` to the browser tests. Optional `E2E_SCREENSHOT` saves the feature page screenshot. The server-side `LiveComputedStylesTest` and `LiveEffectsTest` cover computed invalidation/isolation, styles, download validation, signed snapshots, incremental output, and stream failures.
 
 <a name="complete-example"></a>
 

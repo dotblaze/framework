@@ -81,7 +81,7 @@ dotblaze serve
 
 `dotblaze migrate` is DotBlaze's version of `php artisan migrate`: the CLI forwards the command to the application, which runs it instead of starting the web server. See [Console Commands](console.md).
 
-Once the server has started, open the URL it prints (by default `http://localhost:5000`). The welcome page shows the application name and a small Alpine.js counter, which confirms that both the CSS and the JavaScript were built.
+Once the server has started, open the URL it prints (by default `http://localhost:5000`). The welcome page shows the application name and a small Alpine.js counter, which confirms that the bundled frontend runtime loaded.
 
 To seed a test user (`test@example.com`, password `password`), run the seeder that ships with the template:
 

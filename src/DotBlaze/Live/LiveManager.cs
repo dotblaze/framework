@@ -35,8 +35,9 @@ public static class Live
     /// </summary>
     public static void SkipPersistentMiddleware(params string[] aliases) => Manager.Registry.NonPersistent.UnionWith(aliases);
 
-    /// <summary>The CSRF token, styles, and script (morphdom + live.js). Put it in the layout's &lt;head&gt;, before Alpine.</summary>
+    /// <summary>The CSRF token, styles, and standalone Live runtime for the layout's &lt;head&gt;.</summary>
     public static IHtmlContent Scripts() => Manager.Scripts();
+    public static IHtmlContent Scripts(bool csp = false, bool esm = false) => Manager.Scripts(csp, esm);
 }
 
 /// <summary>Live component types in the application assembly, by name.</summary>
@@ -591,14 +592,16 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
 
     // ---- assets ----
 
-    public IHtmlContent Scripts()
+    public IHtmlContent Scripts(bool csp = false, bool esm = false)
     {
         var context = accessor.HttpContext ?? throw new InvalidOperationException("Live.Scripts() must be called while rendering a page.");
         var token = services.GetRequiredService<IAntiforgery>().GetAndStoreTokens(context).RequestToken;
+        var filename = LiveAssets.Name(csp, esm);
+        var type = esm ? " type=\"module\"" : "";
         return new HtmlString(
             $"<meta name=\"live-token\" content=\"{WebUtility.HtmlEncode(token)}\" />" +
             "<style>[live\\:loading]:not([live\\:loading\\.remove]),[live\\:cloak]{display:none}</style>" +
-            $"<script src=\"/_live/live.js?v={LiveAssets.Version}\" defer></script>");
+            $"<script{type} src=\"/_live/{filename}?v={LiveAssets.Files[filename].Version}\" defer></script>");
     }
 }
 
@@ -610,19 +613,18 @@ internal static class LiveJson
 
 internal static class LiveAssets
 {
-    public static readonly byte[] Script = Load();
-    public static readonly string Version = Convert.ToHexString(SHA256.HashData(Script))[..12].ToLowerInvariant();
+    public static string Name(bool csp, bool esm) => $"live{(csp ? ".csp" : "")}{(esm ? ".esm" : "")}.js";
 
-    static byte[] Load()
-    {
-        var assembly = typeof(LiveAssets).Assembly;
-        string Read(string name)
+    public static readonly Dictionary<string, (byte[] Script, string Version)> Files =
+        (from csp in new[] { false, true } from esm in new[] { false, true } select Name(csp, esm))
+        .ToDictionary(name => name, name =>
         {
-            using var reader = new StreamReader(assembly.GetManifestResourceStream("DotBlaze.Live." + name)!);
-            return reader.ReadToEnd();
-        }
-        return Encoding.UTF8.GetBytes(Read("morphdom.min.js") + "\n" + Read("live.js") + "\n" + Read("navigate.js"));
-    }
+            using var stream = typeof(LiveAssets).Assembly.GetManifestResourceStream("DotBlaze.Live." + name)!;
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            var bytes = buffer.ToArray();
+            return (bytes, Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant());
+        });
 }
 
 /// <summary>The /_live endpoints: component updates, file uploads, and the script.</summary>
@@ -630,11 +632,15 @@ internal static class LiveEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/_live/live.js", (HttpContext context) =>
+        foreach (var (filename, asset) in LiveAssets.Files)
         {
-            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
-            return Results.Bytes(LiveAssets.Script, "text/javascript; charset=utf-8");
-        });
+            app.MapGet("/_live/" + filename, (HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = context.Request.Query["v"] == asset.Version
+                    ? "public, max-age=31536000, immutable" : "no-cache";
+                return Results.Bytes(asset.Script, "text/javascript; charset=utf-8");
+            });
+        }
 
         app.MapPost("/_live/update", async (HttpContext context, IAntiforgery antiforgery, LiveManager live, ILogger<LiveManager> logger) =>
         {

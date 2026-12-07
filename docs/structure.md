@@ -123,7 +123,7 @@ The `storage` directory does not exist in a fresh application; it is created on 
 
 ### The wwwroot Directory
 
-`wwwroot` is ASP.NET Core's public directory, the equivalent of Laravel's `public`. `npm run build` writes the compiled CSS and Alpine.js to `wwwroot/build`, which is ignored by git. See [Frontend](frontend.md).
+`wwwroot` is ASP.NET Core's public directory, the equivalent of Laravel's `public`. `npm run build` writes the compiled CSS to `wwwroot/build`, which is ignored by git. See [Frontend](frontend.md).
 
 <a name="root-files"></a>
 

@@ -116,7 +116,7 @@ The name `app` resolves to `resources/views/layouts/app.cshtml`, or `app.blade.h
     <meta charset="utf-8" />
     <title>@ViewData["Title"] · @(Config.Get<string>("app.name"))</title>
     <link rel="stylesheet" href="~/build/app.css" asp-append-version="true" />
-    <script defer src="~/build/alpine.js" asp-append-version="true"></script>
+    @Live.Scripts()
 </head>
 <body>
     <nav>
@@ -140,7 +140,7 @@ The name `app` resolves to `resources/views/layouts/app.cshtml`, or `app.blade.h
 </html>
 ```
 
-Razor sections (`@RenderSection` / `@section`) work as usual. The CSS and Alpine.js build is described in [frontend](frontend.md).
+Razor sections (`@RenderSection` / `@section`) work as usual. The frontend setup is described in [frontend](frontend.md).
 
 <a name="partials"></a>
 
