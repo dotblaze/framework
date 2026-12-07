@@ -1,23 +1,31 @@
 @model PanelView
+@* The resource view page: the infolist. Entries that are not inside a layout card are placed in one; layout cards
+   (sections, tabs) sit directly on the page. Columns default to 2 like Filament's view page. *@
 @{
     var resource = Model.Resource!;
-    var live = Model.LiveComponent is not null;
-    string PageUrl(string operation, string? id = null) => Url.PageUrl(Model, operation, id);
-    var listUrl = PageUrl("list");
-    string ListUrl(int page, string sort, bool descending) => Url.ListUrl(Model, page, sort, descending);
-    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
-}
-@* The resource view page: the infolist. *@
-@{
     var infolist = resource.InfolistSchema;
+    var columns = infolist.HasColumns ? infolist.ColumnCount : 2;
+    var values = SchemaViews.RecordValues(Model.Record);
+    var visible = infolist.Items.Where(c => c.IsVisible(values)).ToList();
+    var bare = visible.Count > 0 && visible.All(c => c is DotBlaze.Schemas.Components.Section or DotBlaze.Schemas.Components.Tabs or DotBlaze.Schemas.Components.Wizard or DotBlaze.Schemas.Components.Callout or DotBlaze.Schemas.Components.Grid or DotBlaze.Schemas.Components.Flex);
 }
-<section class="fi-section"><div class="fi-section-content">
 @if (infolist.Items.Count > 0 && Model.Record is not null)
 {
-    <dl class="panel-infolist panel-grid" style="--panel-columns:@infolist.ColumnCount">@await PanelViews.Schema(Html, SchemaView.ForRecord(infolist.Items, Model.Record, infolist.ColumnCount))</dl>
+    var schema = new SchemaView(infolist.Items, values, new Dictionary<string, string>()) { Record = Model.Record, Operation = "view", Columns = columns };
+    if (bare)
+    {
+        <div class="panel-infolist fi-in panel-grid" style="--panel-columns:@columns">@await PanelViews.Schema(Html, schema)</div>
+    }
+    else
+    {
+        <section class="fi-section fi-in-card"><div class="fi-section-content">
+            <div class="panel-infolist fi-in panel-grid" style="--panel-columns:@columns">@await PanelViews.Schema(Html, schema)</div>
+        </div></section>
+    }
 }
 else
 {
-    <dl class="panel-infolist">@foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }</dl>
+    <section class="fi-section"><div class="fi-section-content">
+        <dl class="panel-infolist">@foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }</dl>
+    </div></section>
 }
-</div></section>

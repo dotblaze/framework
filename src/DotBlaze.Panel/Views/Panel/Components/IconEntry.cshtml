@@ -1,0 +1,21 @@
+@model ComponentView
+@* Icon entry: an icon per value (booleans: check / x), colored. *@
+@{
+    var entry = (DotBlaze.Infolists.Components.IconEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var values = entry.IsBoolean ? new List<object?> { state } : DotBlaze.Infolists.Components.Entry.Items(state).ToList();
+    var icons = values.Select(v => (Value: v, Resolved: entry.Resolve(v))).Where(i => i.Resolved.Icon is not null).ToList();
+}
+@SchemaViews.EntryStart(Model, "icon")
+@if (icons.Count == 0) { @SchemaViews.Placeholder(entry) }
+else
+{
+    <div class="fi-in-icon">
+        @foreach (var (value, resolved) in icons)
+        {
+            var label = entry.IsBoolean ? (DotBlaze.Infolists.Components.IconEntry.AsBoolean(value) == true ? "Yes" : "No") : DotBlaze.Support.PropertyPath.Format(value);
+            <span class="fi-sc-icon fi-size-@entry.SizeName@(SchemaViews.Color(resolved.Color))" role="img" aria-label="@label" title="@(entry.TooltipText ?? label)">@PanelIcons.Svg(resolved.Icon!, "fi-icon")</span>
+        }
+    </div>
+}
+@SchemaViews.EntryEnd(Model)

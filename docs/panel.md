@@ -354,3 +354,7 @@ python tests/panel-package-smoke.py
 The package smoke test creates a temporary NuGet feed, installs only packed dependencies in a fresh app, runs both generators, compiles the generated classes, checks overwrite/path protection, and exercises authentication, compiled views/assets, Live validation/save, Guid keys, and typed scalar updates. It publishes nothing.
 
 `tests/Browser/panel.e2e.js` exercises real Chromium CRUD, search, sorting, dialog focus/Escape, bulk deletion, mobile forms, upload/repeater persistence, relation creation/attach/detach, CSV imports, CSV/XLSX downloads, and tenant/plugin navigation against a running SampleApp with log mail and synchronous queue drivers.
+
+## More
+
+- [Schemas: layouts and prime components](panel-schemas.md) and [infolists](panel-infolists.md)
