@@ -1,0 +1,13 @@
+@model DotBlaze.Widgets.AccountWidget
+@{ var options = PanelContext.Current.Panel!; var user = PanelShell.User(options); var logout = PanelShell.LogoutUrl(options); }
+<section class="card fi-account-widget fi-wi-account">
+    @await Html.PartialAsync("/Views/Panel/Shell/Avatar.cshtml", user)
+    <div class="fi-account-widget-main">
+        <h2 class="fi-account-widget-heading">Welcome</h2>
+        <p class="fi-account-widget-user-name">@user.Name</p>
+    </div>
+    @if (logout is not null)
+    {
+        <form method="post" action="@logout" class="fi-account-widget-logout-form">@Html.AntiForgeryToken()<button type="submit" class="fi-btn fi-btn-sm">@PanelIcons.Svg(PanelIconAlias.WidgetsAccountLogoutButton)Sign out</button></form>
+    }
+</section>

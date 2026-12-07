@@ -141,13 +141,15 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
         var navigation = await Navigation(options);
         if (pageKey.Length == 0)
         {
-            var widgets = await LoadWidgets(options.HasTenancy && PanelContext.Current.Tenant is null ? [] : options.WidgetTypes);
+            var dashboard = await BuildPage(panelId, null);
             var tenants = new Dictionary<string, string>();
             if (options.TenantResolver is { } resolver && Auth.User<IAuthenticatable>() is Contracts.IHasTenants user)
                 foreach (var tenant in await user.GetTenants(options))
                     if (resolver.ModelType.IsInstanceOfType(tenant) && await user.CanAccessTenant(tenant))
                         tenants[resolver.Key(tenant)] = tenant.GetType().GetProperty("Name")?.GetValue(tenant)?.ToString() ?? resolver.Key(tenant);
-            return new() { Options = options, Navigation = navigation, Widgets = widgets, Tenants = tenants };
+            var view = new PanelView { Options = options, Navigation = navigation, Widgets = dashboard.Widgets, Tenants = tenants, CustomPage = dashboard.CustomPage };
+            view.PageModel = new() { Page = dashboard.CustomPage!, Panel = view, Widgets = dashboard.Widgets, HeaderWidgets = dashboard.PageModel!.HeaderWidgets, FooterWidgets = dashboard.PageModel.FooterWidgets };
+            return view;
         }
         var (_, resource, route, pageDefinition) = await Resolve(panelId, pageKey);
         search ??= "";
