@@ -33,7 +33,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     public sealed override IReadOnlyList<Field> Fields => FormSchema.Flatten().OfType<Field>().ToArray();
     public sealed override IReadOnlyList<Column> Columns => Definition.ColumnDefinitions;
     public sealed override IReadOnlyList<BaseFilter> Filters => Definition.FilterDefinitions;
-    public sealed override IReadOnlyList<PanelAction> ToolbarActions => Definition.ToolbarActionDefinitions;
+    public sealed override IReadOnlyList<PanelAction> ToolbarActions => Definition.ToolbarActionDefinitions.SelectMany(a => a is ActionGroup ? a.Flatten() : [a]).ToArray(); // groups flattened; each action keeps its Group
     protected virtual Expression<Func<T, long>>? Key => null;
     protected virtual Query<T> Query() => Model<T>.Query();
     public virtual Query<T> GetQuery() => Query();

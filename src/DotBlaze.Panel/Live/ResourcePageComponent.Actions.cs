@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DotBlaze.Forms.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
@@ -6,44 +5,98 @@ using PanelAction = DotBlaze.Actions.Action;
 
 namespace DotBlaze.Panel.Live;
 
-// Action modals and their execution (mount, confirm, cancel, import/export transfers).
+// Action modals and their execution: record, header and bulk actions, prebuilt and custom, import/export transfers.
+// Every call re-resolves the action by name from the page's own definitions (a whitelist) and re-authorizes it.
 public sealed partial class ResourcePageComponent
 {
+    /// <summary>The kind of notification shown for Status: success or danger.</summary>
+    public string StatusColor { get; private set; } = "success";
+    /// <summary>Counts mounted actions, so a re-mounted modal (create another) is a new dialog.</summary>
+    [Locked] public int ActionMounts { get; set; }
+
     public async Task MountAction(string name, string? record = null)
     {
-        if (name == "delete-selected" && SelectedRecords is null) throw new LiveException("Invalid selection.");
-        MountedAction = await AuthorizedAction(name, record);
-        ActionName = name; ActionRecord = record;
-        ActionSelection = name == "delete-selected" ? SelectedRecords.Distinct().ToList() : [];
-        ActionData = ToState(MountedAction.FormSchema.Flatten().OfType<Field>().ToDictionary(f => f.Name, f => f.DefaultValue), MountedAction.FormSchema.Flatten().OfType<Field>());
-        if (MountedAction is Actions.ExportAction export)
+        if (SelectedRecords is null) throw new LiveException("Invalid selection.");
+        if (name.Length > 100 || record is { Length: > 200 }) throw new AuthorizationException();
+        CancelAction();
+        var (action, recordId) = await FindAction(name, record);
+        var resource = (await runtime.Resolve(PanelId, PageKey)).Resource;
+        if (action.IsBulk)
         {
-            var (_, resource, _, _) = await runtime.Resolve(PanelId, PageKey);
-            ExportColumnNames = resource.ExportColumns(export).Select(c => c.Name).ToList(); ExportFormat = "csv";
+            ActionSelection = SelectedRecords.Distinct().ToList();
+            if (ActionSelection.Count == 0) { Status = "Select records first."; StatusColor = "danger"; return; }
         }
-        ImportFile = null; ImportHeaders.Clear(); ColumnMapping.Clear(); ImportRowCount = 0;
+        MountedAction = action; ActionName = name; ActionRecord = recordId; ActionMounts++;
+        var fields = FormFields(resource, action).ToArray();
+        var values = fields.ToDictionary(f => f.Name, f => f.DefaultValue);
+        if (action.Kind is "edit" && action.OpensInModal && recordId is not null) values = new((await resource.RecordForm(recordId, true)).Values);
+        else if (action.Kind is "create" && action.OpensInModal) values = new((await resource.NewForm()).Values);
+        else if (action.FormFiller is { } fill)
+            foreach (var (key, value) in fill(recordId is null ? null : await resource.ActionRecord(action, recordId)))
+                if (values.ContainsKey(key)) values[key] = value;
+        ActionData = ToState(values, fields);
+        if (action is Actions.ExportAction export) { ExportColumnNames = resource.ExportColumns(export).Select(c => c.Name).ToList(); ExportFormat = "csv"; }
+        if (action is Actions.ExportBulkAction bulkExport) { ExportColumnNames = resource.ExportColumns(bulkExport.ExporterType).Select(c => c.Name).ToList(); ExportFormat = "csv"; }
         ResetErrors();
-        if (!MountedAction.ConfirmationRequired && MountedAction.FormSchema.Items.Count == 0) await ConfirmAction();
+        if (!action.HasModal) await ConfirmAction();
     }
-    async Task<PanelAction> AuthorizedAction(string name, string? record)
+
+    /// <summary>The fields of the action's modal form: the resource form for create/edit modals, otherwise the action's schema.</summary>
+    internal static IEnumerable<Field> FormFields(Resource resource, PanelAction action) => action.Kind is "create" or "edit" && action.OpensInModal
+        ? resource.Fields : action.FormSchema.Flatten().OfType<Field>();
+
+    /// <summary>The action definitions this page offers: row actions (list, with a record), header actions and bulk actions.</summary>
+    async Task<(PanelAction Action, string? Record)> FindAction(string name, string? record)
     {
         var (_, resource, route, page) = await runtime.Resolve(PanelId, PageKey);
-        if (route.Operation is not ("list" or "edit" or "view" or "delete")) throw new AuthorizationException();
-        if (name is "import" or "export")
+        IEnumerable<PanelAction> candidates;
+        if (route.Operation == "list")
+            candidates = record is not null ? resource.RecordActionDefinitions : HeaderActionDefinitions(resource, route.Operation, page).Concat(resource.ToolbarActions.Where(a => a.IsBulk));
+        else if (route.Operation is "edit" or "view")
         {
-            if (route.Operation != "list") throw new AuthorizationException();
-            var action = resource.ToolbarActions.Concat(page?.GetHeaderActions() ?? []).SingleOrDefault(a => a.Name == name && a.Kind == name) ?? throw new AuthorizationException();
-            if (action.HasAuthorization && !await action.Authorization(null)) throw new AuthorizationException();
-            if (name == "import" && !await resource.CanCreate()) throw new AuthorizationException();
-            return action;
+            if (record is not null && record != RecordId) throw new AuthorizationException();
+            record = RecordId;
+            candidates = HeaderActionDefinitions(resource, route.Operation, page);
         }
-        if (name == "delete-selected")
-            return resource.ToolbarActions.SingleOrDefault(a => a.Kind == "delete-bulk") ?? throw new AuthorizationException();
-        if (record is null) throw new AuthorizationException();
-        if (name == "delete") { await resource.ConfirmDelete(record); return Actions.DeleteAction.Make(); }
-        return await resource.ResolveAction(name, record);
+        else throw new AuthorizationException();
+        var matches = candidates.SelectMany(a => a.Flatten()).Where(a => a.Name == name && a.Mounts).DistinctBy(a => a.Name).ToList();
+        if (matches.Count != 1) throw new AuthorizationException();
+        var action = matches[0];
+        if (action.IsBulk && record is not null) throw new AuthorizationException();
+        if (!await resource.CanRunAction(action, record)) throw new AuthorizationException();
+        if (action.Kind is "import" && !await resource.CanCreate()) throw new AuthorizationException();
+        return (action, record);
     }
-    public async Task ConfirmAction()
+
+    /// <summary>The page's header actions, plus import/export actions placed in the table toolbar (list pages).</summary>
+    internal static IEnumerable<PanelAction> HeaderActionDefinitions(Resource resource, string operation, Resources.Pages.Page? page) =>
+        (page?.GetHeaderActions() ?? []).Concat(operation == "list" ? resource.ToolbarActions.Where(a => !a.IsBulk && a.Kind is "import" or "export") : [])
+            .DistinctBy(a => a.Name);
+
+    /// <summary>Re-resolves and re-authorizes the mounted action (used on every request while a modal is open).</summary>
+    async Task<PanelAction> AuthorizedAction(string name, string? record) => (await FindAction(name, record)).Action;
+
+    /// <summary>The record shown in the modal (view modals and custom modal content), or null.</summary>
+    public async Task<object?> MountedRecord()
+    {
+        if (MountedAction is null || ActionRecord is null) return null;
+        try { return await (await runtime.Resolve(PanelId, PageKey)).Resource.ActionRecord(MountedAction, ActionRecord); }
+        catch (Exception e) when (e is ModelNotFoundException or AuthorizationException) { return null; }
+    }
+
+    /// <summary>Submits the "Create &amp; create another" button of a create modal.</summary>
+    public async Task CreateAnother()
+    {
+        if (ActionName is null || await AuthorizedAction(ActionName, ActionRecord) is not Actions.CreateAction) throw new AuthorizationException();
+        var name = ActionName;
+        if (await Confirm() is not true) return;
+        await MountAction(name);
+    }
+
+    public async Task ConfirmAction() => await Confirm();
+
+    /// <summary>Runs the mounted action. True when it completed (the modal closed), false when the modal shows errors.</summary>
+    async Task<bool> Confirm()
     {
         if (ActionName is null) throw new AuthorizationException();
         var action = await AuthorizedAction(ActionName, ActionRecord);
@@ -54,53 +107,89 @@ public sealed partial class ResourcePageComponent
             try
             {
                 var csv = ReadImport(import);
-                if (import.IsQueued) { await QueueTransfer(import, csv, Actions.Exports.ExportFormat.Csv); CancelAction(); return; }
+                if (import.IsQueued) { await QueueTransfer(import, csv, Actions.Exports.ExportFormat.Csv); CancelAction(); return true; }
                 var result = await resource.Import(import, csv, ColumnMapping);
+                CancelAction();
                 Status = $"Imported {result.SuccessfulRows} rows; {result.Failures.Count} failed.";
+                StatusColor = result.Failures.Count == 0 ? "success" : "danger";
                 if (result.Failures.Count > 0)
                 {
                     var report = Actions.TabularFile.Write("failed-import", ["Row", .. csv.Headers, "Import error"],
                         result.Failures.Select(f => (IReadOnlyList<string>)new[] { f.Row.ToString() }.Concat(csv.Headers.Select(h => f.Data[h])).Append(f.Error).ToArray()), Actions.Exports.ExportFormat.Csv);
                     Download(report.Content, report.Name, report.ContentType);
                 }
-                CancelAction(); return;
+                return true;
             }
-            catch (Exception e) when (e is FormatException or ArgumentException) { AddError("action", e.Message); return; }
+            catch (Exception e) when (e is FormatException or ArgumentException) { AddError("action", e.Message); return false; }
         }
-        else if (action is Actions.ExportAction export)
+        if (action is Actions.ExportAction or Actions.ExportBulkAction)
         {
             try
             {
                 var format = ExportFormat switch { "csv" => Actions.Exports.ExportFormat.Csv, "xlsx" => Actions.Exports.ExportFormat.Xlsx, _ => throw new ArgumentException("Choose CSV or XLSX.") };
-                if (export.IsQueued) { await QueueTransfer(export, null, format); CancelAction(); return; }
-                var file = await resource.Export(export, ExportColumnNames, format, Search, Sort, Descending, FilterValues);
-                Download(file.Content, file.Name, file.ContentType); CancelAction(); Status = "Export ready."; return;
+                if (action is Actions.ExportAction { IsQueued: true } queued) { await QueueTransfer(queued, null, format); CancelAction(); return true; }
+                var file = action is Actions.ExportAction export
+                    ? await resource.Export(export, ExportColumnNames, format, Search, Sort, Descending, FilterValues)
+                    : await resource.ExportSelected((Actions.ExportBulkAction)action, ActionSelection, ExportColumnNames, format);
+                Download(file.Content, file.Name, file.ContentType); CancelAction(); SelectedRecords.Clear(); Status = "Export ready."; return true;
             }
-            catch (ArgumentException e) { AddError("action", e.Message); return; }
+            catch (ArgumentException e) { AddError("action", e.Message); return false; }
         }
-        else if (action.Kind == "delete-bulk")
+        if (action.Kind == "view") { CancelAction(); return true; }
+
+        ActionOutcome outcome;
+        try
         {
-            try { await resource.DeleteSelected(ActionSelection); }
-            catch (ArgumentException e) { AddError("action", e.Message); return; }
-        }
-        else if (action.Kind == "delete") await resource.Delete(ActionRecord!);
-        else
-        {
-            var data = Strings(ActionData);
-            var declared = new Dictionary<string, string>();
-            foreach (var field in action.FormSchema.Visible(data).OfType<Field>().Where(f => !f.IsDisabled))
+            if (action.Kind is "create" or "edit")
             {
-                var value = data.GetValueOrDefault(field.Name, "");
-                if (field.Validate(value, data) is { } error) AddError("ActionData." + field.Name, error);
-                declared[field.Name] = value;
+                var values = Strings(ActionData);
+                var input = new FormCollection(resource.Fields.Where(f => f is not (FileUpload or Repeater)).ToDictionary(f => f.Name, f => new StringValues(values.GetValueOrDefault(f.Name, ""))));
+                var form = await resource.Save(action.Kind == "create" ? null : ActionRecord, input);
+                if (form.Errors.Count > 0) { foreach (var (key, error) in form.Errors) AddError("ActionData." + key, error); return false; }
+                outcome = new(action.DefaultSuccessTitle, action.SuccessRedirectResolver?.Invoke(null));
             }
-            if (HasErrors()) return;
-            await resource.ExecuteAction(ActionName, ActionRecord!, declared);
+            else
+            {
+                var data = ValidatedActionData(action);
+                if (data is null) return false;
+                outcome = action.IsBulk ? await resource.RunBulkAction(action, ActionSelection, data) : await resource.RunAction(action, ActionRecord, data);
+            }
         }
-        Status = action.Kind is "delete" or "delete-bulk" ? "Record deleted." : "Action completed.";
+        catch (ArgumentException e) { AddError("action", e.Message); return false; }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            CancelAction();
+            Status = action.FailureNotificationTitle ?? "The action could not be completed."; StatusColor = "danger";
+            return true;
+        }
+        var deletedHere = RecordId is not null && action.Kind is "delete" or "force-delete";
         CancelAction(); SelectedRecords.Clear();
-        if (RecordId is not null && action.Kind == "delete") { Flash("panel.status", Status); Redirect(Local(options.ResourceUrl(resource))); SkipRender(); }
+        Status = outcome.Notification ?? (deletedHere ? "Deleted" : null); StatusColor = "success";
+        var redirect = outcome.RedirectUrl ?? (outcome.RedirectOperation is { } operation && HasPage(options, resource, operation) ? Local(options.ResourceUrl(resource, operation, outcome.RedirectId)) : null);
+        if (redirect is null && deletedHere) redirect = Local(options.ResourceUrl(resource));
+        if (redirect is not null)
+        {
+            if (Status is not null) Flash("panel.status", Status);
+            Redirect(redirect); SkipRender();
+        }
+        return true;
     }
+    static bool HasPage(PanelOptions options, Resource resource, string operation) => options.Routes.Values.Any(r => r.ResourceType == resource.GetType() && r.Operation == operation);
+
+    /// <summary>Validates the action's form fields; null (with errors added) when invalid.</summary>
+    Dictionary<string, string>? ValidatedActionData(PanelAction action)
+    {
+        var data = Strings(ActionData);
+        var declared = new Dictionary<string, string>();
+        foreach (var field in action.FormSchema.Visible(data).OfType<Field>().Where(f => !f.IsDisabled))
+        {
+            var value = data.GetValueOrDefault(field.Name, "");
+            if (field.Validate(value, data) is { } error) AddError("ActionData." + field.Name, error);
+            declared[field.Name] = value;
+        }
+        return HasErrors() ? null : declared;
+    }
+
     async Task QueueTransfer(PanelAction action, Actions.CsvData? csv, Actions.Exports.ExportFormat format)
     {
         var id = Guid.NewGuid().ToString("N");
@@ -144,5 +233,5 @@ public sealed partial class ResourcePageComponent
         using var stream = ImportFile.OpenRead();
         return Actions.TabularFile.ReadCsv(stream, action.MaximumRows);
     }
-    public void CancelAction() { ActionName = null; ActionRecord = null; ActionSelection.Clear(); ActionData.Clear(); MountedAction = null; ImportFile = null; ImportHeaders.Clear(); ColumnMapping.Clear(); ResetErrors(); }
+    public void CancelAction() { ActionName = null; ActionRecord = null; ActionSelection.Clear(); ActionData.Clear(); MountedAction = null; ImportFile = null; ImportHeaders.Clear(); ColumnMapping.Clear(); ImportRowCount = 0; ResetErrors(); }
 }
