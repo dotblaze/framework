@@ -1,0 +1,10 @@
+@model RecordActionsView
+@{ var page = Model.Page; var row = Model.Row; var live = page.LiveComponent is not null; string PageUrl(string operation, string? id = null) => Url.PageUrl(page, operation, id); string Call(string method, params object?[] args) => PanelPage.Call(method, args); }
+@* The actions in a table row. *@
+@foreach (var action in row.Actions)
+{
+    if (action.Kind == "view") { <a class="fi-link" href="@PageUrl("view", row.Id)">@PanelIcons.Svg("m-eye") @action.LabelText</a> }
+    else if (action.Kind == "edit") { <a class="fi-link fi-link-primary" href="@PageUrl("edit", row.Id)">@PanelIcons.Svg("m-pencil-square") @action.LabelText</a> }
+    else if (action.Kind == "delete") { <a class="fi-link fi-link-danger" href="@PageUrl("delete", row.Id)" live:click.prevent="@(live ? Call("MountAction", "delete", row.Id) : null)">@PanelIcons.Svg("m-trash") @action.LabelText</a> }
+    else if (live) { <button type="button" class="fi-link" live:click="@Call("MountAction", action.Name, row.Id)">@action.LabelText</button> }
+}

@@ -1,0 +1,8 @@
+@model PanelView
+@{ var resource = Model.Resource!; var live = Model.LiveComponent is not null; var bulkDelete = live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk"); string Call(string method, params object?[] args) => PanelPage.Call(method, args); }
+@* Bulk actions shown above the table when records can be selected. *@
+@if (bulkDelete)
+{
+    var bulk = resource.ToolbarActions.First(a => a.Kind == "delete-bulk");
+    <button type="button" class="fi-btn" live:click="@Call("MountAction", bulk.Name)">@PanelIcons.Svg("o-trash") @bulk.LabelText</button>
+}

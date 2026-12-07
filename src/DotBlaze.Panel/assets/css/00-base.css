@@ -1,18 +1,15 @@
 /* DotBlaze.Panel: an admin look in the spirit of Filament (gray surfaces, ring-bordered cards, a primary color).
-   Set the primary color with Panel.PrimaryColor("#6366f1") or override --fi-primary; every shade derives from it. */
+   Set the colors with Panel.Colors(...) or Panel.PrimaryColor("#6366f1"). */
 :root {
-    --fi-primary: #f59e0b;
-    --fi-primary-50: color-mix(in oklab, var(--fi-primary) 8%, white);
-    --fi-primary-100: color-mix(in oklab, var(--fi-primary) 16%, white);
-    --fi-primary-400: color-mix(in oklab, var(--fi-primary) 80%, white);
-    --fi-primary-500: var(--fi-primary);
-    --fi-primary-600: color-mix(in oklab, var(--fi-primary) 86%, black);
-    --fi-primary-700: color-mix(in oklab, var(--fi-primary) 70%, black);
+    /* The palettes come from Panel.Colors() as --{color}-{50…950} (see PanelOptions.ColorCss); these aliases keep the short names. */
+    --fi-primary: var(--primary-500);
+    --fi-primary-50: var(--primary-50); --fi-primary-100: var(--primary-100); --fi-primary-400: var(--primary-400);
+    --fi-primary-500: var(--primary-500); --fi-primary-600: var(--primary-600); --fi-primary-700: var(--primary-700);
     --fi-on-primary: #ffffff;
-    --fi-danger-50: #fef2f2; --fi-danger-100: #fee2e2; --fi-danger-500: #ef4444; --fi-danger-600: #dc2626; --fi-danger-700: #b91c1c;
-    --fi-success-50: #f0fdf4; --fi-success-100: #dcfce7; --fi-success-500: #22c55e; --fi-success-600: #16a34a;
-    --fi-gray-50: #f9fafb; --fi-gray-100: #f3f4f6; --fi-gray-200: #e5e7eb; --fi-gray-300: #d1d5db; --fi-gray-400: #9ca3af;
-    --fi-gray-500: #6b7280; --fi-gray-600: #4b5563; --fi-gray-700: #374151; --fi-gray-950: #030712;
+    --fi-danger-50: var(--danger-50); --fi-danger-100: var(--danger-100); --fi-danger-500: var(--danger-500); --fi-danger-600: var(--danger-600); --fi-danger-700: var(--danger-700);
+    --fi-success-50: var(--success-50); --fi-success-100: var(--success-100); --fi-success-500: var(--success-500); --fi-success-600: var(--success-600);
+    --fi-gray-50: var(--gray-50); --fi-gray-100: var(--gray-100); --fi-gray-200: var(--gray-200); --fi-gray-300: var(--gray-300); --fi-gray-400: var(--gray-400);
+    --fi-gray-500: var(--gray-500); --fi-gray-600: var(--gray-600); --fi-gray-700: var(--gray-700); --fi-gray-800: var(--gray-800); --fi-gray-900: var(--gray-900); --fi-gray-950: var(--gray-950);
     --fi-ring: rgb(3 7 18 / 0.05);
     --fi-ring-input: rgb(3 7 18 / 0.1);
     --fi-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
@@ -20,7 +17,7 @@
     --fi-topbar-height: 4rem;
     --ui-accent: var(--fi-primary-600); --ui-accent-content: var(--fi-primary-600); --ui-ring: var(--fi-primary-600);
     color-scheme: light;
-    font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: var(--fi-font-family, "Inter Variable"), "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     font-size: 16px;
     line-height: 1.5;
     color: var(--fi-gray-950);

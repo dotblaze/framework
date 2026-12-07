@@ -1,0 +1,23 @@
+@model PanelView
+@{
+    var resource = Model.Resource!;
+    var live = Model.LiveComponent is not null;
+    string PageUrl(string operation, string? id = null) => Url.PageUrl(Model, operation, id);
+    var listUrl = PageUrl("list");
+    string ListUrl(int page, string sort, bool descending) => Url.ListUrl(Model, page, sort, descending);
+    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+}
+@* The resource view page: the infolist. *@
+@{
+    var infolist = resource.InfolistSchema;
+}
+<section class="fi-section"><div class="fi-section-content">
+@if (infolist.Items.Count > 0 && Model.Record is not null)
+{
+    <dl class="panel-infolist panel-grid" style="--panel-columns:@infolist.ColumnCount">@await PanelViews.Schema(Html, SchemaView.ForRecord(infolist.Items, Model.Record, infolist.ColumnCount))</dl>
+}
+else
+{
+    <dl class="panel-infolist">@foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }</dl>
+}
+</div></section>

@@ -1,0 +1,13 @@
+@model PanelView
+@{
+    var resource = Model.Resource!;
+    var live = Model.LiveComponent is not null;
+    string PageUrl(string operation, string? id = null) => Url.PageUrl(Model, operation, id);
+    var listUrl = PageUrl("list");
+    string ListUrl(int page, string sort, bool descending) => Url.ListUrl(Model, page, sort, descending);
+    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+}
+@* The confirmation page for deleting without live components. *@
+<section class="fi-section fi-modal-confirm"><div class="fi-modal-header"><span class="fi-modal-icon fi-danger">@PanelIcons.Svg("o-trash", "fi-icon-lg")</span><h2>Delete this record?</h2><p>This action cannot be undone from the panel.</p></div>
+    <form method="post" action="@PageUrl("delete", Model.RecordId)">@Html.AntiForgeryToken()<div class="fi-modal-footer"><a class="fi-btn" href="@listUrl">Cancel</a><button type="submit" class="fi-btn fi-btn-danger">Delete record</button></div></form>
+</section>

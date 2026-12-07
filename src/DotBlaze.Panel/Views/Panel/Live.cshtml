@@ -11,54 +11,5 @@
         </div>
     }
     @await Html.PartialAsync("/Views/Panel/Content.cshtml", Model.Model)
-    @if (Model.MountedAction is { } action)
-    {
-        var danger = action.Kind is "delete" or "delete-bulk";
-        var confirm = action.ConfirmationRequired && action.Kind is not ("import" or "export") && action.FormSchema.Items.Count == 0;
-        <dialog data-panel-dialog live:ignore.self class="panel-modal@(confirm ? " fi-modal-confirm" : "")" aria-labelledby="action-title" live:key="mounted-action">
-            <form live:submit="ConfirmAction">
-                <div class="fi-modal-header">
-                    @if (confirm) { <span class="fi-modal-icon@(danger ? " fi-danger" : "")">@PanelIcons.Svg(danger ? "o-trash" : "o-exclamation-triangle", "fi-icon-lg")</span> }
-                    <h2 id="action-title">@action.LabelText</h2>
-                    @if (confirm) { <p>Are you sure you would like to do this?</p> }
-                    @if (!confirm) { <button type="button" class="fi-icon-btn fi-modal-close" live:click="CancelAction" aria-label="Close">@PanelIcons.Svg("o-x-mark")</button> }
-                </div>
-                <div class="fi-modal-content">
-                    @if (Model.HasErrors()) { <p role="alert">Please correct the errors before continuing.</p> }
-                    @if (Model.Error("action") is string error) { <p role="alert">@error</p> }
-                    @if (action.Kind == "import")
-                    {
-                        <div class="fi-fo-field"><label class="fi-fo-field-label" for="import-file">CSV file</label>
-                            <div class="fi-dropzone">@PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg")<p>Choose a CSV file with a header row.</p><input id="import-file" type="file" accept=".csv,text/csv" live:model="ImportFile" /></div>
-                        </div>
-                        <button type="button" class="fi-btn fi-self-start" live:click="PreviewImport">@PanelIcons.Svg("m-eye") Preview columns</button>
-                        @if (Model.ImportHeaders.Count > 0)
-                        {
-                            <p class="muted">@Model.ImportRowCount rows. Map the CSV headers to the fields below.</p>
-                            @foreach (var column in Model.ImportColumnDefinitions)
-                            {
-                                <div class="fi-fo-field"><label class="fi-fo-field-label" for="map-@column.Name"><span>@column.LabelText</span>@if (column.IsRequiredMapping) { <sup aria-hidden="true">*</sup> }</label>
-                                <select class="ui-control" id="map-@column.Name" required="@column.IsRequiredMapping" live:model="@("ColumnMapping." + column.Name)">
-                                    <option value="">Skip column</option>
-                                    @foreach (var header in Model.ImportHeaders) { <option value="@header" selected="@(Model.ColumnMapping.GetValueOrDefault(column.Name) == header)">@header</option> }
-                                </select></div>
-                            }
-                        }
-                    }
-                    @if (action.Kind == "export")
-                    {
-                        <fieldset class="fi-checkbox-list"><legend>Columns to export</legend><div>
-                        @foreach (var column in Model.ExportColumnDefinitions) { <label class="fi-fo-checkbox"><input type="checkbox" value="@column.Name" checked="@Model.ExportColumnNames.Contains(column.Name)" live:model="ExportColumnNames" /> @column.LabelText</label> }
-                        </div></fieldset>
-                        <div class="fi-fo-field"><label class="fi-fo-field-label" for="export-format">Format</label>
-                        <select class="ui-control" id="export-format" live:model="ExportFormat"><option value="csv">CSV</option><option value="xlsx">XLSX</option></select></div>
-                    }
-                    @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(action.FormSchema.Items,
-                        DotBlaze.Panel.Live.ResourcePageComponent.Strings(Model.ActionData),
-                        Model.Errors.ToDictionary(e => e.Key.StartsWith("actiondata.") ? e.Key[11..] : e.Key, e => e.Value[0], StringComparer.OrdinalIgnoreCase), "ActionData"))
-                </div>
-                <div class="fi-modal-footer"><button type="button" data-panel-cancel class="fi-btn" live:click="CancelAction">Cancel</button><button type="submit" class="fi-btn @(danger ? "fi-btn-danger" : "fi-btn-primary")">Confirm</button></div>
-            </form>
-        </dialog>
-    }
+    @if (Model.MountedAction is not null) { @await Html.PartialAsync("/Views/Panel/Actions/Modal.cshtml", Model) }
 </div>

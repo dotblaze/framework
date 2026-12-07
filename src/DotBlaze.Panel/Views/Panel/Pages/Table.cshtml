@@ -1,0 +1,81 @@
+@model PanelView
+@{
+    var resource = Model.Resource!;
+    var live = Model.LiveComponent is not null;
+    string PageUrl(string operation, string? id = null) => Url.PageUrl(Model, operation, id);
+    var listUrl = PageUrl("list");
+    string ListUrl(int page, string sort, bool descending) => Url.ListUrl(Model, page, sort, descending);
+    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+    var bulkDelete = live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk");
+}
+@* The resource list page: toolbar, filters, table and pagination. *@
+@{
+    var page = Model.Page!;
+    var first = page.Total == 0 ? 0 : page.Page < page.LastPage ? (page.Page - 1) * page.Rows.Count + 1 : page.Total - page.Rows.Count + 1;
+    var last = page.Total == 0 ? 0 : first + page.Rows.Count - 1;
+    var pages = new SortedSet<int> { 1, page.LastPage, page.Page, page.Page - 1, page.Page + 1 }.Where(p => p >= 1 && p <= page.LastPage).ToList();
+}
+<section class="fi-ta">
+    <form method="get" action="@listUrl" class="toolbar" role="search" live:submit="@(live ? "ApplySearch" : null)">
+        <div class="toolbar-start">
+            @await Html.PartialAsync("/Views/Panel/Actions/BulkActions.cshtml", Model)
+        </div>
+        <div class="toolbar-end">
+            <input type="hidden" name="sort" value="@Model.Sort" /><input type="hidden" name="direction" value="@(Model.Descending ? "desc" : "asc")" />
+            @foreach (var filter in resource.Filters) { @await PanelViews.Filter(Html, new FilterView(filter, Model.FilterValues, live)) }
+            <div class="fi-search">
+                <label for="search" class="sr-only">Search @resource.Label</label>
+                @PanelIcons.Svg("m-magnifying-glass")
+                <input class="ui-control" id="search" name="search" value="@Model.Search" placeholder="Search" maxlength="200" live:model="@(live ? "Search" : null)" />
+            </div>
+            <button type="submit" class="fi-btn">Search</button>
+            @if (Model.Search.Length > 0) { <a class="fi-link" href="@listUrl">Clear</a> }
+        </div>
+    </form>
+    <x-ui.table label="@resource.Label">
+        <thead><tr>
+            @if (bulkDelete) { <th scope="col" class="fi-ta-selection"><span class="sr-only">Select</span></th> }
+            @foreach (var column in resource.Columns)
+            {
+                var sorted = Model.Sort == column.Name;
+                <th scope="col" aria-sort="@(sorted ? (Model.Descending ? "descending" : "ascending") : null)">
+                @if (column.IsSortable) { <a href="@ListUrl(1, column.Name, sorted && !Model.Descending)" live:click.prevent="@(live ? Call("SortBy", column.Name) : null)">@column.LabelText @PanelIcons.Svg(!sorted ? "m-chevron-up-down" : Model.Descending ? "m-chevron-down" : "m-chevron-up")</a> }
+                else { @column.LabelText }
+                </th>
+            }
+            <th scope="col" class="row-actions"><span class="sr-only">Actions</span></th>
+        </tr></thead>
+        <tbody>
+            @foreach (var row in page.Rows)
+            {
+                <tr live:key="record-@row.Id">
+                    @if (bulkDelete) { <td class="fi-ta-selection"><input type="checkbox" value="@row.Id" live:model="SelectedRecords" aria-label="Select record @row.Id" /></td> }
+                    @for (var i = 0; i < resource.Columns.Count; i++) { var column = resource.Columns[i]; <td class="fi-ta-cell fi-align-@column.Alignment">@if (row.Record is not null) { @await PanelViews.Cell(Html, new CellView(column, row.Record, row.Id, live, resource.Slug)) } else { @row.Cells[i] }</td> }
+                    <td class="row-actions"><div class="row-actions-inner">
+                    @await Html.PartialAsync("/Views/Panel/Actions/RecordActions.cshtml", new RecordActionsView(Model, row))
+                    </div></td>
+                </tr>
+            }
+            @if (page.Rows.Count == 0)
+            {
+                <tr><td colspan="@(resource.Columns.Count + 2)" class="empty"><div class="fi-empty"><span class="fi-empty-icon">@PanelIcons.Svg("o-x-mark", "fi-icon-lg")</span><strong>No records found</strong>@if (Model.Search.Length > 0) { <p>Try a different search.</p> }</div></td></tr>
+            }
+        </tbody>
+    </x-ui.table>
+    <footer class="pagination"><span>@(page.Total == 0 ? "0 records" : $"Showing {first} to {last} of {page.Total} records")</span>
+        @if (page.LastPage > 1)
+        {
+            <nav aria-label="Pagination"><div class="fi-pages">
+                @if (page.Page > 1) { <a href="@ListUrl(page.Page - 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", page.Page - 1) : null)" aria-label="Previous page" rel="prev">@PanelIcons.Svg("m-chevron-left")</a> }
+                @for (var i = 0; i < pages.Count; i++)
+                {
+                    var number = pages[i];
+                    if (i > 0 && number - pages[i - 1] > 1) { <span aria-hidden="true">…</span> }
+                    if (number == page.Page) { <span aria-current="page">@number</span> }
+                    else { <a href="@ListUrl(number, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", number) : null)" aria-label="Page @number">@number</a> }
+                }
+                @if (page.Page < page.LastPage) { <a href="@ListUrl(page.Page + 1, Model.Sort, Model.Descending)" live:click.prevent="@(live ? Call("GoToPage", page.Page + 1) : null)" aria-label="Next page" rel="next">@PanelIcons.Svg("m-chevron-right")</a> }
+            </div></nav>
+        }
+    </footer>
+</section>
