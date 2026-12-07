@@ -118,7 +118,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         foreach (var field in Fields)
             values[field.Name] = field is Repeater { RelationshipName: not null } repeater
                 ? await RelationshipRepeater.Read(record, repeater, Connection)
-                : field.InputType == "password" ? "" : field.ReadValue(PropertyPath.Read(record, field.Name));
+                : !field.IsDehydrated ? field.DefaultValue : field.InputType == "password" ? "" : field.ReadValue(PropertyPath.Read(record, field.Name));
         return new(id, values, new Dictionary<string, string>());
     }
     internal sealed override Task<ResourceForm> NewForm() => Task.FromResult(new ResourceForm(null,
@@ -133,6 +133,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     {
         var record = id is null ? NewModel() : await Find(id);
         if (!(id is null ? await CanCreate() : await CanEdit(record))) throw new AuthorizationException();
+        using var formContext = FormContext.Enter(id is null ? null : record);
         var values = Fields.ToDictionary(f => f.Name, f => input[f.Name].ToString());
         var original = id is null ? await NewForm() : await ReadForm(record, id);
         foreach (var field in Fields.Where(f => f is FileUpload or Repeater && !input.ContainsKey(f.Name)))
@@ -145,6 +146,11 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         var postedFiles = new List<(FileUpload Field, PropertyInfo Property, IFormFile File)>();
         foreach (var field in FormSchema.Visible(values).OfType<Field>().Where(f => !f.IsDisabled))
         {
+            if (!field.IsDehydrated)
+            {
+                if (await field.ValidateAsync(values[field.Name], values) is { } skipped) errors[field.Name] = skipped;
+                continue;
+            }
             if (field is Repeater { RelationshipName: not null } related)
             {
                 if (related.Validate(values[field.Name], values) is { } problem) errors[field.Name] = problem;
@@ -178,7 +184,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
                 if (count > 0) continue;
 
             }
-            var error = input[field.Name].Count > 1 ? "Submit a single value." : field.Validate(value, values);
+            var error = input[field.Name].Count > 1 ? "Submit a single value." : await field.ValidateAsync(value, values);
             if (error is not null) { errors[field.Name] = error; continue; }
             try { assignments.Add(properties[0], field.ConvertValue(value, properties[0].PropertyType)); }
             catch (Exception e) when (e is FormatException or OverflowException or ArgumentException or InvalidCastException or System.Text.Json.JsonException) { errors[field.Name] = $"Enter a valid value for {field.LabelText}."; }

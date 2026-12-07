@@ -1,0 +1,23 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* Options as buttons: radios (single) or checkboxes writing a JSON array (multiple), styled as a button group. *@
+@{ var field = (ToggleButtons)Model.Component; var options = field.GetOptions(Model.Schema.Values); var index = 0;
+   var groupName = PanelFields.InItem(Model) ? Model.Id : field.Name;
+   List<string> selected;
+   try { selected = field.SelectedValues(Model.Value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { selected = []; }
+   var classes = "fi-fo-toggle-buttons" + (field.IsGrouped ? " fi-grouped" : field.IsInline ? " fi-inline" : "") + (field.ColumnCount > 0 ? " fi-columns" : ""); }
+@PanelFields.FieldStart(Model, labelFor: false)
+<div class="@classes" style="@(field.ColumnCount > 0 ? "--fi-columns:" + field.ColumnCount : null)" data-fi-field="@(field.IsMultiple ? "checkbox-list" : null)" role="@(field.IsMultiple ? "group" : "radiogroup")" aria-labelledby="@(Model.Id)-label">
+    @if (field.IsMultiple) { @PanelFields.State(Model) }
+    @foreach (var (key, label) in options)
+    {
+        var id = Model.Id + "-" + index++;
+        var disabled = field.IsDisabled || field.OptionDisabled?.Invoke(key, label) == true;
+        var input = field.IsMultiple
+            ? new HtmlTag("input").Attr("type", "checkbox").Attr("id", id).Attr("value", key).Attr("data-fi-option", "").Attr("checked", selected.Contains(key)).Attr("disabled", disabled)
+            : PanelFields.Control(Model, "input").Attr("id", id).Attr("name", groupName).Attr("type", "radio").Attr("value", key).Attr("checked", Model.Value == key).Attr("disabled", disabled).Attr("required", null);
+        input.Class("fi-fo-toggle-buttons-input sr-only");
+        <div class="fi-fo-toggle-buttons-option">@input<label for="@id" class="fi-fo-toggle-buttons-btn fi-color-@(field.OptionColors.GetValueOrDefault(key) ?? "primary")">@PanelIcons.Optional(field.OptionIcons.GetValueOrDefault(key), "fi-icon")<span>@label</span></label></div>
+    }
+</div>
+@PanelFields.FieldEnd(Model)

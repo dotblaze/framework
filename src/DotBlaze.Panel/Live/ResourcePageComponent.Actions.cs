@@ -150,7 +150,7 @@ public sealed partial class ResourcePageComponent
             }
             else
             {
-                var data = ValidatedActionData(action);
+                var data = await ValidatedActionData(action);
                 if (data is null) return false;
                 outcome = action.IsBulk ? await resource.RunBulkAction(action, ActionSelection, data) : await resource.RunAction(action, ActionRecord, data);
             }
@@ -177,14 +177,14 @@ public sealed partial class ResourcePageComponent
     static bool HasPage(PanelOptions options, Resource resource, string operation) => options.Routes.Values.Any(r => r.ResourceType == resource.GetType() && r.Operation == operation);
 
     /// <summary>Validates the action's form fields; null (with errors added) when invalid.</summary>
-    Dictionary<string, string>? ValidatedActionData(PanelAction action)
+    async Task<Dictionary<string, string>?> ValidatedActionData(PanelAction action)
     {
         var data = Strings(ActionData);
         var declared = new Dictionary<string, string>();
         foreach (var field in action.FormSchema.Visible(data).OfType<Field>().Where(f => !f.IsDisabled))
         {
             var value = data.GetValueOrDefault(field.Name, "");
-            if (field.Validate(value, data) is { } error) AddError("ActionData." + field.Name, error);
+            if (await field.ValidateAsync(value, data) is { } error) AddError("ActionData." + field.Name, error);
             declared[field.Name] = value;
         }
         return HasErrors() ? null : declared;

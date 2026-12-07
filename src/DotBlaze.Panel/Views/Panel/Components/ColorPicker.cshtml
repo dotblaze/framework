@@ -1,0 +1,13 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* A color text input (hex, rgb, rgba or hsl) with a native color swatch that converts into the field's format. *@
+@{ var field = (ColorPicker)Model.Component;
+   var hex = System.Text.RegularExpressions.Regex.IsMatch(Model.Value, "^#[0-9a-fA-F]{6}$") ? Model.Value : "#000000";
+   var swatch = new HtmlTag("input").Attr("type", "color").Class("fi-fo-color-picker-swatch").Attr("value", hex).Attr("data-fi-swatch", "")
+       .Attr("aria-label", "Pick " + field.LabelText).Attr("disabled", field.IsDisabled || field.IsReadOnly).Attr("style", Model.Value.Length > 0 ? "--fi-swatch:" + Model.Value : null);
+   var input = PanelFields.Control(Model, "input").Attr("type", "text").Attr("value", Model.Value).Class("fi-input ui-control").Attr("data-fi-color-text", "").Attr("spellcheck", "false"); }
+@PanelFields.FieldStart(Model)
+<div class="fi-fo-color-picker" data-fi-field="color" data-format="@field.Format">
+    @PanelFields.Affixed(Model, new HtmlTag("div").Class("fi-fo-color-picker-row").Html(new HtmlTag("span").Class("fi-fo-color-picker-preview").Attr("live:ignore", "").Html(swatch)).Html(input))
+</div>
+@PanelFields.FieldEnd(Model)

@@ -364,3 +364,4 @@ The package smoke test creates a temporary NuGet feed, installs only packed depe
 - [Panel shell](panel-shell.md): widgets, notifications, navigation, user menu, custom pages and styling.
 - [Actions](panel-actions.md): modals, slide-overs, action groups, bulk actions, prebuilt actions, soft deletes, import/export.
 - [Tables](panel-tables.md): columns, filters, query builder, layouts, summaries, grouping, empty state and custom data.
+- [Panel forms](panel-forms.md): every form field, validation rules, the builder and custom fields.

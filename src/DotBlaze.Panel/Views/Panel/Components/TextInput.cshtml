@@ -1,0 +1,17 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* A text, email, password, tel, url or number input with affixes, mask, datalist and password reveal. *@
+@{ var field = (TextInput)Model.Component; var number = field.InputType == "number";
+   var input = PanelFields.Control(Model, "input").Attr("type", field.InputType).Attr("value", Model.Value).Class("fi-input ui-control")
+       .Attr("minlength", field.MinimumLength).Attr("maxlength", field.MaximumLength)
+       .Attr("min", number ? field.Minimum : null).Attr("max", number ? field.Maximum : null).Attr("step", number ? field.StepValue ?? "any" : null)
+       .Attr("autocomplete", field.AutocompleteValue).Attr("inputmode", field.InputModeValue)
+       .Attr("list", field.DatalistOptions.Count > 0 ? Model.Id + "-list" : null).Attr("data-fi-mask", field.MaskPattern)
+       .Attr("live:ignore.self", field.IsRevealable ? "" : null);
+   var reveal = field.IsRevealable && field.InputType == "password"
+       ? new HtmlTag("button").Attr("type", "button").Class("fi-icon-btn fi-input-reveal").Attr("data-fi-reveal", Model.Id).Attr("aria-label", "Show password").Attr("aria-pressed", "false").Html(PanelIcons.Svg("m-eye", "fi-icon fi-reveal-show")).Html(PanelIcons.Svg("m-eye-slash", "fi-icon fi-reveal-hide"))
+       : null; }
+@PanelFields.FieldStart(Model)
+@PanelFields.Affixed(Model, input, reveal)
+@if (field.DatalistOptions.Count > 0) { <datalist id="@(Model.Id)-list">@foreach (var option in field.DatalistOptions) { <option value="@option"></option> }</datalist> }
+@PanelFields.FieldEnd(Model)

@@ -66,25 +66,11 @@ public static class PanelViews
         return builder.AppendHtml(Attributes(component.ExtraAttributeValues)).AppendHtml(">");
     }
 
-    /// <summary>The field wrapper's opening markup: the wrapper div and the label.</summary>
-    public static IHtmlContent FieldStart(ComponentView view)
-    {
-        var field = (Forms.Components.Field)view.Component;
-        var builder = new HtmlContentBuilder().AppendHtml(view.Error is null ? "<div class=\"fi-fo-field ui-field\">" : "<div class=\"fi-fo-field ui-field fi-invalid\">");
-        builder.AppendHtml("<label for=\"").Append(view.Id).AppendHtml("\" class=\"fi-fo-field-label ui-label\"><span>").Append(field.LabelText).AppendHtml("</span>");
-        if (field.IsRequired) builder.AppendHtml("<sup aria-hidden=\"true\">*</sup>");
-        return builder.AppendHtml("</label>");
-    }
+    /// <summary>The field wrapper's opening markup: the label row and the content column (see <see cref="PanelFields"/>).</summary>
+    public static IHtmlContent FieldStart(ComponentView view) => PanelFields.FieldStart(view);
 
-    /// <summary>The field wrapper's closing markup: helper text, the error and the closing div.</summary>
-    public static IHtmlContent FieldEnd(ComponentView view)
-    {
-        var field = (Forms.Components.Field)view.Component;
-        var builder = new HtmlContentBuilder();
-        if (field.HelperTextValue is not null) builder.AppendHtml("<p class=\"fi-fo-field-hint\">").Append(field.HelperTextValue).AppendHtml("</p>");
-        if (view.Error is not null) builder.AppendHtml("<p id=\"").Append(view.Id + "-error").AppendHtml("\" class=\"fi-fo-field-error ui-error\" role=\"alert\">").Append(view.Error).AppendHtml("</p>");
-        return builder.AppendHtml("</div>");
-    }
+    /// <summary>The field wrapper's closing markup: the error, helper text and closing tags.</summary>
+    public static IHtmlContent FieldEnd(ComponentView view) => PanelFields.FieldEnd(view);
 
     /// <summary>The ExtraAttributes of a component as HTML.</summary>
     public static IHtmlContent Attributes(IReadOnlyDictionary<string, string> attributes)

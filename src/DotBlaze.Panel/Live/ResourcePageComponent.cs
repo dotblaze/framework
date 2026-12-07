@@ -93,6 +93,13 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
         Data = ToState(state, resource.Fields);
         ResetErrors("Data." + name);
         if (field.Validate(state.GetValueOrDefault(name, ""), state) is { } error) AddError("Data." + name, error);
+        // Re-check fields that already show an error: cross-field rules (confirmed, same, required_with, after) may pass now.
+        foreach (var other in resource.Fields)
+            if (other != field && HasError("Data." + other.Name))
+            {
+                ResetErrors("Data." + other.Name);
+                if (other.Validate(state.GetValueOrDefault(other.Name, ""), state) is { } otherError) AddError("Data." + other.Name, otherError);
+            }
     }
     public async Task Save()
     {
