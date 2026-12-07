@@ -1,0 +1,25 @@
+/* Modals */
+.panel-modal { width: min(calc(100% - 2rem), 32rem); max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 0; border: 0; border-radius: 0.75rem; background: white; color: var(--fi-gray-950); box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25), 0 0 0 1px var(--fi-ring); }
+.panel-modal::backdrop { background: rgb(3 7 18 / 0.5); }
+.panel-modal[open] { animation: fi-modal-in 150ms ease-out; }
+@keyframes fi-modal-in { from { opacity: 0; transform: scale(0.97); } }
+.panel-modal form { display: flex; flex-direction: column; }
+.fi-modal-header { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1.5rem 1.5rem 0; }
+.fi-modal-header h2 { font-size: 1rem; font-weight: 600; line-height: 1.5rem; padding-right: 2rem; }
+.fi-modal-header p { font-size: 0.875rem; color: var(--fi-gray-500); }
+.fi-modal-close { position: absolute; top: 1rem; right: 1rem; }
+.fi-modal-confirm .fi-modal-header { align-items: center; text-align: center; padding-top: 1.75rem; }
+.fi-modal-confirm .fi-modal-header h2 { padding: 0; margin-top: 0.75rem; }
+.fi-modal-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 9999px; background: var(--fi-primary-100); color: var(--fi-primary-600); }
+.fi-modal-icon.fi-danger { background: var(--fi-danger-100); color: var(--fi-danger-600); }
+.fi-modal-content { padding: 1.5rem 1.5rem 0; display: flex; flex-direction: column; gap: 1.5rem; }
+.fi-modal-content:empty { display: none; }
+.fi-modal-content [role="alert"] { font-size: 0.875rem; font-weight: 500; color: var(--fi-danger-600); }
+.fi-modal-footer { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 1.5rem; }
+.fi-modal-confirm .fi-modal-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fi-modal-footer { flex-direction: row-reverse; justify-content: flex-end; }
+.fi-modal-content .fi-search { width: 100%; }
+.fi-modal-footer .action, .fi-modal-footer .fi-btn { justify-content: center; }
+.fi-checkbox-list { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.fi-checkbox-list legend { padding: 0; margin-bottom: 0.75rem; font-size: 0.875rem; font-weight: 500; }
+.fi-checkbox-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.75rem; }

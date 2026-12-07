@@ -27,6 +27,9 @@ public sealed class UiProvider : Provider
         ["kanban"] = ["sortable.js"],
     };
 
+    /// <summary>The vendor libraries the widgets use (chart.js, flatpickr, quill…), by file name.</summary>
+    public static IReadOnlySet<string> VendorFiles { get; } = Widgets.Values.SelectMany(files => files).ToHashSet();
+
     // Vendor files precede the widgets script, which uses their globals.
     internal static readonly string[] AssetPaths = new[] { ComboboxScript, InteractiveScript }
             .Concat(Widgets.Values.SelectMany(files => files).Distinct().Select(file => VendorDirectory + file))

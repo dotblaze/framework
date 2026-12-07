@@ -1,0 +1,7 @@
+@model ComponentView
+@{ var entry = (DotBlaze.Infolists.Components.TextEntry)Model.Component; var text = Model.Schema.Record is null ? "" : entry.Display(Model.Schema.Record); }
+<div class="fi-in-entry fi-in-text">
+    @if (!entry.IsLabelHidden) { <dt class="fi-in-entry-label">@entry.LabelText</dt> }
+    <dd class="fi-in-entry-content@(entry.IsBadge ? " panel-badge" : "")">@if (text.Length == 0 && entry.PlaceholderText is not null) { <span class="fi-in-placeholder">@entry.PlaceholderText</span> } else { @text }</dd>
+    @if (entry.HelperTextValue is not null) { <p class="fi-in-entry-hint">@entry.HelperTextValue</p> }
+</div>

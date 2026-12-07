@@ -1,0 +1,5 @@
+@model ComponentView
+@{ var field = (DotBlaze.Forms.Components.Textarea)Model.Component; var path = Model.StatePath; }
+@PanelViews.FieldStart(Model)
+<textarea class="ui-control" id="@Model.Id" name="@field.Name" rows="@field.RowCount" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@(Model.Error is null ? null : Model.Id + "-error")">@Model.Value</textarea>
+@PanelViews.FieldEnd(Model)

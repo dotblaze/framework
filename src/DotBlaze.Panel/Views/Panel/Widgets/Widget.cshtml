@@ -1,0 +1,3 @@
+@model DotBlaze.Widgets.Widget
+@* A widget without its own view shows its heading and description in a card. *@
+<section class="card fi-wi-widget">@if (Model.Heading is not null) { <h2>@Model.Heading</h2> }@if (Model.Description is not null) { <p class="muted">@Model.Description</p> }</section>

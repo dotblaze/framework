@@ -5,7 +5,7 @@ using Microsoft.Extensions.Primitives;
 
 namespace DotBlaze.Panel.Live;
 
-public abstract class PanelFormComponent : LiveComponent
+public abstract partial class PanelFormComponent : LiveComponent
 {
     public Dictionary<string, object?> Data { get; set; } = [];
     public Dictionary<string, List<LiveFile>> MultipleUploads { get; set; } = [];

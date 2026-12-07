@@ -44,13 +44,22 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     public async Task<IActionResult> Asset(string asset)
     {
         await runtime.Navigation(runtime.Options(Current().Panel));
+        var panel = typeof(PanelPackageProvider).Assembly;
+        var ui = typeof(UI.UiProvider).Assembly;
+        // panel.css and panel.js are the area files under assets/css and assets/js, joined in name order.
+        string? Bundle(string prefix) => panel.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)
+            .Select(n => { using var reader = new StreamReader(panel.GetManifestResourceStream(n)!); return reader.ReadToEnd(); }) is var parts && parts.Any() ? string.Join("\n", parts) : null;
+        var type = asset.EndsWith(".js", StringComparison.Ordinal) ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";
+        if (asset == "panel.css" && Bundle("DotBlaze.Panel.assets.css.") is { } css) return Content(css, type);
+        if (asset == "panel.js" && Bundle("DotBlaze.Panel.assets.js.") is { } js) return Content(js, type);
+        // The DotBlaze.UI styles, scripts and vendor libraries the panel's fields and widgets use.
         var stream = asset switch
         {
-            "panel.css" => typeof(PanelPackageProvider).Assembly.GetManifestResourceStream("DotBlaze.Panel.assets.panel.css"),
-            "panel.js" => typeof(PanelPackageProvider).Assembly.GetManifestResourceStream("DotBlaze.Panel.assets.panel.js"),
-            "ui.css" => typeof(UI.UiProvider).Assembly.GetManifestResourceStream("DotBlaze.UI.assets.ui.css"),
+            "ui.css" or "ui-components.js" or "ui-combobox.js" or "ui-widgets.js" => ui.GetManifestResourceStream("DotBlaze.UI.assets." + asset),
+            _ when asset.StartsWith("vendor.", StringComparison.Ordinal) && asset[7..] is var file && UI.UiProvider.VendorFiles.Contains(file)
+                => ui.GetManifestResourceStream("DotBlaze.UI.vendor." + file),
             _ => null
         };
-        return stream is null ? NotFound() : File(stream, asset == "panel.js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
+        return stream is null ? NotFound() : File(stream, type);
     }
 }

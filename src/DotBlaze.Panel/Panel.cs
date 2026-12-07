@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace DotBlaze.Panel;
 
-public class PanelOptions
+public partial class PanelOptions
 {
     public string Title { get; set; } = "Control panel";
     /// <summary>The panel's primary color (a CSS color such as "#6366f1"); null keeps the default amber.</summary>
@@ -32,7 +32,7 @@ public class PanelOptions
     }
 }
 
-public sealed class Panel : PanelOptions
+public sealed partial class Panel : PanelOptions
 {
     public static Panel Make() => new();
     public Panel Id(string id) { IdValue = id; return this; }
@@ -43,7 +43,7 @@ public sealed class Panel : PanelOptions
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(color, @"^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklch|oklab)\([0-9a-zA-Z.,%/ \-]+\)|[a-zA-Z]+)$"))
             throw new ArgumentException("Use a CSS color such as #6366f1, rgb(99 102 241) or oklch(...).", nameof(color));
-        PrimaryColorValue = color; return this;
+        PrimaryColorValue = color; ColorPalettes["primary"] = Support.Colors.Color.From(color); return this;
     }
     public Panel Access(Func<HttpContext, Task<bool>> access) { CanAccess = access; return this; }
     public Panel Resources(params Type[] resources) { ResourceTypes.AddRange(resources); return this; }

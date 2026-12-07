@@ -38,7 +38,7 @@ public static class PanelServices
         }
         foreach (var type in options.WidgetTypes.Distinct())
         {
-            if (type.IsAbstract || !typeof(StatsOverviewWidget).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete widget types.");
+            if (type.IsAbstract || !typeof(Widget).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete widget types.");
             services.TryAddScoped(type);
         }
         services.TryAddScoped<PanelRuntime>();

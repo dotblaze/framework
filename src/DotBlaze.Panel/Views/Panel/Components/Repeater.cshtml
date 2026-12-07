@@ -1,0 +1,30 @@
+@model ComponentView
+@{ var repeater = (DotBlaze.Forms.Components.Repeater)Model.Component; var statePath = Model.Schema.StatePath;
+   var rows = DotBlaze.Forms.Components.Repeater.ReadItems(Model.Value);
+   var repeaterPath = statePath?.StartsWith("RepeaterData.") == true ? statePath[13..].Replace(".", "__") + "__" + repeater.Name : repeater.Name;
+   string Modify(string operation, int index = 0, int position = 0) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(repeaterPath) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + ")"; }
+@PanelViews.FieldStart(Model)
+<div class="panel-repeater fi-fo-repeater">
+@for (var i = 0; i < rows.Count; i++)
+{
+    <fieldset class="fi-repeater-item" live:key="@(repeaterPath + "-" + i)">
+        <legend class="sr-only">Item @(i + 1)</legend>
+        <div class="fi-repeater-item-header"><h3 aria-hidden="true">Item @(i + 1)</h3>
+        @if (!repeater.IsDisabled)
+        {
+            <div>
+            @if (repeater.IsReorderable && i > 0) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i - 1)" aria-label="Move item @(i + 1) up" title="Move up">@PanelIcons.Svg("m-arrow-up", "fi-icon-sm")</button> }
+            @if (repeater.IsReorderable && i + 1 < rows.Count) { <button type="button" class="fi-icon-btn" live:click="@Modify("move", i, i + 1)" aria-label="Move down" title="Move down">@PanelIcons.Svg("m-arrow-down", "fi-icon-sm")</button> }
+            @if (repeater.IsCloneable) { <button type="button" class="fi-icon-btn" live:click="@Modify("clone", i)" aria-label="Clone item" title="Clone item">@PanelIcons.Svg("m-document-duplicate", "fi-icon-sm")</button> }
+            @if (rows.Count > repeater.MinimumItems) { <button type="button" class="fi-icon-btn fi-danger" live:click="@Modify("delete", i)" aria-label="Remove item" title="Remove item">@PanelIcons.Svg("m-trash", "fi-icon-sm")</button> }
+            </div>
+        }
+        </div>
+        <div class="fi-repeater-item-content panel-grid">
+            @await PanelViews.Schema(Html, new SchemaView(repeater.ItemSchema, rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i))
+        </div>
+    </fieldset>
+}
+@if (!repeater.IsDisabled && rows.Count < repeater.MaximumItems) { <button type="button" class="fi-btn fi-repeater-add" live:click="@Modify("add")">@PanelIcons.Svg("m-plus") Add item</button> }
+</div>
+@PanelViews.FieldEnd(Model)

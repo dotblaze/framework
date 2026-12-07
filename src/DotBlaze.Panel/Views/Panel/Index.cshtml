@@ -12,20 +12,27 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @Model.Options.RenderHook(PanelsRenderHook.HeadStart)
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@(Model.Resource?.Label ?? "Dashboard") · @Model.Title</title>
     <link rel="stylesheet" href="@(root)/assets/ui.css?v=@uiVersion" />
     <link rel="stylesheet" href="@(root)/assets/panel.css?v=@panelVersion" />
+    <style>@Html.Raw(Model.Options.ColorCss())</style>
     @if (Model.Options.PrimaryColorValue is { } primary) { <style>:root { --fi-primary: @primary; }</style> }
+    @foreach (var theme in Model.Options.ThemeStylesheets) { <link rel="stylesheet" href="@theme" /> }
     @DotBlaze.Live.Scripts()
+    <script defer src="@(root)/assets/ui-components.js?v=@uiVersion"></script>
     <script defer src="@(root)/assets/panel.js?v=@panelVersion"></script>
+    @Model.Options.RenderHook(PanelsRenderHook.HeadEnd)
 </head>
-<body>
+<body class="fi-body fi-panel-@Model.Options.IdValue">
+@Model.Options.RenderHook(PanelsRenderHook.BodyStart)
 <a href="#content" class="skip-link">Skip to content</a>
 <aside class="sidebar">
     <div class="sidebar-header"><a class="brand" href="@home"><span class="brand-mark" aria-hidden="true">@brandInitial</span><span>@Model.Title</span></a></div>
     <nav aria-label="Panel navigation">
+        @Model.Options.RenderHook(PanelsRenderHook.SidebarNavStart)
         <div class="nav-group">
             <a href="@home" aria-current="@(Model.Resource is null ? "page" : null)">@PanelIcons.Svg(Model.Resource is null ? "m-home" : "o-home", "fi-icon-lg") Dashboard</a>
             @if (Model.Options.HasTenancy) { <a href="@root">@PanelIcons.Svg("o-arrows-right-left", "fi-icon-lg") Switch tenant</a> }
@@ -41,11 +48,15 @@
                 }
             </div>
         }
+        @Model.Options.RenderHook(PanelsRenderHook.SidebarNavEnd)
     </nav>
+    @Model.Options.RenderHook(PanelsRenderHook.SidebarFooter)
     <div class="sidebar-footer"><span>DotBlaze.Panel</span><a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle", "fi-icon-sm") Back to application</a></div>
 </aside>
 <div class="workspace">
     <header class="topbar">
+        @Model.Options.RenderHook(PanelsRenderHook.TopbarStart)
+        @Model.Options.RenderHook(PanelsRenderHook.UserMenuBefore)
         <details class="account">
             <summary><span class="account-name">@userName</span><span class="avatar" aria-hidden="true">@initials</span><span class="sr-only">Open user menu</span></summary>
             <div class="account-menu">
@@ -53,8 +64,11 @@
                 <a href="@Url.Content("~/")">@PanelIcons.Svg("o-arrow-left-start-on-rectangle") Back to application</a>
             </div>
         </details>
+        @Model.Options.RenderHook(PanelsRenderHook.UserMenuAfter)
+        @Model.Options.RenderHook(PanelsRenderHook.TopbarEnd)
     </header>
     <main id="content" tabindex="-1">
+        @Model.Options.RenderHook(PanelsRenderHook.ContentStart)
         @if (TempData["panel.status"] is string message)
         {
             <div class="fi-notifications"><div role="status" class="notice">@PanelIcons.Svg("o-check-circle", "fi-icon-lg")<span>@message</span><button type="button" class="fi-icon-btn" data-panel-dismiss aria-label="Close notification">@PanelIcons.Svg("m-x-mark")</button></div></div>
@@ -80,12 +94,12 @@
                     <div><h2>@Model.Title</h2><p>@Model.Navigation.Count @(Model.Navigation.Count == 1 ? "resource" : "resources") in this panel</p></div>
                 </section>
             </div>
-            @if (Model.Stats.Count > 0)
+            @if (Model.Widgets.Count > 0)
             {
-                <div class="panel-stats">
-                @foreach (var stat in Model.Stats)
+                <div class="fi-wi">
+                @foreach (var widget in Model.Widgets)
                 {
-                    <section class="card fi-stat"><p class="fi-stat-label">@stat.Label</p><strong class="stat-value">@stat.Value</strong>@if (stat.DescriptionText is not null) { <p class="fi-stat-description">@stat.DescriptionText</p> }</section>
+                    <div class="fi-wi-widget-wrapper" style="@(widget.ColumnSpan == "full" ? "grid-column:1/-1" : "grid-column:span " + widget.ColumnSpan)">@await PanelViews.Widget(Html, widget)</div>
                 }
                 </div>
             }
@@ -120,8 +134,11 @@
                 }
             }
         }
+        @Model.Options.RenderHook(PanelsRenderHook.ContentEnd)
+        @Model.Options.RenderHook(PanelsRenderHook.FooterStart)
         <footer class="page-footer">Built with DotBlaze.Panel</footer>
     </main>
 </div>
+@Model.Options.RenderHook(PanelsRenderHook.BodyEnd)
 </body>
 </html>

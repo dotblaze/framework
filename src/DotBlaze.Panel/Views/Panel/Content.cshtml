@@ -54,13 +54,7 @@
             </div>
             <div class="toolbar-end">
                 <input type="hidden" name="sort" value="@Model.Sort" /><input type="hidden" name="direction" value="@(Model.Descending ? "desc" : "asc")" />
-                @foreach (var filter in resource.Filters)
-                {
-                    <label class="fi-filter">@PanelIcons.Svg("m-funnel", "fi-icon-sm") @filter.LabelText<select class="ui-control" name="filter.@filter.Name" live:model.live="@(live ? "FilterValues." + filter.Name : null)">
-                        <option value="">All</option>
-                        @foreach (var option in filter.Choices) { <option value="@option.Key" selected="@(Model.FilterValues.GetValueOrDefault(filter.Name) == option.Key)">@option.Value</option> }
-                    </select></label>
-                }
+                @foreach (var filter in resource.Filters) { @await PanelViews.Filter(Html, new FilterView(filter, Model.FilterValues, live)) }
                 <div class="fi-search">
                     <label for="search" class="sr-only">Search @resource.Label</label>
                     @PanelIcons.Svg("m-magnifying-glass")
@@ -88,7 +82,7 @@
                 {
                     <tr live:key="record-@row.Id">
                         @if (bulkDelete) { <td class="fi-ta-selection"><input type="checkbox" value="@row.Id" live:model="SelectedRecords" aria-label="Select record @row.Id" /></td> }
-                        @for (var i = 0; i < row.Cells.Count; i++) { <td>@if (resource.Columns[i].IsBadge) { <span class="panel-badge">@row.Cells[i]</span> } else { @row.Cells[i] }</td> }
+                        @for (var i = 0; i < resource.Columns.Count; i++) { var column = resource.Columns[i]; <td class="fi-ta-cell fi-align-@column.Alignment">@if (row.Record is not null) { @await PanelViews.Cell(Html, new CellView(column, row.Record, row.Id, live, resource.Slug)) } else { @row.Cells[i] }</td> }
                         <td class="row-actions"><div class="row-actions-inner">
                         @foreach (var action in row.Actions)
                         {
@@ -126,9 +120,17 @@
 }
 else if (Model.Mode == "view")
 {
-    <section class="fi-section"><div class="fi-section-content"><dl class="panel-infolist">
-    @foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }
-    </dl></div></section>
+    var infolist = resource.InfolistSchema;
+    <section class="fi-section"><div class="fi-section-content">
+    @if (infolist.Items.Count > 0 && Model.Record is not null)
+    {
+        <dl class="panel-infolist panel-grid" style="--panel-columns:@infolist.ColumnCount">@await PanelViews.Schema(Html, SchemaView.ForRecord(infolist.Items, Model.Record, infolist.ColumnCount))</dl>
+    }
+    else
+    {
+        <dl class="panel-infolist">@foreach (var entry in Model.Entries) { <div><dt>@entry.Label</dt><dd class="@(entry.Badge ? "panel-badge" : null)">@entry.Value</dd></div> }</dl>
+    }
+    </div></section>
 }
 else if (Model.Mode == "delete")
 {
@@ -145,13 +147,13 @@ else
         @if (sectioned)
         {
             <div class="panel-grid" style="--panel-columns:@resource.FormSchema.ColumnCount">
-                @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null))
+                @await PanelViews.Schema(Html, new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null) { Columns = resource.FormSchema.ColumnCount })
             </div>
         }
         else
         {
             <div class="fi-section"><div class="fi-section-content"><div class="panel-grid" style="--panel-columns:@resource.FormSchema.ColumnCount">
-                @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null))
+                @await PanelViews.Schema(Html, new SchemaView(resource.FormSchema.Items, Model.Form.Values, Model.Form.Errors, live ? "Data" : null) { Columns = resource.FormSchema.ColumnCount })
             </div></div></div>
         }
         <div class="form-actions"><button type="submit" class="fi-btn fi-btn-primary">@(Model.Mode == "create" ? "Create record" : "Save changes")</button><a class="fi-btn" href="@listUrl">Cancel</a></div>

@@ -1,0 +1,20 @@
+@model DotBlaze.Widgets.StatsOverviewWidget
+<div class="panel-stats fi-wi-stats-overview">
+@foreach (var stat in Model.Stats)
+{
+    <section class="card fi-stat@(stat.ColorName is null ? "" : " fi-color-" + stat.ColorName)">
+        <p class="fi-stat-label">@if (stat.IconName is not null) { @PanelIcons.Svg(stat.IconName, "fi-icon-sm") }@stat.Label</p>
+        <strong class="stat-value">@if (stat.UrlValue is not null) { <a href="@stat.UrlValue" target="@(stat.OpensUrlInNewTab ? "_blank" : null)">@stat.Value</a> } else { @stat.Value }</strong>
+        @if (stat.DescriptionText is not null)
+        {
+            <p class="fi-stat-description">@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "before") { @PanelIcons.Svg(stat.DescriptionIconName, "fi-icon-sm") }@stat.DescriptionText@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "after") { @PanelIcons.Svg(stat.DescriptionIconName, "fi-icon-sm") }</p>
+        }
+        @if (stat.ChartValues.Count > 1)
+        {
+            var min = stat.ChartValues.Min(); var range = Math.Max(stat.ChartValues.Max() - min, 1e-9);
+            var points = string.Join(" ", stat.ChartValues.Select((v, i) => FormattableString.Invariant($"{i * 100.0 / (stat.ChartValues.Count - 1):0.##},{30 - (v - min) / range * 28:0.##}")));
+            <svg class="fi-stat-chart" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="@points" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" /></svg>
+        }
+    </section>
+}
+</div>

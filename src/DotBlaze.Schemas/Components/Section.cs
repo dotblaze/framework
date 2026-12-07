@@ -6,6 +6,7 @@ public class Section : Component
     public override IReadOnlyList<Component> Children => children;
     public int ColumnCount { get; private set; } = 1;
     public string? DescriptionText { get; private set; }
+    public Section() { ColumnSpanValue = 0; }
     public static Section Make(string heading) => new() { LabelText = heading };
     public Section Schema(params Component[] components) { children = components.ToArray(); return this; }
     public Section Columns(int columns) { ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1); ColumnCount = columns; return this; }

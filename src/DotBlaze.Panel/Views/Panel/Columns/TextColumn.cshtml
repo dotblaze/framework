@@ -1,0 +1,8 @@
+@model CellView
+@{ var column = (DotBlaze.Tables.Columns.TextColumn)Model.Column; var text = Model.Display; var url = column.UrlResolver?.Invoke(Model.Record); }
+<div class="fi-ta-text@(column.IsWrapped ? " fi-wrapped" : "")" title="@column.TooltipText">
+@if (text.Length == 0 && column.PlaceholderText is not null) { <span class="fi-ta-placeholder">@column.PlaceholderText</span> }
+else if (column.IsBadge) { <span class="panel-badge">@text</span> }
+else if (url is not null) { <a href="@url" target="@(column.OpensUrlInNewTab ? "_blank" : null)" rel="@(column.OpensUrlInNewTab ? "noopener" : null)">@text</a> }
+else { @text }
+</div>

@@ -1,0 +1,6 @@
+@model FilterView
+@{ var filter = (DotBlaze.Tables.Filters.SelectFilter)Model.Filter; }
+<label class="fi-filter">@PanelIcons.Svg("m-funnel", "fi-icon-sm") @filter.LabelText<select class="ui-control" name="filter.@filter.Name" live:model.live="@(Model.Live ? "FilterValues." + filter.Name : null)">
+    <option value="">All</option>
+    @foreach (var option in filter.Choices) { <option value="@option.Key" selected="@(Model.State.GetValueOrDefault(filter.Name) == option.Key)">@option.Value</option> }
+</select></label>

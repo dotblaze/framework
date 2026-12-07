@@ -4,7 +4,7 @@ namespace DotBlaze.Actions;
 using Schema = global::DotBlaze.Schemas.Schema;
 using Component = global::DotBlaze.Schemas.Component;
 
-public class Action
+public partial class Action
 {
     public string Name { get; protected init; } = "";
     public string LabelText { get; private set; } = "";
@@ -24,19 +24,19 @@ public class Action
     public Action Schema(params Component[] components) { FormSchema.Components(components); return this; }
     public Action Authorize(Func<object?, Task<bool>> authorize) { Authorization = authorize; HasAuthorization = true; return this; }
     public Action Handle(Func<object?, IReadOnlyDictionary<string, string>, Task> handler) { Handler = handler; return this; }
-    protected static T BuiltIn<T>(string name, string label, string kind, bool confirm = false) where T : Action, new()
+    protected static T BuiltIn<T>(string name, string label, string kind, bool confirm = false, string? icon = null, string? color = null) where T : Action, new()
     {
-        var action = new T { Name = name, Kind = kind, ConfirmationRequired = confirm };
+        var action = new T { Name = name, Kind = kind, ConfirmationRequired = confirm, IconName = icon, ColorName = color };
         action.Label(label);
         return action;
     }
 }
 
-public sealed class CreateAction : Action { public static CreateAction Make() => BuiltIn<CreateAction>("create", "Create record", "create"); }
-public sealed class ViewAction : Action { public static ViewAction Make() => BuiltIn<ViewAction>("view", "View", "view"); }
-public sealed class EditAction : Action { public static EditAction Make() => BuiltIn<EditAction>("edit", "Edit", "edit"); }
-public sealed class DeleteAction : Action { public static DeleteAction Make() => BuiltIn<DeleteAction>("delete", "Delete", "delete", true); }
-public sealed class DeleteBulkAction : Action { public static DeleteBulkAction Make() => BuiltIn<DeleteBulkAction>("delete-selected", "Delete selected", "delete-bulk", true); }
+public sealed class CreateAction : Action { public static CreateAction Make() => BuiltIn<CreateAction>("create", "Create record", "create", icon: "heroicon-m-plus", color: "primary"); }
+public sealed class ViewAction : Action { public static ViewAction Make() => BuiltIn<ViewAction>("view", "View", "view", icon: "heroicon-m-eye", color: "gray"); }
+public sealed class EditAction : Action { public static EditAction Make() => BuiltIn<EditAction>("edit", "Edit", "edit", icon: "heroicon-m-pencil-square", color: "primary"); }
+public sealed class DeleteAction : Action { public static DeleteAction Make() => BuiltIn<DeleteAction>("delete", "Delete", "delete", true, "heroicon-m-trash", "danger"); }
+public sealed class DeleteBulkAction : Action { public static DeleteBulkAction Make() => BuiltIn<DeleteBulkAction>("delete-selected", "Delete selected", "delete-bulk", true, "heroicon-m-trash", "danger"); }
 public sealed class BulkActionGroup
 {
     public required IReadOnlyList<Action> Actions { get; init; }

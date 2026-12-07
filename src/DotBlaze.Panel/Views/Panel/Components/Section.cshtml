@@ -1,0 +1,7 @@
+@model ComponentView
+@{ var section = (DotBlaze.Schemas.Components.Section)Model.Component; }
+<fieldset class="panel-section fi-section"><legend>@(section.LabelText)</legend>@if (section.DescriptionText is not null) { <p class="muted">@(section.DescriptionText)</p> }
+    <div class="panel-grid" style="--panel-columns:@(section.ColumnCount)">
+        @await PanelViews.Schema(Html, Model.Children(section.Children, section.ColumnCount))
+    </div>
+</fieldset>

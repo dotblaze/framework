@@ -12,6 +12,8 @@ public sealed class PanelContext
     public string? TenantKey { get; internal set; }
     internal HashSet<string> Booted { get; } = [];
     public static PanelContext Current => Facade.Resolve<PanelContext>();
+    /// <summary>The request's panel context, or null outside a request scope.</summary>
+    public static PanelContext? CurrentOrNull => ServiceScope.TryCurrent?.GetService(typeof(PanelContext)) as PanelContext;
 }
 
 internal interface ITenantResolver

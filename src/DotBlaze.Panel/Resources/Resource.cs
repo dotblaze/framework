@@ -18,7 +18,8 @@ using Schema = global::DotBlaze.Schemas.Schema;
 public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource where T : Model<T>, new()
 {
     readonly List<Field> legacyFields = [];
-    readonly List<TextColumn> legacyColumns = [];
+    readonly List<Column> legacyColumns = [];
+    Schema? infolist;
     Schema? form;
     Table<T>? table;
     public override string Slug => System.Text.RegularExpressions.Regex.Replace(typeof(T).Name, "(?<=[a-z])([A-Z])", "-$1").ToLowerInvariant() + "s";
@@ -27,10 +28,11 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     Table<T> Definition => table ??= Table(Tables.Table<T>.Make().Columns(legacyColumns.ToArray()).RecordActions(EditAction.Make(), DeleteAction.Make()));
     public virtual Schema Form(Schema schema) => schema;
     public virtual Schema Infolist(Schema schema) => schema;
+    public sealed override Schema InfolistSchema => infolist ??= Infolist(Schema.Make());
     public virtual Table<T> Table(Table<T> table) => table;
     public sealed override IReadOnlyList<Field> Fields => FormSchema.Flatten().OfType<Field>().ToArray();
-    public sealed override IReadOnlyList<TextColumn> Columns => Definition.ColumnDefinitions;
-    public sealed override IReadOnlyList<SelectFilter> Filters => Definition.FilterDefinitions;
+    public sealed override IReadOnlyList<Column> Columns => Definition.ColumnDefinitions;
+    public sealed override IReadOnlyList<BaseFilter> Filters => Definition.FilterDefinitions;
     public sealed override IReadOnlyList<PanelAction> ToolbarActions => Definition.ToolbarActionDefinitions;
     protected virtual Expression<Func<T, long>>? Key => null;
     protected virtual Query<T> Query() => Model<T>.Query();
@@ -110,27 +112,6 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     static string Direct<TValue>(Expression<Func<T, TValue>> expression) => expression.Body is MemberExpression { Expression: ParameterExpression } member
         ? member.Member.Name : throw new ArgumentException("Use a direct model property.");
 
-    internal sealed override async Task<ResourcePage> List(string search, string sort, bool descending, int page, IReadOnlyDictionary<string, string> filters)
-    {
-        var query = Definition.Apply(Search(ScopedQuery(), search), search, sort, descending, filters);
-        var ordered = sort.Length > 0 || Definition.DefaultSortColumn.Length > 0;
-        query = Tables.Table<T>.Order(query, KeyName, !ordered, then: ordered);
-        var results = await query.Paginate(Definition.PageSize, page);
-        var rows = new List<ResourceRow>();
-        foreach (var record in results.Items)
-        {
-            var actions = new List<PanelAction>();
-            foreach (var action in Definition.RecordActionDefinitions)
-                if (await Allowed(action, record)) actions.Add(action);
-            rows.Add(new(Id(record), Columns.Select(c => c.Display(record)).ToArray(), actions));
-        }
-        return new(rows, results.Total, page, Math.Max(1, results.LastPage));
-    }
-    Task<bool> Allowed(PanelAction action, T record) => action.Kind switch
-    {
-        "view" => CanViewRecord(record), "edit" => CanEdit(record), "delete" => CanDelete(record),
-        "custom" => action.Authorization(record), _ => Task.FromResult(false)
-    };
     async Task<ResourceForm> ReadForm(T record, string? id)
     {
         var values = new Dictionary<string, string>();
@@ -247,52 +228,15 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         }
         return new(Id(record), values, errors);
     }
-    internal sealed override async Task<ResourceForm> ConfirmDelete(string id)
-    {
-        var record = await Find(id);
-        if (!await CanDelete(record)) throw new AuthorizationException();
-        return await ReadForm(record, id);
-    }
-    internal sealed override async Task Delete(string id)
-    {
-        var record = await Find(id);
-        if (!await CanDelete(record)) throw new AuthorizationException();
-        await record.Delete();
-    }
-    internal sealed override async Task DeleteSelected(IReadOnlyList<string> ids)
-    {
-        if (!ToolbarActions.Any(a => a.Kind == "delete-bulk")) throw new AuthorizationException();
-        if (ids.Count is < 1 or > 100 || ids.Distinct().Count() != ids.Count) throw new ArgumentException("Select between 1 and 100 distinct records.");
-        await DB.Connection(Connection).Transaction(async () =>
-        {
-            var records = new List<T>();
-            foreach (var id in ids)
-            {
-                var record = await Find(id);
-                if (!await CanDelete(record)) throw new AuthorizationException();
-                records.Add(record);
-            }
-            foreach (var record in records) await record.Delete();
-        });
-    }
     internal sealed override async Task<IReadOnlyList<ResourceEntry>> ViewRecord(string id)
     {
         var record = await Find(id);
         if (!await CanViewRecord(record)) throw new AuthorizationException();
-        return Infolist(Schema.Make()).Flatten().OfType<TextEntry>().Select(e => new ResourceEntry(e.LabelText, e.Display(record), e.IsBadge)).ToArray();
+        return InfolistSchema.Flatten().OfType<TextEntry>().Select(e => new ResourceEntry(e.LabelText, e.Display(record), e.IsBadge)).ToArray();
     }
-    internal sealed override async Task<PanelAction> ResolveAction(string name, string id)
+    internal sealed override async Task<object> ViewedRecord(string id)
     {
-        var action = Definition.RecordActionDefinitions.SingleOrDefault(a => a.Name == name && a.Kind == "custom") ?? throw new AuthorizationException();
-        if (!await Allowed(action, await Find(id))) throw new AuthorizationException();
-        return action;
-    }
-    internal sealed override async Task ExecuteAction(string name, string id, IReadOnlyDictionary<string, string> data)
-    {
-        var action = await ResolveAction(name, id);
-        if (action.Handler is null) throw new InvalidOperationException("An action requires a handler.");
         var record = await Find(id);
-        if (!await action.Authorization(record)) throw new AuthorizationException();
-        await DB.Connection(Connection).Transaction(() => action.Handler(record, data));
-    }
-}
+        if (!await CanViewRecord(record)) throw new AuthorizationException();
+        return record;
+    }}

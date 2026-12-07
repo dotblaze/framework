@@ -1,0 +1,27 @@
+@model ComponentView
+@{ var upload = (DotBlaze.Forms.Components.FileUpload)Model.Component; var statePath = Model.Schema.StatePath; var value = Model.Value;
+   var stored = upload.Paths(value).Select((file, index) => (file, index)).ToList(); }
+@PanelViews.FieldStart(Model)
+<div class="fi-fo-file-upload">
+    <div class="fi-dropzone">
+        @PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg")
+        <p>Drag &amp; drop @(upload.IsMultiple ? "files" : "a file") here, or choose @(upload.IsMultiple ? "them" : "one") · up to @(upload.MaximumBytes / 1024) KB</p>
+        <input type="file" multiple="@upload.IsMultiple" id="@Model.Id" name="@upload.Name" disabled="@upload.IsDisabled" accept="@string.Join(",", upload.AcceptedTypes)" live:model="@(statePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + upload.Name)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@(Model.Error is null ? null : Model.Id + "-error")" />
+    </div>
+    @if (stored.Count > 0)
+    {
+        <ul class="fi-files">
+        @foreach (var item in stored)
+        {
+            <li><span>@PanelIcons.Svg("o-paper-clip", "fi-icon-sm") Stored file: @System.IO.Path.GetFileName(item.file)</span>
+            @if (upload.IsMultiple && statePath is not null && !upload.IsDisabled) { <button type="button" class="fi-link fi-link-danger" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(upload.Name) + "," + item.index + ")")">Remove this file</button> }
+            </li>
+        }
+        </ul>
+    }
+    @if (statePath is not null && !upload.IsDisabled && !string.IsNullOrEmpty(value))
+    {
+        <button type="button" class="fi-link fi-link-danger fi-remove-upload" live:click="@("RemoveUpload(" + System.Text.Json.JsonSerializer.Serialize(upload.Name) + ")")">@PanelIcons.Svg("m-trash") Remove @(upload.IsMultiple ? "all files" : "file")</button>
+    }
+</div>
+@PanelViews.FieldEnd(Model)

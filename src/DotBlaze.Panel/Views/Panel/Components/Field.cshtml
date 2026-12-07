@@ -1,0 +1,6 @@
+@model ComponentView
+@* The default field: a native input of the field's InputType. *@
+@{ var field = (DotBlaze.Forms.Components.Field)Model.Component; var path = Model.StatePath; }
+@PanelViews.FieldStart(Model)
+<input class="ui-control" type="@field.InputType" id="@Model.Id" name="@field.Name" value="@Model.Value" required="@field.IsRequired" disabled="@field.IsDisabled" maxlength="@field.MaximumLength" min="@field.Minimum" max="@field.Maximum" step="@(field.InputType == "number" ? "any" : null)" placeholder="@field.PlaceholderText" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@(Model.Error is null ? null : Model.Id + "-error")" />
+@PanelViews.FieldEnd(Model)

@@ -1,0 +1,8 @@
+@model ComponentView
+@{ var field = (DotBlaze.Forms.Components.Select)Model.Component; var path = Model.StatePath; }
+@PanelViews.FieldStart(Model)
+<select class="ui-control" id="@Model.Id" name="@field.Name" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@(Model.Error is null ? null : Model.Id + "-error")">
+    <option value="">@(field.PlaceholderText ?? "Choose an option")</option>
+    @foreach (var option in field.Choices) { <option value="@option.Key" selected="@(Model.Value == option.Key)">@option.Value</option> }
+</select>
+@PanelViews.FieldEnd(Model)
