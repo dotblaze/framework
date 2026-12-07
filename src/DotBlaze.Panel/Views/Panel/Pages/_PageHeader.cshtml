@@ -1,26 +1,15 @@
 @model PanelView
-@* The page heading, breadcrumbs and header actions. *@
+@* The page heading, breadcrumbs and header actions (GetHeaderActions of the page, authorized for the page's record). *@
 @{
     var resource = Model.Resource!;
-    var live = Model.LiveComponent is not null;
-    string PageUrl(string operation, string? id = null) => Url.Content("~" + Model.Options.ResourceUrl(resource, operation, id));
-    var listUrl = PageUrl("list");
-    string ListUrl(int page, string sort, bool descending) => listUrl + "?search=" + Uri.EscapeDataString(Model.Search) + "&sort=" + Uri.EscapeDataString(sort) + "&direction=" + (descending ? "desc" : "asc") + "&page=" + page + string.Concat(Model.FilterValues.Select(f => "&filter." + Uri.EscapeDataString(f.Key) + "=" + Uri.EscapeDataString(f.Value)));
-    string Call(string method, params object?[] args) => method + "(" + string.Join(",", args.Select(a => System.Text.Json.JsonSerializer.Serialize(a))) + ")";
+    var listUrl = Url.PageUrl(Model, "list");
     var heading = Model.Mode switch { "create" => "Create " + resource.ModelLabel, "edit" => "Edit " + resource.ModelLabel, "view" => "View " + resource.ModelLabel, "delete" => "Delete " + resource.ModelLabel, _ => resource.Label };
     var crumb = Model.Mode switch { "create" => "Create", "edit" => "Edit", "view" => "View", "delete" => "Delete", _ => "List" };
-    var bulkDelete = live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk");
-    var headerTransfers = new List<DotBlaze.Actions.Action>();
-    if (live && Model.Mode == "list")
-    {
-        foreach (var action in resource.ToolbarActions.Concat(Model.HeaderActions).Where(a => a.Kind is "import" or "export").DistinctBy(a => a.Name))
-        {
-            if (action.Kind == "import" && !await resource.CanCreate() || action.HasAuthorization && !await action.Authorization(null)) { continue; }
-            headerTransfers.Add(action);
-        }
-    }
+    var actions = await PanelActions.HeaderActions(Model);
+    // Without live components only links can run, and the create link needs the create page.
+    if (Model.Mode == "list" && !Model.CanCreate) { actions = actions.Where(a => a.Kind != "create" || a.OpensInModal).ToList(); }
 }
-<header class="page-header">
+<header class="page-header fi-header">
     <div>
         <nav class="breadcrumbs" aria-label="Breadcrumbs"><ol>
             <li><a href="@listUrl">@resource.Label</a></li>
@@ -28,13 +17,8 @@
         </ol></nav>
         <h1>@heading</h1>
     </div>
-    <div class="header-actions">
-        @foreach (var action in headerTransfers)
-        {
-            <button type="button" class="fi-btn" live:click="@Call("MountAction", action.Name)">@PanelIcons.Svg(action.Kind == "import" ? "o-arrow-up-tray" : "o-arrow-down-tray") @action.LabelText</button>
-        }
-        @if (Model.Mode == "list" && Model.CanCreate && Model.HeaderActions.FirstOrDefault(a => a.Kind == "create") is { } create) { <a class="fi-btn fi-btn-primary" href="@PageUrl("create")">@PanelIcons.Svg("m-plus") @create.LabelText</a> }
-        @if (Model.Mode == "view") { <a class="fi-btn" href="@listUrl">Back to list</a> }
-        @if (Model.Mode == "edit" && live && Model.HeaderActions.Any(a => a.Kind == "delete")) { <button type="button" class="fi-btn fi-btn-danger" live:click="@Call("MountAction", "delete", Model.RecordId)">@PanelIcons.Svg("m-trash") Delete</button> }
-    </div>
+    @if (actions.Count > 0)
+    {
+        <div class="header-actions fi-ac">@PanelActions.RenderAll(new ActionTriggerContext(Model, Url, "header", Model.Record, Model.Mode is "edit" or "view" ? Model.RecordId : null), actions)</div>
+    }
 </header>

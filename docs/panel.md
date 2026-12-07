@@ -362,3 +362,4 @@ The package smoke test creates a temporary NuGet feed, installs only packed depe
 
 - [Schemas: layouts and prime components](panel-schemas.md) and [infolists](panel-infolists.md)
 - [Panel shell](panel-shell.md): widgets, notifications, navigation, user menu, custom pages and styling.
+- [Actions](panel-actions.md): modals, slide-overs, action groups, bulk actions, prebuilt actions, soft deletes, import/export.

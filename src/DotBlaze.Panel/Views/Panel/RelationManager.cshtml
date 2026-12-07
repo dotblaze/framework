@@ -46,17 +46,19 @@
     </footer>
     @if (Model.Operation is not null)
     {
-        <dialog data-panel-dialog live:ignore.self class="panel-modal@(confirm ? " fi-modal-confirm" : "")" aria-labelledby="relation-title-@Model.Id" live:key="relation-dialog">
-            <form live:submit="ConfirmAction">
+        <dialog data-panel-dialog data-fi-modal live:ignore.self class="panel-modal fi-modal @(confirm ? "fi-modal-confirm fi-width-md" : "fi-width-2xl")" aria-labelledby="relation-title-@Model.Id" data-close-on-click-away="true" live:key="@("relation-dialog-" + Model.Operation)">
+            <form live:submit="ConfirmAction" class="fi-modal-window">
                 <div class="fi-modal-header">
-                    @if (confirm) { <span class="fi-modal-icon@(danger ? " fi-danger" : "")">@PanelIcons.Svg(Model.Operation == "detach" ? "o-link-slash" : "o-trash", "fi-icon-lg")</span> }
-                    <h2 id="relation-title-@Model.Id">@(Model.Operation switch { "create" => "Create related record", "edit" => "Edit related record", "attach" => "Attach record", "detach" => "Detach record?", _ => "Delete related record?" })</h2>
-                    @if (confirm) { <p>Are you sure you would like to do this?</p> }
-                    else { <button type="button" class="fi-icon-btn fi-modal-close" live:click="CancelAction" aria-label="Close">@PanelIcons.Svg("o-x-mark")</button> }
+                    @if (confirm) { <span class="fi-modal-icon fi-color fi-color-danger fi-danger">@PanelIcons.Svg(Model.Operation == "detach" ? "o-link-slash" : "o-trash", "fi-icon fi-icon-lg")</span> }
+                    <div class="fi-modal-heading-wrp">
+                        <h2 id="relation-title-@Model.Id" class="fi-modal-heading">@(Model.Operation switch { "create" => "Create related record", "edit" => "Edit related record", "attach" => "Attach record", "detach" => "Detach record?", _ => "Delete related record?" })</h2>
+                        @if (confirm) { <p class="fi-modal-description">Are you sure you would like to do this?</p> }
+                    </div>
+                    @if (!confirm) { <button type="button" class="fi-icon-btn fi-modal-close" live:click="CancelAction" aria-label="Close">@PanelIcons.Svg("o-x-mark")</button> }
                 </div>
                 <div class="fi-modal-content">
                     @if (Model.Form is { } form)
-                    { @await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(Model.Manager.FormSchema.Items, form.Values, form.Errors, "Data")) }
+                    { <div class="panel-grid" style="--panel-columns:@Model.Manager.FormSchema.ColumnCount">@await Html.PartialAsync("/Views/Panel/Fields.cshtml", new SchemaView(Model.Manager.FormSchema.Items, form.Values, form.Errors, "Data") { Columns = Model.Manager.FormSchema.ColumnCount })</div> }
                     @if (Model.Operation == "attach")
                     {
                         <div class="fi-fo-field"><label class="fi-fo-field-label" for="attach-search-@Model.Id">Search candidates</label>
@@ -64,7 +66,11 @@
                         <div class="fi-fo-field"><label class="fi-fo-field-label" for="attach-@Model.Id">Record</label><select id="attach-@Model.Id" class="ui-control" live:model="AttachedId" required><option value="">Choose a record</option>@foreach (var item in Model.Options) { <option value="@item.Key">@item.Value</option> }</select></div>
                     }
                 </div>
-                <div class="fi-modal-footer"><button type="button" data-panel-cancel class="fi-btn" live:click="CancelAction">Cancel</button><button type="submit" class="fi-btn @(danger ? "fi-btn-danger" : "fi-btn-primary")">Confirm</button></div>
+                <div class="fi-modal-footer fi-align-@(confirm ? "center" : "start")"><div class="fi-modal-footer-actions">
+                    @if (confirm) { <button type="button" data-panel-cancel class="fi-btn fi-ac-btn fi-color fi-color-gray" live:click="CancelAction">Cancel</button> }
+                    <button type="submit" class="fi-btn fi-ac-btn fi-color @(danger ? "fi-color-danger" : "fi-color-primary")">Confirm</button>
+                    @if (!confirm) { <button type="button" data-panel-cancel class="fi-btn fi-ac-btn fi-color fi-color-gray" live:click="CancelAction">Cancel</button> }
+                </div></div>
             </form>
         </dialog>
     }

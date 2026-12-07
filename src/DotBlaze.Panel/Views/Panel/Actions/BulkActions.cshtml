@@ -1,8 +1,18 @@
 @model PanelView
-@{ var resource = Model.Resource!; var live = Model.LiveComponent is not null; var bulkDelete = live && resource.ToolbarActions.Any(a => a.Kind == "delete-bulk"); string Call(string method, params object?[] args) => PanelPage.Call(method, args); }
-@* Bulk actions shown above the table when records can be selected. *@
-@if (bulkDelete)
+@* Bulk actions for the selected table records: shown (by the panel script) while records are selected. *@
+@{
+    var live = Model.LiveComponent is not null;
+    var actions = live ? await PanelActions.BulkActions(Model) : [];
+    var selected = Model.LiveComponent?.SelectedRecords.Count ?? 0;
+}
+@if (actions.Count > 0)
 {
-    var bulk = resource.ToolbarActions.First(a => a.Kind == "delete-bulk");
-    <button type="button" class="fi-btn" live:click="@Call("MountAction", bulk.Name)">@PanelIcons.Svg("o-trash") @bulk.LabelText</button>
+    <div class="fi-ta-bulk" data-fi-bulk hidden="@(selected == 0)">
+        <div class="fi-ta-bulk-actions">@PanelActions.RenderAll(new ActionTriggerContext(Model, Url, "bulk"), actions)</div>
+        <p class="fi-ta-selection-indicator">
+            <span><span data-fi-bulk-count>@selected</span> <span data-fi-bulk-noun>@(selected == 1 ? "record" : "records")</span> selected</span>
+            <button type="button" class="fi-link fi-color fi-color-primary" data-fi-select-all>Select all</button>
+            <button type="button" class="fi-link fi-color fi-color-danger" data-fi-deselect-all>Deselect all</button>
+        </p>
+    </div>
 }

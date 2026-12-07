@@ -1,0 +1,6 @@
+@model FilterView
+@{ var filter = (DotBlaze.Tables.Filters.TrashedFilter)Model.Filter; }
+<label class="fi-filter">@PanelIcons.Svg("m-funnel", "fi-icon-sm") @filter.LabelText<select class="ui-control" name="filter.@filter.Name" live:model.live="@(Model.Live ? "FilterValues." + filter.Name : null)">
+    <option value="">Without trashed records</option>
+    @foreach (var option in DotBlaze.Tables.Filters.TrashedFilter.Choices) { <option value="@option.Key" selected="@(Model.State.GetValueOrDefault(filter.Name) == option.Key)">@option.Value</option> }
+</select></label>

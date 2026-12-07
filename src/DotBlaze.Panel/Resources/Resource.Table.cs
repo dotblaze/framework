@@ -27,9 +27,7 @@ public abstract partial class Resource<T>
         var rows = new List<ResourceRow>();
         foreach (var record in results.Items)
         {
-            var actions = new List<PanelAction>();
-            foreach (var action in Definition.RecordActionDefinitions)
-                if (await Allowed(action, record)) actions.Add(action);
+            var actions = await AllowedActions(Definition.RecordActionDefinitions, record);
             rows.Add(new(Id(record), Columns.Select(c => c.Display(record)).ToArray(), actions) { Record = record });
         }
         return new(rows, results.Total, page, Math.Max(1, results.LastPage));
