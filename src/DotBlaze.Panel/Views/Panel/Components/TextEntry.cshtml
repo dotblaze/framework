@@ -1,7 +1,65 @@
 @model ComponentView
-@{ var entry = (DotBlaze.Infolists.Components.TextEntry)Model.Component; var text = Model.Schema.Record is null ? "" : entry.Display(Model.Schema.Record); }
-<div class="fi-in-entry fi-in-text">
-    @if (!entry.IsLabelHidden) { <dt class="fi-in-entry-label">@entry.LabelText</dt> }
-    <dd class="fi-in-entry-content@(entry.IsBadge ? " panel-badge" : "")">@if (text.Length == 0 && entry.PlaceholderText is not null) { <span class="fi-in-placeholder">@entry.PlaceholderText</span> } else { @text }</dd>
-    @if (entry.HelperTextValue is not null) { <p class="fi-in-entry-hint">@entry.HelperTextValue</p> }
-</div>
+@* Text entry: formatted items (lists, badges, icons, colors), links, copy button, HTML or Markdown. *@
+@{
+    var entry = (DotBlaze.Infolists.Components.TextEntry)Model.Component;
+    var record = Model.Schema.Record;
+    var state = record is null ? null : entry.State(record);
+    var raw = entry.RawItems(state);
+    var items = raw.Select(item => (Raw: item, Text: entry.FormatItem(item))).Where(i => i.Text.Length > 0).ToList();
+    var url = record is null ? null : SchemaViews.SafeUrl(entry.Url(record));
+    var shown = entry.ListLimit is int limit ? items.Take(limit).ToList() : items;
+    var hidden = items.Count - shown.Count;
+    var asList = entry.IsListWithLineBreaks && items.Count > 1;
+    string ItemClasses(object? item) => (entry.IsBadge ? "fi-badge" : "fi-in-text-item") + " fi-size-" + (entry.IsBadge && entry.SizeName == "sm" ? "sm" : entry.SizeName)
+        + SchemaViews.Color(entry.ResolveColor(item) ?? (entry.IsBadge ? "primary" : null))
+        + (entry.WeightName is null ? "" : " fi-font-" + entry.WeightName) + (entry.FontFamilyName is null ? "" : " fi-font-" + entry.FontFamilyName)
+        + (entry.LineClampValue is null ? "" : " fi-line-clamp");
+}
+@SchemaViews.EntryStart(Model, "text")
+@if (items.Count == 0)
+{
+    @SchemaViews.Placeholder(entry)
+}
+else if (entry.IsHtml || entry.IsMarkdown)
+{
+    var source = string.Join("\n", items.Select(i => i.Text));
+    <div class="fi-in-text-rich@(entry.IsProse || entry.IsMarkdown ? " fi-prose" : "")">@Html.Raw(SchemaViews.SanitizeHtml(entry.IsMarkdown ? DotBlaze.Support.Str.Markdown(source) : source))</div>
+}
+else
+{
+    <div class="fi-in-text@(asList ? " fi-in-text-has-list" : "")@(entry.IsBadge ? " fi-in-text-has-badges" : "")">
+        @if (asList)
+        {
+            <ul class="fi-in-text-list@(entry.IsBulleted ? " fi-bulleted" : "")">
+                @foreach (var item in shown)
+                {
+                    var icon = entry.ResolveIcon(item.Raw);
+                    <li><span class="@ItemClasses(item.Raw)" style="@(entry.LineClampValue is int lines ? "-webkit-line-clamp:" + lines : null)">@if (icon is not null && entry.IconPositionName == "before") { <span class="fi-in-text-icon@(SchemaViews.Color(entry.IconColorName))">@PanelIcons.Svg(icon, "fi-icon-sm")</span> }@if (url is not null) { <a href="@url" target="@(entry.OpensUrlInNewTab ? "_blank" : null)" rel="@(entry.OpensUrlInNewTab ? "noopener noreferrer" : null)">@item.Text</a> } else { @item.Text }@if (icon is not null && entry.IconPositionName == "after") { <span class="fi-in-text-icon@(SchemaViews.Color(entry.IconColorName))">@PanelIcons.Svg(icon, "fi-icon-sm")</span> }</span></li>
+                }
+                @foreach (var item in items.Skip(shown.Count))
+                {
+                    <li class="fi-in-text-list-more-item" hidden><span class="@ItemClasses(item.Raw)">@item.Text</span></li>
+                }
+            </ul>
+        }
+        else
+        {
+            @foreach (var (item, index) in shown.Select((item, index) => (item, index)))
+            {
+                var icon = entry.ResolveIcon(item.Raw);
+                <span class="@ItemClasses(item.Raw)" style="@(entry.LineClampValue is int lines ? "-webkit-line-clamp:" + lines : null)">@if (icon is not null && entry.IconPositionName == "before") { <span class="fi-in-text-icon@(SchemaViews.Color(entry.IconColorName))">@PanelIcons.Svg(icon, "fi-icon-sm")</span> }@if (url is not null) { <a href="@url" target="@(entry.OpensUrlInNewTab ? "_blank" : null)" rel="@(entry.OpensUrlInNewTab ? "noopener noreferrer" : null)">@item.Text</a> } else { @item.Text }@if (icon is not null && entry.IconPositionName == "after") { <span class="fi-in-text-icon@(SchemaViews.Color(entry.IconColorName))">@PanelIcons.Svg(icon, "fi-icon-sm")</span> }@if (!entry.IsBadge && index < shown.Count - 1) {<text>, </text>}</span>
+            }
+            @foreach (var item in items.Skip(shown.Count))
+            {
+                <span class="@ItemClasses(item.Raw) fi-in-text-list-more-item" hidden>@item.Text</span>
+            }
+        }
+        @if (hidden > 0)
+        {
+            if (entry.IsExpandableList) { <button type="button" class="fi-link fi-in-text-list-more" data-fi-expand-list>and @hidden more</button> }
+            else { <span class="fi-in-text-list-more">and @hidden more</span> }
+        }
+        @if (entry.IsCopyable) { @SchemaViews.CopyButton(string.Join(", ", items.Select(i => i.Text)), entry.CopyMessageText) }
+    </div>
+}
+@SchemaViews.EntryEnd(Model)

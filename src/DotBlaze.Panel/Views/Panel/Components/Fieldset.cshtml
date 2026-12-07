@@ -1,0 +1,7 @@
+@model ComponentView
+@* A bordered group with a legend. *@
+@{ var fieldset = (DotBlaze.Schemas.Components.Fieldset)Model.Component; }
+<fieldset class="fi-fieldset@(fieldset.IsContained ? "" : " fi-not-contained")">
+    @if (fieldset.HeadingText is not null) { <legend class="fi-fieldset-label">@fieldset.HeadingText</legend> }
+    @SchemaViews.GridStart(fieldset.GridColumns)@await PanelViews.Schema(Html, SchemaViews.Children(Model, fieldset.Children, fieldset.GridColumns))@Html.Raw("</div>")
+</fieldset>

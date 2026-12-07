@@ -62,15 +62,31 @@ public static class ComponentExtensions
     public static T HiddenWhen<T>(this T component, Func<IReadOnlyDictionary<string, string>, bool> condition) where T : Component { component.SetVisible(state => !condition(state)); return component; }
     public static T VisibleWhen<T>(this T component, Func<IReadOnlyDictionary<string, string>, bool> condition) where T : Component { component.SetVisible(condition); return component; }
     public static T Hidden<T>(this T component, bool hidden = true) where T : Component { if (hidden) component.SetVisible(_ => false); return component; }
+    /// <summary>Inside a <see cref="Components.Flex"/>: whether the component takes the remaining space (true, the default) or only its own width.</summary>
+    public static T Grow<T>(this T component, bool grow = true) where T : Component
+    {
+        var classes = (component.ExtraClasses ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(c => c != "fi-sc-no-grow").ToList();
+        if (!grow) classes.Add("fi-sc-no-grow");
+        component.ExtraClasses = classes.Count == 0 ? null : string.Join(' ', classes);
+        return component;
+    }
+}
+
+/// <summary>What a component's closures see: the record (infolists, edit forms) and the current form state.</summary>
+public sealed record SchemaState(object? Record, IReadOnlyDictionary<string, string> Values, string Operation = "view")
+{
+    public string Get(string name) => Values.GetValueOrDefault(name, "");
 }
 
 public sealed class Schema
 {
     public IReadOnlyList<Component> Items { get; private set; } = [];
     public int ColumnCount { get; private set; } = 1;
+    /// <summary>Whether Columns(...) was called; pages fall back to their own default (the view page uses 2) otherwise.</summary>
+    public bool HasColumns { get; private set; }
     public static Schema Make() => new();
     public Schema Components(params Component[] components) { Items = components.ToArray(); return this; }
-    public Schema Columns(int columns) { ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(columns, 12); ColumnCount = columns; return this; }
+    public Schema Columns(int columns) { ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(columns, 12); ColumnCount = columns; HasColumns = true; return this; }
 
     public IEnumerable<Component> Flatten() => Walk(Items);
     static IEnumerable<Component> Walk(IEnumerable<Component> components)

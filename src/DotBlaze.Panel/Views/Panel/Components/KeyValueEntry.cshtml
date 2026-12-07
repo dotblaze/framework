@@ -1,0 +1,17 @@
+@model ComponentView
+@* Key-value entry: a table of a dictionary or JSON object. *@
+@{
+    var entry = (DotBlaze.Infolists.Components.KeyValueEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var pairs = entry.Pairs(state);
+}
+@SchemaViews.EntryStart(Model, "key-value")
+@if (pairs.Count == 0) { @SchemaViews.Placeholder(entry) }
+else
+{
+    <table class="fi-in-key-value">
+        <thead><tr><th scope="col">@entry.KeyLabelText</th><th scope="col">@entry.ValueLabelText</th></tr></thead>
+        <tbody>@foreach (var (key, value) in pairs) { <tr><td>@key</td><td>@value</td></tr> }</tbody>
+    </table>
+}
+@SchemaViews.EntryEnd(Model)

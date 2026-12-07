@@ -1,0 +1,9 @@
+@model DotBlaze.Panel.ComponentView
+@* A custom schema component's view: the model is the panel's ComponentView (component, record, form state). *@
+@{ var rating = (SampleApp.Panel.Resources.Showcase.Schemas.RatingStars)Model.Component; }
+<div class="fi-in-entry">
+    <span class="fi-in-entry-label">@rating.LabelText</span>
+    <div class="sample-rating" style="display:flex;gap:0.125rem;color:var(--warning-400)" role="img" aria-label="@(rating.Stars + " out of 5 stars")">
+        @for (var i = 1; i <= 5; i++) { @DotBlaze.Panel.PanelIcons.Svg(i <= rating.Stars ? "s-star" : "o-star", "fi-icon") }
+    </div>
+</div>
