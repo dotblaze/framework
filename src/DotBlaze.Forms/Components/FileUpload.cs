@@ -10,6 +10,24 @@ public sealed class FileUpload : Field<FileUpload>
     public bool IsMultiple { get; private set; }
     public int MaximumFiles { get; private set; } = 10;
     public FileUpload Multiple(bool enabled = true) { IsMultiple = enabled; DefaultValue = enabled ? "[]" : ""; return this; }
+    public bool IsReorderable { get; private set; }
+    public string ImagePreviewHeightValue { get; private set; } = "8rem";
+    public string? PanelLayoutName { get; private set; }
+    public bool IsDownloadable { get; private set; }
+    /// <summary>Multiple files can be reordered with move buttons.</summary>
+    public FileUpload Reorderable(bool enabled = true) { IsReorderable = enabled; return this; }
+    public FileUpload ImagePreviewHeight(string height) { if (!System.Text.RegularExpressions.Regex.IsMatch(height, @"^\d+(\.\d+)?(px|rem|em)$")) throw new ArgumentException("Use a CSS length such as 8rem."); ImagePreviewHeightValue = height; return this; }
+    /// <summary>"grid" shows multiple files as tiles instead of a list.</summary>
+    public FileUpload PanelLayout(string layout) { PanelLayoutName = layout is "grid" or "integrated" or "compact" ? layout : throw new ArgumentException("Use grid, integrated or compact."); return this; }
+    /// <summary>Stored files get a download link.</summary>
+    public FileUpload Downloadable(bool enabled = true) { IsDownloadable = enabled; return this; }
+    /// <summary>The public URL of a stored file, or null when the disk has no URLs.</summary>
+    public string? FileUrl(string path)
+    {
+        try { return Storage.Disk(DiskName).Url(path); }
+        catch (Exception e) when (e is InvalidOperationException or NotSupportedException or ArgumentException) { return null; }
+    }
+    public bool IsImagePath(string path) => ImagesOnly || System.IO.Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp";
     public FileUpload MaxFiles(int count) { ArgumentOutOfRangeException.ThrowIfLessThan(count, 1); MaximumFiles = count; return this; }
     public List<string> Paths(string value) => IsMultiple ? (string.IsNullOrWhiteSpace(value) ? [] : JsonSerializer.Deserialize<List<string>>(value) ?? throw new FormatException("Invalid file list.")) : string.IsNullOrEmpty(value) ? [] : [value];
     public override string ReadValue(object? value) => IsMultiple ? value is string text ? (text.Length == 0 ? "[]" : text) : JsonSerializer.Serialize(value ?? Array.Empty<string>()) : base.ReadValue(value);

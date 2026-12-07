@@ -91,7 +91,7 @@ public sealed partial class ResourcePageComponent
             foreach (var field in action.FormSchema.Visible(data).OfType<Field>().Where(f => !f.IsDisabled))
             {
                 var value = data.GetValueOrDefault(field.Name, "");
-                if (field.Validate(value, data) is { } error) AddError("ActionData." + field.Name, error);
+                if (await field.ValidateAsync(value, data) is { } error) AddError("ActionData." + field.Name, error);
                 declared[field.Name] = value;
             }
             if (HasErrors()) return;

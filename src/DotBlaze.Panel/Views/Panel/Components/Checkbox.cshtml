@@ -1,17 +1,23 @@
 @model ComponentView
-@* A boolean field. Inside repeaters (string state) it renders as a Yes/No select. *@
-@{ var field = (DotBlaze.Forms.Components.Field)Model.Component; var path = Model.StatePath; var toggle = field is DotBlaze.Forms.Components.Toggle; }
-@if (path?.StartsWith("RepeaterData.") == true)
+@using DotBlaze.Forms.Components
+@* A checkbox. Inside repeater and builder items (string state) the box writes "true"/"false" into a hidden state input. *@
+@{ var field = Model.Field(); var item = PanelFields.InItem(Model); var inline = field is not Checkbox box || box.IsInline;
+   var input = PanelFields.Control(Model, "input", bind: !item).Attr("type", "checkbox").Attr("value", "true").Class("fi-checkbox-input")
+       .Attr("checked", Model.Value is "true" or "1" or "on").Attr("data-fi-bool", item ? Model.Id + "-state" : null); }
+@if (!inline)
 {
-    @PanelViews.FieldStart(Model)
-    <select class="ui-control" id="@Model.Id" disabled="@field.IsDisabled" live:model="@path"><option value="false" selected="@(Model.Value != "true")">No</option><option value="true" selected="@(Model.Value == "true")">Yes</option></select>
-    @PanelViews.FieldEnd(Model)
+    @PanelFields.FieldStart(Model)
+    @if (item) { @PanelFields.State(Model) }
+    @input
+    @PanelFields.FieldEnd(Model)
 }
 else
 {
-    <div class="fi-fo-field ui-field@(Model.Error is null ? "" : " fi-invalid")">
-        <label class="fi-fo-checkbox@(toggle ? " fi-fo-toggle" : "")" for="@Model.Id"><input type="checkbox" class="@(toggle ? "fi-toggle-input" : null)" role="@(toggle ? "switch" : null)" id="@Model.Id" name="@field.Name" value="true" checked="@(Model.Value == "true")" required="@field.IsRequired" disabled="@field.IsDisabled" live:model="@(field.IsLive ? null : path)" live:model.live="@(field.IsLive ? path : null)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@(Model.Error is null ? null : Model.Id + "-error")" /><span>@field.LabelText @if (field.IsRequired) { <sup aria-hidden="true">*</sup> }</span></label>
-        @if (field.HelperTextValue is not null) { <p class="fi-fo-field-hint">@field.HelperTextValue</p> }
+    <div class="fi-fo-field ui-field fi-fo-checkbox-field@(Model.Error is null ? "" : " fi-invalid")" data-field="@field.Name">
+        @if (item) { @PanelFields.State(Model) }
+        <label class="fi-fo-checkbox" for="@Model.Id">@input<span class="fi-fo-field-label@(field.IsLabelHidden ? " sr-only" : "")"><span>@field.LabelText</span>@if (field.IsRequired) { <sup class="fi-fo-field-label-required-mark" aria-hidden="true">*</sup> }</span></label>
+        @if (field.HintText is not null) { <span class="fi-fo-field-label-hint fi-color-@(field.HintColorName ?? "gray")">@field.HintText</span> }
         @if (Model.Error is not null) { <p id="@(Model.Id)-error" class="fi-fo-field-error ui-error" role="alert">@Model.Error</p> }
+        @if (field.HelperTextValue is not null) { <p id="@(Model.Id)-helper" class="fi-fo-field-hint fi-fo-field-helper-text">@field.HelperTextValue</p> }
     </div>
 }

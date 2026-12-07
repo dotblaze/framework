@@ -1,0 +1,27 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@* Tags as pills with a text input; Enter (and the split keys) adds a tag. The tags are written into the hidden state
+   input as a JSON array, or joined with the separator. *@
+@{ var field = (TagsInput)Model.Component;
+   List<string> tags;
+   try { tags = field.Tags(Model.Value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { tags = []; }
+   var input = PanelFields.Control(Model, "input", bind: false).Attr("type", "text").Class("fi-fo-tags-input-field").Attr("data-fi-tag-input", "")
+       .Attr("placeholder", field.PlaceholderText ?? "New tag").Attr("autocomplete", "off")
+       .Attr("list", field.SuggestionValues.Count > 0 ? Model.Id + "-suggestions" : null); }
+@PanelFields.FieldStart(Model)
+<div class="fi-fo-tags-input fi-input-wrp@(Model.Error is null ? "" : " fi-invalid")@(field.IsDisabled ? " fi-disabled" : "")" data-fi-field="tags"
+     data-separator="@field.SeparatorValue" data-split-keys="@PanelFields.Json(field.SplitKeyValues)" data-prefix="@field.TagPrefixText" data-suffix="@field.TagSuffixText"
+     data-color="@field.ColorName" data-reorderable="@(field.IsReorderable ? "true" : null)" data-readonly="@(field.IsDisabled || field.IsReadOnly ? "true" : null)">
+    @PanelFields.State(Model)
+    <div class="fi-fo-tags-input-ui" live:ignore>
+        <div class="fi-fo-tags-input-tags" role="list" aria-label="@field.LabelText">
+            @foreach (var tag in tags)
+            {
+                <span class="fi-badge fi-color-@field.ColorName" role="listitem" data-tag="@tag"><span>@field.TagPrefixText@tag@field.TagSuffixText</span>@if (!field.IsDisabled && !field.IsReadOnly) { <button type="button" class="fi-badge-delete-btn" data-fi-tag-remove aria-label="Remove @tag">@PanelIcons.Svg("m-x-mark", "fi-icon-sm")</button> }</span>
+            }
+        </div>
+        @if (!field.IsDisabled && !field.IsReadOnly) { @input }
+    </div>
+    @if (field.SuggestionValues.Count > 0) { <datalist id="@(Model.Id)-suggestions">@foreach (var suggestion in field.SuggestionValues) { <option value="@suggestion"></option> }</datalist> }
+</div>
+@PanelFields.FieldEnd(Model)
