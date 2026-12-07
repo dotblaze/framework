@@ -85,11 +85,12 @@ public abstract class DateTimeField<TSelf> : Field<TSelf>, IDateTimeField where 
         if (value.Length == 0) return target == type && type.IsValueType ? throw new FormatException("A date is required.") : null;
         if (!TryParse(value, out var date)) throw new FormatException("Invalid date.");
         if (target == typeof(string)) return Format(date);
-        if (target == typeof(DateTime)) return date;
+        // Stored as UTC like the framework's own timestamps (PostgreSQL refuses unspecified kinds).
+        if (target == typeof(DateTime)) return DateTime.SpecifyKind(date, DateTimeKind.Utc);
         if (target == typeof(DateOnly)) return DateOnly.FromDateTime(date);
         if (target == typeof(TimeOnly)) return TimeOnly.FromDateTime(date);
         if (target == typeof(TimeSpan)) return date.TimeOfDay;
-        if (target == typeof(DateTimeOffset)) return new DateTimeOffset(date);
+        if (target == typeof(DateTimeOffset)) return new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc));
         return base.ConvertValue(value, type);
     }
     protected override string? ValidateValue(string value, IReadOnlyDictionary<string, string> state)

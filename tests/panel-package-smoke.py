@@ -31,7 +31,7 @@ def main():
             f'<add key="local" value="{escape(str(feed), {chr(34): "&quot;"})}" />'
             '<add key="nuget" value="https://api.nuget.org/v3/index.json" />'
             '</packageSources></configuration>', encoding="utf-8")
-        for name in ["DotBlaze", "DotBlaze.Testing", "DotBlaze.UI", "DotBlaze.Support", "DotBlaze.Schemas", "DotBlaze.Forms", "DotBlaze.Actions", "DotBlaze.Tables", "DotBlaze.Infolists", "DotBlaze.Widgets", "DotBlaze.Notifications", "DotBlaze.Panel"]:
+        for name in ["DotBlaze", "DotBlaze.Testing", "DotBlaze.UI", "DotBlaze.Icon", "DotBlaze.Support", "DotBlaze.Schemas", "DotBlaze.Forms", "DotBlaze.Actions", "DotBlaze.Tables", "DotBlaze.Infolists", "DotBlaze.Widgets", "DotBlaze.Notifications", "DotBlaze.Panel"]:
             run("pack", repo / "src" / name, "-c", "Release", f"-p:Version={version}", "-o", feed, "-v", "quiet", cwd=root, env=env)
         app = root / "Consumer"
         app.mkdir()

@@ -114,7 +114,7 @@ public sealed class FormShowcaseResource : DotBlaze.Panel.Resources.Resource<For
             .Handle(async (record, data) =>
             {
                 var showcase = (FormShowcase)record!;
-                showcase.PublishAt = DateTime.Parse(data["Date"], System.Globalization.CultureInfo.InvariantCulture);
+                showcase.PublishAt = DateTime.Parse(data["Date"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
                 showcase.Channels = System.Text.Json.JsonSerializer.Serialize(new[] { data["Channel"] });
                 await showcase.Save();
             }),

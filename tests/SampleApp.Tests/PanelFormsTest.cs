@@ -161,12 +161,12 @@ public sealed class PanelFormsTest(BlogApp app) : IClassFixture<BlogApp>
             ["Data.Stars"] = "4", ["Data.Password"] = "longpassword", ["Data.PasswordConfirmation"] = "longpassword",
             ["RepeaterData.Blocks.0.Content"] = "Intro", ["RepeaterData.Links.0.Label"] = "Docs", ["RepeaterData.Links.0.Url"] = "https://example.test", ["RepeaterData.Links.0.External"] = "true",
         });
-        Assert.Equal(HttpStatusCode.OK, (await live.Call("Save")).StatusCode);
+        var saveResponse = await live.Call("Save"); Assert.True(saveResponse.StatusCode == HttpStatusCode.OK, await saveResponse.Content.ReadAsStringAsync());
         Assert.True(live.Effects.TryGetProperty("redirect", out _), live.Html);
         var record = await app.Run(() => FormShowcase.Where(r => r.Name == "Showcase one").FirstOrFail());
         Assert.Equal("[\"dotnet\",\"vue\"]", record.Technologies);
         Assert.True(record.IsActive);
-        Assert.Equal(new DateOnly(2026, 5, 1), record.ReleaseDate);
+        Assert.Equal(new DateTime(2026, 5, 1), record.ReleaseDate);
         Assert.Equal(new DateTime(2026, 5, 2, 9, 30, 0), record.PublishAt);
         Assert.Equal("08:00", record.OpensAt);
         Assert.Equal(19.99m, record.Price);

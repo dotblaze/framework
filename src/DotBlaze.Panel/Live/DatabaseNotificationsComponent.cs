@@ -54,7 +54,7 @@ public sealed class DatabaseNotificationsComponent(PanelRuntime runtime) : LiveC
     public async Task MarkAsUnread(string id) => await (await Find(id)).MarkAsUnread();
     public async Task Remove(string id) => await (await Find(id)).Delete();
     public async Task MarkAllAsRead() => await User().MarkNotificationsAsRead();
-    public async Task ClearAll() => await User().Notifications().Delete();
+    public async Task ClearAll() => await User().DeleteNotifications();
 
     /// <summary>Runs a notification action: marks the notification as read when the action asks to, then opens its URL.</summary>
     public async Task Open(string id, string action)

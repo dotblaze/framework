@@ -142,7 +142,7 @@ public class PanelShellTest(BlogApp app) : IClassFixture<BlogApp>
         await bell.Call("MarkAsUnread", id);
         await bell.Call("MarkAllAsRead");
         Assert.Equal(0, await app.Run(() => user.UnreadNotifications().Count()));
-        await bell.Call("ClearAll");
+        var cleared = await bell.Call("ClearAll"); Assert.True(cleared.IsSuccessStatusCode, await cleared.Content.ReadAsStringAsync());
         Assert.Contains("No notifications", bell.Html);
         Assert.Equal(1, await app.Run(() => stranger.Notifications().Count()));
         _ = other;

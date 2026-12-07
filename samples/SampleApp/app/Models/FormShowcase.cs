@@ -26,7 +26,7 @@ public class FormShowcase : Model<FormShowcase>
     public string? Status { get; set; }
     public string Channels { get; set; } = "[]";
     // Dates
-    public DateOnly? ReleaseDate { get; set; }
+    public DateTime? ReleaseDate { get; set; }
     public DateTime? PublishAt { get; set; }
     public string? OpensAt { get; set; }
     // Rich content
