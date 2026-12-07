@@ -16,7 +16,6 @@
     <ProjectReference Include="../DotBlaze.Infolists/DotBlaze.Infolists.csproj" />
     <ProjectReference Include="../DotBlaze.Widgets/DotBlaze.Widgets.csproj" />
     <ProjectReference Include="../DotBlaze.Notifications/DotBlaze.Notifications.csproj" />
-    <EmbeddedResource Include="assets/css/*.css" LogicalName="DotBlaze.Panel.assets.css.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="assets/js/*.js" LogicalName="DotBlaze.Panel.assets.js.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/panel.bundle.js;assets/panel.esm.js;assets/panel.bundle.css" LogicalName="DotBlaze.Panel.assets.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

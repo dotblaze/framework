@@ -2,15 +2,18 @@
   "name": "dotblaze-ui-assets",
   "private": true,
   "scripts": {
-    "build": "node build-assets.cjs"
+    "build": "node scripts/build.js",
+    "dev": "node scripts/build.js --watch"
   },
   "devDependencies": {
     "chart.js": "4.6.2",
     "dompurify": "3.5.0",
+    "esbuild": "0.28.2",
     "flatpickr": "4.6.13",
     "marked": "18.3.0",
     "quill": "2.0.2",
     "sortablejs": "1.15.7",
     "turndown": "7.2.5"
-  }
+  },
+  "type": "module"
 }

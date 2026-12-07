@@ -37,6 +37,7 @@ public partial class PanelOptions
     public string? LogoutUrlValue { get; internal set; }
     public bool HasLogout { get; internal set; } = true;
     public bool IsSpa { get; internal set; }
+    public bool UsesEsm { get; internal set; }
     /// <summary>Uses the user's avatar URL (null for initials).</summary>
     public Func<object, string?>? AvatarUrlResolver { get; internal set; }
 
@@ -45,6 +46,9 @@ public partial class PanelOptions
 
 public sealed partial class Panel
 {
+    /// <summary>Loads the ES module build of the Panel runtime.</summary>
+    public Panel UseEsm(bool enabled = true) { UsesEsm = enabled; return this; }
+
     /// <summary>Registers color palettes from an object: <c>.Colors(new { primary = Color.Indigo, danger = Color.Rose })</c>.</summary>
     public Panel Colors(object colors)
     {

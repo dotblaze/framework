@@ -17,7 +17,8 @@ public sealed class SelectPanelApp : BlogApp
         base.ConfigureWebHost(builder);
         builder.ConfigureTestServices(services =>
         {
-            var options = (PanelOptions)services.Single(s => s.ServiceType == typeof(PanelOptions) && ((PanelOptions)s.ImplementationInstance!).IdValue == "admin").ImplementationInstance!;
+            var options = (DotBlaze.Panel.Panel)services.Single(s => s.ServiceType == typeof(PanelOptions) && ((PanelOptions)s.ImplementationInstance!).IdValue == "admin").ImplementationInstance!;
+            options.UseEsm();
             options.Resource<SelectPostResource>();
             services.AddScoped<SelectPostResource>();
         });
@@ -51,6 +52,8 @@ public class PanelResourceTest(SelectPanelApp app) : IClassFixture<SelectPanelAp
     {
         var browser = await app.SignUp("panel-select@example.test");
         var form = await browser.GetStringAsync("/admin/select-posts/create");
+        Assert.Contains("type=\"module\" src=\"/admin/assets/panel.esm.js?v=", form);
+        Assert.DoesNotContain("/assets/panel.bundle.js", form);
         Assert.Contains("<select", form);
         Assert.Contains("Published", form);
         var invalid = await browser.Submit("/admin/select-posts/create", "/admin/select-posts/create", new() { ["Title"] = "Select test", ["Body"] = "forged" });

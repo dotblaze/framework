@@ -80,7 +80,13 @@ public class PanelShellTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("live:poll.30s", home);                                   // polling widget and bell
         Assert.Contains("fi-topbar-database-notifications", home);
         Assert.Contains("--primary-500:" + Color.Indigo[500], home);
-        Assert.Contains("vendor.chart.js", await browser.GetStringAsync("/admin/assets/panel.js"));
+        Assert.Contains("/assets/panel.bundle.js", home);
+        Assert.DoesNotContain("/assets/ui.bundle.js", home);
+        Assert.Contains("DotBlazeWidgets", await browser.GetStringAsync("/admin/assets/panel.bundle.js"));
+        Assert.DoesNotContain("/assets/panel.esm.js", home);
+        using var module = await browser.GetAsync("/admin/assets/panel.esm.js");
+        Assert.Equal(HttpStatusCode.OK, module.StatusCode);
+        Assert.Equal("text/javascript", module.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]

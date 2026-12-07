@@ -78,13 +78,20 @@
 - ## Packages
     - [Package Directory](/docs/{{version}}/package-directory)
     - [Package Compatibility](/docs/{{version}}/package-compatibility)
-    - [Panel](/docs/{{version}}/panel)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
     - [Images](/docs/{{version}}/images)
     - [Horizon](/docs/{{version}}/horizon)
     - [Pulse](/docs/{{version}}/pulse)
     - [Telescope](/docs/{{version}}/telescope)
+- ## Panel
+    - [Overview](/docs/{{version}}/panel)
+    - [Panel Shell](/docs/{{version}}/panel-shell)
+    - [Schemas](/docs/{{version}}/panel-schemas)
+    - [Forms](/docs/{{version}}/panel-forms)
+    - [Tables](/docs/{{version}}/panel-tables)
+    - [Infolists](/docs/{{version}}/panel-infolists)
+    - [Actions](/docs/{{version}}/panel-actions)
 - ## Testing
     - [Getting Started](/docs/{{version}}/testing)
     - [HTTP Tests](/docs/{{version}}/http-tests)

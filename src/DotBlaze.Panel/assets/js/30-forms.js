@@ -3,14 +3,6 @@
 // every morph, sync() re-renders a field's UI when its state changed on the server.
 (() => {
     if (window.DotBlazeForms) return;
-    const script = document.currentScript?.getAttribute('src') || document.querySelector('script[src*="/assets/panel.js"]')?.getAttribute('src') || '';
-    const base = script.replace(/panel\.js.*$/, '');
-    const loaded = {};
-    const load = file => loaded[file] ??= new Promise((resolve, reject) => {
-        const el = file.endsWith('.css') ? Object.assign(document.createElement('link'), { rel: 'stylesheet', href: base + file }) : Object.assign(document.createElement('script'), { src: base + file });
-        el.onload = resolve; el.onerror = () => reject(new Error('Could not load ' + file));
-        document.head.append(el);
-    });
     const $ = (root, selector) => root.querySelector(selector);
     const all = (root, selector) => [...root.querySelectorAll(selector)];
     const own = (root, selector) => all(root, selector).filter(el => el.closest('[data-fi-field]') === root);
@@ -147,7 +139,6 @@
 
         // ---- searchable / multiple select (DotBlaze.UI combobox) ----
         select(root) {
-            if (!window.DotBlazeCombobox) load('ui-combobox.js').catch(console.error);
             const state = stateOf(root), select = $(root, 'select[data-fi-multiple]');
             select?.addEventListener('change', () => emit(state, JSON.stringify([...select.selectedOptions].map(o => o.value))));
             return {};
@@ -157,18 +148,16 @@
         'rich-editor'(root) {
             const state = stateOf(root), host = $(root, '.fi-fo-rich-editor-content');
             let quill, last = state.value;
-            Promise.all([load('vendor.quill.css'), load('vendor.quill.js')]).then(() => {
-                host.innerHTML = '';
-                quill = new window.Quill(host, { theme: 'snow', modules: { toolbar: false }, placeholder: root.dataset.placeholder || '', readOnly: !!root.dataset.readonly });
-                if (last) quill.setContents(quill.clipboard.convert({ html: last }), 'silent');
-                quill.root.setAttribute('role', 'textbox'); quill.root.setAttribute('aria-multiline', 'true');
-                quill.root.setAttribute('aria-labelledby', root.dataset.label);
-                if (root.dataset.describedby) quill.root.setAttribute('aria-describedby', root.dataset.describedby);
-                quill.on('text-change', () => { last = quill.getLength() <= 1 ? '' : quill.getSemanticHTML(); emit(state, last); });
-                const refresh = () => { const format = quill.getFormat(); for (const tool of own(root, '[data-fi-format]')) tool.classList.toggle('fi-active', !!active(tool.dataset.fiFormat, format)); };
-                quill.on('selection-change', refresh); quill.on('text-change', refresh);
-                root.classList.add('fi-ready'); root._fiReady = true;
-            }).catch(console.error);
+            host.innerHTML = '';
+            quill = new window.Quill(host, { theme: 'snow', modules: { toolbar: false }, placeholder: root.dataset.placeholder || '', readOnly: !!root.dataset.readonly });
+            if (last) quill.setContents(quill.clipboard.convert({ html: last }), 'silent');
+            quill.root.setAttribute('role', 'textbox'); quill.root.setAttribute('aria-multiline', 'true');
+            quill.root.setAttribute('aria-labelledby', root.dataset.label);
+            if (root.dataset.describedby) quill.root.setAttribute('aria-describedby', root.dataset.describedby);
+            quill.on('text-change', () => { last = quill.getLength() <= 1 ? '' : quill.getSemanticHTML(); emit(state, last); });
+            const refresh = () => { const format = quill.getFormat(); for (const tool of own(root, '[data-fi-format]')) tool.classList.toggle('fi-active', !!active(tool.dataset.fiFormat, format)); };
+            quill.on('selection-change', refresh); quill.on('text-change', refresh);
+            root.classList.add('fi-ready'); root._fiReady = true;
             const active = (name, f) => ({ bold: f.bold, italic: f.italic, underline: f.underline, strike: f.strike, link: f.link, h2: f.header === 2, h3: f.header === 3, blockquote: f.blockquote, codeBlock: f['code-block'], bulletList: f.list === 'bullet', orderedList: f.list === 'ordered' })[name];
             root.addEventListener('mousedown', event => { if (event.target.closest('[data-fi-format]')) event.preventDefault(); });
             root.addEventListener('click', event => {
@@ -218,11 +207,8 @@
                 root.dataset.mode = mode;
                 for (const t of own(root, '[data-fi-md-tab]')) t.setAttribute('aria-selected', String(t === tab));
                 if (mode === 'preview') {
-                    preview.textContent = 'Loading preview…';
-                    Promise.all([load('vendor.marked.js'), load('vendor.purify.js')]).then(() => {
-                        const html = window.marked.parse(area.value || '', { gfm: true, breaks: true });
-                        preview.innerHTML = window.DOMPurify.sanitize(html) || '<p class="fi-fo-markdown-editor-empty">Nothing to preview.</p>';
-                    }).catch(() => { preview.textContent = 'The preview could not be loaded.'; });
+                    const html = window.marked.parse(area.value || '', { gfm: true, breaks: true });
+                    preview.innerHTML = window.DOMPurify.sanitize(html) || '<p class="fi-fo-markdown-editor-empty">Nothing to preview.</p>';
                 }
             });
             return {};
@@ -319,18 +305,15 @@
             const state = stateOf(root), input = $(root, '[data-fi-picker-input]'), d = root.dataset;
             const time = d.mode !== 'date', date = d.mode !== 'time', seconds = d.seconds === 'true';
             const iso = date ? (time ? 'Y-m-d\\TH:i' + (seconds ? ':S' : '') : 'Y-m-d') : 'H:i' + (seconds ? ':S' : '');
-            let picker;
-            Promise.all([load('vendor.flatpickr.css'), load('vendor.flatpickr.js')]).then(() => {
-                picker = window.flatpickr(input, {
-                    enableTime: time, noCalendar: !date, enableSeconds: time && seconds, time_24hr: true, allowInput: true,
-                    dateFormat: d.format || iso.replace('\\T', ' '), minDate: d.min || null, maxDate: d.max || null, disable: parse(d.disabledDates || '[]', []),
-                    locale: d.firstDay ? { firstDayOfWeek: +d.firstDay } : undefined, defaultDate: state.value || null,
-                    parseDate: (text, format) => window.flatpickr.parseDate(text, format) || window.flatpickr.parseDate(text, iso),
-                    onChange: dates => emit(state, dates[0] ? window.flatpickr.formatDate(dates[0], iso) : ''),
-                    onClose: (dates, text) => { if (!text) emit(state, ''); },
-                });
-                root.classList.add('fi-ready'); root._fiReady = true;
-            }).catch(console.error);
+            const picker = window.flatpickr(input, {
+                enableTime: time, noCalendar: !date, enableSeconds: time && seconds, time_24hr: true, allowInput: true,
+                dateFormat: d.format || iso.replace('\\T', ' '), minDate: d.min || null, maxDate: d.max || null, disable: parse(d.disabledDates || '[]', []),
+                locale: d.firstDay ? { firstDayOfWeek: +d.firstDay } : undefined, defaultDate: state.value || null,
+                parseDate: (text, format) => window.flatpickr.parseDate(text, format) || window.flatpickr.parseDate(text, iso),
+                onChange: dates => emit(state, dates[0] ? window.flatpickr.formatDate(dates[0], iso) : ''),
+                onClose: (dates, text) => { if (!text) emit(state, ''); },
+            });
+            root.classList.add('fi-ready'); root._fiReady = true;
             return { sync() { if (!picker) return; const current = picker.selectedDates[0] ? window.flatpickr.formatDate(picker.selectedDates[0], iso) : ''; if (current !== state.value) picker.setDate(state.value || null, false, iso); } };
         },
 
@@ -418,6 +401,6 @@
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
         window.Live?.hook?.('morph.updated', schedule);
     };
-    window.DotBlazeForms = { scan, load, emit };
+    window.DotBlazeForms = { scan, emit };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();

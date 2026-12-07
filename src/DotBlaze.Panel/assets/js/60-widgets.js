@@ -1,18 +1,6 @@
 // Chart widgets: <script type="application/json" data-fi-chart> holds the chart.js config written by ChartWidget.ConfigJson().
-// chart.js loads on demand from {panel}/assets/vendor.chart.js. Charts redraw when the config changes (live re-render) or the theme switches.
 (() => {
     const charts = new Map();
-    let loading;
-    function loadChartJs() {
-        if (window.Chart) return Promise.resolve();
-        loading ??= new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = (document.body.dataset.fiAssets || '') + '/vendor.chart.js';
-            script.onload = resolve; script.onerror = reject;
-            document.head.append(script);
-        });
-        return loading;
-    }
     const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const color = (name, shade) => normalize(css(`--${name}-${shade}`) || css(`--primary-${shade}`));
     const probe = document.createElement('canvas').getContext('2d');
@@ -70,23 +58,20 @@
     function render(force = false) {
         const scripts = [...document.querySelectorAll('script[data-fi-chart]')];
         for (const [script, state] of charts) if (!script.isConnected || !state.canvas.isConnected) { state.chart.destroy(); charts.delete(script); }
-        if (!scripts.length) return;
-        loadChartJs().then(() => {
-            for (const script of scripts) {
-                const json = script.textContent;
-                const canvas = script.parentElement?.querySelector('canvas');
-                if (!canvas) continue;
-                let state = charts.get(script);
-                if (state && state.json === json && !force && state.canvas === canvas) continue;
-                let config;
-                try { config = JSON.parse(json); } catch { continue; }
-                state?.chart.destroy();
-                Chart.getChart(canvas)?.destroy();
-                const container = canvas.closest('.fi-wi-chart-canvas-ctn');
-                if (container && !container.style.height) container.style.height = '16rem';
-                charts.set(script, { json, canvas, chart: new Chart(canvas, build(config)) });
-            }
-        }).catch(error => console.error('[panel] chart.js could not load', error));
+        for (const script of scripts) {
+            const json = script.textContent;
+            const canvas = script.parentElement?.querySelector('canvas');
+            if (!canvas) continue;
+            let state = charts.get(script);
+            if (state && state.json === json && !force && state.canvas === canvas) continue;
+            let config;
+            try { config = JSON.parse(json); } catch { continue; }
+            state?.chart.destroy();
+            Chart.getChart(canvas)?.destroy();
+            const container = canvas.closest('.fi-wi-chart-canvas-ctn');
+            if (container && !container.style.height) container.style.height = '16rem';
+            charts.set(script, { json, canvas, chart: new Chart(canvas, build(config)) });
+        }
     }
 
     let queued = false;

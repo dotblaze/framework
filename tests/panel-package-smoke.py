@@ -24,7 +24,7 @@ def main():
         root = Path(temporary)
         feed = root / "feed"
         feed.mkdir()
-        version = "1.4.4-panel-smoke." + uuid.uuid4().hex
+        version = "1.4.5-panel-smoke." + uuid.uuid4().hex
         env = dict(os.environ, DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1", APP_ENV="Testing")
         (root / "NuGet.Config").write_text(
             '<configuration><packageSources><clear />'

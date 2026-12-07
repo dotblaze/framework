@@ -10,10 +10,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <EmbeddedResource Include="assets/ui.css" LogicalName="DotBlaze.UI.assets.ui.css" />
-    <EmbeddedResource Include="assets/ui-combobox.js" LogicalName="DotBlaze.UI.assets.ui-combobox.js" />
-    <EmbeddedResource Include="assets/ui-components.js" LogicalName="DotBlaze.UI.assets.ui-components.js" />
-    <EmbeddedResource Include="assets/ui-widgets.js" LogicalName="DotBlaze.UI.assets.ui-widgets.js" />
-    <EmbeddedResource Include="assets/vendor/*" LogicalName="DotBlaze.UI.vendor.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/ui.bundle.js;assets/ui.esm.js;assets/ui.widgets.css" LogicalName="DotBlaze.UI.assets.%(Filename)%(Extension)" />
     <EmbeddedResource Include="components/*.blade.html" LogicalName="DotBlaze.UI.components.%(Filename)%(Extension)" />
     <!-- Editor-only sources follow runtime view paths; no duplicate component catalog. -->
     <None Include="components/*.blade.html" Pack="true" PackagePath="tools/dotblaze/views/components/ui/" />

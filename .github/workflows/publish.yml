@@ -1,6 +1,6 @@
 name: Publish
 
-# Packs every DotBlaze package. Publishing to nuget.org happens only for a pushed tag like v1.4.4, through NuGet
+# Packs every DotBlaze package. Publishing to nuget.org happens only for a pushed tag like v1.4.5, through NuGet
 # Trusted Publishing: the nuget.org policy "Release from Github Action" trusts this file (publish.yml) in
 # dotblaze/framework, and NuGet/login exchanges GitHub's OIDC token for a one-hour API key. No long-lived key is stored.
 # A manual run (workflow_dispatch) never publishes: use it to check the packages before tagging.
@@ -25,7 +25,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - id: version
-        name: Version from the tag (v1.4.4 -> 1.4.4), or a CI prerelease for manual runs
+        name: Version from the tag (v1.4.5 -> 1.4.5), or a CI prerelease for manual runs
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
@@ -116,7 +116,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
-          # A tag like v1.4.4-beta.1 becomes a prerelease.
+          # A tag like v1.4.5-beta.1 becomes a prerelease.
           prerelease=""
           [[ "$VERSION" == *-* ]] && prerelease="--prerelease"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

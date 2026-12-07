@@ -305,7 +305,7 @@
     .dark .ui-button-filled[class*="ui-color-"] { background-color: color-mix(in srgb, var(--ui-c-400) 10%, transparent); color: var(--ui-c-400); }
     .dark .ui-button-filled[class*="ui-color-"]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--ui-c-400) 20%, transparent); }
 
-    /* Combobox: a native select enhanced by ui-combobox.js; without the script the select is shown as is. */
+    /* Combobox: a native select enhanced by ui.bundle.js; without the script the select is shown as is. */
     .ui-combobox { position: relative; }
     .ui-combobox-ready > select {
         position: absolute;

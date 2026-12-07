@@ -66,6 +66,10 @@ npm run dev
 
 Run `npm ci` on first setup and after the lockfile changes. The watcher rebuilds the four bundles in `Assets/` as you edit `js/`. Use `npm run build` for a one-time build. Rebuild and restart the .NET application to serve the updated embedded assets. See [Live Components](docs/live.md#installation) for bundle options.
 
+## Developing UI and Panel assets
+
+From `src/DotBlaze.UI`, run `npm ci` followed by `npm run dev` to watch both packages, or `npm run build` for a one-time build. Edit UI modules in `js/components/` and `js/widgets/` and Panel modules in `src/DotBlaze.Panel/assets/js/`. Panel includes UI in its own bundle. Rebuild the .NET application to pick up updated embedded assets.
+
 ## Tests
 
 ```shell

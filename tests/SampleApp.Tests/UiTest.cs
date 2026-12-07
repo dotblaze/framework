@@ -119,16 +119,17 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Each_helper_emits_only_its_own_assets(bool ui)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Each_helper_emits_only_its_own_assets(bool ui, bool esm)
     {
         var response = await app.Server.SendAsync(context =>
         {
             context.Request.Method = "GET";
             context.SetEndpoint(new Endpoint(async http =>
             {
-                var tags = ui ? DotBlaze.UI.UI.Scripts() : DotBlaze.Live.Scripts();
+                var tags = ui ? DotBlaze.UI.UI.Scripts(esm) : DotBlaze.Live.Scripts();
                 using var writer = new StringWriter();
                 tags.WriteTo(writer, HtmlEncoder.Default);
                 await http.Response.WriteAsync(writer.ToString());
@@ -136,7 +137,10 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
         });
         Assert.Equal(200, response.Response.StatusCode);
         var html = await new StreamReader(response.Response.Body).ReadToEndAsync();
-        Assert.Equal(ui, html.Contains("/js/ui-components.js"));
+        Assert.Equal(ui && !esm, html.Contains("/js/ui.bundle.js"));
+        Assert.Equal(ui && esm, html.Contains("/js/ui.esm.js"));
+        Assert.Equal(esm, html.Contains("type=\"module\""));
+        Assert.Equal(ui, html.Contains("/css/ui.widgets.css"));
         Assert.Equal(!ui, html.Contains("/_live/live.js"));
         Assert.Equal(!ui, html.Contains("live-token"));
     }
@@ -146,24 +150,14 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
     {
         using var browser = app.Browser();
         var html = await browser.GetStringAsync("/ui");
-        var urls = Regex.Matches(html, """(?:src|href)="(/(?:_live/|js/ui-|vendor/ui/)[^"]+)"\s*(?:defer>|/>)""")
+        var urls = Regex.Matches(html, """(?:src|href)="(/(?:_live/|js/ui|css/ui|vendor/ui/)[^"]+)"\s*(?:defer>|/>)""")
             .Select(match => match.Groups[1].Value).ToArray();
         Assert.All(urls, url => Assert.Contains("?v=", url));
         Assert.Equal(new[]
         {
             "/_live/live.js",
-            "/js/ui-combobox.js",
-            "/js/ui-components.js",
-            "/vendor/ui/purify.js",
-            "/vendor/ui/marked.js",
-            "/vendor/ui/turndown.js",
-            "/vendor/ui/quill.js",
-            "/vendor/ui/quill.css",
-            "/vendor/ui/chart.js",
-            "/vendor/ui/flatpickr.js",
-            "/vendor/ui/flatpickr.css",
-            "/vendor/ui/sortable.js",
-            "/js/ui-widgets.js",
+            "/css/ui.widgets.css",
+            "/js/ui.bundle.js",
         }, urls.Select(url => url.Split('?')[0]));
 
         foreach (var url in urls)

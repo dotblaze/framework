@@ -138,8 +138,8 @@ public sealed class PanelFormsTest(BlogApp app) : IClassFixture<BlogApp>
             "fi-fo-field-label-hint", "data-fi-mask=\"(999) 999-9999\"", "data-fi-reveal", "type=\"date\"", "type=\"time\"",
             "star-rating", "Add link", "Add to blocks", "fi-fo-field-label-required-mark", "id=\"Data-Source\"" })
             Assert.True(html.Contains(marker), marker);
-        Assert.Contains("/assets/panel.js", html);
-        var js = await browser.GetStringAsync("/admin/assets/panel.js");
+        Assert.Contains("/assets/panel.bundle.js", html);
+        var js = await browser.GetStringAsync("/admin/assets/panel.bundle.js");
         Assert.Contains("DotBlazeForms", js);
         Assert.Contains(".fi-input-wrp", await browser.GetStringAsync("/admin/assets/panel.css"));
     }

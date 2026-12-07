@@ -38,13 +38,12 @@ public sealed class UiCommandTest : IDisposable
         Assert.Equal(css, await File.ReadAllTextAsync(path));
         foreach (var name in new[] { "avatar", "button", "field", "input", "textarea", "select", "checkbox", "accordion", "badge", "breadcrumbs", "callout", "card", "heading", "progress", "radio", "separator", "skeleton", "slider", "switch", "text", "toggle" })
             Assert.Equal(0, (await Run("ui", "component", "add", name)).Code);
-        Assert.True(File.Exists(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
+        Assert.True(File.Exists(Path.Combine(root, "wwwroot/js/ui.bundle.js")));
         var combobox = await Run("ui", "component", "add", "combobox");
         Assert.Equal(0, combobox.Code);
         Assert.DoesNotContain("<script", combobox.Output);
         Assert.Contains("data-ui-combobox", await File.ReadAllTextAsync(Path.Combine(root, "resources/views/components/ui/combobox.blade.html")));
-        Assert.Contains("window.DotBlazeCombobox", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui-combobox.js")));
-        Assert.True(File.Exists(Path.Combine(root, "wwwroot/js/ui-components.js")));
+        Assert.Contains("window.DotBlazeCombobox", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui.bundle.js")));
         var catalog = (await Run("ui", "component", "list")).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToArray();
         Assert.Equal(54, catalog.Length);
         foreach (var component in catalog)
@@ -52,11 +51,9 @@ public sealed class UiCommandTest : IDisposable
             Assert.Equal(0, (await Run("ui", "component", "add", component)).Code);
             Assert.True(File.Exists(Path.Combine(root, $"resources/views/components/ui/{component}.blade.html")));
         }
-        Assert.Contains("DotBlazeUI", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui-components.js")));
+        Assert.Contains("DotBlazeUI", await File.ReadAllTextAsync(Path.Combine(root, "wwwroot/js/ui.bundle.js")));
         Assert.Equal(0, (await Run("ui", "component", "add", "modal")).Code);
-        foreach (var asset in new[] { "quill.js", "purify.js", "marked.js", "turndown.js", "chart.js", "flatpickr.js", "sortable.js", "quill.css", "flatpickr.css", "LICENSES.txt" })
-            Assert.True(File.Exists(Path.Combine(root, "wwwroot/vendor/ui", asset)));
-        Assert.True(File.Exists(Path.Combine(root, "wwwroot/js/ui-widgets.js")));
+        Assert.False(Directory.Exists(Path.Combine(root, "wwwroot/vendor")));
         Assert.Equal(0, (await Run("ui", "component", "add", "editor")).Code);
         var avatar = Path.Combine(root, "resources/views/components/ui/avatar.blade.html");
         Assert.Contains("ui-avatar", await File.ReadAllTextAsync(avatar));
@@ -73,7 +70,7 @@ public sealed class UiCommandTest : IDisposable
     {
         Assert.Equal(0, (await Run("ui", "component", "install")).Code);
         Assert.False(Directory.Exists(Path.Combine(root, "resources/views")));
-        foreach (var asset in new[] { "js/ui-combobox.js", "js/ui-components.js", "js/ui-widgets.js", "vendor/ui/flatpickr.js", "vendor/ui/quill.css", "vendor/ui/LICENSES.txt" })
+        foreach (var asset in new[] { "js/ui.bundle.js", "js/ui.esm.js", "css/ui.widgets.css" })
             Assert.True(File.Exists(Path.Combine(root, "wwwroot", asset)));
     }
 

@@ -40,15 +40,15 @@ Without the global CLI, use `dotnet run -- ui component install` and `dotnet run
 | Command | Behavior |
 |---|---|
 | `dotblaze ui` | Show help and setup instructions; no files are written. |
-| `dotblaze ui component install` | Publish shared CSS, all UI scripts and vendor assets, and import `ui.css` into `resources/css/app.css`. No component templates are copied. Safe to repeat; existing files are preserved. |
+| `dotblaze ui component install` | Publish shared CSS, both UI script formats and the widget stylesheet, and import `ui.css` into `resources/css/app.css`. No component templates are copied. Safe to repeat; existing files are preserved. |
 | `dotblaze ui component list` | List the components bundled in the installed version; no network requests or writes. |
 | `dotblaze ui component add <name>` | **Optional customization:** copy a Blade override into `resources/views/components/ui/<name>.blade.html`. No assets are published. Existing files are skipped, never silently overwritten. |
 
-All 54 component views ship compiled inside the NuGet package. Use `<x-ui.button>Save</x-ui.button>` immediately without `component add`; no remote registry is involved. Run `component install` once for styling and interactive assets. The [combobox](#combobox) uses `ui-combobox.js`; other interactive controls use the shared scripts and bundled vendor libraries. Keep the published vendor `LICENSES.txt`. [Live](live.md) handles interactive server requests.
+All 54 component views ship compiled inside the NuGet package. Use `<x-ui.button>Save</x-ui.button>` immediately without `component add`; no remote registry is involved. Run `component install` once for styling and interactive assets. All interactive components share `wwwroot/js/ui.bundle.js`. The bundle includes the widget libraries and their license notices. [Live](live.md) handles interactive server requests.
 
-Enable the existing [component tag helper](views.md#enabling-components) in `_ViewImports.cshtml`. The standard app already has `@addTagHelper *, DotBlaze` and `@using DotBlaze`. Add `@using DotBlaze.UI` to `_ViewImports.cshtml` and place `{{ UI.Scripts() }}` once in the layout's `<head>` (`@UI.Scripts()` in Razor). This loads the installed UI scripts and vendor stylesheets from `wwwroot` in dependency order. Layouts using Live components also include `{{ Live.Scripts() }}`. When upgrading an existing layout, remove its manual tags for those UI assets. With the standard Tailwind setup, views under `resources/views` are already scanned and UI uses plain CSS class names. Custom build setups must include the published stylesheet themselves.
+Enable the existing [component tag helper](views.md#enabling-components) in `_ViewImports.cshtml`. The standard app already has `@addTagHelper *, DotBlaze` and `@using DotBlaze`. Add `@using DotBlaze.UI` to `_ViewImports.cshtml` and place `{{ UI.Scripts() }}` once in the layout's `<head>` (`@UI.Scripts()` in Razor). This loads the UI bundle and widget stylesheet from `wwwroot`. Use `UI.Scripts(esm: true)` to load the ES module. Layouts using Live components also include `{{ Live.Scripts() }}`. When upgrading an existing layout, remove its manual tags for those UI assets. With the standard Tailwind setup, views under `resources/views` are already scanned and UI uses plain CSS class names. Custom build setups must include the published stylesheet themselves.
 
-Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Blade `{{ expression }}` attribute values with `@expression`. Built-in components update with the package. To customize a template, run `dotblaze ui component add button` and edit `resources/views/components/ui/button.blade.html`; local views take priority over package defaults. **Customized files and published assets are preserved on upgrades**; review and merge them deliberately. Removing a local override and rebuilding restores the package default. `UI.Scripts()` loads all installed UI assets; it does not perform per-page component detection.
+Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Blade `{{ expression }}` attribute values with `@expression`. Built-in components update with the package. To customize a template, run `dotblaze ui component add button` and edit `resources/views/components/ui/button.blade.html`; local views take priority over package defaults. **Customized files and published assets are preserved on upgrades**; review and merge them deliberately. Removing a local override and rebuilding restores the package default. `UI.Scripts()` loads the same bundle for every page.
 
 <a name="components"></a>
 
@@ -61,7 +61,7 @@ Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Bl
 | `<x-ui.input />` | Native input, defaults to `type="text"`. Pass `type="email"`, `name`, `value`, `required`, etc. |
 | `<x-ui.textarea>Text</x-ui.textarea>` | Native textarea, defaults to four rows. Initial text is the slot, not a `value` attribute. |
 | `<x-ui.select>…</x-ui.select>` | Native select. Supply option elements in the slot; use `selected` for server-rendered defaults. |
-| `<x-ui.combobox>…</x-ui.combobox>` | Searchable select, single or `multiple`. Supply option/optgroup elements in the slot like a native select; attributes go to the native select inside. Optional `placeholder` and `empty` (no-results text). `class` styles the outer wrapper (layout/width); `control-class`, `listbox-class`, `option-class`, and `chip-class` style the parts. Needs `ui-combobox.js`; without it the native select is shown. |
+| `<x-ui.combobox>…</x-ui.combobox>` | Searchable select, single or `multiple`. Supply option/optgroup elements in the slot like a native select; attributes go to the native select inside. Optional `placeholder` and `empty` (no-results text). `class` styles the outer wrapper (layout/width); `control-class`, `listbox-class`, `option-class`, and `chip-class` style the parts. Needs `ui.bundle.js`; without it the native select is shown. |
 | `<x-ui.checkbox />` | Native checkbox. Supply a label through a field or an external `<label for>`. Pass `checked` for its initial state. |
 | `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary` (outlined), `filled`, `ghost`, `danger`, `link`. Unknown variants fall back to primary. Optional `color` (`primary`, `gray`, `danger`, `success`, `warning`, `info`), see [Colors](#colors). Sizes: default (36px), `size="sm"` (32px), `size="xs"` (28px). |
 
@@ -226,7 +226,7 @@ This is a native select, not a JavaScript dropdown. The kit replaces only the cl
 dotblaze ui component add combobox
 ```
 
-This copies `resources/views/components/ui/combobox.blade.html` and **`wwwroot/js/ui-combobox.js`**. `{{ UI.Scripts() }}` loads the script from `wwwroot`. The script enhances comboboxes when they appear on the page.
+This copies `resources/views/components/ui/combobox.blade.html` as an editable override. `{{ UI.Scripts() }}` loads the script from `wwwroot`. The script enhances comboboxes when they appear on the page.
 
 ```html
 <label for="country">Country</label>
@@ -581,7 +581,7 @@ Required encoded `label`. A native checkbox styled as a selectable button, with 
 
 ## Complete catalog
 
-Components marked **Script required** use assets provided by `ui component install`; `UI.Scripts()` loads them from `wwwroot`. Native components need no script. The editor, chart, calendar, date/time, and kanban widgets use bundled vendor libraries and `ui-widgets.js`. No `component add` is needed. Merge changes to published CSS and JavaScript when upgrading.
+Components marked **Script required** use assets provided by `ui component install`; `UI.Scripts()` loads them from `wwwroot`. Native components need no script. The editor, chart, calendar, date/time, and kanban widgets use the libraries in `ui.bundle.js`. No `component add` is needed. Merge changes to published CSS and JavaScript when upgrading.
 
 <a name="autocomplete"></a>
 
@@ -1229,28 +1229,21 @@ Chart.js chart generated from a semantic table: first header/cell is the categor
 
 ### Bundled advanced widgets
 
-`ui component install` publishes all widget vendor assets. `UI.Scripts()` loads the installed assets automatically; `ui component add` only copies a template override. The pinned libraries are served locally and carry redistribution notices in `wwwroot/vendor/ui/LICENSES.txt`. Use your usual CSS build for the shared component stylesheet.
-
-| Component | Local dependencies, in load order |
-|---|---|
-| editor | `purify.js` (DOMPurify 3.5.0), `marked.js` (18.3.0), `turndown.js` (7.2.5), `quill.js` / `quill.css` (Quill 2.0.2), `ui-widgets.js` |
-| chart | `chart.js` (Chart.js 4.6.2), `ui-widgets.js` |
-| calendar, date-picker, datetime-picker, time-picker | `flatpickr.js` / `flatpickr.css` (4.6.13), `ui-widgets.js` |
-| kanban | `ui-components.js`, `sortable.js` (SortableJS 1.15.7), `ui-widgets.js` |
+`ui component install` publishes `wwwroot/js/ui.bundle.js`, `wwwroot/js/ui.esm.js` and `wwwroot/css/ui.widgets.css`. Use `UI.Scripts()` for the classic bundle or `UI.Scripts(esm: true)` for a module script. Both helpers include the widget stylesheet and version the URLs. The module exports `DotBlazeUI`, `DotBlazeWidgets` and `DotBlazeCombobox`. The application CSS build handles the shared component theme. Panel includes the same UI runtime in its own bundle.
 
 The existing `ui.css` contains theme overrides for both modes. Widget-generated DOM is isolated with `live:ignore`; backing form values remain part of normal Live updates. Adapters synchronize new server values and release instances/popups on removal or navigation. Do not put `live:ignore` on the whole form/control wrapper, which would prevent server state updates.
 
-**Upgrade note:** the editor retains Markdown values while providing a WYSIWYG interface; date/time inputs become text fields containing the same ISO-format values; chart tables now require a header for each series. Existing published CSS, scripts, and templates are not automatically overwritten. Merge the updated files together, including vendor assets, to avoid mixing old and new protocols.
+**Upgrade note:** the editor retains Markdown values while providing a WYSIWYG interface; date/time inputs become text fields containing the same ISO-format values; chart tables now require a header for each series. Existing published CSS, scripts, and templates are not automatically overwritten. Run `dotblaze ui component install` to publish the new bundle paths. Replace manually added UI and vendor tags with `UI.Scripts()`. After checking for other consumers, old published files can be removed.
 
-For framework maintainers, reproduce the vendored assets with:
+For framework maintainers, build both UI and Panel assets with:
 
 ```sh
 cd src/DotBlaze.UI
-npm ci --ignore-scripts
+npm ci
 npm run build
 ```
 
-The checked-in lockfile records integrity hashes. `build-assets.cjs` copies browser distributions and licenses to package/sample assets. DOMPurify, Quill and their bundled dependencies require ongoing security updates; retain notices when redistributing.
+Use `npm run dev` in the same directory to watch UI and Panel sources. The build updates the embedded package assets and the SampleApp UI copies.
 
 <a name="screenshots"></a>
 

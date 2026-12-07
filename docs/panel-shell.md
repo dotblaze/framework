@@ -7,6 +7,8 @@ follows Filament's names, so most Filament examples carry over with C# syntax.
 The working example is `samples/SampleApp/app/Providers/Panel/AdminPanelProvider.cs`, with widgets in
 `app/Panel/Widgets` and pages in `app/Panel/Pages`.
 
+Panel loads `panel.bundle.js` by default. Call `panel.UseEsm()` in your panel provider to load `panel.esm.js` as a module. Both include the UI components and widget libraries. The Panel layout loads Live separately.
+
 ## Widgets
 
 Register widgets on the panel. The default dashboard shows them, ordered by `Sort`:
@@ -56,7 +58,7 @@ The number of cards per row is 3 or 4, picked from the number of stats as Filame
 
 ### Chart widgets
 
-Charts use Chart.js, which loads from the panel's `vendor.chart.js` only on pages that have a chart. Colors come from the
+Charts use Chart.js, included in the Panel bundle. Colors come from the
 panel palette, and the charts follow dark mode.
 
 <picture>
