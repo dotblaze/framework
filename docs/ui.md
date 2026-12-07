@@ -63,7 +63,7 @@ Both Blade and Razor views can use `<x-ui.*>` tags. In Razor callers, replace Bl
 | `<x-ui.select>…</x-ui.select>` | Native select. Supply option elements in the slot; use `selected` for server-rendered defaults. |
 | `<x-ui.combobox>…</x-ui.combobox>` | Searchable select, single or `multiple`. Supply option/optgroup elements in the slot like a native select; attributes go to the native select inside. Optional `placeholder` and `empty` (no-results text). `class` styles the outer wrapper (layout/width); `control-class`, `listbox-class`, `option-class`, and `chip-class` style the parts. Needs `ui-combobox.js`; without it the native select is shown. |
 | `<x-ui.checkbox />` | Native checkbox. Supply a label through a field or an external `<label for>`. Pass `checked` for its initial state. |
-| `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary` (outlined), `filled`, `ghost`, `danger`. Unknown variants fall back to primary. Sizes: default (40px), `size="sm"` (32px), `size="xs"` (24px). |
+| `<x-ui.button>Save</x-ui.button>` | Native button, defaults to `type="button"`. Variants: `primary` (default), `secondary` (outlined), `filled`, `ghost`, `danger`, `link`. Unknown variants fall back to primary. Optional `color` (`primary`, `gray`, `danger`, `success`, `warning`, `info`), see [Colors](#colors). Sizes: default (36px), `size="sm"` (32px), `size="xs"` (28px). |
 
 Controls forward `live:*`, `aria-*`, `data-*`, `id`, `name`, and other attributes to the actual control, not a wrapper. Caller classes are appended to the kit class and **override it**; see [Overriding and combining with classes](#classes). Boolean expressions behave like native Razor attributes: false/null omit an attribute and true emits it. A literal `disabled="false"` is still a **disabled HTML control**; use a boolean expression instead. Minimized `disabled` and `checked` are supported.
 
@@ -114,7 +114,7 @@ dotblaze ui component add button
 <x-ui.button disabled>Disabled</x-ui.button>
 ```
 
-Use `primary` sparingly, typically for a form's main submit action. `secondary` is the outlined neutral button for most other actions, `filled` is a quieter tinted button, and `ghost` has no background until hovered (toolbars, inline actions). For compact layouts pass `size="sm"` or `size="xs"`:
+Use `primary` sparingly, typically for a form's main submit action. `secondary` is the outlined neutral button for most other actions, `filled` is a quieter tinted button, `ghost` has no background until hovered (toolbars, inline actions), and `link` is plain accent text. Add `color="success"` (or any [color](#colors)) to tint a variant: solid for primary/danger, outlined for secondary, soft for filled, colored text for ghost/link. For compact layouts pass `size="sm"` or `size="xs"`:
 
 ```html
 <x-ui.button size="sm" variant="secondary">Edit</x-ui.button>
@@ -343,7 +343,7 @@ dotblaze ui component add badge
 ```
 
 ```html
-<div class="flex gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge></div>
+<div class="flex gap-3"><x-ui.badge>Draft</x-ui.badge><x-ui.badge variant="success">Published</x-ui.badge><x-ui.badge variant="warning">Pending</x-ui.badge><x-ui.badge variant="danger">Failed</x-ui.badge><x-ui.badge variant="info">Scheduled</x-ui.badge><x-ui.badge color="primary">Featured</x-ui.badge></div>
 ```
 
 Variants: neutral (default), success, warning, danger. Unknown variants fall back to neutral. Keep meaningful status text instead of relying only on color.
@@ -382,6 +382,7 @@ dotblaze ui component add callout
 
 ```html
 <x-ui.callout heading="Your changes are saved">Continue editing or return to your dashboard.</x-ui.callout>
+<x-ui.callout heading="Trial ends in 3 days" color="warning">Add a payment method to keep your workspace.</x-ui.callout>
 ```
 
 Optional `heading`, neutral or danger `variant`. Static callouts do not announce automatically. Explicitly use `role="alert"` for dynamically inserted urgent content, or `role="status"` for non-urgent updates.
@@ -1273,7 +1274,7 @@ npm --prefix tests/Browser run screenshots:ui
 
 The [script](../tests/Browser/ui.screenshots.js) builds the sample CSS and .NET app, migrates an isolated temporary SQLite database, starts the sample on an available loopback port, and captures each `[data-ui-preview]` section from `/ui` (the combobox is captured open, filtered by a search). It stops the server in cleanup. It does not migrate or write the application's normal database/storage. Temporary run files and logs remain under the printed system-temp path for troubleshooting.
 
-Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use neutral zinc (`#18181b`). The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all 54 selected images switch dark → light → dark without a page reload.
+Images are written to `docs/images/ui/<component>.png` (light fallback) and `<component>-dark.png`, overwriting previously generated images. The script captures both browser color schemes and applies the matching `.dark` class to the sample; preview cards and native controls use the same theme. Dark defaults use zinc gray-900 (`#18181b`) surfaces. The sample bundles the Inter variable font (copied from `@fontsource-variable/inter` by `npm run build`), so screenshots do not depend on the operating system's default sans-serif font. Areas outside the rounded cards are transparent, and the script checks the PNG corner alpha values so no white corners are baked into either theme. The viewport, locale, and device scale are fixed; animations are disabled and fonts/images are awaited. Browser text-rendering differences between operating systems may still affect individual pixels. The script checks that the expected components rendered, UI CSS loaded with matching card/background colors, and no browser errors occurred. It also loads the actual `<picture>` snippets from this document and verifies that all 54 selected images switch dark → light → dark without a page reload.
 
 To reuse an already running SampleApp, set `BASE_URL` to its origin before running the command. In this mode the script does **not** build, migrate, or stop that server; ensure its assets are current. When updating a component, regenerate and review its screenshot alongside the documentation changes.
 
@@ -1372,7 +1373,7 @@ Classes change one element; to restyle the whole kit consistently, change the [t
 
 ### Theme tokens
 
-The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius, light borders with a slightly stronger bottom edge and a subtle shadow, and a dark primary button (white in dark mode). The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element (in unlayered CSS, or any layer after `components`):
+The default look follows Filament v5 / Tailwind v4: a zinc gray scale and an amber primary color; 36px controls and buttons, 14px text, `rounded-lg` (8px) controls with a gray-950/10 ring and `shadow-xs`, a 2px primary-600 ring on focus, semibold buttons (the primary button is amber-500 with amber-950 text for 4.5:1 contrast; amber-400 in dark mode), `rounded-md` badges with an inset ring, `rounded-xl` cards, callouts, modals, toasts and contained tabs with a gray-950/5 ring and `shadow-sm`, `rounded-lg shadow-lg` dropdowns and pickers, and gray-950 tooltips. Flatpickr, Quill and Chart.js (`--ui-chart-1` … `--ui-chart-4`) are themed to match. The kit inherits your page font; it looks best with a modern sans-serif such as Inter, which the sample uses. The stylesheet includes focus outlines, disabled states, and invalid-control borders. Override CSS custom properties on `:root` or a containing element (in unlayered CSS, or any layer after `components`):
 
 ```css
 .profile-form {
@@ -1382,9 +1383,30 @@ The default look is a neutral zinc palette: 40px controls, 14px text, 8px radius
 }
 ```
 
-Tokens are `--ui-accent`, `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-danger-foreground`, `--ui-surface`, `--ui-control` (input/checkbox/outlined-button background), `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-border-strong` (control bottom edge and checkbox border), `--ui-filled` / `--ui-filled-hover` (tinted backgrounds), `--ui-ring` (focus outline, defaults to the accent), `--ui-shadow`, `--ui-radius`, `--ui-space`, `--ui-height` (control and button height), and `--ui-avatar-size`. The checkbox check mark (`--ui-check`) and select chevron (`--ui-chevron`) are SVG data URLs; if you change `--ui-accent-foreground`, override `--ui-check` with a matching stroke color. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency.
+Tokens are `--ui-accent` (primary button), `--ui-checked` (checked checkbox/radio/switch, selected days), `--ui-accent-content`, `--ui-accent-foreground`, `--ui-danger`, `--ui-danger-foreground`, `--ui-surface`, `--ui-control` (input/checkbox/outlined-button background), `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-border-strong` (control bottom edge and checkbox border), `--ui-filled` / `--ui-filled-hover` (tinted backgrounds), `--ui-ring` (focus outline, defaults to the accent), `--ui-shadow`, `--ui-radius`, `--ui-space`, `--ui-height` (control and button height), and `--ui-avatar-size`. The checkbox check mark (`--ui-check`) and select chevron (`--ui-chevron`) are SVG data URLs; if you change `--ui-accent-foreground`, override `--ui-check` with a matching stroke color. `--ui-accent-content` is available for your own accent text. Add `.dark` to an ancestor (usually `<html>`) to select the built-in dark defaults; there is no theme manager, local-storage behavior, or JavaScript theme dependency.
 
 <a name="copy-a-theme"></a>
+
+<a name="colors"></a>
+
+### Colors
+
+Like Filament, the kit has six palettes: `gray` (zinc), `primary` (amber), `danger` (red), `success` (green), `warning` (amber) and `info` (blue), as `--ui-{color}-{50…950}`. Each shade falls back to `--{color}-{shade}` first, so inside a DotBlaze panel (`Panel.Colors(...)`) the components follow the panel's palette. `button`, `badge`, `callout`, `toast`, `icon` and `progress` accept `color="…"`, which adds the class `ui-color-{color}`; you can also put that class on plain elements using kit classes. Badges keep `variant="success|warning|danger|info"`, callouts accept the same variants.
+
+```html
+<x-ui.button color="success">Approve</x-ui.button>
+<x-ui.button variant="secondary" color="danger">Revoke</x-ui.button>
+<x-ui.badge color="primary">Featured</x-ui.badge>
+<x-ui.toast id="saved" color="success">Changes saved.</x-ui.toast>
+```
+
+To change the primary color everywhere, override the palette (or just `--color-accent`, see below):
+
+```css
+:root { --ui-primary-400: #818cf8; --ui-primary-500: #6366f1; --ui-primary-600: #4f46e5; --ui-primary-700: #4338ca; --ui-primary-950: #1e1b4b; }
+```
+
+For a Filament table container around a standalone table, wrap it in `<x-ui.card class="ui-card-table">`.
 
 ### Copy a theme into app.css
 

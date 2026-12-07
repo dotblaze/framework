@@ -1,9 +1,11 @@
 @model Component
 @csharp
     var heading = Model.Attributes.Get("heading");
-    var variant = Model.Attributes.Get("variant") == "danger" ? "danger" : "neutral";
+    var variant = Model.Attributes.Get("variant") switch { "danger" => "danger", "success" => "success", "warning" => "warning", "info" => "info", _ => "neutral" };
+    var colorName = Model.Attributes.Get("color");
+    var color = colorName is "primary" or "gray" or "danger" or "success" or "warning" or "info" ? " ui-color-" + colorName : "";
 @endcsharp
-<div attributes="{{ Model.Attributes.Except("heading", "variant").Merge(new { @class = "ui-callout ui-callout-" + variant }) }}">
+<div attributes="{{ Model.Attributes.Except("heading", "variant", "color").Merge(new { @class = "ui-callout ui-callout-" + variant + color }) }}">
     @if (!string.IsNullOrEmpty(heading))
         <p class="ui-callout-heading">{{ heading }}</p>
     @endif

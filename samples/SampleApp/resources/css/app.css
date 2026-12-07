@@ -22,3 +22,5 @@
     color-scheme: light;
 }
 .dark [data-ui-preview] { color-scheme: dark; }
+/* Plain catalog labels read like the kit's field labels. */
+[data-ui-preview] > label:not([class]) { display: block; margin-bottom: .5rem; font-size: .875rem; line-height: 1.5rem; font-weight: 500; }

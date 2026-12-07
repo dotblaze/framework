@@ -1,2 +1,6 @@
 @model Component
-<div role="status" aria-live="polite" aria-atomic="true" hidden attributes="{{ Model.Attributes.Merge(new { @class = "ui-toast" }) }}" data-ui-toast><span>{{ Model.Slot }}</span><button type="button" data-ui-toast-close aria-label="Dismiss notification">×</button></div>
+@csharp
+    var colorName = Model.Attributes.Get("color");
+    var color = colorName is "primary" or "gray" or "danger" or "success" or "warning" or "info" ? " ui-color-" + colorName : "";
+@endcsharp
+<div role="status" aria-live="polite" aria-atomic="true" hidden attributes="{{ Model.Attributes.Except("color").Merge(new { @class = "ui-toast" + color }) }}" data-ui-toast><span>{{ Model.Slot }}</span><button type="button" data-ui-toast-close aria-label="Dismiss notification">×</button></div>

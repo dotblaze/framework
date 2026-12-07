@@ -95,7 +95,7 @@ const assert = require('node:assert/strict');
     assert.equal(await page.locator('[data-ui-chart]').evaluate(el => DotBlazeWidgets.get(el).instance.data.datasets.length), 2);
     assert.equal(await page.locator('[data-ui-chart] tbody tr').count(), 3);
     assert.equal(await page.locator('[data-ui-preview=pagination] a[rel=next]').getAttribute('href'), '?page=3');
-    assert.equal(await page.locator('[data-ui-preview=icon] svg').count(), 4);
+    assert.equal(await page.locator('[data-ui-preview=icon] svg').count(), 6);
     assert.equal(await page.locator('[data-ui-preview=flag] [role=img]').count(), 2);
     assert.equal(await page.locator('[data-ui-preview=table] caption').textContent(), 'Current projects');
     const live = page.locator('#ui-advanced-form');

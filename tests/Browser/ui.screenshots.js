@@ -71,7 +71,7 @@ async function availablePort() {
       await page.emulateMedia({ colorScheme: mode });
       await page.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), mode);
       assert.equal(await page.locator('[data-ui-preview=button] .ui-button-primary').first().evaluate(el => getComputedStyle(el).backgroundColor),
-        mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(39, 39, 42)', 'Build the sample UI CSS before taking screenshots');
+        mode === 'dark' ? 'rgb(251, 191, 36)' : 'rgb(245, 158, 11)', 'Build the sample UI CSS before taking screenshots');
       for (const name of components) {
         const card = page.locator(`[data-ui-preview="${name}"]`);
         await card.scrollIntoViewIfNeeded();
@@ -98,7 +98,7 @@ async function availablePort() {
             const input = el.querySelector('input'), picker = input._flatpickr;
             picker.setDate(el.dataset.uiPreview === 'time-picker' ? '14:30' : el.dataset.uiPreview === 'datetime-picker' ? '2026-06-15T14:30' : '2026-06-15', false);
             picker.open();
-            picker.calendarContainer.style.cssText = 'display:block;position:static;visibility:visible;margin-top:1rem';
+            picker.calendarContainer.style.cssText = 'display:block;position:relative;visibility:visible;margin-top:1rem';
           });
         }
         // Display overlays inline only for documentation framing; behavioral tests use their real positioning.
