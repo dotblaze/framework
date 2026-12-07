@@ -369,7 +369,7 @@
             reveal.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
             reveal.classList.toggle('fi-revealed', shown);
         }
-        const collapse = event.target.closest('[data-fi-collapse]');
+        const collapse = event.target.closest('[data-fi-item-collapse]');
         if (collapse) {
             const item = collapse.closest('.fi-fo-repeater-item');
             const collapsed = item.classList.toggle('fi-collapsed');

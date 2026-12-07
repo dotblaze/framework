@@ -130,7 +130,7 @@ const shots = process.env.SCREENSHOTS;
     await page.locator('details.fi-fo-builder-add > summary').click();
     await live(() => page.getByRole('menuitem', { name: 'Heading' }).click());
     await page.locator('[data-field=Blocks] input[id$="-Content"]').fill('Intro');
-    await page.locator('[data-field=Links] [data-fi-collapse]').first().click();
+    await page.locator('[data-field=Links] [data-fi-item-collapse]').first().click();
     assert.ok(await page.locator('[data-field=Links] .fi-fo-repeater-item.fi-collapsed').count() === 1);
     await shot('forms-filled');
 

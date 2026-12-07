@@ -23,7 +23,7 @@
             var columns = block?.ColumnCount ?? items.ItemColumns;
             <li class="fi-repeater-item fi-fo-repeater-item@(items.IsCollapsed ? " fi-collapsed" : "")" live:key="@(repeaterPath + "-" + i)" live:ignore.self aria-label="@label">
                 <div class="fi-repeater-item-header fi-fo-repeater-item-header">
-                    @if (items.IsCollapsible) { <button type="button" class="fi-icon-btn fi-fo-repeater-collapse" data-fi-collapse aria-label="Collapse item" title="Collapse">@PanelIcons.Svg("m-chevron-down", "fi-icon-sm")</button> }
+                    @if (items.IsCollapsible) { <button type="button" class="fi-icon-btn fi-fo-repeater-collapse" data-fi-item-collapse aria-label="Collapse item" title="Collapse">@PanelIcons.Svg("m-chevron-down", "fi-icon-sm")</button> }
                     @if (block?.IconName is { } icon && builder!.HasBlockIcons) { @PanelIcons.Svg(icon, "fi-icon-sm fi-fo-builder-block-icon") }
                     <h3 class="fi-fo-repeater-item-header-label">@label</h3>
                     @if (editable)

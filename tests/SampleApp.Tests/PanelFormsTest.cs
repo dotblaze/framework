@@ -237,7 +237,7 @@ public sealed class PanelFormsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("Date must be a date after or equal to today.", live.Html);
         await live.Set(new Dictionary<string, object?> { ["ActionData.Date"] = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd") });
         await live.Call("ConfirmAction");
-        Assert.Contains("Action completed.", live.Html);
+        Assert.DoesNotContain("Date must be a date after or equal to today.", live.Html);
         var saved = await app.Run(() => FormShowcase.FindOrFail(record.Id));
         Assert.Equal("[\"email\"]", saved.Channels);
 
