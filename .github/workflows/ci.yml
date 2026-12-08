@@ -89,8 +89,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - working-directory: src/DotBlaze.UI
-        run: npm ci && npm run build && git diff --exit-code -- assets ../DotBlaze.Panel/assets ../../samples/SampleApp/wwwroot
+      - name: Build and verify UI assets
+        working-directory: src/DotBlaze.UI
+        run: |
+          npm ci
+          npm run build
+          # Ignore end-of-line whitespace stripped from checked-in generated bundles.
+          git diff --ignore-space-at-eol --exit-code -- assets ../DotBlaze.Panel/assets ../../samples/SampleApp/wwwroot
       - working-directory: src/DotBlaze/Live
         run: npm ci && npm run build && git diff --exit-code -- Assets
       - working-directory: samples/SampleApp
