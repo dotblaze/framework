@@ -19,6 +19,8 @@
 .fi-transfers { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 /* Database notifications: the slide-over (.fi-modal.fi-modal-slide-over) */
+/* Lift the ancestor stacking context above the sidebar only while its drawer is open. */
+.fi-topbar-ctn:has([data-fi-slide-over]:not([hidden])) { z-index: 45; }
 .fi-modal-slide-over { position: fixed; inset: 0; z-index: 45; }
 .fi-modal-close-overlay { position: absolute; inset: 0; background: rgb(3 7 18 / 0.5); animation: fi-fade-in 150ms ease-out; }
 :where(.dark) .fi-modal-close-overlay { background: rgb(3 7 18 / 0.75); }

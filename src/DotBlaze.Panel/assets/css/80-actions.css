@@ -1,8 +1,9 @@
 /* Actions: buttons, links, icon buttons and badges in a color (.fi-color-* sets --color-50…950), dropdowns, bulk toolbar, modals. */
 
-/* Buttons (Filament: rounded-lg px-3 py-2 text-sm font-semibold shadow-sm; colored = bg-600 text-white; gray = white + ring) */
+/* Buttons: medium-weight labels, compact icons, unchanged hit areas. */
 .fi-ac-action { position: relative; }
-.fi-ac-btn { gap: 0.375rem; }
+.fi-ac-btn { gap: 0.375rem; font-weight: 500; }
+.fi-ac-btn .fi-icon { width: 1.125rem; height: 1.125rem; }
 .fi-ac-btn.fi-color:not(.fi-color-gray):not(.fi-outlined) { background: var(--color-600); color: #fff; box-shadow: var(--fi-shadow-sm); }
 .fi-ac-btn.fi-color:not(.fi-color-gray):not(.fi-outlined):hover { background: var(--color-500); }
 .fi-ac-btn.fi-color:not(.fi-color-gray) .fi-icon { color: currentColor; }
@@ -19,8 +20,8 @@
 .fi-ac-btn.fi-size-xs .fi-icon, .fi-ac-btn.fi-size-sm .fi-icon { width: 1rem; height: 1rem; }
 .fi-ac-btn:focus-visible { outline: 2px solid var(--color-600, var(--primary-600)); outline-offset: 2px; }
 
-/* Links (text-sm font-semibold color-600, icon in the same color) */
-.fi-ac-link { position: relative; gap: 0.375rem; }
+/* Links: medium-weight labels, icon in the same color. */
+.fi-ac-link { position: relative; gap: 0.375rem; font-weight: 500; }
 .fi-ac-link.fi-color { color: var(--color-600); }
 .fi-ac-link.fi-color .fi-icon { color: var(--color-600); }
 .fi-ac-link.fi-color-gray { color: var(--gray-700); }
