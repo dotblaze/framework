@@ -1,0 +1,47 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+{{-- A FilePond-style upload: a drop area, previews of the chosen files (client-side) and the stored files with image
+   thumbnails, download, reorder and remove actions. --}}
+@csharp var upload = (FileUpload)Model.Component; var statePath = Model.Schema.StatePath; var value = Model.Value;
+   List<string> paths;
+   try { paths = upload.Paths(value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { paths = []; }
+   string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+   var editable = statePath is not null && !upload.IsDisabled;
+   var types = upload.AcceptedTypes.Count == 0 ? null : string.Join(", ", upload.AcceptedTypes.Select(t => t.Contains('/') ? t.Split('/')[1].ToUpperInvariant() : t));
+   var input = PanelFields.Control(Model, "input", bind: false).Attr("type", "file").Attr("name", upload.Name).Class("fi-fo-file-upload-input")
+       .Attr("multiple", upload.IsMultiple).Attr("accept", upload.AcceptedTypes.Count == 0 ? null : string.Join(",", upload.AcceptedTypes))
+       .Attr("live:model", statePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + upload.Name).Attr("data-fi-file-input", "").Attr("required", null); @endcsharp
+{{ PanelFields.FieldStart(Model) }}
+<div class="fi-fo-file-upload{{ upload.PanelLayoutName == "grid" ? " fi-grid" : "" }}" data-fi-field="file-upload" style="--fi-preview-height:{{ upload.ImagePreviewHeightValue }}">
+    <label class="fi-fo-file-upload-dropzone fi-dropzone{{ upload.IsDisabled ? " fi-disabled" : "" }}" for="{{ Model.Id }}">
+        {{ PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg") }}
+        <span class="fi-fo-file-upload-dropzone-text">Drag &amp; Drop your {{ upload.IsMultiple ? "files" : "file" }} or <span class="fi-link">Browse</span></span>
+        <span class="fi-fo-file-upload-dropzone-hint">{{ types ?? (upload.ImagesOnly ? "PNG, JPG, GIF, WebP" : "Any file") }} · up to {{ upload.MaximumBytes / 1024 }} KB{{ upload.IsMultiple ? $" · max {upload.MaximumFiles} files" : "" }}</span>
+        {{ input }}
+    </label>
+    <ul class="fi-fo-file-upload-pending" live:ignore aria-live="polite"></ul>
+    @if (paths.Count > 0)
+
+        <ul class="fi-files fi-fo-file-upload-files">
+        @for (var i = 0; i < paths.Count; i++)
+        @csharp
+            var path = paths[i]; var url = upload.FileUrl(path); var image = url is not null && upload.IsImagePath(path);
+@endcsharp             <li class="fi-fo-file-upload-file{{ image ? " fi-image" : "" }}">
+                @if (image)  <img class="fi-fo-file-upload-thumb" src="{{ url }}" alt="" loading="lazy" /> @endif
+                <span class="fi-fo-file-upload-file-info">{{ PanelIcons.Svg("o-paper-clip", "fi-icon-sm") }}<span class="fi-fo-file-upload-file-name">Stored file: {{ System.IO.Path.GetFileName(path) }}</span></span>
+                <span class="fi-fo-file-upload-file-actions">
+                    @if (upload.IsDownloadable && url is not null)  <a class="fi-icon-btn" href="{{ url }}" download aria-label="Download file" title="Download">{{ PanelIcons.Svg("m-arrow-down-tray", "fi-icon-sm") }}</a> @endif
+                    @if (editable && upload.IsMultiple && upload.IsReorderable && i > 0)  <button type="button" class="fi-icon-btn" live:click="{{ Call("ReorderUpload", upload.Name, i, i - 1) }}" aria-label="Move file up" title="Move up">{{ PanelIcons.Svg("m-arrow-up", "fi-icon-sm") }}</button> @endif
+                    @if (editable && upload.IsMultiple && upload.IsReorderable && i + 1 < paths.Count)  <button type="button" class="fi-icon-btn" live:click="{{ Call("ReorderUpload", upload.Name, i, i + 1) }}" aria-label="Move file down" title="Move down">{{ PanelIcons.Svg("m-arrow-down", "fi-icon-sm") }}</button> @endif
+                    @if (editable && upload.IsMultiple)  <button type="button" class="fi-icon-btn fi-danger" live:click="{{ Call("RemoveUpload", upload.Name, i) }}" aria-label="Remove this file" title="Remove this file">{{ PanelIcons.Svg("m-x-mark", "fi-icon-sm") }}</button> @endif
+                </span>
+            </li>
+        @endfor
+        </ul>
+    @endif
+    @if (editable && !string.IsNullOrEmpty(value) && value != "[]")
+
+        <button type="button" class="fi-link fi-link-danger fi-remove-upload" live:click="{{ Call("RemoveUpload", upload.Name) }}">{{ PanelIcons.Svg("m-trash", "fi-icon-sm") }} Remove {{ upload.IsMultiple ? "all files" : "file" }}</button>
+    @endif
+</div>
+{{ PanelFields.FieldEnd(Model) }}

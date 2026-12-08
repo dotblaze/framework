@@ -1,9 +1,0 @@
-@model ComponentView
-@* A bulleted list of components. *@
-@{ var list = (DotBlaze.Schemas.Components.UnorderedList)Model.Component; }
-<ul class="fi-sc-unordered-list fi-size-@list.SizeName">
-    @foreach (var item in list.Items.Where(c => c.IsVisible(Model.Schema.Values)))
-    {
-        <li>@await PanelViews.Component(Html, item, Model.Schema)</li>
-    }
-</ul>

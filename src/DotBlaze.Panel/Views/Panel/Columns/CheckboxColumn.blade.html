@@ -1,0 +1,6 @@
+@model CellView
+{{-- An inline checkbox; changes are saved with UpdateColumnState (authorized on the server). --}}
+@csharp var column = (DotBlaze.Tables.Columns.CheckboxColumn)Model.Column; var on = column.IsChecked(Model.Record); var disabled = !Model.Live || column.IsDisabledFor(Model.Record); @endcsharp
+<div class="fi-ta-checkbox">
+    <input type="checkbox" checked="{{ on }}" disabled="{{ disabled }}" aria-label="{{ column.LabelText }} for record {{ Model.RecordId }}" data-fi-column-state="checkbox" data-record="{{ Model.RecordId }}" data-column="{{ column.Name }}" live:key="{{ "checkbox-" + Model.RecordId + "-" + column.Name + "-" + on }}" />
+</div>

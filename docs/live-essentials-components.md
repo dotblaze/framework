@@ -10,9 +10,9 @@
 
 ## What a Component Owns
 
-A Live component combines a C# class with a Blade or Razor view. Public writable properties hold state; public methods handle browser actions. Updates travel over HTTP and patch the component's DOM rather than reloading the page. Each component has its own signed snapshot. The signature prevents tampering with the snapshot; it does not make public state secret or make user-submitted changes trustworthy.
+A Live component combines a C# class with a Blade view. Public writable properties hold state; public methods handle browser actions. Updates travel over HTTP and patch the component's DOM rather than reloading the page. Each component has its own signed snapshot. The signature prevents tampering with the snapshot; it does not make public state secret or make user-submitted changes trustworthy.
 
-Live is included in `DotBlaze`. In the application's layout, include `@Live.Scripts()` in Razor, or `{{ Live.Scripts() }}` in Blade, once inside `<head>`. This loads the runtime, Alpine, and the CSRF metadata. The application template already does this. Do not load a second Alpine copy.
+Live is included in `DotBlaze`. In the application's layout, include `{{ Live.Scripts() }}`, once inside `<head>`. This loads the runtime, Alpine, and the CSRF metadata. The application template already does this. Do not load a second Alpine copy.
 
 <a name="counter"></a>
 
@@ -57,7 +57,7 @@ Add `<live:counter />` inside the home page's content section. Build and serve t
 
 ## Render and Configure Instances
 
-The template's `_ViewImports.cshtml` enables component tags with `@addTagHelper *, DotBlaze`.
+The template's `_ViewImports.blade.html` enables component tags with `@addTagHelper *, DotBlaze`.
 
 ```html
 <live:counter step="2" key="first" />
@@ -66,14 +66,14 @@ The template's `_ViewImports.cshtml` enables component tags with `@addTagHelper 
 
 Tag attributes are strings converted to property types. A hyphenated attribute such as `step-size` maps to `StepSize`. `key`, `lazy`, and `live:model` are rendering options rather than ordinary property parameters. Values are assigned before `Mount()`.
 
-Use the facade for object parameters or dynamic selection. In a Razor view:
+Use the facade for object parameters or dynamic selection. In a Blade view:
 
 ```html
-@(await Live.Render<Blog.LiveComponents.Counter>(new { Count = 10, Step = 2 }, key: "counter"))
-@(await Live.Render("counter", new { Step = 3 }))
+{{ await Live.Render<Blog.LiveComponents.Counter>(new { Count = 10, Step = 2 }, key: "counter") }}
+{{ await Live.Render("counter", new { Step = 3 }) }}
 ```
 
-In Blade, the equivalent generic expression is `{{ await Live.Render<Blog.LiveComponents.Counter>() }}`. Do not create both a Blade and a Razor view for the same example; choose one view format.
+In Blade, the equivalent generic expression is `{{ await Live.Render<Blog.LiveComponents.Counter>() }}`. Do not create both a Blade and a Blade view for the same example; choose one view format.
 
 <a name="boundaries"></a>
 

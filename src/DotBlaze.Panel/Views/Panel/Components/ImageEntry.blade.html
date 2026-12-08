@@ -1,0 +1,22 @@
+@model ComponentView
+{{-- Image entry: stored paths resolved with the disk URL, circular/square, stacked and limited for lists. --}}
+@csharp
+    var entry = (DotBlaze.Infolists.Components.ImageEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var urls = entry.Paths(state).Select(p => SchemaViews.ImageUrl(p, entry.DiskName)).Where(u => u is not null).Cast<string>().ToList();
+    if (urls.Count == 0 && entry.DefaultUrl is not null && SchemaViews.SafeUrl(entry.DefaultUrl) is { } fallback) urls.Add(fallback);
+    var shown = entry.ImageLimit is int limit ? urls.Take(limit).ToList() : urls;
+    var remaining = urls.Count - shown.Count;
+    var size = "height:" + entry.HeightValue + ";" + (entry.WidthValue is not null ? "width:" + entry.WidthValue + ";" : entry.IsCircular || entry.IsSquare ? "width:" + entry.HeightValue + ";" : "");
+@endcsharp
+{{ SchemaViews.EntryStart(Model, "image") }}
+@if (shown.Count == 0)  {{ SchemaViews.Placeholder(entry) }} @else
+    <div class="fi-in-image{{ entry.IsStacked ? " fi-stacked" : "" }}">
+        @for (var i = 0; i < shown.Count; i++)
+
+            <img src="{{ shown[i] }}" alt="{{ entry.LabelText + (shown.Count > 1 ? " " + (i + 1) : "") }}" class="{{ entry.IsCircular ? "fi-circular" : entry.IsSquare ? "fi-square" : null }}" style="{{ size }}" loading="lazy" />
+        @endfor
+        @if (remaining > 0 && entry.ShowsRemainingCount)  <span class="fi-in-image-remaining" style="{{ size }}">+{{ remaining }}</span> @endif
+    </div>
+@endif
+{{ SchemaViews.EntryEnd(Model) }}

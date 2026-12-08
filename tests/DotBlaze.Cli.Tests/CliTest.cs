@@ -253,7 +253,7 @@ public class GeneratorTest
         Assert.DoesNotContain("IShouldQueue", app.Read("app/Notifications/Welcome.cs"));
         Assert.Contains("Policy<Post>", app.Read("app/Policies/Admin/PhotoPolicy.cs"));
         Assert.Contains("@model SearchUsers", app.Read("resources/views/live/search-users.blade.html"));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(app.Read("resources/views/_ViewImports.cshtml"), "@using Blog.LiveComponents"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(app.Read("resources/views/_ViewImports.blade.html"), "@using Blog.LiveComponents"));
 
         var build = await Dotnet(app.Dir, "build");
         Assert.True(build.Code == 0, build.Output);

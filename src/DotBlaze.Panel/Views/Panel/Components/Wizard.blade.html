@@ -1,0 +1,45 @@
+@model ComponentView
+{{-- A wizard: numbered step header, one step shown at a time, Back/Next and a submit button on the last step.
+   In live resource forms Next calls ValidateWizardStep on the server, which advances only when the step's fields are valid. --}}
+@csharp
+    var wizard = (DotBlaze.Schemas.Components.Wizard)Model.Component;
+    var id = (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + wizard.WizardId;
+    var steps = wizard.StepList.Where(s => s.IsVisible(Model.Schema.Values)).ToList();
+    var start = Math.Min(wizard.StartStepIndex, Math.Max(0, steps.Count - 1));
+    var errorStep = steps.FindIndex(s => SchemaViews.HasErrors(s.Children, Model.Schema.Errors));
+    var serverValidated = Model.Schema.StatePath == "Data";
+    var validate = serverValidated ? "ValidateWizardStep(" + System.Text.Json.JsonSerializer.Serialize(wizard.WizardId).Replace("\"", "'") + ", +$event.target.closest('[data-fi-wizard]').dataset.fiWizardStep)" : null;
+@endcsharp
+<div class="fi-sc-wizard" id="{{ id }}" data-fi-wizard="{{ wizard.WizardId }}" data-fi-wizard-step="{{ start }}" data-fi-wizard-count="{{ steps.Count }}" data-fi-wizard-skippable="{{ wizard.IsSkippable ? "true" : null }}" data-fi-wizard-server="{{ serverValidated ? "true" : null }}" data-fi-wizard-error="{{ errorStep >= 0 ? errorStep.ToString() : null }}" data-fi-wizard-submit="{{ wizard.SubmitLabel is null ? null : "true" }}">
+    <ol class="fi-sc-wizard-header">
+        @for (var i = 0; i < steps.Count; i++)
+        @csharp
+            var step = steps[i];
+            var state = i < start ? " fi-completed" : i == start ? " fi-active" : "";
+@endcsharp             <li class="fi-sc-wizard-header-step{{ state }}{{ SchemaViews.HasErrors(step.Children, Model.Schema.Errors) ? " fi-invalid" : "" }}" data-fi-wizard-header="{{ i }}">
+                <button type="button" class="fi-sc-wizard-header-step-btn" data-fi-wizard-goto="{{ i }}" aria-current="{{ i == start ? "step" : null }}" aria-controls="{{ id + "-step-" + i }}">
+                    <span class="fi-sc-wizard-header-step-icon-ctn">
+                        <span class="fi-sc-wizard-header-step-number">@if (step.IconName is not null)  {{ PanelIcons.Svg(step.IconName, "fi-icon") }} @else  {{ (i + 1).ToString("00") }} @endif </span>
+                        <span class="fi-sc-wizard-header-step-check">{{ PanelIcons.Svg("o-check", "fi-icon") }}</span>
+                    </span>
+                    <span class="fi-sc-wizard-header-step-text">
+                        <span class="fi-sc-wizard-header-step-label">{{ step.LabelText }}</span>
+                        @if (step.DescriptionText is not null)  <span class="fi-sc-wizard-header-step-description">{{ step.DescriptionText }}</span> @endif
+                    </span>
+                </button>
+            </li>
+        @endfor
+    </ol>
+    @for (var i = 0; i < steps.Count; i++)
+    @csharp
+        var step = steps[i];
+@endcsharp         <div class="fi-sc-wizard-step" role="group" id="{{ id + "-step-" + i }}" aria-label="{{ step.LabelText }}" data-fi-wizard-panel="{{ i }}" hidden="{{ i != start }}">
+            {{ SchemaViews.GridStart(step.GridColumns) }}{{ await PanelViews.Schema(Html, SchemaViews.Children(Model, step.Children, step.GridColumns)) }}{{ Html.Raw("</div>") }}
+        </div>
+    @endfor
+    <div class="fi-sc-wizard-footer">
+        <button type="button" class="fi-btn" data-fi-wizard-previous hidden="{{ start == 0 }}">{{ PanelIcons.Svg("m-chevron-left", "fi-icon-sm") }} {{ wizard.PreviousLabel }}</button>
+        <button type="button" class="fi-btn fi-btn-primary" data-fi-wizard-next live:click="{{ validate }}" hidden="{{ start >= steps.Count - 1 }}">{{ wizard.NextLabel }} {{ PanelIcons.Svg("m-chevron-right", "fi-icon-sm") }}</button>
+        @if (wizard.SubmitLabel is not null)  <button type="submit" class="fi-btn fi-btn-primary" data-fi-wizard-submit-btn hidden="{{ start < steps.Count - 1 }}">{{ wizard.SubmitLabel }}</button> @endif
+    </div>
+</div>

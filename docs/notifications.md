@@ -134,7 +134,7 @@ The `database` channel is not available on demand.
 
 ## Mail Notifications
 
-`ToMail(notifiable)` returns a [`MailMessage`](mail.md#mail-messages): lines and a button rendered with the built-in template, or a Razor view. Messages are sent through the default mailer unless the message calls `Mailer(...)`.
+`ToMail(notifiable)` returns a [`MailMessage`](mail.md#mail-messages): lines and a button rendered with the built-in template, or a Blade view. Messages are sent through the default mailer unless the message calls `Mailer(...)`.
 
 <a name="database-notifications"></a>
 
@@ -208,7 +208,7 @@ Use DotBlaze's [broadcasting client](broadcasting.md#client-side-installation); 
 
 ```html
 <script src="~/build/signalr.js"></script>
-@Broadcast.Scripts()
+{{ Broadcast.Scripts() }}
 <script>
     window.Echo = new DotBlazeEcho();
     Echo.notification(n => Live.dispatch("notification-received", n));

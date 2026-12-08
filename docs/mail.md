@@ -113,7 +113,7 @@ Without `Subject(...)`, the class name becomes the subject (`OrderShipped` → "
 | `Action(text, url)` | A button; lines after it appear below it. A "copy this URL" fallback is added at the bottom. |
 | `Salutation(text)` | Closing (default "Regards," and the app name). |
 | `Error()` | Shows the button in red. |
-| `View(name, model)` | Use a [view](#views) (Blade or Razor) as the HTML body instead. |
+| `View(name, model)` | Use a [view](#views) (Blade) as the HTML body instead. |
 | `Html(html)`, `Text(text)` | Your own HTML and/or plain-text body. |
 | `From`, `To`, `Cc`, `Bcc`, `ReplyTo` | Addresses on the message itself. |
 | `Mailer(name)` | Send through another mailer from `config/Mail.cs`. |
@@ -124,7 +124,7 @@ Messages built from lines get a simple, responsive HTML layout and a plain-text 
 
 ### Views
 
-`View("mail/post-published", model)` renders `resources/views/mail/post-published.blade.html` (or `.cshtml` for a Razor view). Mail views are rendered without `_ViewStart`, so the site layout is not applied; write the whole HTML document. `_ViewImports` still applies, so `URL`, `Route(...)`, and your usings are available. From the sample app:
+`View("mail/post-published", model)` renders `resources/views/mail/post-published.blade.html`. Mail views have no implicit layout; write the whole HTML document or use `@extends`. `_ViewImports` still applies, so `URL`, `Route(...)`, and your usings are available. From the sample app:
 
 ```csharp
 public override MailMessage ToMail(object notifiable) => new MailMessage()

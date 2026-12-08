@@ -28,7 +28,7 @@ public class BladeCompilerTest
     {
         var razor = Compile("@model Counter\n<div>@island(name: 'stats', lazy: true)\n@placeholder<p>Loading</p>@endplaceholder\n{{ Model.Count }}\n@endisland</div>");
         Assert.StartsWith("@model Counter\n", razor);
-        Assert.Contains("Blade.RegisterIsland(\"resources/views/test.cshtml#island-1\", null, __bladeIsland1", razor);
+        Assert.Contains("Blade.RegisterIsland(\"resources/views/test.blade.html#island-1\", null, __bladeIsland1", razor);
         Assert.Contains("name: \"stats\", lazy: true", razor);
         Assert.Contains("__bladeIsland1Placeholder() {<text><p>Loading</p></text>", razor);
         Assert.Contains("@if (!Blade.IslandRequest)", razor);
@@ -48,7 +48,7 @@ public class BladeCompilerTest
     // The "no layout" epilogue every view without @extends gets.
     const string NoLayout = "@{ Layout = null; }";
 
-    static string Compile(string blade) => BladeCompiler.Compile(blade, "resources/views/test.cshtml");
+    static string Compile(string blade) => BladeCompiler.Compile(blade, "resources/views/test.blade.html");
 
     static string Body(string blade)
     {
@@ -149,9 +149,20 @@ public class BladeCompilerTest
         Assert.Equal("@@media (x) { } @@ @@empty @@error", Body("@media (x) { } @ @empty @error"));
     }
 
+    [Fact]
+    public void Shared_blade_imports_compile_declarations_without_page_code()
+    {
+        const string imports = "{{-- shared imports --}}\n@using DotBlaze\n@inherits DotBlaze.DotBlazePage<TModel>\n@addTagHelper *, DotBlaze\n";
+        var compiled = BladeCompiler.Compile(imports, "resources/views/_ViewImports.blade.html");
+        Assert.Contains("@inherits DotBlaze.DotBlazePage<TModel>", compiled);
+        Assert.DoesNotContain("Layout =", compiled);
+        Assert.DoesNotContain("shared imports", compiled);
+    }
+
     [Theory]
+    [InlineData("layouts/app.blade.html", "layouts/app.blade.html")]
     [InlineData("layouts.app", "layouts/app")]
-    [InlineData("/resources/views/x.cshtml", "/resources/views/x.cshtml")]
+    [InlineData("/resources/views/x.blade.html", "/resources/views/x.blade.html")]
     [InlineData("courier::emails.welcome", "courier::emails/welcome")]
     public void Converts_view_names(string blade, string razor) => Assert.Equal(razor, BladeCompiler.BladeViewName(blade));
 }

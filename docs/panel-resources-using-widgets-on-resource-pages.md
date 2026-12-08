@@ -5,7 +5,7 @@ Header and footer widget slots are available on custom panel pages. The generate
 ```csharp
 public sealed class Reports : DotBlaze.Panel.Pages.Page
 {
-    public override string? View => "/resources/views/panel/reports.cshtml";
+    public override string? View => "panel.reports";
     public override IReadOnlyList<Type> GetHeaderWidgets() => [typeof(PostsChart)];
     public override IReadOnlyList<DotBlaze.Actions.Action> GetHeaderActions() =>
         [DotBlaze.Actions.Action.Make("posts").Label("Open posts").Url("/admin/posts")];

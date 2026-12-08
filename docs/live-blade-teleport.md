@@ -1,6 +1,6 @@
 # @teleport
 
-**Use `<template live:teleport="selector">`; DotBlaze does not implement an `@teleport` Blade block.** The HTML directive works in both Blade and Razor component views.
+**Use `<template live:teleport="selector">`; DotBlaze does not implement an `@teleport` Blade block.** The HTML directive works in Blade component views.
 
 - [Supported markup](#supported-markup)
 - [Blade example](#blade-example)

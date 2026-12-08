@@ -1,0 +1,28 @@
+@model DotBlaze.Widgets.ChartWidget
+{{-- chart.js draws into the canvas (60-widgets.js); the JSON config is re-read whenever the live widget renders again. --}}
+@csharp var filters = Model.GetFilters(); @endcsharp
+<section class="fi-section fi-wi-chart fi-color-{{ Model.Color }}">
+    @if (Model.Heading is not null || Model.Description is not null || filters is { Count: > 0 })
+
+        <header class="fi-section-header fi-wi-chart-header">
+            <div class="fi-section-header-text">
+                @if (Model.Heading is not null)  <h3 class="fi-section-header-heading">{{ Model.Heading }}</h3> @endif
+                @if (Model.Description is not null)  <p class="fi-section-header-description">{{ Model.Description }}</p> @endif
+            </div>
+            @if (filters is { Count: > 0 })
+
+                <label class="fi-wi-chart-filter"><span class="sr-only">Filter {{ Model.Heading ?? "chart" }}</span>
+                    <select class="fi-select-input" live:model.change="Filter">
+                    @foreach (var (key, label) in filters)  <option value="{{ key }}" selected="{{ key == Model.Filter ? "selected" : null }}">{{ label }}</option> @endforeach
+                    </select>
+                </label>
+            @endif
+        </header>
+    @endif
+    <div class="fi-section-content fi-wi-chart-content">
+        <div class="fi-wi-chart-canvas-ctn" style="{{ Model.MaxHeight is { } h && System.Text.RegularExpressions.Regex.IsMatch(h, @"^\d+(\.\d+)?(px|rem|vh)$") ? "max-height:" + h + ";height:" + h : null }}">
+            <div class="fi-wi-chart-canvas" live:ignore><canvas role="img" aria-label="{{ Model.Heading ?? "Chart" }}"></canvas></div>
+            <script type="application/json" data-fi-chart>{{ Html.Raw(Model.ConfigJson().Replace("</", "<\\/")) }}</script>
+        </div>
+    </div>
+</section>

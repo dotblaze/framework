@@ -15,9 +15,8 @@ Give repeated HTML elements stable, unique `live:key` values so reordering prese
 
 ```html
 @foreach (var item in Model.Items)
-{
-    <div live:key="item-@item.Id">@item.Name</div>
-}
+    <div live:key="item-{{ item.Id }}">{{ item.Name }}</div>
+@endforeach
 ```
 
 Keys should identify records, not their current indexes, and be unique within their owning component. Child component roots are matched by `live:id`; other elements use `live:key`, falling back to the HTML `id`. Continue passing `key` to `Live.Render` or `<live:...>` for nested components.
@@ -38,7 +37,7 @@ Use `live:ignore.self` to preserve only the element's own attributes (for exampl
 
 ```html
 <div live:ignore.self class="modal">
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 ```
 
@@ -52,7 +51,7 @@ Both directives work on the component's root too. They only control HTML morphin
 
 ```html
 <div live:replace>
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 <div live:replace.self>Recreate this element too</div>
 ```

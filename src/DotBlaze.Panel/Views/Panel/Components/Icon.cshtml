@@ -1,4 +1,0 @@
-@model ComponentView
-@* A single icon. *@
-@{ var icon = (DotBlaze.Schemas.Components.Icon)Model.Component; }
-<div class="fi-sc-icon-ctn@(icon.AlignmentName is null ? "" : " fi-align-" + icon.AlignmentName)"><span class="fi-sc-icon fi-size-@icon.SizeName@(SchemaViews.Color(icon.ColorName))" title="@icon.TooltipText" role="@(icon.TooltipText is null ? null : "img")" aria-label="@icon.TooltipText">@PanelIcons.Svg(icon.IconName, "fi-icon")</span></div>

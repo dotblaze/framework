@@ -35,7 +35,7 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
     public PanelView Model { get; private set; } = null!;
     public PanelAction? MountedAction { get; private set; }
     public string? Status { get; private set; }
-    public override string View => "/Views/Panel/Live.cshtml";
+    public override string View => "/Views/Panel/Live.blade.html";
 
     public override async Task Mount()
     {

@@ -20,7 +20,7 @@
 DotBlaze's localization is Laravel's: translation strings live in the `lang` directory, and `__("...")` (or `Lang.Get`) returns the text in the current locale.
 
 ```html
-<h1>@__("Welcome to :app", new { app = Config.Get<string>("app.name") })</h1>
+<h1>{{ __("Welcome to :app", new { app = Config.Get<string>("app.name") }) }}</h1>
 ```
 
 <a name="configuring-the-locale"></a>
@@ -79,7 +79,7 @@ The JSON files may contain comments and trailing commas. They are read once, the
 
 ## Retrieving Translation Strings
 
-`__` is a global function in DotBlaze applications (from `DotBlaze.Support.Functions`), in C# and in Razor views:
+`__` is a global function in DotBlaze applications (from `DotBlaze.Support.Functions`), in C# and in Blade views:
 
 ```csharp
 var text = __("Welcome back!");
@@ -143,7 +143,7 @@ Route.AliasMiddleware<SetLocale>("locale");
 Route.PushMiddlewareToGroup("web", "locale");
 ```
 
-`Lang.Locale` is the current locale, and `Lang.IsLocale("id")` checks it, for example in the layout's `<html lang="@Lang.Locale">`. Because the middleware is in the page's route, [live components](live.md#persistent-middleware) on the page use the same locale for their updates. Queued [jobs](queues.md) and notifications run in the locale they were dispatched in.
+`Lang.Locale` is the current locale, and `Lang.IsLocale("id")` checks it, for example in the layout's `<html lang="{{ Lang.Locale }}">`. Because the middleware is in the page's route, [live components](live.md#persistent-middleware) on the page use the same locale for their updates. Queued [jobs](queues.md) and notifications run in the locale they were dispatched in.
 
 <a name="validation-messages"></a>
 

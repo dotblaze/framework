@@ -11,7 +11,7 @@
 
 ## Introduction
 
-In controllers and views, `Url.Route(...)` and `@Route(...)` build links from the current request (see [named routes](routing.md#named-routes)). The `URL` facade (named like Laravel's, so it does not clash with the controller's `Url` property) builds **absolute** URLs that also work outside a request, for example in a queued [mail](mail.md) or [notification](notifications.md), and signs URLs.
+In controllers and views, `Url.Route(...)` and `{{ Route(...) }}` build links from the current request (see [named routes](routing.md#named-routes)). The `URL` facade (named like Laravel's, so it does not clash with the controller's `Url` property) builds **absolute** URLs that also work outside a request, for example in a queued [mail](mail.md) or [notification](notifications.md), and signs URLs.
 
 <a name="urls-for-named-routes"></a>
 

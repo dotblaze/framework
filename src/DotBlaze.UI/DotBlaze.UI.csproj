@@ -12,11 +12,10 @@
     <EmbeddedResource Include="assets/ui.css" LogicalName="DotBlaze.UI.assets.ui.css" />
     <EmbeddedResource Include="assets/ui.bundle.js;assets/ui.esm.js;assets/ui.widgets.css" LogicalName="DotBlaze.UI.assets.%(Filename)%(Extension)" />
     <EmbeddedResource Include="components/*.blade.html" LogicalName="DotBlaze.UI.components.%(Filename)%(Extension)" />
-    <!-- Editor-only sources follow runtime view paths; no duplicate component catalog. -->
-    <None Include="components/*.blade.html" Pack="true" PackagePath="tools/dotblaze/views/components/ui/" />
   </ItemGroup>
   <Import Project="../DotBlaze/build/DotBlaze.targets" />
   <ItemGroup>
-    <BladeView Include="components/*.blade.html" />
+    <!-- Editor-only sources follow runtime view paths; no duplicate component catalog. -->
+    <None Update="components/*.blade.html" Pack="true" PackagePath="tools/dotblaze/views/components/ui/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

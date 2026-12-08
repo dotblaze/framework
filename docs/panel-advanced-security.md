@@ -23,6 +23,6 @@ Only declared, visible, enabled fields are assigned. Disabled fields use server-
 
 Built-in edit/view actions navigate to their registered pages. Delete opens a native dialog with focus containment, Escape/cancel support and explicit confirmation. Custom actions can declare `.Schema(...)`, `.RequiresConfirmation()`, `.Authorize(...)`, and `.Handle(...)`; unspecified custom authorization denies access. All custom action values are validated and only declared fields reach the handler. Bulk delete supports up to 100 distinct selected records and authorizes all of them before deletion, inside a transaction.
 
-CRUD forms and delete confirmation pages also work through normal HTTP requests. Live-only conveniences such as modal custom actions and bulk selection require JavaScript. CSS, the small dialog script, compiled Razor views and the Live component ship with the package; no app-side Tailwind scan or Node build is required.
+CRUD forms and delete confirmation pages also work through normal HTTP requests. Live-only conveniences such as modal custom actions and bulk selection require JavaScript. CSS, the small dialog script, compiled Blade views and the Live component ship with the package; no app-side Tailwind scan or Node build is required.
 
 Use [required MFA](panel-users-multi-factor-authentication.md) for an additional sign-in check, and [multi-tenancy](panel-users-multi-tenancy.md) for team isolation.

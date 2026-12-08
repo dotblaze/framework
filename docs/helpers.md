@@ -562,7 +562,7 @@ An extension method on MVC's `IUrlHelper` that generates the URL of a named rout
 var url = Url.Route("posts.show", new { post = 1 });   // "/posts/1"
 ```
 
-In controllers, `RedirectRoute("posts.show", new { post = post.Id })` redirects to a named route, and in views `@Route("posts.index")` prints its URL. See [Routing](routing.md).
+In controllers, `RedirectRoute("posts.show", new { post = post.Id })` redirects to a named route, and in views `{{ Route("posts.index") }}` prints its URL. See [Routing](routing.md).
 
 <a name="method-request-wants-json"></a>
 

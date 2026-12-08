@@ -1,0 +1,8 @@
+@model ComponentView
+{{-- The default field (custom Field<T> subclasses without their own view): a native input of the field's InputType. --}}
+@csharp var field = Model.Field();
+   var input = PanelFields.Control(Model, "input").Attr("type", field.InputType).Attr("value", Model.Value).Class("fi-input ui-control")
+       .Attr("maxlength", field.MaximumLength).Attr("minlength", field.MinimumLength); @endcsharp
+{{ PanelFields.FieldStart(Model) }}
+{{ PanelFields.Affixed(Model, input) }}
+{{ PanelFields.FieldEnd(Model) }}

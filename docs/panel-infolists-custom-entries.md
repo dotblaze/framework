@@ -2,7 +2,7 @@
 
 - [Implementation](#implementation)
 
-Supply a Razor view to control how a value appears on the record page.
+Supply a Blade view to control how a value appears on the record page.
 
 Add this entry to `schema.Components(...)` in the resource’s `Infolist()` method.
 
@@ -25,17 +25,17 @@ helper text like the built-in entries.
 ```csharp
 public sealed class ProgressEntry : Entry<ProgressEntry>
 {
-    ProgressEntry(string name) : base(name) { this.View("/resources/views/panel/progress-entry.cshtml"); }
+    ProgressEntry(string name) : base(name) { this.View("panel.progress-entry"); }
     public static ProgressEntry Make(string name) => new(name);
 }
 ```
 
-```cshtml
+```html
 @model DotBlaze.Panel.ComponentView
-@{ var entry = (ProgressEntry)Model.Component; var value = entry.State(Model.Schema.Record!); }
-@DotBlaze.Panel.SchemaViews.EntryStart(Model, "progress")
-<progress max="100" value="@value"></progress>
-@DotBlaze.Panel.SchemaViews.EntryEnd(Model)
+@csharp var entry = (ProgressEntry)Model.Component; var value = entry.State(Model.Schema.Record!); @endcsharp
+{{ DotBlaze.Panel.SchemaViews.EntryStart(Model, "progress") }}
+<progress max="100" value="{{ value }}"></progress>
+{{ DotBlaze.Panel.SchemaViews.EntryEnd(Model) }}
 ```
 
 Without a view, a custom entry renders like the default `Entry` view (label and formatted value).

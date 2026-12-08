@@ -1,5 +1,0 @@
-@model DotBlaze.Panel.Live.WidgetComponent
-@* The live widget: polls when the widget has a PollingInterval (the poll attribute is built in C#: its name holds the interval). *@
-@Html.Raw("<div class=\"fi-wi-live\"" + (PanelShell.PollAttribute(Model.Widget.PollingInterval) is { } poll ? " " + poll : "") + ">")
-@await PanelViews.Widget(Html, Model.Widget)
-@Html.Raw("</div>")

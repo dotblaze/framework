@@ -96,11 +96,41 @@ public class BladeTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
         Assert.EndsWith("<footer>&lt;no footer&gt;</footer>", html);                  // @yield defaults are escaped
     }
 
-    [Fact]
-    public async Task A_razor_view_can_use_a_blade_layout()
+    [Theory]
+    [InlineData("blade-test.page")]
+    [InlineData("blade-test/page")]
+    public async Task Blade_view_names_accept_dots_and_slashes(string name)
     {
-        var html = await app.Render("blade-test/razor-child");
+        var expected = await app.Render("blade-test/page", "Hello");
+        Assert.Equal(expected, await app.Render(name, "Hello"));
+        Assert.Equal(expected, await app.Render("blade-test/named-partial", name));
+    }
 
-        Assert.Equal("<title>Default title</title> <aside>default sidebar</aside> <p>razor body</p> <footer>&lt;no footer&gt;</footer>", html);
+    [Fact]
+    public async Task Explicit_blade_source_paths_render_like_logical_names()
+    {
+        var expected = await app.Render("blade-test/page", "Hello");
+        Assert.Equal(expected, await app.Render("/resources/views/blade-test/page.blade.html", "Hello"));
+    }
+
+    [Fact]
+    public void Compiled_package_views_keep_blade_source_identifiers()
+    {
+        foreach (var assembly in new[] { typeof(BladeViewsApp).Assembly, typeof(DotBlaze.Panel.PanelViews).Assembly, typeof(DotBlaze.UI.UI).Assembly })
+        {
+            var views = new Microsoft.AspNetCore.Razor.Hosting.RazorCompiledItemLoader().LoadItems(assembly);
+            Assert.NotEmpty(views);
+            // Shared imports retain the reserved compiler identifier; they are not renderable templates.
+            Assert.All(views.Where(view => !Path.GetFileName(view.Identifier).StartsWith("_ViewImports.", StringComparison.Ordinal)),
+                view => Assert.EndsWith(".blade.html", view.Identifier));
+        }
+    }
+
+    [Fact]
+    public async Task A_blade_layout_can_yield_the_child_body()
+    {
+        var html = await app.Render("blade-test/body-child");
+
+        Assert.Equal("<title>Default title</title> <aside>default sidebar</aside> <p>blade body</p> <footer>&lt;no footer&gt;</footer>", html);
     }
 }

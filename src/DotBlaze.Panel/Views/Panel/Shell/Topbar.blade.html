@@ -1,0 +1,55 @@
+@model ShellView
+@csharp var options = Model.Page.Options; @endcsharp
+<div class="fi-topbar-ctn">
+    <nav class="fi-topbar" aria-label="Topbar">
+        {{ options.RenderHook(PanelsRenderHook.TopbarStart) }}
+        @if (options.HasNavigation)
+
+            <button type="button" class="fi-icon-btn fi-topbar-open-sidebar-btn" data-fi-sidebar-open aria-controls="fi-sidebar" aria-expanded="false" aria-label="Open sidebar">{{ PanelIcons.Svg(PanelIconAlias.TopbarOpenSidebarButton, "fi-icon-lg") }}</button>
+        @endif
+        @if (options.HasTopNavigation || !options.HasNavigation)
+
+            <div class="fi-topbar-start">{{ await Html.PartialAsync("/Views/Panel/Shell/Logo.blade.html", (Model.Page.Options, Model.Home)) }}</div>
+        @endif
+        @if (options.HasTopNavigation && options.HasNavigation)
+
+            <ul class="fi-topbar-nav-groups">
+            @foreach (var group in Model.Groups)
+
+                @if (group.LabelText.Length == 0)
+
+                    @foreach (var item in group.Items)
+
+                        <li class="fi-topbar-item{{ item.IsActive ? " fi-active" : "" }}"><a class="fi-topbar-item-btn" href="{{ item.UrlValue }}" target="{{ item.OpensUrlInNewTab ? "_blank" : null }}" aria-current="{{ item.IsActive ? "page" : null }}">{{ PanelIcons.Optional(item.CurrentIcon, "fi-icon fi-topbar-item-icon") }}<span class="fi-topbar-item-label">{{ item.LabelText }}</span>{{ PanelShell.Badge(item.BadgeText, item.BadgeColorName, item.BadgeTooltipText) }}</a></li>
+                    @endforeach
+                @else
+                    <li class="fi-topbar-item fi-dropdown{{ group.Items.Any(i => i.IsActive) ? " fi-active" : "" }}">
+                        <details data-fi-dropdown>
+                            <summary class="fi-topbar-item-btn">{{ PanelIcons.Optional(group.IconName, "fi-icon fi-topbar-item-icon") }}<span class="fi-topbar-item-label">{{ group.LabelText }}</span>{{ PanelIcons.Svg("heroicon-m-chevron-down", "fi-icon-sm") }}</summary>
+                            <div class="fi-dropdown-panel"><ul class="fi-dropdown-list">
+                            @foreach (var item in group.Items)
+
+                                <li><a class="fi-dropdown-list-item{{ item.IsActive ? " fi-active" : "" }}" href="{{ item.UrlValue }}" target="{{ item.OpensUrlInNewTab ? "_blank" : null }}" aria-current="{{ item.IsActive ? "page" : null }}">{{ PanelIcons.Optional(item.CurrentIcon, "fi-icon") }}<span>{{ item.LabelText }}</span>{{ PanelShell.Badge(item.BadgeText, item.BadgeColorName, item.BadgeTooltipText) }}</a></li>
+                            @endforeach
+                            </ul></div>
+                        </details>
+                    </li>
+                @endif
+            @endforeach
+            </ul>
+        @endif
+        <div class="fi-topbar-end">
+            {{ options.RenderHook(PanelsRenderHook.GlobalSearchBefore) }}
+            <div class="fi-global-search-ctn">{{ options.RenderHook(PanelsRenderHook.GlobalSearch) }}</div>
+            {{ options.RenderHook(PanelsRenderHook.GlobalSearchAfter) }}
+            @if (options.HasDatabaseNotifications && DotBlaze.Auth.User<DotBlaze.IAuthenticatable>() is DotBlaze.INotifiable)
+
+                {{ await DotBlaze.Live.Render<DotBlaze.Panel.Live.DatabaseNotificationsComponent>(new { PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey }) }}
+            @endif
+            {{ options.RenderHook(PanelsRenderHook.UserMenuBefore) }}
+            {{ await Html.PartialAsync("/Views/Panel/Shell/UserMenu.blade.html", Model) }}
+            {{ options.RenderHook(PanelsRenderHook.UserMenuAfter) }}
+        </div>
+        {{ options.RenderHook(PanelsRenderHook.TopbarEnd) }}
+    </nav>
+</div>

@@ -32,7 +32,7 @@ The parent component has a writable `Search` property and passes it explicitly:
 </section>
 ```
 
-Use `@(await Live.Render<...>(...))` for the equivalent expression in a Razor `.cshtml` view.
+Use `{{ await Live.Render<ComponentType>(...) }}` for the helper form.
 
 <a name="update-flow"></a>
 ## Update Flow

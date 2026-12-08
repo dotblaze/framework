@@ -1,9 +1,0 @@
-@model PanelUser
-@if (Model.AvatarUrl is { } src)
-{
-    <img class="fi-avatar fi-circular fi-user-avatar avatar" src="@src" alt="Avatar of @Model.Name" />
-}
-else
-{
-    <span class="fi-avatar fi-circular fi-user-avatar avatar" aria-hidden="true">@Model.Initials</span>
-}

@@ -12,7 +12,7 @@ Recreate a subtree instead of reconciling its existing nodes. Use this directive
 
 ```html
 <div live:replace>
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 <div live:replace.self>Recreate this element too</div>
 ```

@@ -1,0 +1,8 @@
+@model ComponentView
+{{-- Sanitized HTML or Markdown (raw HTML stripped). --}}
+@csharp
+    var rich = (DotBlaze.Schemas.Components.RichContent)Model.Component;
+    var content = rich.Content(SchemaViews.State(Model));
+    var html = rich.IsMarkdown ? SchemaViews.SanitizeHtml(DotBlaze.Support.Str.Markdown(content)) : SchemaViews.SanitizeHtml(content);
+@endcsharp
+<div class="fi-sc-rich-content{{ rich.IsProse ? " fi-prose" : "" }}">{{ Html.Raw(html) }}</div>

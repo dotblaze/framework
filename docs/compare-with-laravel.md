@@ -29,7 +29,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Dates](dates.md) | `Date::now()` | `Date.Now`, `Date.Freeze(instant)` |
 | [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
-| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@Csrf()`, `419 Page Expired` |
+| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@csrf`, `419 Page Expired` |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
@@ -71,7 +71,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [URL Generation](urls.md) | `URL::signedRoute('unsubscribe', ...)` | `URL.SignedRoute("unsubscribe", ...)` |
 | [Validation](validation.md) | `FormRequest` | `FormRequest<TSelf>` |
 | [Standalone Validation](validation.md#standalone-validation) | `Validator::make($input, $rules)` | `await Validator.Validate(input, rules => ...)` |
-| [Views](views.md) | `view('welcome')` | `View("welcome")` (Blade or Razor) |
+| [Views](views.md) | `view('welcome')` | `View("welcome")` (Blade) |
 | [Blade Templates](blade.md) | `@foreach ($posts as $post) {{ $post->title }} @endforeach` | `@foreach (var post in Model.Posts) {{ post.Title }} @endforeach` |
 | [Rendering Blade Strings](blade.md#rendering-templates-from-strings) | `Blade::render($template, ['user' => $user])` | `BladeTemplate.Compile(template).Render(new { user })` (sandboxed) |
 | [API Tokens](api-tokens.md) (Sanctum) | `$user->createToken('api')` | `await user.CreateToken("api")` |
@@ -94,7 +94,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Calling Commands](console.md#calling-other-commands) | `Artisan::call('route:list')` | `await Artisan.Call("route:list")` |
 | [Images](images.md) | `Image` | `Image.Read(bytes).Resize(1200, 800)` (`DotBlaze.Image`) |
 | [AI SDK](ai-sdk.md) | `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` (`DotBlaze.AI`; see the provider matrix) |
-| [Vite](vite.md) | `@vite('resources/js/app.js')` | `@Vite.Assets("resources/js/app.js")` |
+| [Vite](vite.md) | `@vite('resources/js/app.js')` | `{{ Vite.Assets("resources/js/app.js") }}` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |
 | [Task Scheduling](scheduling.md) | `Schedule::command('emails:send')->daily()` | `Schedule.Command("emails:send").Daily()` |
@@ -171,6 +171,6 @@ public async Task<IActionResult> Update(Post post, PostRequest request)
 | `$fillable` | `[Fillable]` on `Title` and `Body`. |
 | Policy | `PostPolicy : Policy<Post>` with `Update(User, Post)`. |
 | `redirect()->route()->with()` | `RedirectRoute(...).With(...)`. |
-| `@csrf` and `@method('PUT')` | The same directives in Blade; `@Csrf()` and `@Method("PUT")` in Razor. |
+| `@csrf` and `@method('PUT')` | The same Blade directives. |
 
 Compile-time types replace PHP's dynamic properties; `Task` methods must be awaited. The walkthrough's test checks both the successful update and a different user's forbidden update, so copying the syntax also preserves the authorization behavior.

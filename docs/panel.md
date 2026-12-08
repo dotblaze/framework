@@ -10,7 +10,7 @@ Install `DotBlaze.Panel` to bring in its dependencies. Every module is packaged 
 
 | Filament package | DotBlaze package | Current responsibility |
 |---|---|---|
-| panels | DotBlaze.Panel | Providers, routing, resources, pages, Live runtime, generators, compiled Razor views and assets |
+| panels | DotBlaze.Panel | Providers, routing, resources, pages, Live runtime, generators, compiled Blade views and assets |
 | schemas | DotBlaze.Schemas | Component trees, columns, sections, visibility |
 | forms | DotBlaze.Forms | Field definitions, state rules and validation |
 | tables | DotBlaze.Tables | Columns, search, ordering, filters and pagination |
@@ -36,7 +36,7 @@ Define the URL, login behavior, access rule and resource discovery in a panel pr
 
 The form supports email, password and remember me. The panel checks its access rule before signing in the user. Accounts with confirmed two-factor authentication complete a second step on the same page using an authenticator or recovery code. Successful sign-in returns to the requested panel URL, or the panel dashboard for direct visits. The default sign-out action posts to `/admin/logout` and returns to the panel login page.
 
-For a custom Razor form, pass its view path to `.Login("/Views/Admin/SignIn.cshtml")`. The view receives a `PanelLoginView` with the panel, email, remember selection, error message and challenge state. Post to `Panel.LoginPath` with an antiforgery token. Use `email`, `password` and `remember` for sign-in, or `code` for the second factor.
+For a custom Blade form, pass its view path to `.Login("/Views/Admin/SignIn.blade.html")`. The view receives a `PanelLoginView` with the panel, email, remember selection, error message and challenge state. Post to `Panel.LoginPath` with an antiforgery token. Use `email`, `password` and `remember` for sign-in, or `code` for the second factor.
 
 ### Multi-factor authentication
 
@@ -89,7 +89,7 @@ Only declared, visible, enabled fields are assigned. Disabled fields use server-
 
 Built-in edit/view actions navigate to their registered pages. Delete opens a native dialog with focus containment, Escape/cancel support and explicit confirmation. Custom actions can declare `.Schema(...)`, `.RequiresConfirmation()`, `.Authorize(...)`, and `.Handle(...)`; unspecified custom authorization denies access. All custom action values are validated and only declared fields reach the handler. Bulk delete supports up to 100 distinct selected records and authorizes all of them before deletion, inside a transaction.
 
-CRUD forms and delete confirmation pages also work through normal HTTP requests. Live-only conveniences such as modal custom actions and bulk selection require JavaScript. CSS, the small dialog script, compiled Razor views and the Live component ship with the package; no app-side Tailwind scan or Node build is required.
+CRUD forms and delete confirmation pages also work through normal HTTP requests. Live-only conveniences such as modal custom actions and bulk selection require JavaScript. CSS, the small dialog script, compiled Blade views and the Live component ship with the package; no app-side Tailwind scan or Node build is required.
 
 ## Relation managers
 

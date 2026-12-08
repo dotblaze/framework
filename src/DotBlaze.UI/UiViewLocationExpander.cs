@@ -12,6 +12,6 @@ internal sealed class UiViewLocationExpander : IViewLocationExpander
         const string prefix = "components/ui/";
         if (context.ViewName.StartsWith(prefix, StringComparison.Ordinal)
             && UiProvider.Components.Contains(context.ViewName[prefix.Length..], StringComparer.Ordinal))
-            yield return "/components/" + context.ViewName[prefix.Length..] + ".cshtml";
+            yield return "/components/" + context.ViewName[prefix.Length..] + ".blade.html";
     }
 }

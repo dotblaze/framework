@@ -57,7 +57,7 @@ Components rendered during an update (new children) keep the checks of the page 
 
 ## Safe output and uploads
 
-Use encoded Blade `{{ value }}` or Razor expressions for user content. `live:text` writes `textContent`; keep expressions and attribute names developer-authored. `Stream(..., html: true)` and raw HTML rendering require trusted/sanitized markup. Validate file signatures and size before permanent storage, authorize the owning record, and avoid user-supplied paths. See [uploads](live-features-file-uploads.md).
+Use encoded Blade `{{ value }}` for user content. `live:text` writes `textContent`; keep expressions and attribute names developer-authored. `Stream(..., html: true)` and raw HTML rendering require trusted/sanitized markup. Validate file signatures and size before permanent storage, authorize the owning record, and avoid user-supplied paths. See [uploads](live-features-file-uploads.md).
 
 <a name="a-mutation-pattern"></a>
 

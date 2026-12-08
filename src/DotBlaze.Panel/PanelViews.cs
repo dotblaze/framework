@@ -8,7 +8,7 @@ namespace DotBlaze.Panel;
 
 /// <summary>
 /// Finds and renders the view of a schema component, table column, table filter or widget.
-/// A custom view set on the object wins; otherwise the panel looks for /Views/Panel/{Folder}/{TypeName}.cshtml,
+/// A custom view set on the object wins; otherwise the panel looks for /Views/Panel/{Folder}/{TypeName}.blade.html,
 /// then the views of its base types, so a subclass of TextInput renders like a TextInput until it gets its own view.
 /// </summary>
 public static class PanelViews
@@ -25,7 +25,7 @@ public static class PanelViews
             for (var current = key.Type; current is not null && current != typeof(object); current = current.BaseType) names.Add(current.Name.Split('`')[0]);
             foreach (var name in names.Distinct())
             {
-                var path = $"/Views/Panel/{key.Folder}/{name}.cshtml";
+                var path = $"/Views/Panel/{key.Folder}/{name}.blade.html";
                 if (engine.GetView(null, path, isMainPage: false).Success) return path;
             }
             throw new InvalidOperationException($"No panel view for {key.Type.Name} in /Views/Panel/{key.Folder}. Give it a custom view with .View(\"...\").");
@@ -37,7 +37,7 @@ public static class PanelViews
         html.PartialAsync(component.ViewPath ?? Resolve(html, "Components", component.GetType(), component.ViewName), new ComponentView(component, schema));
 
     /// <summary>Renders a list of schema components into the current grid.</summary>
-    public static Task<IHtmlContent> Schema(IHtmlHelper html, SchemaView schema) => html.PartialAsync("/Views/Panel/Fields.cshtml", schema);
+    public static Task<IHtmlContent> Schema(IHtmlHelper html, SchemaView schema) => html.PartialAsync("/Views/Panel/Fields.blade.html", schema);
 
     public static Task<IHtmlContent> Cell(IHtmlHelper html, CellView cell) =>
         html.PartialAsync(cell.Column.ViewPath ?? Resolve(html, "Columns", cell.Column.GetType(), cell.Column.ViewName), cell);

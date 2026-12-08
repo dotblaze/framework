@@ -1,6 +1,0 @@
-@model ComponentView
-@* Components side by side; each grows unless it calls Grow(false). Stacks below the From breakpoint. *@
-@{ var flex = (DotBlaze.Schemas.Components.Flex)Model.Component; }
-<div class="fi-sc-flex fi-from-@flex.FromBreakpoint fi-align-@flex.Alignment">
-    @await PanelViews.Schema(Html, Model.Children(flex.Children, 12))
-</div>

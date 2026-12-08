@@ -25,8 +25,8 @@ public async Task Delete(long id)
 ```
 
 ```html
-<button type="button" live:click="GoToPage(@(Model.Page + 1))">Older</button>
-<button type="button" live:click="Delete(@post.Id)">Delete</button>
+<button type="button" live:click="GoToPage({{ Model.Page + 1 }})">Older</button>
+<button type="button" live:click="Delete({{ post.Id }})">Delete</button>
 <form live:submit="Save">...</form>
 <input live:keydown.enter="Search" />
 ```

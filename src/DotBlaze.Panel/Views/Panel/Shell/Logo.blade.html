@@ -1,0 +1,11 @@
+@model (PanelOptions Options, string Home)
+@csharp var options = Model.Options; @endcsharp
+<a class="fi-logo-link" href="{{ Model.Home }}">
+    @if (options.BrandLogoUrl is { } logo)
+
+        <img class="fi-logo fi-logo-light" src="{{ logo }}" alt="{{ options.Title }}" style="height:{{ options.BrandLogoHeightValue }}" />
+        @if (options.DarkModeBrandLogoUrl is { } dark)  <img class="fi-logo fi-logo-dark" src="{{ dark }}" alt="{{ options.Title }}" style="height:{{ options.BrandLogoHeightValue }}" /> @endif
+    @else
+        <span class="fi-logo fi-logo-text">{{ options.Title }}</span>
+    @endif
+</a>

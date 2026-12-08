@@ -1,0 +1,17 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+{{-- Radio buttons with optional descriptions, stacked or inline. --}}
+@csharp var field = (Radio)Model.Component; var options = field.GetOptions(Model.Schema.Values); var index = 0;
+   var groupName = PanelFields.InItem(Model) ? Model.Id : field.Name; @endcsharp
+{{ PanelFields.FieldStart(Model, labelFor: false) }}
+<div class="fi-fo-radio{{ field.IsInline ? " fi-inline" : "" }}" role="radiogroup" aria-labelledby="{{ Model.Id }}-label">
+    @foreach (var (key, label) in options)
+    @csharp
+        var id = Model.Id + "-" + index++;
+        var description = field.OptionDescriptions.GetValueOrDefault(key);
+        var input = PanelFields.Control(Model, "input").Attr("id", id).Attr("name", groupName).Attr("type", "radio").Attr("value", key).Class("fi-radio-input")
+            .Attr("checked", Model.Value == key).Attr("disabled", field.IsDisabled || field.OptionDisabled?.Invoke(key, label) == true).Attr("required", null);
+@endcsharp         <label class="fi-fo-radio-option" for="{{ id }}">{{ input }}<span class="fi-fo-radio-option-text"><span class="fi-fo-radio-option-label">{{ label }}</span>@if (description is not null)  <span class="fi-fo-radio-option-description">{{ description }}</span> @endif </span></label>
+    @endforeach
+</div>
+{{ PanelFields.FieldEnd(Model) }}

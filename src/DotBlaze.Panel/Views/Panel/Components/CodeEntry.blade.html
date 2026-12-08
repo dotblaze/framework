@@ -1,0 +1,18 @@
+@model ComponentView
+{{-- Code entry: a monospace block with a language label and an optional copy button. --}}
+@csharp
+    var entry = (DotBlaze.Infolists.Components.CodeEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var code = entry.Code(state);
+@endcsharp
+{{ SchemaViews.EntryStart(Model, "code") }}
+@if (code.Length == 0)  {{ SchemaViews.Placeholder(entry) }} @else
+    <div class="fi-in-code">
+        @if (entry.LanguageName is not null || entry.IsCopyable)
+
+            <div class="fi-in-code-header"><span class="fi-in-code-language">{{ entry.LanguageName }}</span>@if (entry.IsCopyable)  {{ SchemaViews.CopyButton(code, entry.CopyMessageText, "Copy code") }} @endif </div>
+        @endif
+        <pre style="{{ entry.MaxHeightValue is null ? null : "max-height:" + entry.MaxHeightValue }}"><code class="{{ entry.LanguageName is null ? null : "language-" + entry.LanguageName }}">{{ code }}</code></pre>
+    </div>
+@endif
+{{ SchemaViews.EntryEnd(Model) }}

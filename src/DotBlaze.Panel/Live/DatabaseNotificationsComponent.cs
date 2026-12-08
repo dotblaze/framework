@@ -16,7 +16,7 @@ public sealed class DatabaseNotificationsComponent(PanelRuntime runtime) : LiveC
     public IReadOnlyList<DatabaseNotificationItem> Items { get; private set; } = [];
     public int UnreadCount { get; private set; }
     public PanelOptions Options { get; private set; } = null!;
-    public override string View => "/Views/Panel/DatabaseNotifications.cshtml";
+    public override string View => "/Views/Panel/DatabaseNotifications.blade.html";
 
     public override Task Mount() => runtime.Initialize(PanelId, TenantKey);
     public override Task Hydrate() => runtime.Initialize(PanelId, TenantKey);

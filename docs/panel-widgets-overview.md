@@ -21,7 +21,7 @@ Every widget derives from `DotBlaze.Widgets.Widget` and can override these membe
 | `IsLazy` | Renders a placeholder first and loads the widget after the page. |
 | `CanView()` | Hides the widget. This check is repeated on every live update. |
 | `Load()` | Loads data before rendering. |
-| `View` | A custom Razor or Blade view. The model is the widget. |
+| `View` | A custom Blade view. The model is the widget. |
 
 Spans are capped to the grid's columns at each breakpoint, so `"3"` in a 2-column grid becomes a full row.
 

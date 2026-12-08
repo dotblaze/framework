@@ -13,12 +13,11 @@ Use a sortable container, stable item IDs, and an action accepting the moved ID 
 ```html
 <ul live:sort="Reorder" aria-label="Task order">
     @foreach (var task in Model.Tasks)
-    {
-        <li live:key="task-@task.Id" live:sort:item="@task.Id">
+        <li live:key="task-{{ task.Id }}" live:sort:item="{{ task.Id }}">
             <button type="button" live:sort:handle aria-label="Move task up or down">↕</button>
-            <span>@task.Title</span>
+            <span>{{ task.Title }}</span>
         </li>
-    }
+    @endforeach
 </ul>
 ```
 

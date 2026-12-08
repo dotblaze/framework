@@ -1,0 +1,21 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+{{-- A checkbox. Inside repeater and builder items (string state) the box writes "true"/"false" into a hidden state input. --}}
+@csharp var field = Model.Field(); var item = PanelFields.InItem(Model); var inline = field is not Checkbox box || box.IsInline;
+   var input = PanelFields.Control(Model, "input", bind: !item).Attr("type", "checkbox").Attr("value", "true").Class("fi-checkbox-input")
+       .Attr("checked", Model.Value is "true" or "1" or "on").Attr("data-fi-bool", item ? Model.Id + "-state" : null); @endcsharp
+@if (!inline)
+
+    {{ PanelFields.FieldStart(Model) }}
+    @if (item)  {{ PanelFields.State(Model) }} @endif
+    {{ input }}
+    {{ PanelFields.FieldEnd(Model) }}
+@else
+    <div class="fi-fo-field ui-field fi-fo-checkbox-field{{ Model.Error is null ? "" : " fi-invalid" }}" data-field="{{ field.Name }}">
+        @if (item)  {{ PanelFields.State(Model) }} @endif
+        <label class="fi-fo-checkbox" for="{{ Model.Id }}">{{ input }}<span class="fi-fo-field-label{{ field.IsLabelHidden ? " sr-only" : "" }}"><span>{{ field.LabelText }}</span>@if (field.IsRequired)  <sup class="fi-fo-field-label-required-mark" aria-hidden="true">*</sup> @endif </span></label>
+        @if (field.HintText is not null)  <span class="fi-fo-field-label-hint fi-color-{{ field.HintColorName ?? "gray" }}">{{ field.HintText }}</span> @endif
+        @if (Model.Error is not null)  <p id="{{ Model.Id }}-error" class="fi-fo-field-error ui-error" role="alert">{{ Model.Error }}</p> @endif
+        @if (field.HelperTextValue is not null)  <p id="{{ Model.Id }}-helper" class="fi-fo-field-hint fi-fo-field-helper-text">{{ field.HelperTextValue }}</p> @endif
+    </div>
+@endif

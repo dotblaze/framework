@@ -329,13 +329,13 @@ The application can override single lines in `lang/vendor/courier`. It uses the 
 
 ### Views
 
-A view name with a namespace, `courier::welcome`, means `resources/views/vendor/courier/welcome.cshtml`. As with other view names, dots separate directories: `courier::mail.receipt` is `vendor/courier/mail/receipt.cshtml`.
+A view name with a namespace, `courier::welcome`, means `resources/views/vendor/courier/welcome.blade.html`. As with other view names, dots separate directories: `courier::mail.receipt` is `vendor/courier/mail/receipt.blade.html`.
 
 ```csharp
 return View("courier::welcome", model);
 ```
 
-A package ships its views in a [Razor class library](https://learn.microsoft.com/aspnet/core/razor-pages/ui-class). Use `<Project Sdk="Microsoft.NET.Sdk.Razor">` and add `<AddRazorSupportForMvc>true</AddRazorSupportForMvc>`, then put the views under `resources/views/vendor/courier/`.
+A package ships its views in a [Razor class library](https://learn.microsoft.com/aspnet/core/razor-pages/ui-class). Use `<Project Sdk="Microsoft.NET.Sdk.Razor">` and add `<AddRazorSupportForMvc>true</AddRazorSupportForMvc>`, then put `.blade.html` views under `resources/views/vendor/courier/`. The DotBlaze package supplies the Blade build target transitively. Put shared declarations in `_ViewImports.blade.html`; when referencing the DotBlaze source project directly, import its `build/DotBlaze.targets` as the first-party packages do.
 
 To customize a view, the application puts its own file at the same path. ASP.NET Core uses the application's view when both exist.
 
@@ -343,7 +343,7 @@ To customize a view, the application puts its own file at the same path. ASP.NET
 
 ### View Components
 
-Anonymous [components](views.md#components) work the same way. `<x-courier::alert>` renders `resources/views/vendor/courier/components/alert.cshtml`:
+Anonymous [components](views.md#components) work the same way. `<x-courier::alert>` renders `resources/views/vendor/courier/components/alert.blade.html`:
 
 ```html
 <x-courier::alert type="warning">Your parcel is late.</x-courier::alert>
@@ -408,13 +408,13 @@ Project-reference tests alone do not prove packaging. Also pack a fresh version,
 
 ## Editor / Package Integration
 
-For static Blade/Razor components, pack navigable source files under **`tools/dotblaze/views/`**, preserving the same paths that an application's `resources/views/` overrides use. The source paths are the declarations; no second component list or JSON catalog is required.
+For static Blade components, pack navigable source files under **`tools/dotblaze/views/`**, preserving the same paths that an application's `resources/views/` overrides use. The source paths are the declarations; no second component list or JSON catalog is required.
 
 For a Razor class library already using the standard vendor layout:
 
 ```xml
 <ItemGroup>
-  <None Include="resources/views/vendor/courier/**/*.blade.html;resources/views/vendor/courier/**/*.cshtml"
+  <None Include="resources/views/vendor/courier/**/*.blade.html"
         Pack="true" PackagePath="tools/dotblaze/views/vendor/courier/%(RecursiveDir)" />
 </ItemGroup>
 ```

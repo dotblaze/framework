@@ -20,7 +20,7 @@ Use `live:ignore.self` to preserve only the element's own attributes (for exampl
 
 ```html
 <div live:ignore.self class="modal">
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 ```
 

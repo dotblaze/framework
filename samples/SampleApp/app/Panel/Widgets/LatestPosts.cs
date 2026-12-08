@@ -7,7 +7,7 @@ namespace SampleApp.Panel.Widgets;
 public sealed class LatestPosts : Widget
 {
     public override string? Heading => "Latest posts";
-    public override string? View => "/resources/views/panel/latest-posts.cshtml";
+    public override string? View => "panel.latest-posts";
     public override string ColumnSpan => "full";
     public override string? PollingInterval => "30s";
     public override int Sort => 5;

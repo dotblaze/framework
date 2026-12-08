@@ -75,7 +75,7 @@ public class PostForm : LiveComponent<PostForm>
 
 ```html
 <input type="text" live:model.blur="Title" />
-@if (Model.Error("Title") is string error) { <span class="text-red-600">@error</span> }
+@if (Model.Error("Title") is string error)  <span class="text-red-600">{{ error }}</span> @endif
 ```
 
 `Error(field)`, `HasError(field)`, `HasErrors()`, `Errors`, `AddError(field, message)`, and `ResetErrors(fields...)` manage the error bag, which is kept between requests.
@@ -94,7 +94,7 @@ public Task UpdatedTitle() => ValidateOnly(nameof(Title));
 
 ## Progressive enhancement
 
-A live form can also be an ordinary form: give the inputs `name` attributes, an `action`, and `@Csrf()`. With JavaScript, `live:submit` takes over; without it, the browser posts to your controller. The sample's `post-form.blade.html` does this, showing `Model.Error(...) ?? Error(...)` so both the component's errors and [flashed validation errors](validation.md) appear.
+A live form can also be an ordinary form: give the inputs `name` attributes, an `action`, and `@csrf`. With JavaScript, `live:submit` takes over; without it, the browser posts to your controller. The sample's `post-form.blade.html` does this, showing `Model.Error(...) ?? Error(...)` so both the component's errors and [flashed validation errors](validation.md) appear.
 
 [Live overview and installation](live.md#installation) · [Security](live.md#action-security)
 

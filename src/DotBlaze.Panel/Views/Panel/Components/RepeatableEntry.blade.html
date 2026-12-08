@@ -1,0 +1,34 @@
+@model ComponentView
+{{-- Repeatable entry: the child entries rendered for every item of a collection, as cards in a grid or as a table. --}}
+@csharp
+    var entry = (DotBlaze.Infolists.Components.RepeatableEntry)Model.Component;
+    var state = Model.Schema.Record is null ? null : entry.State(Model.Schema.Record);
+    var items = entry.ItemsOf(state);
+    var columns = entry.ItemSchema.OfType<DotBlaze.Infolists.Components.Entry>().ToList();
+@endcsharp
+{{ SchemaViews.EntryStart(Model, "repeatable") }}
+@if (items.Count == 0)  {{ SchemaViews.Placeholder(entry) }} @elseif (entry.IsTable)
+
+    <div class="fi-in-repeatable-table-ctn">
+        <table class="fi-in-repeatable-table">
+            <thead><tr>@foreach (var column in columns)  <th scope="col">{{ column.LabelText }}</th> @endforeach </tr></thead>
+            <tbody>
+            @foreach (var item in items)
+            @csharp
+                var row = SchemaView.ForRecord(entry.ItemSchema, item) with { StatePath = Model.Schema.StatePath };
+@endcsharp                 <tr>@foreach (var column in columns)  <td>{{ await PanelViews.Component(Html, column, row) }}</td> @endforeach </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+@else
+    <ul class="fi-in-repeatable{{ entry.IsContained ? " fi-contained" : "" }}" style="--panel-columns:{{ entry.GridColumnCount }}">
+        @foreach (var item in items)
+
+            <li class="fi-in-repeatable-item">
+                <div class="panel-grid" style="--panel-columns:{{ entry.ColumnCount }}">{{ await PanelViews.Schema(Html, SchemaView.ForRecord(entry.ItemSchema, item, entry.ColumnCount)) }}</div>
+            </li>
+        @endforeach
+    </ul>
+@endif
+{{ SchemaViews.EntryEnd(Model) }}

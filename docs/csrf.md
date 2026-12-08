@@ -26,13 +26,13 @@ The `csrf` middleware, part of the `web` [middleware group](middleware.md#middle
 ### Forms With an `action` Attribute
 
 > [!WARNING]
-> Every form that posts and has an explicit `action` attribute **must** contain `@Csrf()`. Without it the form gets a `419 | Page Expired` on submit.
+> Every form that posts and has an explicit `action` attribute **must** contain `@csrf`. Without it the form gets a `419 | Page Expired` on submit.
 
-`@Csrf()` renders a hidden `__RequestVerificationToken` input, like Blade's `@csrf`:
+`@csrf` renders a hidden `__RequestVerificationToken` input, like Blade's `@csrf`:
 
 ```html
-<form method="post" action="@Route("login")">
-    @Csrf()
+<form method="post" action="{{ Route("login") }}">
+    @csrf
     <input type="email" name="Email" />
     <input type="password" name="Password" />
     <button type="submit">Log in</button>
@@ -42,9 +42,9 @@ The `csrf` middleware, part of the `web` [middleware group](middleware.md#middle
 This also applies to forms that use [method spoofing](routing.md#form-method-spoofing):
 
 ```html
-<form method="post" action="@Route("posts.destroy", new { post = Model.Id })">
-    @Csrf()
-    @Method("DELETE")
+<form method="post" action="{{ Route("posts.destroy", new { post = Model.Id }) }}">
+    @csrf
+    {{ Method("DELETE") }}
     <button type="submit">Delete</button>
 </form>
 ```
@@ -53,7 +53,7 @@ This also applies to forms that use [method spoofing](routing.md#form-method-spo
 
 ### Forms Without an `action` Attribute
 
-The ASP.NET Core form tag helper adds the token automatically, but only when the `<form>` has no `action` attribute (it posts to the current URL) or uses `asp-*` attributes such as `asp-action`. DotBlaze's views use named routes and explicit `action` attributes, so in practice you should add `@Csrf()` to every form. Adding it to a form that also gets the tag helper token is harmless.
+The ASP.NET Core form tag helper adds the token automatically, but only when the `<form>` has no `action` attribute (it posts to the current URL) or uses `asp-*` attributes such as `asp-action`. DotBlaze's views use named routes and explicit `action` attributes, so in practice you should add `@csrf` to every form. Adding it to a form that also gets the tag helper token is harmless.
 
 <a name="excluding-actions"></a>
 
@@ -83,10 +83,10 @@ Routes in the `api` group (`routes/api.cs`) require CSRF tokens for cookie-authe
 
 ## JavaScript Requests
 
-JavaScript requests may send the token in the `RequestVerificationToken` header instead of a form field. Render `@Csrf()` somewhere on the page and read its value:
+JavaScript requests may send the token in the `RequestVerificationToken` header instead of a form field. Render `@csrf` somewhere on the page and read its value:
 
 ```html
-@Csrf()
+@csrf
 
 <script>
     const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
@@ -114,7 +114,7 @@ The browser must also send the antiforgery cookie, which it does automatically f
 
 ## Complete Example: Blade Form and Rejection Test
 
-The earlier `@Csrf()` examples are **Razor** syntax. For the generated Blade views, use `@csrf` (or `{{ Csrf() }}`). The [walkthrough's form](examples.md#blade-views) includes it in every POST, PUT, and DELETE form.
+Use `@csrf` in every state-changing Blade form. The [walkthrough's form](examples.md#blade-views) includes it in every POST, PUT, and DELETE form.
 
 For example, inside its `Show.blade.html`:
 

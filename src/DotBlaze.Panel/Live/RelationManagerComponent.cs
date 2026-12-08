@@ -24,7 +24,7 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
     public IReadOnlyDictionary<string, string> Options { get; private set; } = new Dictionary<string, string>();
     public bool CanCreate { get; private set; }
     public bool CanAttach { get; private set; }
-    public override string View => "/Views/Panel/RelationManager.cshtml";
+    public override string View => "/Views/Panel/RelationManager.blade.html";
     async Task<Resource> Resolve(bool write = false)
     {
         await runtime.Initialize(PanelId, TenantKey);

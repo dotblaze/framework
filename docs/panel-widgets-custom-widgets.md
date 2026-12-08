@@ -10,7 +10,7 @@ public sealed class LatestPosts : Widget
     public override string? Heading => "Latest posts";
     public override string ColumnSpan => "full";
     public override string? PollingInterval => "30s";
-    public override string? View => "/resources/views/panel/latest-posts.cshtml";
+    public override string? View => "panel.latest-posts";
     public IReadOnlyList<Post> Posts { get; private set; } = [];
     public override async Task Load() => Posts = (await Post.Latest().Take(5).Get()).ToList();
 }

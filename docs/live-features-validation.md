@@ -35,7 +35,7 @@ public class PostForm : LiveComponent<PostForm>
 
 ```html
 <input type="text" live:model.blur="Title" />
-@if (Model.Error("Title") is string error) { <span class="text-red-600">@error</span> }
+@if (Model.Error("Title") is string error)  <span class="text-red-600">{{ error }}</span> @endif
 ```
 
 `Error(field)`, `HasError(field)`, `HasErrors()`, `Errors`, `AddError(field, message)`, and `ResetErrors(fields...)` manage the error bag, which is kept between requests.

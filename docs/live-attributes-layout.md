@@ -1,6 +1,6 @@
 # Component Layouts
 
-**DotBlaze has no `[Layout]` attribute for Live components.** Put the component inside an ordinary page view, and let that page select its Blade or Razor layout. A component's `View` override selects its fragment, not a full-page layout.
+**DotBlaze has no `[Layout]` attribute for Live components.** Put the component inside an ordinary page view, and let that page select its Blade layout. A component's `View` override selects its fragment, not a full-page layout.
 
 - [Wrap a Component in a Page](#wrap-a-component-in-a-page)
 - [Select a Component View](#select-a-component-view)
@@ -37,7 +37,7 @@ An ordinary page extends it and renders your component:
 @endsection
 ```
 
-Serve this page through your normal route/controller view response. Enable the DotBlaze tag helpers in `_ViewImports.cshtml`, or use `{{ await Live.Render<Counter>() }}` instead of the tag.
+Serve this page through your normal route/controller view response. Enable the DotBlaze tag helpers in `_ViewImports.blade.html`, or use `{{ await Live.Render<Counter>() }}` instead of the tag.
 
 <a name="select-a-component-view"></a>
 ## Select a Component View
@@ -63,7 +63,7 @@ public class Counter : LiveComponent
 <a name="behavior-and-limits"></a>
 ## Behavior and Limits
 
-Only the component fragment is sent on component updates. Keep one root element and do not render another document shell from the component view. Blade views without `@extends` have no layout, even when `_ViewStart` sets one; Razor fragment views should likewise avoid inheriting a page layout.
+Only the component fragment is sent on component updates. Keep one root element and do not render another document shell from the component view. Blade views without `@extends` have no layout; fragment views should not extend a page layout.
 
 Changing a component's fragment does not update the surrounding page's title or layout. Full-page navigation fetches a new document and updates its head/body. There is no Live-specific full-page route/layout attribute contract to configure.
 

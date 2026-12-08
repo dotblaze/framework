@@ -47,10 +47,10 @@ public class SearchPage : LiveComponent
 </section>
 ```
 
-The equivalent Razor call is:
+The equivalent Blade helper call is:
 
 ```html
-@(await Live.Render<SearchInput>(key: "search-input", model: "Search"))
+{{ await Live.Render<SearchInput>(key: "search-input", model: "Search") }}
 ```
 
 This rendering must happen inside a Live parent. The binding reads the parent property to initialize the child's modelable property; it is not a string-valued initial parameter.

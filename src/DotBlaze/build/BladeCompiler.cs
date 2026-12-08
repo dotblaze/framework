@@ -82,7 +82,7 @@ namespace DotBlaze.Build
             this.viewPath = viewPath;
         }
 
-        /// <summary>Translate a Blade template to Razor. <paramref name="viewPath"/> (e.g. resources/views/post/Show.cshtml) keys @once blocks.</summary>
+        /// <summary>Translate a Blade template to Razor. <paramref name="viewPath"/> (e.g. resources/views/post/Show.blade.html) keys @once blocks.</summary>
         public static string Compile(string source, string viewPath = "view") => new BladeCompiler(source, viewPath).Run();
 
         /// <summary>Validate without throwing or emitting files. Returns the first strict compiler error with original UTF-16 offsets.</summary>
@@ -133,7 +133,8 @@ namespace DotBlaze.Build
             }
 
             // Blade semantics: a view without @extends has no layout, even if _ViewStart sets one.
-            if (!extends) o.Append("@{ Layout = null; }");
+            if (!extends && !viewPath.EndsWith("_ViewImports.blade.html", StringComparison.Ordinal))
+                o.Append("@{ Layout = null; }");
             // A view that uses @yield is a layout: content outside the child's sections, and sections it does not
             // yield, are ignored instead of failing the render as they would in Razor.
             if (layout) o.Append("@{ Blade.AsLayout(); }");
@@ -753,7 +754,7 @@ namespace DotBlaze.Build
 
         /// <summary>
         /// A view name as Razor expects it: Blade's dots become folders ('layouts.app' → "layouts/app",
-        /// 'courier::mail.welcome' → "courier::mail/welcome"). Paths ("/resources/...", "x.cshtml") are kept.
+        /// 'courier::mail.welcome' → "courier::mail/welcome"). Paths ("/resources/...", "x.blade.html") are kept.
         /// </summary>
         static string ViewName(string arg)
         {
@@ -765,6 +766,7 @@ namespace DotBlaze.Build
         public static string BladeViewName(string name)
         {
             if (name.StartsWith("/", StringComparison.Ordinal) || name.StartsWith("~/", StringComparison.Ordinal)
+                || name.EndsWith(".blade.html", StringComparison.Ordinal)
                 || name.EndsWith(".cshtml", StringComparison.Ordinal)) return name;
             var ns = name.IndexOf("::", StringComparison.Ordinal);
             return ns < 0 ? name.Replace('.', '/') : name.Substring(0, ns + 2) + name.Substring(ns + 2).Replace('.', '/');
@@ -789,7 +791,7 @@ namespace DotBlaze.Build
 #if !DOTBLAZE_RUNTIME
     /// <summary>
     /// MSBuild task: translate each .blade.html file into a .cshtml under <see cref="OutputDirectory"/>. Each output item
-    /// has Link metadata (resources/views/post/Show.cshtml) so Razor compiles it at the path the view engine searches.
+    /// keeps its Blade source path as Link metadata; shared imports use the compiler's reserved import path.
     /// </summary>
     public class DotBlazeCompileBlade : Microsoft.Build.Utilities.Task
     {
@@ -818,7 +820,7 @@ namespace DotBlaze.Build
                 string razor;
                 try
                 {
-                    razor = BladeCompiler.Compile(File.ReadAllText(full), target);
+                    razor = BladeCompiler.Compile(File.ReadAllText(full), relative);
                 }
                 catch (BladeException e)
                 {
@@ -833,7 +835,7 @@ namespace DotBlaze.Build
                 written.Add(path);
 
                 var item = new Microsoft.Build.Utilities.TaskItem(path);
-                item.SetMetadata("Link", target.Replace('/', Path.DirectorySeparatorChar));
+                item.SetMetadata("Link", (Path.GetFileName(relative) == "_ViewImports.blade.html" ? target : relative).Replace('/', Path.DirectorySeparatorChar));
                 generated.Add(item);
             }
 

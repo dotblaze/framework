@@ -18,7 +18,7 @@ public sealed class LiveNameAttribute : Attribute
 
 /// <summary>
 /// A Livewire-style component: public properties are its state, public methods are actions the browser can call.
-/// The view is resources/views/live/{name}.cshtml (name = kebab-case class name) with the component as its model.
+/// The view is resources/views/live/{name}.blade.html (name = kebab-case class name) with the component as its model.
 /// State travels with each request in a signed snapshot; nothing is kept on the server between requests.
 /// </summary>
 public abstract class LiveComponent

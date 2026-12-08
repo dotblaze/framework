@@ -11,7 +11,7 @@ Defer constructing a slow component until its placeholder becomes visible.
 A slow component can render a placeholder first and load when that placeholder enters the viewport:
 
 ```html
-@(await Live.Render<PostStats>(lazy: true))
+{{ await Live.Render<PostStats>(lazy: true) }}
 ```
 
 ```csharp

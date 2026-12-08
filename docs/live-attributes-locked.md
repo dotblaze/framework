@@ -26,7 +26,7 @@ public class DeletePost : LiveComponent
 ```
 
 ```html
-@(await Live.Render<DeletePost>(new { PostId = Model.Id }))
+{{ await Live.Render<DeletePost>(new { PostId = Model.Id }) }}
 ```
 
 The server sets the initial value. A browser update through `live:model`, `$set`, or manually constructed update JSON is refused with `403`. Server assignments remain possible; locking does not make the property immutable in C#.

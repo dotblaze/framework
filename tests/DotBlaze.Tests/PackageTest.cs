@@ -77,9 +77,9 @@ public class PackageTest
 public class PackageViewTest
 {
     [Theory]
-    [InlineData("courier::welcome", "/resources/views/vendor/courier/welcome.cshtml")]
-    [InlineData("courier::mail.receipt", "/resources/views/vendor/courier/mail/receipt.cshtml")]
-    [InlineData("courier::components.alert", "/resources/views/vendor/courier/components/alert.cshtml")]
+    [InlineData("courier::welcome", "/resources/views/vendor/courier/welcome.blade.html")]
+    [InlineData("courier::mail.receipt", "/resources/views/vendor/courier/mail/receipt.blade.html")]
+    [InlineData("courier::components.alert", "/resources/views/vendor/courier/components/alert.blade.html")]
     [InlineData("posts/index", null)]
     [InlineData("::odd", null)]
     public void Package_view_names_map_to_the_vendor_directory(string name, string? path) =>

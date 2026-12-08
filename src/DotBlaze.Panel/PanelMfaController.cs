@@ -15,7 +15,7 @@ public sealed class PanelMfaController(PanelRuntime runtime) : BaseController
     async Task<IActionResult> Page(IAuthenticatable user, string? message = null, string? secret = null, IReadOnlyList<string>? codes = null)
     {
         var challenge = PanelMfa.Enabled(user) && !await PanelMfa.Satisfied(Panel, user);
-        return View("/Views/Panel/Auth/Mfa.cshtml", new PanelMfaView(Panel, user is ITwoFactorAuthenticatable,
+        return View("/Views/Panel/Auth/Mfa.blade.html", new PanelMfaView(Panel, user is ITwoFactorAuthenticatable,
             user is IPanelEmailMfa, PanelMfa.App(user), PanelMfa.Email(user), challenge,
             user is ITwoFactorAuthenticatable app && TwoFactor.Pending(app), message, secret, codes));
     }

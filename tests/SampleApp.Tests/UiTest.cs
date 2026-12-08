@@ -113,7 +113,7 @@ public class UiLiveTest(BlogApp app) : IClassFixture<BlogApp>
             var found = services.GetRequiredService<Microsoft.AspNetCore.Mvc.ViewEngines.ICompositeViewEngine>()
                 .FindView(context, "components/ui/button", false);
             Assert.True(found.Success);
-            Assert.Equal("/components/button.cshtml", found.View.Path);
+            Assert.Equal("/components/button.blade.html", found.View.Path);
             return Task.CompletedTask;
         });
     }

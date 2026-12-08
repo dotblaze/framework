@@ -274,7 +274,7 @@ For JSON requests the response is `{ "message": "..." }`. For a 500 error the me
 
 ### Custom HTTP Error Pages
 
-To customize the page for a status when debug is off, create `resources/views/errors/{status}`, as a Blade (`404.blade.html`) or Razor (`404.cshtml`) view. Its model is the `HttpException`:
+To customize the page for a status when debug is off, create `resources/views/errors/{status}`, as a Blade view (`404.blade.html`). Its model is the `HttpException`:
 
 ```html
 {{-- resources/views/errors/404.blade.html --}}
@@ -291,7 +291,7 @@ To customize the page for a status when debug is off, create `resources/views/er
 
 The application template includes an `errors/404` view. If there is no view for the exact status, DotBlaze looks for `errors/4xx` or `errors/5xx`, then falls back to a built-in page. For a 500 error the model is an `HttpException` with the message `Server Error`; the original exception is in `Model.InnerException`.
 
-Error views are rendered without `_ViewStart.cshtml`, like [mail views](mail.md). A Blade error view picks its layout with `@extends`; a Razor error view sets `Layout` itself. If the error view itself throws, DotBlaze logs that error and shows the built-in page.
+Error views have no implicit layout, like [mail views](mail.md). Use `@extends` to select a layout. If the error view itself throws, DotBlaze logs that error and shows the built-in page.
 
 <a name="outside-of-requests"></a>
 

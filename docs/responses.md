@@ -126,9 +126,8 @@ Flash data is stored in ASP.NET Core `TempData`, so read it with `TempData[key]`
 
 ```html
 @if (TempData["status"] is string status)
-{
-    <div class="mb-4 rounded bg-green-100 p-3 text-green-800">@status</div>
-}
+    <div class="mb-4 rounded bg-green-100 p-3 text-green-800">{{ status }}</div>
+@endif
 ```
 
 Strings, `int`, `bool`, and `null` are stored as is. Any other value is converted with `ToString()`.
@@ -145,13 +144,13 @@ return Back()
     .WithInput();
 ```
 
-`WithErrors` accepts an anonymous object or dictionary; each value may be a string or a list of strings. Errors are merged with any already flashed in the same request. Views read them with `@Error`, `@Errors`, `@HasErrors()`, and `@Old` (see [displaying validation errors](validation.md#displaying-the-validation-errors)).
+`WithErrors` accepts an anonymous object or dictionary; each value may be a string or a list of strings. Errors are merged with any already flashed in the same request. Views read them with `Error`, `Errors`, `HasErrors()`, and `Old` (see [displaying validation errors](validation.md#displaying-the-validation-errors)).
 
 <a name="how-long-flash-data-lives"></a>
 
 ### How Long Flash Data Lives
 
-Flash data (errors, old input, and values set with `.With(...)`) lives for exactly one MVC request after the one that stored it, then it is removed, whether or not anything read it. In the usual flow (redirect, then render a page) it is shown once. Reading it with `@Old`, `@Error`, `@Errors`, `@HasErrors()`, or `TempData["status"]` does not extend its life.
+Flash data (errors, old input, and values set with `.With(...)`) lives for exactly one MVC request after the one that stored it, then it is removed, whether or not anything read it. In the usual flow (redirect, then render a page) it is shown once. Reading it with `Old`, `Error`, `Errors`, `HasErrors()`, or `TempData["status"]` does not extend its life.
 
 > [!NOTE]
 > `url.intended`, the URL remembered by the `auth` middleware, is not flash data. It stays until `Intended()` reads it.

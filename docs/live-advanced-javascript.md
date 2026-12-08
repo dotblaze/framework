@@ -24,7 +24,7 @@ The standalone runtime registers the Anchor, Collapse, Focus, Intersect, Mask, M
 Reading a property returns its value, assigning sets it for the next request (like `live:model`), and any other name calls that action. `$live.$refresh()` and `$live.$commit()` send a request. To confirm before an action, stop the click in Alpine:
 
 ```html
-<button live:click="Delete(@post.Id)" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()">Delete</button>
+<button live:click="Delete({{ post.Id }})" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()">Delete</button>
 ```
 
 For shared Alpine state use `$live.$entangle("Name")`, or `.live` to commit changes immediately:

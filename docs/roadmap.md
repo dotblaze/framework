@@ -10,7 +10,7 @@
 
 These Laravel features are not built and are not planned yet:
 
-- Inertia starter kits (React or Vue). DotBlaze's front end is Blade or Razor views, Tailwind, and Alpine, with [live components](live.md).
+- Inertia starter kits (React or Vue). DotBlaze's front end is Blade views, Tailwind, and Alpine, with [live components](live.md).
 - First-party packages like Scout (full-text search) and Cashier (billing).
 - Interactive prompts (`ask`, `confirm`), tables, and progress bars in console commands.
 

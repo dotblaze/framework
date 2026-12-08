@@ -15,7 +15,7 @@ public sealed class WidgetComponent(PanelRuntime runtime) : LiveComponent
     /// <summary>The selected chart filter.</summary>
     public string? Filter { get; set; }
     public Widget Widget { get; private set; } = null!;
-    public override string View => "/Views/Panel/WidgetLive.cshtml";
+    public override string View => "/Views/Panel/WidgetLive.blade.html";
 
     public override async Task Mount() { await runtime.Initialize(PanelId, TenantKey); await runtime.LiveWidget(PanelId, WidgetType); }
     public override Task Hydrate() => runtime.Initialize(PanelId, TenantKey);

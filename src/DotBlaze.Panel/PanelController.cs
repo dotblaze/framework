@@ -10,7 +10,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
         if (parts.Length != 3 || parts[0] != "panel") throw new AuthorizationException();
         return (parts[1], Request.Method == "POST" && parts[2].EndsWith(".save") ? parts[2][..^5] : parts[2]);
     }
-    IActionResult Render(PanelView model) => View("/Views/Panel/Index.cshtml", model);
+    IActionResult Render(PanelView model) => View("/Views/Panel/Index.blade.html", model);
     public async Task<IActionResult> Index() => Render(await runtime.Build(Current().Panel));
     /// <summary>A custom page (Panel.Pages).</summary>
     public async Task<IActionResult> Page() { var current = Current(); return Render(await runtime.BuildPage(current.Panel, current.Page)); }

@@ -13,11 +13,11 @@
 
 ## Introduction
 
-DotBlaze renders HTML on the server with [Blade templates](blade.md) and Razor views (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
+DotBlaze renders HTML on the server with [Blade templates](blade.md) (see [Views](views.md)). For styling and small interactions, the template ships with [Tailwind CSS](https://tailwindcss.com) and [Alpine.js](https://alpinejs.dev), the same pairing Laravel's starter kits use.
 
 The Tailwind CLI compiles your CSS into `wwwroot/build`. The Live runtime includes Alpine. Applications can opt into the [Vite facade](vite.md) for a development server and manifest-based production assets.
 
-For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `@Live.Scripts()` to the layout.
+For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `{{ Live.Scripts() }}` to the layout.
 
 <a name="building-assets"></a>
 
@@ -57,7 +57,7 @@ The template uses Tailwind CSS v4, configured in CSS rather than in a JavaScript
 @source "../views";
 ```
 
-The `@source` line tells Tailwind to scan your Razor views for class names. If you use Tailwind classes elsewhere (for example in C# code that builds class strings), add another `@source` line for that directory. Your own CSS goes in the same file, below the import.
+The `@source` line tells Tailwind to scan your Blade views for class names. If you use Tailwind classes elsewhere (for example in C# code that builds class strings), add another `@source` line for that directory. Your own CSS goes in the same file, below the import.
 
 <a name="alpinejs"></a>
 
@@ -74,7 +74,7 @@ Alpine.js is loaded on every page by the layout, so you can add behaviour direct
 ```
 
 > [!WARNING]
-> Razor treats `@` as the start of C# code, so Alpine's `@click` shorthand must be escaped as `@@click` in a `.cshtml` file. The long form, `x-on:click`, needs no escaping in either Razor or Blade.
+> Alpine's `@click` shorthand works directly in Blade. The long form `x-on:click` also works.
 
 <a name="including-assets-in-views"></a>
 
@@ -87,7 +87,7 @@ The layout at `resources/views/layouts/app.blade.html` includes both files:
 {{ Live.Scripts() }}
 ```
 
-`asp-append-version="true"` is an ASP.NET Core tag helper that appends a hash of the file's contents to the URL (`app.css?v=...`). Browsers can cache the files for as long as you like, and a new build automatically produces a new URL, much like the versioned file names Laravel's Vite integration generates. The tag helpers are enabled in `_ViewImports.cshtml` with `@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers`.
+`asp-append-version="true"` is an ASP.NET Core tag helper that appends a hash of the file's contents to the URL (`app.css?v=...`). Browsers can cache the files for as long as you like, and a new build automatically produces a new URL, much like the versioned file names Laravel's Vite integration generates. The tag helpers are enabled in `_ViewImports.blade.html` with `@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers`.
 
 <a name="adding-other-javascript"></a>
 

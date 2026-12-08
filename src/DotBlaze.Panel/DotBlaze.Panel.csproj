@@ -18,4 +18,5 @@
     <ProjectReference Include="../DotBlaze.Notifications/DotBlaze.Notifications.csproj" />
     <EmbeddedResource Include="assets/panel.bundle.js;assets/panel.esm.js;assets/panel.bundle.css" LogicalName="DotBlaze.Panel.assets.%(Filename)%(Extension)" />
   </ItemGroup>
+  <Import Project="../DotBlaze/build/DotBlaze.targets" />
 </Project>

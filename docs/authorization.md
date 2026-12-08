@@ -17,7 +17,7 @@
 - [Authorizing Actions Using Policies](#authorizing-actions-using-policies)
     - [In Controllers](#via-controller-helpers)
     - [On Routes](#via-middleware)
-    - [In Views](#via-razor-templates)
+    - [In Views](#via-blade-templates)
 
 <a name="introduction"></a>
 
@@ -196,16 +196,17 @@ Route.Post<PostController>("/posts", c => c.Store).Can<Post>("create");   // Pos
 
 A denied check returns `403` without running the action. `route:list` shows the abilities.
 
-<a name="via-razor-templates"></a>
+<a name="via-blade-templates"></a>
 
 ### In Views
 
 ```html
-@if (await Can("update", Model))
-{
-    <a href="@Route("posts.edit", new { post = Model.Id })">Edit</a>
-}
-@if (await Cannot("delete", Model)) { ... }
+@can('update', Model)
+    <a href="{{ Route('posts.edit', new { post = Model.Id }) }}">Edit</a>
+@endcan
+@cannot('delete', Model)
+    <p>You cannot delete this record.</p>
+@endcannot
 ```
 
 <a name="complete-example"></a>

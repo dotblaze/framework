@@ -71,7 +71,7 @@ public async Task DeletePost(long id)
 ```
 
 ```html
-<p>Posts: @(await Model.PostCount)</p>
+<p>Posts: {{ await Model.PostCount }}</p>
 ```
 
 A failed or canceled cached Task is retried on the next computed read. Use `Task<T>` for async factories, not `ValueTask<T>` (which may not support repeated consumption). This is a C# helper, **not** an attribute that intercepts arbitrary getters. It does not persist across requests or share results between users; use the normal `Cache` facade with explicitly authorized, correctly scoped keys if persistent caching is wanted.

@@ -14,7 +14,7 @@ panel.Login()
 
 The form supports email, password and remember me. The panel checks its access rule before signing in the user. Accounts with confirmed two-factor authentication complete a second step on the same page using an authenticator or recovery code. Successful sign-in returns to the requested panel URL, or the panel dashboard for direct visits. The default sign-out action posts to `/admin/logout` and returns to the panel login page.
 
-For a custom Razor form, pass its view path to `.Login("/Views/Admin/SignIn.cshtml")`. The view receives a `PanelLoginView` with the panel, email, remember selection, error message and challenge state. Post to `Panel.LoginPath` with an antiforgery token. Use `email`, `password` and `remember` for sign-in, or `code` for the second factor.
+For a custom Blade form, pass its view path to `.Login("/Views/Admin/SignIn.blade.html")`. The view receives a `PanelLoginView` with the panel, email, remember selection, error message and challenge state. Post to `Panel.LoginPath` with an antiforgery token. Use `email`, `password` and `remember` for sign-in, or `code` for the second factor.
 
 <a name="account-features"></a>
 

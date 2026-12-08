@@ -8,8 +8,8 @@ using Microsoft.AspNetCore.Razor.TagHelpers;
 namespace DotBlaze;
 
 /// <summary>
-/// The model of an anonymous component view (<c>resources/views/components/*.cshtml</c>), like a Blade component:
-/// <c>&lt;x-alert type="error"&gt;Oops&lt;/x-alert&gt;</c> renders <c>components/alert.cshtml</c> with
+/// The model of an anonymous component view (<c>resources/views/components/*.blade.html</c>), like a Blade component:
+/// <c>&lt;x-alert type="error"&gt;Oops&lt;/x-alert&gt;</c> renders <c>components/alert.blade.html</c> with
 /// <see cref="Attributes"/> (type="error") and <see cref="Slot"/> ("Oops").
 /// </summary>
 public sealed class Component(ComponentAttributes attributes, IHtmlContent slot, IReadOnlyDictionary<string, IHtmlContent> slots)
@@ -92,8 +92,8 @@ public interface IComponentRenderer
 }
 
 /// <summary>
-/// Blade-style components (<c>&lt;x-name&gt;</c>, rendering <c>resources/views/components/name.cshtml</c>) and live component
-/// tags (<c>&lt;live:counter step="2" /&gt;</c>). Enable with <c>@addTagHelper *, DotBlaze</c> in <c>_ViewImports.cshtml</c>.
+/// Blade-style components (<c>&lt;x-name&gt;</c>, rendering <c>resources/views/components/name.blade.html</c>) and live component
+/// tags (<c>&lt;live:counter step="2" /&gt;</c>). Enable with <c>@addTagHelper *, DotBlaze</c> in <c>_ViewImports.blade.html</c>.
 /// </summary>
 [HtmlTargetElement("*")]
 public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
@@ -142,7 +142,7 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
         }
 
         ((IViewContextAware)html).Contextualize(ViewContext);
-        // <x-courier::alert> is the package view "courier::components.alert" (resources/views/vendor/courier/components/alert.cshtml).
+        // <x-courier::alert> is the package view "courier::components.alert" (resources/views/vendor/courier/components/alert.blade.html).
         var view = name.IndexOf("::", StringComparison.Ordinal) is var at and > 0
             ? $"{name[..at]}::components.{name[(at + 2)..]}"
             : "components/" + name.Replace('.', '/');

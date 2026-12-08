@@ -50,8 +50,8 @@ await TwoFactor.Enable(user);        // a new secret and recovery codes; not act
 Show the secret, as text and as a QR code of the `otpauth://` URL, so the user can add it to their app:
 
 ```html
-<p>@TwoFactor.Secret(Model)</p>
-<a href="@TwoFactor.QrCodeUrl(Model)">Open in an authenticator app</a>
+<p>{{ TwoFactor.Secret(Model) }}</p>
+<a href="{{ TwoFactor.QrCodeUrl(Model) }}">Open in an authenticator app</a>
 ```
 
 DotBlaze does not draw QR codes; render `QrCodeUrl` with a QR library of your choice. Then ask for the first code from the app:

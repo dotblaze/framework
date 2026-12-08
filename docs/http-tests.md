@@ -137,7 +137,7 @@ response.AssertRedirectContains("/posts/");
 ### Content
 
 ```csharp
-response.AssertSee("Ali's post");          // HTML-encoded like Razor output: matches "Ali&#x27;s post"
+response.AssertSee("Ali's post");          // HTML-encoded like Blade output: matches "Ali&#x27;s post"
 response.AssertSee("<h1>", escape: false);
 response.AssertDontSee("Draft");
 response.AssertSeeText("Welcome back");    // the text without tags

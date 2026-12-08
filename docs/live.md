@@ -76,7 +76,7 @@ Regenerate all Live screenshots with `npm --prefix tests/Browser run screenshots
 
 ## Introduction
 
-Live components are DotBlaze's version of [Livewire](https://livewire.laravel.com): interactive components written in C# and Razor, without writing JavaScript. A component is a class whose public properties are its state and whose public methods are actions; its view renders that state. When the user clicks a button or types in a bound field, the browser sends the state and the action to the server, the server runs it and renders the view again, and the page is patched in place.
+Live components are DotBlaze's version of [Livewire](https://livewire.laravel.com): interactive components written in C# and Blade, without writing JavaScript. A component is a class whose public properties are its state and whose public methods are actions; its view renders that state. When the user clicks a button or types in a bound field, the browser sends the state and the action to the server, the server runs it and renders the view again, and the page is patched in place.
 
 ```csharp
 public class Counter : LiveComponent
@@ -90,7 +90,7 @@ public class Counter : LiveComponent
 ```html
 @model Counter
 <div>
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
     <button type="button" live:click="Increment">+</button>
 </div>
 ```
@@ -106,11 +106,11 @@ Live components are part of the `DotBlaze` package. Add the script to your layou
 ```html
 <head>
     ...
-    @Live.Scripts()
+    {{ Live.Scripts() }}
 </head>
 ```
 
-`@Live.Scripts()` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client, navigation, Alpine.js, and [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it. Remove any separate Alpine script when upgrading so Alpine starts once.
+`{{ Live.Scripts() }}` outputs a CSRF token, a small style rule, and `/_live/live.js` (DotBlaze's client, navigation, Alpine.js, and [morphdom](https://github.com/patrick-steele-idem/morphdom)), served by the framework; there is nothing to install with npm. The application template's layout already includes it. Remove any separate Alpine script when upgrading so Alpine starts once.
 
 Use `Live.Scripts(csp: true)` for a policy without `unsafe-eval`. Use `Live.Scripts(esm: true)` for a module script, or combine both options. The browser modules at `/_live/live.esm.js` and `/_live/live.csp.esm.js` export named `Live` and `Alpine` bindings. Load one variant per page. When importing it from another module on the same page, use the same versioned URL emitted by the helper.
 
@@ -124,7 +124,7 @@ To rebuild the framework assets, run `npm ci` followed by `npm run build` in `sr
 dotblaze make:live Counter
 ```
 
-This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and a [Blade view](blade.md), `resources/views/live/counter.blade.html`, and adds the namespace to `_ViewImports.cshtml`. A component's default **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.blade.html` (or `{name}.cshtml` for a Razor view) with the component as `@model`. Override `View` to use another view. Component identities must be unique across the application and its packages.
+This creates `app/Live/Counter.cs` (namespace `YourApp.LiveComponents`) and a [Blade view](blade.md), `resources/views/live/counter.blade.html`, and adds the namespace to `_ViewImports.blade.html`. A component's default **name** is its class name in kebab case (`PostSearch` → `post-search`), and its view is `resources/views/live/{name}.blade.html` (or `{name}.blade.html` for a Blade view) with the component as `@model`. Override `View` to use another view. Component identities must be unique across the application and its packages.
 
 Package components can declare an explicit identity with `[LiveName("package::component-name")]`. Render them with `Live.Render("package::component-name")` or `Live.Render<YourComponent>()`, and override `View` to select the package's compiled view. Names accept lowercase kebab case, optionally qualified by `package::`. Duplicate identities fail registration; open generic component types are not registered.
 
@@ -143,14 +143,14 @@ The view must have **one root element**; DotBlaze adds its attributes to it.
 <live:post-stats lazy />
 ```
 
-The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key`, `lazy`, and `live:model` (a [parent binding](#reactive-properties)). The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.cshtml`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
+The tag's name is the component's name (its class name in kebab case); its attributes set public properties before `Mount()` (`step` sets `Step`, `step-size` sets `StepSize`), except `key`, `lazy`, and `live:model` (a [parent binding](#reactive-properties)). The tags need the [component tag helper](views.md#enabling-components) (`@addTagHelper *, DotBlaze`, in the template's `_ViewImports.blade.html`). Attribute values are strings, converted to the property's type. To pass objects, use the C# form:
 
 ```html
-@(await Live.Render<Counter>())
-@(await Live.Render("counter"))
+{{ await Live.Render<Counter>() }}
+{{ await Live.Render("counter") }}
 ```
 
-Generic calls in Razor markup need the parentheses (see [views](views.md#razor-syntax-for-generic-calls)).
+Generic calls in Blade markup need the parentheses (see [views](views.md#razor-syntax-for-generic-calls)).
 
 <a name="passing-parameters"></a>
 
@@ -159,7 +159,7 @@ Generic calls in Razor markup need the parentheses (see [views](views.md#razor-s
 Parameters set public properties before `Mount()`:
 
 ```html
-@(await Live.Render<Counter>(new { Count = 10, Step = 2 }))
+{{ await Live.Render<Counter>(new { Count = 10, Step = 2 }) }}
 ```
 
 <a name="properties"></a>
@@ -214,7 +214,7 @@ public async Task DeletePost(long id)
 ```
 
 ```html
-<p>Posts: @(await Model.PostCount)</p>
+<p>Posts: {{ await Model.PostCount }}</p>
 ```
 
 A failed or canceled cached Task is retried on the next computed read. Use `Task<T>` for async factories, not `ValueTask<T>` (which may not support repeated consumption). This is a C# helper, **not** an attribute that intercepts arbitrary getters. It does not persist across requests or share results between users; use the normal `Cache` facade with explicitly authorized, correctly scoped keys if persistent caching is wanted.
@@ -274,8 +274,8 @@ public async Task Delete(long id)
 ```
 
 ```html
-<button type="button" live:click="GoToPage(@(Model.Page + 1))">Older</button>
-<button type="button" live:click="Delete(@post.Id)">Delete</button>
+<button type="button" live:click="GoToPage({{ Model.Page + 1 }})">Older</button>
+<button type="button" live:click="Delete({{ post.Id }})">Delete</button>
 <form live:submit="Save">...</form>
 <input live:keydown.enter="Search" />
 ```
@@ -402,7 +402,7 @@ public class PostForm : LiveComponent<PostForm>
 
 ```html
 <input type="text" live:model.blur="Title" />
-@if (Model.Error("Title") is string error) { <span class="text-red-600">@error</span> }
+@if (Model.Error("Title") is string error)  <span class="text-red-600">{{ error }}</span> @endif
 ```
 
 `Error(field)`, `HasError(field)`, `HasErrors()`, `Errors`, `AddError(field, message)`, and `ResetErrors(fields...)` manage the error bag, which is kept between requests.
@@ -421,7 +421,7 @@ public Task UpdatedTitle() => ValidateOnly(nameof(Title));
 
 ### Without JavaScript
 
-A live form can also be an ordinary form: give the inputs `name` attributes, an `action`, and `@Csrf()`. With JavaScript, `live:submit` takes over; without it, the browser posts to your controller. The sample's `post-form.cshtml` does this, showing `Model.Error(...) ?? Error(...)` so both the component's errors and [flashed validation errors](validation.md) appear.
+A live form can also be an ordinary form: give the inputs `name` attributes, an `action`, and `@csrf`. With JavaScript, `live:submit` takes over; without it, the browser posts to your controller. The sample's `post-form.blade.html` does this, showing `Model.Error(...) ?? Error(...)` so both the component's errors and [flashed validation errors](validation.md) appear.
 
 <a name="file-uploads"></a>
 
@@ -640,11 +640,11 @@ await Event.Dispatch(new PostCreated(post));
 
 Private and presence channels also need an [authorization callback](broadcasting.md#authorizing-channels) in `routes/channels.cs`; public channels do not.
 
-**2. Forward it to components.** Create the Echo client once in the layout, after `@Live.Scripts()`, and dispatch each event the whole application cares about:
+**2. Forward it to components.** Create the Echo client once in the layout, after `{{ Live.Scripts() }}`, and dispatch each event the whole application cares about:
 
 ```html
 <script src="~/build/signalr.js"></script>
-@Broadcast.Scripts()
+{{ Broadcast.Scripts() }}
 <script>
     if (!window.Echo) {
         window.Echo = new DotBlazeEcho();
@@ -784,7 +784,7 @@ Polling pauses while the browser tab is hidden. The sample's notification bell p
 A slow component can render a placeholder first and load when that placeholder enters the viewport:
 
 ```html
-@(await Live.Render<PostStats>(lazy: true))
+{{ await Live.Render<PostStats>(lazy: true) }}
 ```
 
 ```csharp
@@ -808,9 +808,8 @@ A component's view can render other components. When the parent re-renders, chil
 
 ```html
 @for (var i = 1; i <= Model.Counters; i++)
-{
-    @(await Live.Render<Counter>(new { Step = i }, key: "counter-" + i))
-}
+    {{ await Live.Render<Counter>(new { Step = i }, key: "counter-" + i) }}
+@endfor
 ```
 
 Ordinary parameters reach a child only when it is first rendered. Use a reactive property or dispatch an event for later parent changes.
@@ -829,7 +828,7 @@ public class Results : LiveComponent
 ```
 
 ```html
-@(await Live.Render<Results>(new { Search = Model.Search }, key: "results"))
+{{ await Live.Render<Results>(new { Search = Model.Search }, key: "results") }}
 ```
 
 After the parent renders, a changed value triggers a child update. Parent-to-child updates are signed for that child; direct browser writes to `[Reactive]` properties are refused.
@@ -847,7 +846,7 @@ public class Picker : LiveComponent
 <!-- Parent view: Selected is a writable parent property. -->
 <live:picker key="picker" live:model="Selected" />
 <!-- Equivalent C# rendering: -->
-@(await Live.Render<Picker>(key: "picker", model: "Selected"))
+{{ await Live.Render<Picker>(key: "picker", model: "Selected") }}
 <!-- Inside Picker's view: -->
 <input live:model.live="Value" />
 ```
@@ -862,9 +861,8 @@ Give repeated HTML elements stable, unique `live:key` values so reordering prese
 
 ```html
 @foreach (var item in Model.Items)
-{
-    <div live:key="item-@item.Id">@item.Name</div>
-}
+    <div live:key="item-{{ item.Id }}">{{ item.Name }}</div>
+@endforeach
 ```
 
 Keys should identify records, not their current indexes, and be unique within their owning component. Child component roots are matched by `live:id`; other elements use `live:key`, falling back to the HTML `id`. Continue passing `key` to `Live.Render` or `<live:...>` for nested components.
@@ -890,7 +888,7 @@ Add `live:navigate` to same-origin links to fetch and display the next page with
 <a href="/posts" live:navigate>Posts</a>
 ```
 
-`Live.navigate("/posts")` does the same from JavaScript. Both pages need `@Live.Scripts()`. Navigation updates the title, head, body, CSRF token, and browser history. Back/Forward between pages fetches the destination again. Components, timers, uploads, and Alpine state on the previous page are cleaned up.
+`Live.navigate("/posts")` does the same from JavaScript. Both pages need `{{ Live.Scripts() }}`. Navigation updates the title, head, body, CSRF token, and browser history. Back/Forward between pages fetches the destination again. Components, timers, uploads, and Alpine state on the previous page are cleaned up.
 
 External scripts already loaded are reused; new external scripts and the destination's inline scripts run. Put one-time application initialization in an external script, and release page-specific global listeners or connections on `live:navigating`. `live:navigating` is a cancelable document event; `live:navigated` fires after the new page initializes. Both expose `detail.url`. Modifier-clicks, downloads, and links targeting another window retain normal browser behavior. External destinations, incompatible runtime versions, or failed HTML fetches use a normal page navigation.
 
@@ -910,7 +908,7 @@ Use `live:ignore.self` to preserve only the element's own attributes (for exampl
 
 ```html
 <div live:ignore.self class="modal">
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 ```
 
@@ -920,7 +918,7 @@ Both directives work on the component's root too. They only control HTML morphin
 
 ## Client Bindings (`live:bind`, `live:text`, `live:show`)
 
-These directives evaluate JavaScript expressions against the component's **client state**, including pending local edits, without a server round trip. Use property names directly, or `$live.Name`. Client expressions cannot read a server-only computed getter; render computed values in Razor or expose an appropriate ordinary state value.
+These directives evaluate JavaScript expressions against the component's **client state**, including pending local edits, without a server round trip. Use property names directly, or `$live.Name`. Client expressions cannot read a server-only computed getter; render computed values in Blade or expose an appropriate ordinary state value.
 
 ```html
 <div>
@@ -1021,7 +1019,7 @@ From plain JavaScript, use `Live.find(componentId).refs.search`. Names are compo
 
 ```html
 <div live:replace>
-    <span>@Model.Count</span>
+    <span>{{ Model.Count }}</span>
 </div>
 <div live:replace.self>Recreate this element too</div>
 ```
@@ -1037,12 +1035,11 @@ Use a sortable container, stable item IDs, and an action accepting the moved ID 
 ```html
 <ul live:sort="Reorder" aria-label="Task order">
     @foreach (var task in Model.Tasks)
-    {
-        <li live:key="task-@task.Id" live:sort:item="@task.Id">
+        <li live:key="task-{{ task.Id }}" live:sort:item="{{ task.Id }}">
             <button type="button" live:sort:handle aria-label="Move task up or down">↕</button>
-            <span>@task.Title</span>
+            <span>{{ task.Title }}</span>
         </li>
-    }
+    @endforeach
 </ul>
 ```
 
@@ -1098,7 +1095,7 @@ The standalone runtime registers the Anchor, Collapse, Focus, Intersect, Mask, M
 Reading a property returns its value, assigning sets it for the next request (like `live:model`), and any other name calls that action. `$live.$refresh()` and `$live.$commit()` send a request. To confirm before an action, stop the click in Alpine:
 
 ```html
-<button live:click="Delete(@post.Id)" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()">Delete</button>
+<button live:click="Delete({{ post.Id }})" x-data x-on:click="if (!confirm('Delete this post?')) $event.stopImmediatePropagation()">Delete</button>
 ```
 
 For shared Alpine state use `$live.$entangle("Name")`, or `.live` to commit changes immediately:
@@ -1202,7 +1199,7 @@ public class DocumentationCounter : LiveComponent
 </section>
 ```
 
-Add `<live:documentation-counter />` inside the home page's content section. The generated layout already renders `{{ Live.Scripts() }}` and `_ViewImports.cshtml` enables DotBlaze tag helpers. Run `dotnet build` and `dotblaze serve`; clicking “Add one” changes the count without reloading the page.
+Add `<live:documentation-counter />` inside the home page's content section. The generated layout already renders `{{ Live.Scripts() }}` and `_ViewImports.blade.html` enables DotBlaze tag helpers. Run `dotnet build` and `dotblaze serve`; clicking “Add one” changes the count without reloading the page.
 
 In a test method using the [Blog test project](examples.md#automated-http-tests):
 

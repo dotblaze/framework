@@ -1,0 +1,31 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+{{-- A Quill editor with a Filament-style toolbar. The sanitized HTML is written into the hidden state input. --}}
+@csharp var field = (RichEditor)Model.Component;
+   var icons = new Dictionary<string, (string Icon, string Label)>
+   {
+       ["bold"] = ("m-bold", "Bold"), ["italic"] = ("m-italic", "Italic"), ["underline"] = ("m-underline", "Underline"), ["strike"] = ("m-strikethrough", "Strikethrough"),
+       ["link"] = ("m-link", "Link"), ["h2"] = ("m-h2", "Heading"), ["h3"] = ("m-h3", "Subheading"), ["blockquote"] = ("m-chat-bubble-bottom-center-text", "Quote"),
+       ["codeBlock"] = ("m-code-bracket", "Code block"), ["bulletList"] = ("m-list-bullet", "Bullet list"), ["orderedList"] = ("m-numbered-list", "Numbered list"),
+       ["undo"] = ("m-arrow-uturn-left", "Undo"), ["redo"] = ("m-arrow-uturn-right", "Redo"),
+   };
+   var locked = field.IsDisabled || field.IsReadOnly; @endcsharp
+{{ PanelFields.FieldStart(Model, labelFor: false) }}
+<div class="fi-fo-rich-editor fi-input-wrp{{ Model.Error is null ? "" : " fi-invalid" }}{{ field.IsDisabled ? " fi-disabled" : "" }}" data-fi-field="rich-editor"
+     data-placeholder="{{ field.PlaceholderText }}" data-readonly="{{ locked ? "true" : null }}" data-label="{{ Model.Id }}-label" data-describedby="{{ PanelFields.DescribedBy(Model) }}">
+    {{ PanelFields.State(Model, HtmlSanitizer.Sanitize(Model.Value)) }}
+    <div class="fi-fo-rich-editor-ui" live:ignore>
+        @if (field.Buttons.Count > 0 && !locked)
+
+            <div class="fi-fo-rich-editor-toolbar" role="toolbar" aria-label="{{ field.LabelText }} formatting">
+                @foreach (var button in field.Buttons)
+                @csharp
+                    var (icon, label) = icons[button];
+@endcsharp                     <button type="button" class="fi-fo-rich-editor-tool" data-fi-format="{{ button }}" aria-label="{{ label }}" title="{{ label }}">{{ PanelIcons.Svg(icon, "fi-icon-sm") }}</button>
+                @endforeach
+            </div>
+        @endif
+        <div class="fi-fo-rich-editor-content" id="{{ Model.Id }}-editor">{{ Html.Raw(HtmlSanitizer.Sanitize(Model.Value)) }}</div>
+    </div>
+</div>
+{{ PanelFields.FieldEnd(Model) }}

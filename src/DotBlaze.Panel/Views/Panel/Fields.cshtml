@@ -1,6 +1,0 @@
-@model SchemaView
-@* Renders a schema's components into the surrounding grid. Each component's view is found by PanelViews. *@
-@foreach (var component in Model.Components.Where(c => c.IsVisible(Model.Values)))
-{
-    @PanelViews.ComponentStart(component, Model.Columns)@await PanelViews.Component(Html, component, Model)@Html.Raw("</div>")
-}

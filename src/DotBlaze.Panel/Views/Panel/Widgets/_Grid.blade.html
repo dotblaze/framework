@@ -1,0 +1,16 @@
+@model WidgetGridView
+{{-- A widget grid. Polling, lazy and filtered chart widgets render through the live widget component. --}}
+<div class="fi-wi {{ Model.ExtraClass }}" style="{{ PanelShell.GridStyle(Model.Columns) }}">
+@foreach (var widget in Model.Widgets)
+
+    <div class="fi-wi-widget-wrapper" style="{{ PanelShell.WidgetStyle(widget, Model.Columns) }}">
+        @if (PanelShell.IsLive(widget))
+
+            {{ await DotBlaze.Live.Render<DotBlaze.Panel.Live.WidgetComponent>(new { PanelId = PanelContext.Current.Panel!.IdValue, TenantKey = PanelContext.Current.TenantKey, WidgetType = widget.GetType().FullName },
+                key: widget.GetType().FullName, lazy: widget.IsLazy) }}
+        @else
+            {{ await PanelViews.Widget(Html, widget) }}
+        @endif
+    </div>
+@endforeach
+</div>

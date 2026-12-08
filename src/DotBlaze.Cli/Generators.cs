@@ -302,11 +302,11 @@ internal static partial class Generators
             """)) return false;
 
         // Views need the component namespace once.
-        var imports = Path.Combine(c.Project.Directory, "resources", "views", "_ViewImports.cshtml");
+        var imports = Path.Combine(c.Project.Directory, "resources", "views", "_ViewImports.blade.html");
         if (File.Exists(imports) && !File.ReadAllText(imports).Contains($"@using {ns}"))
         {
             File.WriteAllText(imports, $"@using {ns}\n" + File.ReadAllText(imports));
-            c.Output.WriteLine("  Updated: resources/views/_ViewImports.cshtml");
+            c.Output.WriteLine("  Updated: resources/views/_ViewImports.blade.html");
         }
         return true;
     }

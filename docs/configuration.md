@@ -296,7 +296,7 @@ dotblaze up
 | `--refresh=15` | Make browsers reload the page every 15 seconds. |
 | `--secret=xyz` / `--with-secret` | Visiting `/xyz` (or the generated path the command prints) sets a cookie that lets that browser use the site normally for 12 hours, to check a deployment. |
 | `--redirect=/status` | Redirect every request there instead. |
-| `--render=errors/503` | Render this Razor view instead of the built-in page; its model is the `MaintenanceOptions`. |
+| `--render=errors/503` | Render this Blade view instead of the built-in page; its model is the `MaintenanceOptions`. |
 | `--status=503` | Another status code. |
 
 Static files keep working, so a custom page can load its CSS. Keep paths such as health checks or webhooks working in a provider's `Boot` method:

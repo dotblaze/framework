@@ -95,17 +95,15 @@ var users = await DB.Table("users").OrderBy("name").Paginate(15);
 @model Paginator<Post>
 
 @foreach (var post in Model.Items)
-{
     <article>
-        <a href="@Route("posts.show", new { post = post.Id })">@post.Title</a>
-        <p>by @post.User?.Name</p>
+        <a href="{{ Route("posts.show", new { post = post.Id }) }}">{{ post.Title }}</a>
+        <p>by {{ post.User?.Name }}</p>
     </article>
-}
+@endforeach
 
 @if (Model.Items.IsEmpty())
-{
     <p>No posts yet.</p>
-}
+@endif
 ```
 
 <a name="generating-page-links"></a>
@@ -115,15 +113,15 @@ var users = await DB.Table("users").OrderBy("name").Paginate(15);
 `Links()` renders Tailwind-styled links, like Laravel's `$paginator->links()`: previous, the page numbers around the current page (with `...` for gaps), and next. `SimplePaginator` and `CursorPaginator` render previous and next only:
 
 ```html
-@Model.Links()
+{{ Model.Links() }}
 ```
 
 For your own markup, `Url(page)` returns the current path with `page` set and the rest of the query string kept (so filters such as `?search=dotblaze` survive):
 
 ```html
 <div class="mt-6 flex justify-between text-sm">
-    @if (!Model.OnFirstPage) { <a href="@Model.Url(Model.CurrentPage - 1)">&larr; Newer</a> } else { <span></span> }
-    @if (Model.HasMorePages) { <a href="@Model.Url(Model.CurrentPage + 1)">Older &rarr;</a> }
+    @if (!Model.OnFirstPage)  <a href="{{ Model.Url(Model.CurrentPage - 1) }}">&larr; Newer</a> @else  <span></span> @endif
+    @if (Model.HasMorePages)  <a href="{{ Model.Url(Model.CurrentPage + 1) }}">Older &rarr;</a> @endif
 </div>
 ```
 
@@ -201,4 +199,4 @@ Replace `resources/views/post/Index.blade.html` with:
 @endsection
 ```
 
-Create three posts through the form. `/posts` shows the newest two and a next-page link; `/posts?page=2` shows the remaining post. `/posts?page=999` has no items. This replaces the walkthrough's “latest 20” view, so update any test asserting its exact empty-state text. In Razor (`.cshtml`) render links as `@Model.Links()`; in Blade use the braces shown here.
+Create three posts through the form. `/posts` shows the newest two and a next-page link; `/posts?page=2` shows the remaining post. `/posts?page=999` has no items. This replaces the walkthrough's “latest 20” view, so update any test asserting its exact empty-state text.

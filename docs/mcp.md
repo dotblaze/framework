@@ -123,7 +123,7 @@ Apply `[McpAppUi(ResourceUri = "ui://weather/app.html")]` to a tool, register an
 
 Use `McpApps.SetResourceUi(resource, new McpUiResourceMeta { ... })` inside `Server.Configure` to set CSP, sandbox permissions and other UI metadata. Tool visibility is declared with `McpUiToolVisibility`; enforcement of model-versus-app presentation belongs to the host and is not an authorization boundary. Always authorize sensitive tool operations independently.
 
-An app resource can inject `IViewRenderer` and return `await renderer.Render("mcp/dashboard", model)` to reuse existing Blade/Razor rendering. Production apps should bundle the official MCP Apps JavaScript SDK and assets into self-contained HTML. No external CDN is loaded automatically.
+An app resource can inject `IViewRenderer` and return `await renderer.Render("mcp/dashboard", model)` to reuse existing Blade rendering. Production apps should bundle the official MCP Apps JavaScript SDK and assets into self-contained HTML. No external CDN is loaded automatically.
 
 ## Skills
 

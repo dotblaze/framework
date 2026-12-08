@@ -209,9 +209,9 @@ public sealed class Application
         services.Configure<RazorViewEngineOptions>(o =>
         {
             o.ViewLocationFormats.Clear();
-            o.ViewLocationFormats.Add("/resources/views/{1}/{0}.cshtml");
-            o.ViewLocationFormats.Add("/resources/views/{0}.cshtml");
-            o.ViewLocationFormats.Add("/resources/views/layouts/{0}.cshtml");
+            o.ViewLocationFormats.Add("/resources/views/{1}/{0}.blade.html");
+            o.ViewLocationFormats.Add("/resources/views/{0}.blade.html");
+            o.ViewLocationFormats.Add("/resources/views/layouts/{0}.blade.html");
             o.ViewLocationExpanders.Add(new PackageViewLocationExpander());
         });
 

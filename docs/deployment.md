@@ -60,7 +60,7 @@ Then publish the application. Build the assets **first**, so `dotnet publish` co
 dotnet publish -c Release -o ./publish
 ```
 
-The output contains the compiled application (Razor views are compiled into it), and `wwwroot`. Copy the `publish` folder to the server, for example to `/var/www/blog`.
+The output contains the compiled application (Blade views are compiled into it), and `wwwroot`. Copy the `publish` folder to the server, for example to `/var/www/blog`.
 
 <a name="configuration-and-environment"></a>
 

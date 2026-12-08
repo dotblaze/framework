@@ -1,0 +1,25 @@
+@model DotBlaze.Panel.Live.ResourcePageComponent
+<div class="page-stack">
+    {{-- Toasts of this update: the component's status and notifications sent during the live action (peeked, so the
+       next page still receives them; the script skips ids it has already shown). --}}
+    @if (Model.Status is not null || Context.Request.Path.StartsWithSegments("/_live"))
+    @csharp
+        var toasts = Context.Request.Path.StartsWithSegments("/_live") ? DotBlaze.Notifications.Notification.Pending(Context, peek: true) : [];
+@endcsharp         <div class="fi-no-pending" hidden>
+            @if (Model.Status is not null)
+            @csharp
+                var statusId = "status-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(Model.Status)))[..16].ToLowerInvariant();
+@endcsharp {{ await Html.PartialAsync("/Views/Panel/Shell/Notification.blade.html", DotBlaze.Notifications.Notification.Make(statusId).Title(Model.Status).Success()) }}
+            @endif
+            @foreach (var toast in toasts)  {{ await Html.PartialAsync("/Views/Panel/Shell/Notification.blade.html", toast) }} @endforeach
+        </div>
+    @endif
+    @if (Model.Transfers.Count > 0)
+
+        <div class="fi-transfers">
+        @foreach (var transfer in Model.Transfers)  <button type="button" class="fi-btn" live:click="{{ "CheckTransfer(" + System.Text.Json.JsonSerializer.Serialize(transfer) + ")" }}">{{ PanelIcons.Svg("o-arrow-down-tray") }} Check transfer result</button> @endforeach
+        </div>
+    @endif
+    {{ await Html.PartialAsync("/Views/Panel/Content.blade.html", Model.Model) }}
+    @if (Model.MountedAction is not null)  {{ await Html.PartialAsync("/Views/Panel/Actions/Modal.blade.html", Model) }} @endif
+</div>

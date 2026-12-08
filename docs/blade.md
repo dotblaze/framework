@@ -3,7 +3,7 @@
 - [Introduction](#introduction)
 - [Complete Example and Syntax Boundaries](#complete-example)
     - [How Blade Views Are Compiled](#how-blade-views-are-compiled)
-    - [Blade and Razor Side by Side](#blade-and-razor-side-by-side)
+    - [Shared Imports](#shared-imports)
     - [Editor Support](#editor-support)
 - [Displaying Data](#displaying-data)
     - [Unescaped Data](#unescaped-data)
@@ -37,17 +37,17 @@
 
 Build the [typed controller/view example](views.md#complete-example), then the [complete blog forms](examples.md#blade-views). Both include file paths, model types, route registration, and the generated layout requirements.
 
-Use the syntax matching the file extension:
+Use Blade syntax in every view:
 
-| Operation | `.blade.html` | `.cshtml` |
-|---|---|---|
-| Escaped text | `{{ Model.Title }}` | `@Model.Title` |
-| Named route | `{{ Route('posts.index') }}` | `@Route("posts.index")` |
-| Old input | `{{ Old('Title') }}` | `@Old("Title")` |
-| CSRF field | `@csrf` | `@Csrf()` |
-| PUT field | `@method('PUT')` | `@Method("PUT")` |
-| Framework HTML helper | `{{ Live.Scripts() }}` | `@Live.Scripts()` |
-| Loop | `@foreach (...) ... @endforeach` | `@foreach (...) { ... }` |
+| Operation | Syntax |
+|---|---|
+| Escaped text | `{{ Model.Title }}` |
+| Named route | `{{ Route('posts.index') }}` |
+| Old input | `{{ Old('Title') }}` |
+| CSRF field | `@csrf` |
+| PUT field | `@method('PUT')` |
+| Framework HTML helper | `{{ Live.Scripts() }}` |
+| Loop | `@foreach (...) … @endforeach` |
 
 For example, inside the walkthrough's Blade form:
 
@@ -90,24 +90,29 @@ Strings may use single quotes, as in Laravel: `'layouts.app'` and `Route('posts.
 
 ### How Blade Views Are Compiled
 
-Blade views are compiled with your application, like Razor views. When you build, DotBlaze translates each `.blade.html` file into Razor and writes it under `obj/` (for example `obj/Debug/net10.0/blade/resources/views/post/Show.cshtml`). Razor then compiles it into the application. So:
+Blade views are compiled with your application. DotBlaze translates them during MSBuild and uses the ASP.NET Core compiler internally. Generated intermediates live under `obj/`; author and reference only `.blade.html` sources. So:
 
 - A mistake in an expression is a **compile error**, not a runtime error. The translation keeps line numbers, so line 12 of the generated file is line 12 of your `.blade.html` file.
 - A Blade syntax mistake, such as an `@if` without `@endif`, fails the build with error `BLADE001` and the file and line.
-- Rendering a Blade view is as fast as rendering a Razor view.
+- Views are compiled, not interpreted on each request.
 - After changing a view, rebuild, or use `dotblaze serve --watch` (`dotnet watch --no-hot-reload run`). This rebuilds/restarts the app so the Blade MSBuild task runs for every edit. Plain managed hot reload can detect `.blade.html` changes but report "No managed code changes to apply" and leave the view stale. See [Hot Reload](installation.md#hot-reload).
 
-The `DotBlaze` package adds this build step to every application that references it. To turn it off, set `<DotBlazeBlade>false</DotBlazeBlade>` in the project file.
+The `DotBlaze` package adds this build step to every application that references it. It discovers `.blade.html` files throughout the project, including custom views under `Views/` or `app/`, excluding build output directories. To turn it off, set `<DotBlazeBlade>false</DotBlazeBlade>` in the project file.
 
-<a name="blade-and-razor-side-by-side"></a>
+<a name="shared-imports"></a>
 
-### Blade and Razor Side by Side
+### Shared Imports
 
-One application can mix both kinds of views. `post/Index.blade.html` and `auth/Login.cshtml` can live in the same `resources/views` folder; `View("Index")` finds either. The `dotblaze-app` template, the sample app, and the views that `dotblaze make:auth` and `dotblaze make:live` create are all Blade; only `_ViewImports.cshtml` and `_ViewStart.cshtml` stay Razor files, because they configure Razor itself.
+All application, package, and generated views use `.blade.html`. Shared namespaces, the base page, and tag helpers belong in `_ViewImports.blade.html`:
 
-A view must be one or the other: having both `Show.blade.html` and `Show.cshtml` in the same folder is a build error (`BLADE002`).
+```html
+@using DotBlaze
+@inherits DotBlaze.DotBlazePage<TModel>
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, DotBlaze
+```
 
-Blade views need `_ViewImports.cshtml` to declare `@inherits DotBlaze.DotBlazePage<TModel>`, as the template's does. Their `@model`, `@using`, and `@inject` lines are Razor's directives and work unchanged.
+`@model`, `@using`, and `@inject` are supported declarations. Each page selects its layout with `@extends`; no start file is needed.
 
 <a name="editor-support"></a>
 
@@ -371,7 +376,7 @@ A `Dictionary<string, bool>` works too. `@checked`, `@selected`, `@disabled`, `@
 ```
 
 > [!NOTE]
-> As in Razor views with DotBlaze's [component tag helper](views.md#enabling-components), void elements (`<input>`, `<img>`, `<br>`) must be self-closing (`<input ... />`), and C# cannot be written directly inside a tag: use an attribute value (`disabled="{{ x }}"`) or one of the directives above.
+> With DotBlaze's [component tag helper](views.md#enabling-components), void elements (`<input>`, `<img>`, `<br>`) must be self-closing (`<input ... />`), and C# cannot be written directly inside a tag: use an attribute value (`disabled="{{ x }}"`) or one of the directives above.
 
 <a name="including-subviews"></a>
 
@@ -530,15 +535,12 @@ A layout defines the page shell and uses `@yield` to show sections from the chil
 @endsection
 ```
 
-`@extends('layouts.app')` uses `resources/views/layouts/app`, which may be a Blade or a Razor layout. As in Laravel:
+`@extends('layouts.app')` uses `resources/views/layouts/app`, a Blade layout. As in Laravel:
 
-- A Blade view **without** `@extends` has no layout, even though `_ViewStart.cshtml` sets one for Razor views.
+- A Blade view **without** `@extends` has no layout.
 - A Blade layout ignores content outside sections and sections it does not yield.
 
-Mixing the two kinds:
-
-- **A Razor view with a Blade layout:** the layout's `@yield('content')` shows the Razor view's body (it has no `content` section). The template's Razor pages, such as those `dotblaze make:auth` creates, use the Blade layout this way.
-- **A Blade view with a Razor layout:** the Razor layout's `@RenderBody()` shows the Blade view's content outside sections, and `@RenderSection("name")` shows its sections. Razor requires such a layout to render every section the view defines.
+If a child does not define a `content` section, the layout's `@yield('content')` renders its body.
 
 `@endsection` can also be written `@stop`. `@parent` (appending to the layout's section content) is not supported.
 
@@ -570,29 +572,25 @@ Push content from a view, partial, or component to a named stack, and render the
 
 ## Directive Reference
 
-| Blade | Generated Razor |
+| Directive | Purpose |
 |---|---|
-| `{{ expr }}` / `{!! expr !!}` | `@(expr)` / `@(Blade.Raw(expr))` |
-| `@if (c)` … `@elseif (c)` … `@else` … `@endif` | `@if (c) { … } else if (c) { … } else { … }` |
-| `@unless (c)`, `@isset(x)`, `@empty(x)` | `@if (!(c))`, `@if ((x) is not null)`, `@if (Blade.IsEmpty(x))` |
-| `@auth`, `@guest`, `@can(...)`, `@cannot(...)`, `@env(...)`, `@production` | `@if (Auth.Check())`, `@if (await Can(...))`, ... |
-| `@foreach (var x in items)`, `@forelse` … `@empty` | `@foreach (var x in Blade.Each(items))` (keeps `Loop` up to date) |
-| `@for (...)`, `@while (...)`, `@break`, `@continue` | the same C# statements |
-| `@switch (x)`, `@case(v)`, `@default`, `@break` | `switch (x) { case v: … break; }` |
-| `@extends('layouts.app')` | `Layout = "layouts/app"` |
-| `@section('name')` … `@endsection`, `@section('name', value)` | `@section name { … }` |
-| `@yield('name', default)`, `@section` … `@show` | `Blade.Yield(...)` |
-| `@include('view', model)` | `await Html.PartialAsync("view", model)` |
-| `@push`, `@prepend`, `@stack`, `@once` | DotBlaze's stack and once helpers |
-| `@csrf`, `@method('PUT')` | `Csrf()`, `Method("PUT")` |
-| `@json(x)`, `@class(...)`, `@style(...)`, `@checked(c)`, ... | DotBlaze helpers |
-| `@lang('key')`, `@choice('key', n)` | `__("key")`, `TransChoice("key", n)` |
-| `@csharp` … `@endcsharp`, `@csharp(stmt)` (or Blade's `@php`) | `@{ … }` |
-| `@verbatim` … `@endverbatim`, `@{{ x }}`, `@@` | literal text |
-| `{{-- comment --}}` | removed |
-| `@model`, `@using`, `@inject`, `@inherits` | unchanged (Razor directives) |
-
-To see exactly what a view compiles to, open its generated file under `obj/<configuration>/<framework>/blade/`.
+| `{{ expr }}` / `{!! expr !!}` | Encoded output / trusted raw HTML |
+| `@if`, `@elseif`, `@else`, `@endif` | Conditional markup |
+| `@unless`, `@isset`, `@empty` | Negated, null, or empty checks |
+| `@auth`, `@guest`, `@can`, `@cannot` | Authentication and authorization |
+| `@foreach`, `@forelse`, `@for`, `@while` | Loops, with matching end directives |
+| `@break`, `@continue` | Loop control |
+| `@switch`, `@case`, `@default`, `@endswitch` | Branch by value |
+| `@extends`, `@section`, `@yield` | Layout inheritance |
+| `@include`, `@includeIf`, `@includeWhen`, `@includeUnless` | Subviews |
+| `@push`, `@prepend`, `@stack`, `@once` | Shared assets and one-time markup |
+| `@csrf`, `@method` | Form protection and method spoofing |
+| `@json`, `@class`, `@style`, `@checked`, `@selected`, `@disabled` | Safe data and attributes |
+| `@lang`, `@choice` | Translations |
+| `@csharp … @endcsharp` | C# statements |
+| `@verbatim … @endverbatim`, `@{{ x }}`, `@@` | Literal text |
+| `{{-- comment --}}` | Non-rendered comment |
+| `@model`, `@using`, `@inject`, `@inherits` | Type and service declarations |
 
 <a name="rendering-templates-from-strings"></a>
 
@@ -714,7 +712,7 @@ Compiling catches syntax errors. Rendering catches mistakes that depend on the d
 - Expressions are C#: `Model.Title`, not `$post->title`; `@foreach (var p in posts)`, not `@foreach ($posts as $p)`. The view's data is its model (`@model Post`), not an array of variables.
 - `@include` passes a model, not an array that is merged with the parent's variables.
 - Raw code blocks are [`@csharp` … `@endcsharp`](#raw-csharp); Blade's `@php` … `@endphp` is accepted as another name.
-- `@auth` and `@guest` do not take a guard name, and `@parent`, `@each`, `@aware`, `@props`, `@pushOnce`, `@hasSection`, `@sectionMissing`, `@dd`, and `@dump` are not available. `@inject` is Razor's form: `@inject IMetrics Metrics`.
+- `@auth` and `@guest` do not take a guard name, and `@parent`, `@each`, `@aware`, `@props`, `@pushOnce`, `@hasSection`, `@sectionMissing`, `@dd`, and `@dump` are not available. Declare injected services with `@inject IMetrics Metrics`.
 - Views are compiled at build time instead of on first use, so syntax errors surface when you build.
 - Custom directives (`Blade::directive`) are not supported. Write a helper method or a [component](views.md#components) instead.
 - `Blade::render($string, $data)` runs PHP; DotBlaze's [`BladeTemplate`](#rendering-templates-from-strings) runs a sandboxed subset instead, so templates from users are safe.

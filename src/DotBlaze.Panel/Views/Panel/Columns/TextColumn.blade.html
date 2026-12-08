@@ -1,0 +1,43 @@
+@model CellView
+@using DotBlaze.Tables.Columns
+{{-- A text column: plain text, badges, icons, descriptions, lists, HTML/Markdown, copyable and linked values. --}}
+@csharp
+    var column = (TextColumn)Model.Column;
+    var items = column.Items(Model.Record);
+    var url = column.UrlResolver?.Invoke(Model.Record);
+    if (!Formatting.IsSafeUrl(url)) url = null;
+    var description = column.DescriptionResolver?.Invoke(Model.Record);
+    var tooltip = column.Tooltip(Model.Record) ?? column.FullText(Model.Record);
+    var shown = column.ListLimit > 0 ? items.Take(column.ListLimit).ToArray() : items;
+    var isList = items.Count > 1 || column.IsBulleted;
+    var classes = "fi-ta-text" + (column.IsWrapped ? " fi-wrapped" : "") + (column.LineClampValue > 0 ? " fi-line-clamp" : "") + (isList ? " fi-ta-text-list" : "")
+        + (column.IsListWithLineBreaks ? " fi-ta-text-list-breaks" : "") + (column.IsBulleted ? " fi-ta-text-list-bulleted" : "");
+    string ItemClasses(object? state)
+    {
+        var color = column.ColorResolver?.Invoke(state);
+        if (column.IsBadge) return "fi-badge " + PanelTableViews.ColorClass(color, "primary");
+        return "fi-ta-text-item fi-size-" + column.SizeValue + (column.WeightValue is { } w ? " fi-font-" + w : "") + (column.FontFamilyValue is { } f ? " fi-font-family-" + f : "")
+            + (color is null ? "" : " fi-colored " + PanelTableViews.ColorClass(color));
+    }
+@endcsharp
+<div class="{{ classes }}" title="{{ tooltip }}" style="{{ column.LineClampValue > 0 ? "--fi-line-clamp:" + column.LineClampValue : null }}">
+@if (description is not null && column.DescriptionPosition == "above")  <p class="fi-ta-text-description">{{ description }}</p> @endif
+@if (items.Count == 0)
+
+    @if (column.PlaceholderText is not null)  <span class="fi-ta-placeholder">{{ column.PlaceholderText }}</span> @endif
+@else
+    @foreach (var (state, text) in shown)
+    @csharp
+        var icon = column.IconResolver?.Invoke(state);
+        var iconColor = column.IconColorResolver?.Invoke(state);
+        var copy = column.IsCopyable ? DotBlaze.Support.PropertyPath.Format(state) : null;
+@endcsharp         <span class="{{ ItemClasses(state) }}" data-fi-copy="{{ copy }}" data-fi-copy-message="{{ column.IsCopyable ? column.CopyMessage : null }}" role="{{ column.IsCopyable ? "button" : null }}" tabindex="{{ column.IsCopyable ? "0" : null }}">
+            @if (icon is not null && column.IconPositionValue == "before")  <span class="fi-ta-text-icon {{ PanelTableViews.ColorClass(iconColor) }}">{{ PanelIcons.Svg(icon, "fi-icon-sm") }}</span> @endif
+            @if (url is not null)  <a class="fi-ta-link" href="{{ url }}" target="{{ column.OpensUrlInNewTab ? "_blank" : null }}" rel="{{ column.OpensUrlInNewTab ? "noopener noreferrer" : null }}">{{ text }}</a> @elseif (column.IsHtml || column.IsMarkdown)  <span class="fi-prose">{{ Html.Raw(PanelTableViews.Html(column, text)) }}</span> @else  {{ text }} @endif
+            @if (icon is not null && column.IconPositionValue == "after")  <span class="fi-ta-text-icon {{ PanelTableViews.ColorClass(iconColor) }}">{{ PanelIcons.Svg(icon, "fi-icon-sm") }}</span> @endif
+        </span>
+    @endforeach
+    @if (shown.Count < items.Count)  <span class="fi-ta-text-more">and {{ items.Count - shown.Count }} more</span> @endif
+@endif
+@if (description is not null && column.DescriptionPosition == "below")  <p class="fi-ta-text-description">{{ description }}</p> @endif
+</div>

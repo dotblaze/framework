@@ -77,11 +77,11 @@ DotBlaze uses the same check to decide between a redirect and a JSON response wh
 
 ## Old Input
 
-When validation fails, DotBlaze flashes the submitted form fields so the form can be filled again. Read them in a view with `@Old`:
+When validation fails, DotBlaze flashes the submitted form fields so the form can be filled again. Read them in a view with `Old`:
 
 ```html
-<input type="text" name="Title" value="@(Old("Title") ?? Model.Title)" />
-<input type="text" name="Title" value="@Old("Title", Model.Title)" />
+<input type="text" name="Title" value="{{ Old("Title") ?? Model.Title }}" />
+<input type="text" name="Title" value="{{ Old("Title", Model.Title) }}" />
 ```
 
 Fields whose name contains `password` (any case), the CSRF token, and `_method` are never flashed. To flash input yourself, call `.WithInput()` on a redirect:

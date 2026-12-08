@@ -1,0 +1,11 @@
+@model ComponentView
+{{-- An image from a URL. --}}
+@csharp
+    var image = (DotBlaze.Schemas.Components.Image)Model.Component;
+    var url = SchemaViews.SafeUrl(image.Url);
+    var style = (image.WidthValue is null ? "" : "width:" + image.WidthValue + ";") + (image.HeightValue is null ? "" : "height:" + image.HeightValue + ";");
+@endcsharp
+@if (url is not null)
+
+    <div class="fi-sc-image-ctn{{ image.AlignmentName is null ? "" : " fi-align-" + image.AlignmentName }}"><img class="fi-sc-image{{ image.IsCircular ? " fi-circular" : "" }}" src="{{ url }}" alt="{{ image.AltText }}" title="{{ image.TooltipText }}" style="{{ style.Length == 0 ? null : style }}" loading="lazy" /></div>
+@endif

@@ -41,7 +41,7 @@ public class ContactForm : LiveComponent<ContactForm>
 <div>
     <label for="email">Email</label>
     <input id="email" live:model.blur="Email" />
-    @if (Model.Error("Email") is string error) { <p role="alert">@error</p> }
+    @if (Model.Error("Email") is string error)  <p role="alert">{{ error }}</p> @endif
 </div>
 ```
 

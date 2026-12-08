@@ -67,7 +67,7 @@ Then load it and DotBlaze's client in the layout, and create the connection. The
 
 ```html
 <script src="~/build/signalr.js"></script>
-@Broadcast.Scripts()
+{{ Broadcast.Scripts() }}
 <script>
     window.Echo ??= new DotBlazeEcho();   // or new DotBlazeEcho({ url: "/broadcasting" })
 </script>

@@ -1,0 +1,8 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+@csharp var field = (Textarea)Model.Component;
+   var input = PanelFields.Control(Model, "textarea").Class("fi-input ui-control fi-fo-textarea").Attr("rows", field.RowCount).Attr("cols", field.ColumnCount)
+       .Attr("minlength", field.MinimumLength).Attr("maxlength", field.MaximumLength).Attr("data-fi-autosize", field.IsAutosize ? "" : null).Text(Model.Value); @endcsharp
+{{ PanelFields.FieldStart(Model) }}
+{{ PanelFields.Affixed(Model, input) }}
+{{ PanelFields.FieldEnd(Model) }}

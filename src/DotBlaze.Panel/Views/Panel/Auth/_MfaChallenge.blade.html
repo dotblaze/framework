@@ -1,0 +1,29 @@
+@model (bool Login, bool Email, string? Error)
+<form method="post" class="fi-login-form" asp-antiforgery="false">
+    {{ Html.AntiForgeryToken() }}
+    <div class="fi-fo-field">
+        <label class="fi-fo-field-label" for="mfa-code">Enter your 6-digit authentication code <sup aria-hidden="true">*</sup></label>
+        <input class="ui-control ui-otp" id="mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+               minlength="6" maxlength="6" pattern="[0-9]{6}" required autofocus aria-describedby="mfa-code-hint" />
+        <p class="fi-mfa-description" id="mfa-code-hint">Use the code from your authenticator app{{ Model.Email ? " or email" : "" }}.</p>
+    </div>
+    @if (Model.Error is not null)  <p class="fi-fo-field-error" role="alert">{{ Model.Error }}</p> @endif
+    <button class="fi-btn fi-btn-primary" type="submit" name="operation" value="verify">Confirm sign in</button>
+    @if (Model.Email)
+
+        <button class="fi-btn" type="submit" name="{{ Model.Login ? "sendEmail" : "operation" }}" value="{{ Model.Login ? "true" : "send" }}" formnovalidate>Email me a code</button>
+    @endif
+    @if (Model.Login)  <button class="fi-account-link fi-mfa-link" type="submit" name="restart" value="true" formnovalidate>Back to sign in</button> @endif
+</form>
+<details class="fi-mfa-recovery">
+    <summary class="fi-account-link">Use a recovery code</summary>
+    <form method="post" class="fi-login-form" asp-antiforgery="false">
+        {{ Html.AntiForgeryToken() }}
+        <div class="fi-fo-field">
+            <label class="fi-fo-field-label" for="mfa-recovery">Authentication or recovery code</label>
+            <input class="fi-input" id="mfa-recovery" name="code" autocomplete="off" spellcheck="false" required />
+            <p class="fi-mfa-description">Enter one of the recovery codes saved when you enabled your authenticator. Each code can only be used once.</p>
+        </div>
+        <button class="fi-btn fi-btn-primary" type="submit" name="operation" value="verify">Confirm sign in</button>
+    </form>
+</details>

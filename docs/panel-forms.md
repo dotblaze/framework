@@ -137,7 +137,7 @@ Action.Make("schedule").Schema(
 
 ## Custom fields
 
-Define a reusable field when an application-specific control needs its own value conversion, validation and Razor markup. [Read the custom fields guide](panel-forms-custom-fields.md).
+Define a reusable field when an application-specific control needs its own value conversion, validation and Blade markup. [Read the custom fields guide](panel-forms-custom-fields.md).
 
 ## Styling
 

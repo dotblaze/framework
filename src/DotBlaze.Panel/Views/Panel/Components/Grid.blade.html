@@ -1,0 +1,4 @@
+@model ComponentView
+{{-- A plain grid of components with fixed or responsive columns. --}}
+@csharp var grid = (DotBlaze.Schemas.Components.Grid)Model.Component; @endcsharp
+{{ SchemaViews.GridStart(grid.GridColumns, "fi-sc-grid") }}{{ await PanelViews.Schema(Html, SchemaViews.Children(Model, grid.Children, grid.GridColumns)) }}{{ Html.Raw("</div>") }}

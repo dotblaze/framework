@@ -56,11 +56,11 @@ await Event.Dispatch(new PostCreated(post));
 
 Private and presence channels also need an [authorization callback](broadcasting.md#authorizing-channels) in `routes/channels.cs`; public channels do not.
 
-**2. Forward it to components.** Create the Echo client once in the layout, after `@Live.Scripts()`, and dispatch each event the whole application cares about:
+**2. Forward it to components.** Create the Echo client once in the layout, after `{{ Live.Scripts() }}`, and dispatch each event the whole application cares about:
 
 ```html
 <script src="~/build/signalr.js"></script>
-@Broadcast.Scripts()
+{{ Broadcast.Scripts() }}
 <script>
     if (!window.Echo) {
         window.Echo = new DotBlazeEcho();

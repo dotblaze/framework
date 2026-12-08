@@ -20,7 +20,7 @@ In a `.blade.html` view:
 
 Each component becomes a root `<svg>` with the original artwork inside it. Only the icons used on the page appear in its HTML. Tailwind utility classes require Tailwind in your application; the icon package does not ship CSS. You can also use ordinary CSS or `width` and `height` attributes.
 
-The same tags work in `.cshtml` views with the standard DotBlaze import (`@addTagHelper *, DotBlaze`). No icon-specific Tag Helper import is necessary.
+The same tags work in `.blade.html` views with the standard DotBlaze import (`@addTagHelper *, DotBlaze`). No icon-specific Tag Helper import is necessary.
 
 ## Names
 

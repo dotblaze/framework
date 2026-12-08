@@ -1,0 +1,6 @@
+@model CellView
+{{-- An inline text input, saved on change (Enter or leaving the field) with UpdateColumnState. --}}
+@csharp var column = (DotBlaze.Tables.Columns.TextInputColumn)Model.Column; var value = column.InputValue(Model.Record); var disabled = !Model.Live || column.IsDisabledFor(Model.Record); @endcsharp
+<div class="fi-ta-text-input">
+    <input class="ui-control fi-ta-input" type="{{ column.InputType }}" value="{{ value }}" step="{{ column.InputType == "number" ? column.StepValue ?? "any" : null }}" placeholder="{{ column.PlaceholderText }}" disabled="{{ disabled }}" aria-label="{{ column.LabelText }} for record {{ Model.RecordId }}" data-fi-column-state="input" data-record="{{ Model.RecordId }}" data-column="{{ column.Name }}" live:key="{{ "input-" + Model.RecordId + "-" + column.Name + "-" + value }}" />
+</div>

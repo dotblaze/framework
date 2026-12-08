@@ -72,7 +72,7 @@ Route.Get<CounterPageController>("/counter", c => c.Index).Name("counter");
 @endsection
 ```
 
-The template layout provides the title slot, content slot, and `{{ Live.Scripts() }}` in its head; `_ViewImports.cshtml` enables DotBlaze tag helpers. Visiting `/counter` performs the normal page request. The button then sends Live updates without rerunning the controller action.
+The template layout provides the title slot, content slot, and `{{ Live.Scripts() }}` in its head; `_ViewImports.blade.html` enables DotBlaze tag helpers. Visiting `/counter` performs the normal page request. The button then sends Live updates without rerunning the controller action.
 
 <a name="layouts"></a>
 

@@ -19,7 +19,7 @@ public sealed partial class PanelAccountController(PanelRuntime runtime, AuthOpt
     string LoginPath => Panel.HasLogin ? Panel.LoginPath : auth.LoginPath;
     string Local(string path) => Url.Content("~" + path);
     IActionResult To(string path) => LocalRedirect(Local(path));
-    IActionResult Form(PanelAccountView model) => View("/Views/Panel/Auth/Account.cshtml", model);
+    IActionResult Form(PanelAccountView model) => View("/Views/Panel/Auth/Account.blade.html", model);
     IActionResult GuestForm(PanelAccountView model) => Auth.Check() ? To(Panel.Root) : Form(model);
     IActionResult Invalid(PanelAccountView model, string error)
     {

@@ -1,6 +1,0 @@
-@model ComponentView
-@* The default infolist entry (and the base view of custom entries without their own view): label and formatted value. *@
-@{ var entry = (DotBlaze.Infolists.Components.Entry)Model.Component; var text = Model.Schema.Record is null ? "" : entry.Display(Model.Schema.Record); }
-@SchemaViews.EntryStart(Model)
-@if (text.Length == 0) { @SchemaViews.Placeholder(entry) } else { <div class="fi-in-text"><span class="fi-in-text-item fi-size-sm">@text</span></div> }
-@SchemaViews.EntryEnd(Model)

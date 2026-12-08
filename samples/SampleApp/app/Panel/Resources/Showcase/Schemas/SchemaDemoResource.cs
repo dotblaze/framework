@@ -178,7 +178,7 @@ public static class SchemaDemoSchemas
 public sealed class RatingStars : DotBlaze.Schemas.Component
 {
     public int Stars { get; private set; } = 4;
-    RatingStars() { this.View("/resources/views/panel/rating-stars.cshtml"); }
+    RatingStars() { this.View("panel.rating-stars"); }
     public static RatingStars Make(int stars = 4) => new() { Stars = Math.Clamp(stars, 0, 5) };
     public RatingStars Label(string label) { LabelText = label; return this; }
 }
@@ -186,7 +186,7 @@ public sealed class RatingStars : DotBlaze.Schemas.Component
 /// <summary>A custom infolist entry: an Entry subclass with its own view (a progress bar of the value against a maximum).</summary>
 public sealed class ProgressEntry : Entry<ProgressEntry>
 {
-    ProgressEntry(string name) : base(name) { this.View("/resources/views/panel/progress-entry.cshtml"); }
+    ProgressEntry(string name) : base(name) { this.View("panel.progress-entry"); }
     public decimal MaximumValue { get; private set; } = 100;
     public static ProgressEntry Make(string name) => new(name);
     public ProgressEntry Maximum(decimal maximum) { MaximumValue = maximum; return this; }

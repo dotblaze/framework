@@ -89,7 +89,7 @@ yourself (for computed columns). Tables with custom data (`Records(...)`) do not
 
 ### Custom columns
 
-Use a Razor cell view when the built-in formatting options cannot express the content. [Read the custom columns guide](panel-tables-columns-custom-columns.md).
+Use a Blade cell view when the built-in formatting options cannot express the content. [Read the custom columns guide](panel-tables-columns-custom-columns.md).
 
 ## Filters
 

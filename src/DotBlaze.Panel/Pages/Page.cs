@@ -11,7 +11,7 @@ namespace DotBlaze.Panel.Pages;
 /// public sealed class Reports : Page
 /// {
 ///     public override string? NavigationIcon => "heroicon-o-chart-bar";
-///     public override string? View => "/Views/Panel/Reports.cshtml";
+///     public override string? View => "/Views/Panel/Reports.blade.html";
 ///     public override IReadOnlyList&lt;Type&gt; GetHeaderWidgets() => [typeof(PostsChart)];
 /// }
 /// </code>

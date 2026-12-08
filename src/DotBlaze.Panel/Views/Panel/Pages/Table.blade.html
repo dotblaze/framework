@@ -1,0 +1,298 @@
+@model PanelView
+@using DotBlaze.Tables
+@csharp
+    var resource = Model.Resource!;
+    var table = resource.TableDefinition!;
+    var component = Model.LiveComponent;
+    var live = component is not null;
+    var page = Model.Page!;
+    var details = TableDetails.For(page);
+    var state = details?.State ?? new TableState();
+    var listUrl = Url.PageUrl(Model, "list");
+    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+    string ListUrl(int number, string sort, bool descending, string? perPage = null, string? group = null) => Url.ListUrl(Model, number, sort, descending)
+        + ((perPage ?? state.PerPage) is { Length: > 0 } size ? "&perPage=" + Uri.EscapeDataString(size) : "")
+        + ((group ?? state.Group) is { Length: > 0 } g ? "&group=" + Uri.EscapeDataString(g) + (state.GroupDescending ? "&groupDirection=desc" : "") : "")
+        + string.Concat(state.ColumnSearches.Where(s => s.Value.Length > 0).Select(s => "&search." + Uri.EscapeDataString(s.Key) + "=" + Uri.EscapeDataString(s.Value)));
+    var toggled = live ? component!.ToggledColumns : null;
+    var columns = PanelTableViews.VisibleColumns(table, toggled);
+    var selectable = live && resource.ToolbarActions.Any(a => a.IsBulk);
+    var filters = table.FilterDefinitions.Where(f => !f.IsHidden).ToArray();
+    var activeFilters = filters.Count(f => f.IsActive(Model.FilterValues));
+    var indicators = filters.SelectMany(f => f.Indicators(Model.FilterValues).Select(text => (Filter: f, Text: text))).ToArray();
+    var layout = table.FiltersLayoutValue;
+    var dropdownFilters = filters.Length > 0 && layout is FiltersLayout.Dropdown or FiltersLayout.Modal;
+    var toggleable = table.ColumnDefinitions.Where(c => c.IsToggleable && !c.IsHidden).ToArray();
+    var groups = table.GroupDefinitions;
+    var activeGroup = details?.Group;
+    var perPage = details?.PerPage ?? table.PageSize;
+    var first = page.Total == 0 ? 0 : perPage == 0 ? 1 : (page.Page - 1) * perPage + 1;
+    var last = page.Total == 0 ? 0 : first + page.Rows.Count - 1;
+    var pages = new SortedSet<int> { 1, page.LastPage, page.Page, page.Page - 1, page.Page + 1 }.Where(p => p >= 1 && p <= page.LastPage).ToList();
+    var summaries = details?.HasSummaries == true;
+    // Summary rows put their heading in one cell over the leading columns that have no summaries.
+    var summaryLead = (selectable ? 1 : 0) + Math.Max(columns.TakeWhile(c => c.Summarizers.Count == 0).Count(), selectable ? 0 : 1);
+    var individualSearch = live && columns.Any(c => c.IsIndividuallySearchable);
+    var emptyHeading = table.EmptyStateHeadingText ?? "No records found";
+    var sidebar = filters.Length > 0 && layout is FiltersLayout.BeforeContent or FiltersLayout.AfterContent;
+    var hasActionsColumn = table.RecordActionDefinitions.Count > 0;
+    var colspan = columns.Count + (selectable ? 1 : 0) + (hasActionsColumn ? 1 : 0);
+    ViewData["PanelTableComponent"] = component;
+    var gridStyle = string.Concat(table.ContentGridColumns.Select(c => "--fi-ta-grid-" + c.Key + ":" + c.Value + ";"));
+@endcsharp
+{{-- The resource list page: toolbar (search, filters, column manager, grouping), table or content layout, summaries and pagination. --}}
+<div class="fi-ta-ctn-wrapper{{ sidebar ? " fi-ta-has-sidebar fi-ta-sidebar-" + (layout == FiltersLayout.BeforeContent ? "before" : "after") : "" }}">
+@if (sidebar && layout == FiltersLayout.BeforeContent)  <aside class="fi-ta-filters-sidebar" aria-label="Filters">{{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}</aside> @endif
+<section class="fi-ta{{ table.IsStriped ? " fi-ta-striped" : "" }}" aria-label="{{ table.HeadingText ?? resource.Label }}">
+    @if (live)  {{ PanelTableViews.Poll(table.PollInterval) }} @endif
+    @if (table.HeadingText is not null || table.DescriptionText is not null)
+
+        <header class="fi-ta-header"><div>
+            @if (table.HeadingText is not null)  <h2 class="fi-ta-header-heading">{{ table.HeadingText }}</h2> @endif
+            @if (table.DescriptionText is not null)  <p class="fi-ta-header-description">{{ table.DescriptionText }}</p> @endif
+        </div></header>
+    @endif
+    <form method="get" action="{{ listUrl }}" class="fi-ta-header-toolbar toolbar" role="search" live:submit="{{ live ? "ApplySearch" : null }}">
+        <div class="toolbar-start">
+            {{ await Html.PartialAsync("/Views/Panel/Actions/BulkActions.blade.html", Model) }}
+            @if (groups.Count > 0 && !table.IsGroupingSettingsHidden)
+
+                <div class="fi-ta-grouping">
+                    <label for="table-group" class="sr-only">Group by</label>
+                    <select id="table-group" class="ui-control" name="group" live:model.live="{{ live ? "TableGroup" : null }}">
+                        {{-- The selected option carries the raw state value, so a live select also matches its unset default. --}}
+                        <option value="{{ activeGroup is null ? state.Group : "-" }}" selected="{{ activeGroup is null }}">Group by</option>
+                        @foreach (var group in groups)  <option value="{{ activeGroup == group ? state.Group : group.Attribute }}" selected="{{ activeGroup == group }}">{{ group.LabelText }}</option> @endforeach
+                    </select>
+                    @if (activeGroup is not null)
+
+                        <label for="table-group-direction" class="sr-only">Group direction</label>
+                        <select id="table-group-direction" class="ui-control" name="groupDirection" live:model.live="{{ live ? "GroupDirection" : null }}">
+                            <option value="asc" selected="{{ !state.GroupDescending }}">Ascending</option>
+                            <option value="desc" selected="{{ state.GroupDescending }}">Descending</option>
+                        </select>
+                    @endif
+                </div>
+            @endif
+            @if (table.HasContentLayout && table.ColumnDefinitions.Any(c => c.CanSort))
+
+                <div class="fi-ta-sorting">
+                    <label for="table-sort" class="sr-only">Sort by</label>
+                    <select id="table-sort" class="ui-control" name="sort" live:model.live="{{ live ? "Sort" : null }}">
+                        <option value="">Sort by</option>
+                        @foreach (var column in table.ColumnDefinitions.Where(c => c.CanSort))  <option value="{{ column.Name }}" selected="{{ Model.Sort == column.Name }}">{{ column.LabelText }}</option> @endforeach
+                    </select>
+                    <button type="button" class="fi-icon-btn" aria-label="{{ Model.Descending ? "Sort ascending" : "Sort descending" }}" live:click="{{ live ? "$set('Descending', " + (Model.Descending ? "false" : "true") + ")" : null }}">{{ PanelIcons.Svg(Model.Descending ? "m-bars-arrow-down" : "m-bars-arrow-up") }}</button>
+                </div>
+            @endif
+        </div>
+        <div class="toolbar-end">
+            @if (!table.HasContentLayout)  <input type="hidden" name="sort" value="{{ Model.Sort }}" /><input type="hidden" name="direction" value="{{ Model.Descending ? "desc" : "asc" }}" /> @endif
+            @if (state.PerPage.Length > 0)  <input type="hidden" name="perPage" value="{{ state.PerPage }}" /> @endif
+            @if (table.IsSearchable)
+
+                <div class="fi-ta-search fi-search">
+                    <label for="search" class="sr-only">Search {{ resource.Label }}</label>
+                    <button type="submit" class="fi-ta-search-btn" aria-label="Search">{{ PanelIcons.Svg("m-magnifying-glass") }}</button>
+                    <input class="ui-control" id="search" name="search" value="{{ Model.Search }}" placeholder="{{ table.SearchPlaceholderText ?? "Search" }}" maxlength="200" autocomplete="off" live:model="{{ live ? "Search" : null }}" />
+                    @if (Model.Search.Length > 0)  <a class="fi-ta-search-clear fi-icon-btn" href="{{ listUrl }}" aria-label="Clear search" live:click.prevent="{{ live ? "$set('Search', '')" : null }}">{{ PanelIcons.Svg("m-x-mark", "fi-icon-sm") }}</a> @endif
+                </div>
+            @endif
+            @if (dropdownFilters)
+
+                <details class="fi-dropdown fi-ta-filters-dropdown" live:ignore.self>
+                    <summary class="fi-icon-btn fi-ta-trigger" aria-label="Filter" title="Filter">{{ PanelIcons.Svg("m-funnel") }}@if (activeFilters > 0)  <span class="fi-badge-count">{{ activeFilters }}</span> @endif </summary>
+                    <div class="fi-dropdown-panel fi-ta-filters-panel" style="--fi-ta-filters-columns:{{ table.FiltersFormColumnCount }}">{{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}</div>
+                </details>
+            @endif
+            @if (live && toggleable.Length > 0 && !table.IsColumnManagerHidden)
+
+                <details class="fi-dropdown fi-ta-col-manager" live:ignore.self>
+                    <summary class="fi-icon-btn fi-ta-trigger" aria-label="Toggle columns" title="Toggle columns">{{ PanelIcons.Svg("m-view-columns") }}</summary>
+                    <div class="fi-dropdown-panel">
+                        <div class="fi-ta-filters-header"><h3 class="fi-ta-filters-heading">Columns</h3><button type="button" class="fi-link fi-link-danger" live:click="ResetToggledColumns">Reset</button></div>
+                        <div class="fi-ta-col-manager-items">
+                        @foreach (var column in toggleable)  <label class="fi-fo-checkbox"><input type="checkbox" value="{{ column.Name }}" checked="{{ toggled!.Contains(column.Name) }}" live:model.live="ToggledColumns" /> <span>{{ column.LabelText }}</span></label> @endforeach
+                        </div>
+                    </div>
+                </details>
+            @endif
+        </div>
+        @if (filters.Length > 0 && layout is FiltersLayout.AboveContent)  <div class="fi-ta-filters-above">{{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}</div> @endif
+        @if (filters.Length > 0 && layout is FiltersLayout.AboveContentCollapsible)
+
+            <details class="fi-ta-filters-above fi-ta-filters-collapsible" live:ignore.self>
+                <summary class="fi-link">{{ PanelIcons.Svg("m-funnel", "fi-icon-sm") }} Filters @if (activeFilters > 0)  <span class="fi-badge-count">{{ activeFilters }}</span> @endif </summary>
+                {{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}
+            </details>
+        @endif
+    </form>
+    @if (indicators.Length > 0)
+
+        <div class="fi-ta-filter-indicators">
+            <span class="fi-ta-filter-indicators-label">Active filters</span>
+            <div class="fi-ta-filter-indicators-items">
+            @foreach (var (filter, text) in indicators)
+
+                <span class="fi-badge fi-color-gray fi-ta-filter-indicator">{{ text }}
+                @if (live)  <button type="button" class="fi-badge-delete" aria-label="Remove filter: {{ text }}" live:click="{{ Call("RemoveTableFilter", filter.Name) }}">{{ PanelIcons.Svg("m-x-mark", "fi-icon-sm") }}</button> @else  <a class="fi-badge-delete" aria-label="Remove filter: {{ text }}" href="{{ listUrl }}">{{ PanelIcons.Svg("m-x-mark", "fi-icon-sm") }}</a> @endif
+                </span>
+            @endforeach
+            </div>
+            @if (live)  <button type="button" class="fi-icon-btn" aria-label="Remove all filters" title="Remove all filters" live:click="ResetTableFilters">{{ PanelIcons.Svg("m-x-mark") }}</button> @endif
+        </div>
+    @endif
+    @if (page.Rows.Count == 0)
+
+        <div class="fi-ta-empty-state">
+            <div class="fi-ta-empty-state-icon-bg">{{ PanelIcons.Svg(table.EmptyStateIconName, "fi-icon-lg") }}</div>
+            <h4 class="fi-ta-empty-state-heading">{{ emptyHeading }}</h4>
+            @if (table.EmptyStateDescriptionText is not null)  <p class="fi-ta-empty-state-description">{{ table.EmptyStateDescriptionText }}</p> @elseif (Model.Search.Length > 0 || activeFilters > 0)  <p class="fi-ta-empty-state-description">Try a different search or filter.</p> @endif
+            @if (live && table.EmptyStateActionDefinitions.Count > 0)
+
+                <div class="fi-ta-empty-state-actions">
+                @foreach (var action in table.EmptyStateActionDefinitions)
+
+                    <button type="button" class="fi-btn{{ action.Kind == "create" || action.ColorName == "primary" ? " fi-btn-primary" : "" }}" live:click="{{ Call("RunEmptyStateAction", action.Name) }}">{{ PanelIcons.Optional(action.IconName ?? (action.Kind == "create" ? "m-plus" : null)) }} {{ action.LabelText }}</button>
+                @endforeach
+                </div>
+            @endif
+        </div>
+    @elseif (table.HasContentLayout)
+
+        <div class="fi-ta-content fi-ta-records{{ table.ContentGridColumns.Count > 0 ? " fi-ta-content-grid" : "" }}" style="{{ gridStyle }}">
+        @foreach (var row in page.Rows)
+        @csharp
+            var url = table.RecordUrlResolver?.Invoke(row.Record!);
+@endcsharp             <div class="fi-ta-record {{ PanelTableViews.SafeClasses(table.RecordClassesResolver?.Invoke(row.Record!)) }}{{ url is not null ? " fi-clickable" : "" }}" live:key="record-{{ row.Id }}" data-fi-ta-url="{{ DotBlaze.Tables.Columns.Formatting.IsSafeUrl(url) ? url : null }}">
+                @if (selectable)  <div class="fi-ta-record-checkbox"><input type="checkbox" value="{{ row.Id }}" live:model="SelectedRecords" aria-label="Select record {{ row.Id }}" /></div> @endif
+                <div class="fi-ta-record-content">
+                @foreach (var item in table.ColumnLayout)
+
+                    @if (item is DotBlaze.Tables.Columns.Layout.LayoutComponent itemLayout)  {{ await Html.PartialAsync("/Views/Panel/Columns/_Layout.blade.html", new LayoutView(itemLayout, row, Model, toggled)) }} @elseif (PanelTableViews.IsVisible(item, toggled))  <div class="fi-ta-col fi-align-{{ item.Alignment }}">{{ await PanelViews.Cell(Html, new CellView(item, row.Record!, row.Id, live, resource.Slug)) }}</div> @endif
+                @endforeach
+                </div>
+                @if (row.Actions.Count > 0)  <div class="fi-ta-record-actions row-actions-inner">{{ await Html.PartialAsync("/Views/Panel/Actions/RecordActions.blade.html", new RecordActionsView(Model, row)) }}</div> @endif
+            </div>
+        @endforeach
+        </div>
+    @else
+        <div class="fi-ta-content ui-table-scroll">
+        <table class="fi-ta-table ui-table" aria-label="{{ resource.Label }}">
+            <thead><tr>
+                @if (selectable)  <th scope="col" class="fi-ta-selection"><input type="checkbox" aria-label="Select all records on this page" data-fi-ta-select-all /></th> @endif
+                @foreach (var column in columns)
+                @csharp
+                    var sorted = Model.Sort == column.Name;
+@endcsharp {{ PanelTableViews.CellStart(column, "th") }}
+                    @if (column.IsLabelHidden)  <span class="sr-only">{{ column.LabelText }}</span> @elseif (column.CanSort)  <a class="fi-ta-sort{{ sorted ? " fi-active" : "" }}" href="{{ ListUrl(1, column.Name, sorted && !Model.Descending) }}" live:click.prevent="{{ live ? Call("SortBy", column.Name) : null }}" aria-sort="{{ sorted ? (Model.Descending ? "descending" : "ascending") : null }}">{{ column.LabelText }} {{ PanelIcons.Svg(!sorted ? "m-chevron-up-down" : Model.Descending ? "m-chevron-down" : "m-chevron-up") }}</a> @else  {{ column.LabelText }} @endif
+                    {{ Html.Raw("</th>") }}
+                @endforeach
+                @if (hasActionsColumn)  <th scope="col" class="row-actions"><span class="sr-only">Actions</span></th> @endif
+            </tr>
+            @if (individualSearch)
+
+                <tr class="fi-ta-individual-search">
+                    @if (selectable)  <th></th> @endif
+                    @foreach (var column in columns)
+
+                        <th>@if (column.IsIndividuallySearchable)  <input class="ui-control" type="text" placeholder="Search {{ column.LabelText }}" aria-label="Search {{ column.LabelText }}" maxlength="200" live:model.live.debounce.500ms="{{ "ColumnSearches." + column.Name }}" /> @endif </th>
+                    @endforeach
+                    @if (hasActionsColumn)  <th></th> @endif
+                </tr>
+            @endif
+            </thead>
+            <tbody>
+            @for (var r = 0; r < page.Rows.Count; r++)
+            @csharp
+                var row = page.Rows[r];
+                var group = details?.Groups.FirstOrDefault(g => g.Start == r);
+@endcsharp @if (group is not null)
+
+                    <tr class="fi-ta-group-header" live:key="group-{{ group.Key }}">
+                        <td colspan="{{ colspan }}">
+                            @if (activeGroup?.IsCollapsible == true)  <button type="button" class="fi-ta-group-toggle" aria-expanded="true" data-fi-ta-group-toggle="{{ group.Key }}">{{ PanelIcons.Svg("m-chevron-up", "fi-icon-sm") }}<span class="fi-ta-group-heading">{{ group.Title }}</span></button> @else  <span class="fi-ta-group-heading">{{ group.Title }}</span> @endif
+                            @if (group.Description is not null)  <p class="fi-ta-group-description">{{ group.Description }}</p> @endif
+                        </td>
+                    </tr>
+                @endif @csharp
+                var groupKey = details?.Groups.LastOrDefault(g => g.Start <= r)?.Key;
+                var url = table.RecordUrlResolver?.Invoke(row.Record!);
+@endcsharp                 <tr class="fi-ta-row {{ PanelTableViews.SafeClasses(table.RecordClassesResolver?.Invoke(row.Record!)) }}{{ url is not null ? " fi-clickable" : "" }}" live:key="record-{{ row.Id }}" data-fi-ta-group="{{ groupKey }}" data-fi-ta-url="{{ DotBlaze.Tables.Columns.Formatting.IsSafeUrl(url) ? url : null }}">
+                    @if (selectable)  <td class="fi-ta-selection"><input type="checkbox" value="{{ row.Id }}" live:model="SelectedRecords" aria-label="Select record {{ row.Id }}" /></td> @endif
+                    @foreach (var column in columns)
+
+                        {{ PanelTableViews.CellStart(column) }}
+                        @if (row.Record is not null)  {{ await PanelViews.Cell(Html, new CellView(column, row.Record, row.Id, live, resource.Slug)) }} @endif
+                        {{ Html.Raw("</td>") }}
+                    @endforeach
+                    @if (hasActionsColumn)  <td class="row-actions"><div class="row-actions-inner">{{ await Html.PartialAsync("/Views/Panel/Actions/RecordActions.blade.html", new RecordActionsView(Model, row)) }}</div></td> @endif
+                </tr>
+@csharp
+                var ending = summaries ? details!.Groups.FirstOrDefault(g => g.Start + g.Count - 1 == r) : null;
+@endcsharp @if (ending is not null)
+
+                    <tr class="fi-ta-summary-row fi-ta-group-summary" data-fi-ta-group="{{ groupKey }}">
+                        <td class="fi-ta-summary-heading-cell" colspan="{{ summaryLead }}"><span class="fi-ta-summary-heading">Subtotal</span></td>
+                        @for (var c = summaryLead - (selectable ? 1 : 0); c < columns.Count; c++)
+
+                            <td class="fi-ta-summary-cell fi-align-{{ columns[c].Alignment }}">@if (ending.Summaries.TryGetValue(columns[c].Name, out var values))  @foreach (var value in values)  <div class="fi-ta-summary"><span class="fi-ta-summary-label">{{ value.Label }}</span> <span class="fi-ta-summary-value">{{ value.Value }}</span></div> @endforeach  @endif </td>
+                        @endfor
+                        @if (hasActionsColumn)  <td></td> @endif
+                    </tr>
+                @endif
+            @endfor
+            </tbody>
+            @if (summaries)
+
+                <tfoot>
+                @foreach (var (heading, values) in new[] { ("This page", details!.PageSummaries), ("All records", details.AllSummaries) })
+
+                    @if (heading == "This page" && page.LastPage <= 1) @continue @endif
+                    <tr class="fi-ta-summary-row">
+                        <td class="fi-ta-summary-heading-cell" colspan="{{ summaryLead }}"><span class="fi-ta-summary-heading">{{ page.LastPage <= 1 ? "Summary" : heading }}</span></td>
+                        @for (var c = summaryLead - (selectable ? 1 : 0); c < columns.Count; c++)
+
+                            <td class="fi-ta-summary-cell fi-align-{{ columns[c].Alignment }}">@if (values.TryGetValue(columns[c].Name, out var list))  @foreach (var value in list)  <div class="fi-ta-summary"><span class="fi-ta-summary-label">{{ value.Label }}</span> <span class="fi-ta-summary-value">{{ value.Value }}</span></div> @endforeach  @endif </td>
+                        @endfor
+                        @if (hasActionsColumn)  <td></td> @endif
+                    </tr>
+                @endforeach
+                </tfoot>
+            @endif
+        </table>
+        </div>
+    @endif
+    <footer class="fi-ta-footer pagination">
+        <span class="fi-ta-pagination-overview">{{ page.Total == 0 ? "No results" : $"Showing {first} to {last} of {page.Total} results" }}<span class="sr-only"> ({{ page.Total }} records)</span></span>
+        <div class="fi-ta-pagination-end">
+            @if (table.IsPaginated || table.PageOptionsOrDefault().Count > 0)
+
+                <label class="fi-ta-per-page"><span>Per page</span>
+                    <select class="ui-control" name="perPage" live:model.live="{{ live ? "PerPage" : null }}">
+                        @foreach (var option in table.PageOptionsOrDefault())
+                        @csharp
+                            var value = option == perPage ? state.PerPage : option == 0 ? "all" : option.ToString();
+@endcsharp                             <option value="{{ value }}" selected="{{ option == perPage }}">{{ option == 0 ? "All" : option.ToString() }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
+            @if (page.LastPage > 1)
+
+                <nav aria-label="Pagination"><div class="fi-pages">
+                    @if (page.Page > 1)  <a href="{{ ListUrl(page.Page - 1, Model.Sort, Model.Descending) }}" live:click.prevent="{{ live ? Call("GoToPage", page.Page - 1) : null }}" aria-label="Previous page" rel="prev">{{ PanelIcons.Svg("m-chevron-left") }}</a> @endif
+                    @for (var i = 0; i < pages.Count; i++)
+                    @csharp
+                        var number = pages[i];
+@endcsharp @if (i > 0 && number - pages[i - 1] > 1)  <span aria-hidden="true">…</span> @endif
+                        @if (number == page.Page)  <span aria-current="page">{{ number }}</span> @else  <a href="{{ ListUrl(number, Model.Sort, Model.Descending) }}" live:click.prevent="{{ live ? Call("GoToPage", number) : null }}" aria-label="Page {{ number }}">{{ number }}</a> @endif
+                    @endfor
+                    @if (page.Page < page.LastPage)  <a href="{{ ListUrl(page.Page + 1, Model.Sort, Model.Descending) }}" live:click.prevent="{{ live ? Call("GoToPage", page.Page + 1) : null }}" aria-label="Next page" rel="next">{{ PanelIcons.Svg("m-chevron-right") }}</a> @endif
+                </div></nav>
+            @endif
+        </div>
+    </footer>
+</section>
+@if (sidebar && layout == FiltersLayout.AfterContent)  <aside class="fi-ta-filters-sidebar" aria-label="Filters">{{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}</aside> @endif
+</div>

@@ -21,8 +21,8 @@ Modal options:
 .ModalSubmitActionLabel("Save").ModalCancelActionLabel("Close")
 .ModalFooterActionsAlignment("end")  // start (forms), center (confirmations), end
 .CloseModalByClickingAway(false)
-.ModalContent("/Views/Posts/Preview.cshtml")       // model: ActionModalView (Action, Record, Component, Page)
-.ModalContentFooter("/Views/Posts/Hint.cshtml")
+.ModalContent("/Views/Posts/Preview.blade.html")       // model: ActionModalView (Action, Record, Component, Page)
+.ModalContentFooter("/Views/Posts/Hint.blade.html")
 .ModalSubmitAction(false)                          // only a cancel button
 .ModalHidden()                                     // run right away
 ```

@@ -1,16 +1,11 @@
 <Project>
-  <!--
-    Blade views: resources/views/**/*.blade.html is translated to Razor (.cshtml) under obj/ before Razor compiles the
-    views. A generated view keeps the path of its source (resources/views/post/Show.blade.html is compiled as
-    resources/views/post/Show.cshtml), so View("Show") finds it like any other view. Set DotBlazeBlade to false to
-    turn this off.
-  -->
+  <!-- Compile Blade sources with ASP.NET Core; runtime identifiers retain their source paths. -->
   <PropertyGroup>
     <DotBlazeBlade Condition="'$(DotBlazeBlade)' == ''">true</DotBlazeBlade>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(DotBlazeBlade)' == 'true'">
-    <BladeView Include="resources/views/**/*.blade.html" />
+    <BladeView Include="**/*.blade.html" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
     <Content Remove="@(BladeView)" />
     <None Remove="@(BladeView)" />
     <None Include="@(BladeView)" />

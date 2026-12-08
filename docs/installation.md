@@ -18,7 +18,7 @@
 
 ## Meet DotBlaze
 
-DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are [Blade templates](blade.md) (`.blade.html`, compiled to Razor) or plain Razor (`.cshtml`), styled with Tailwind CSS, with Alpine.js for small interactions.
+DotBlaze (a blaze: a fast, powerful flame) is a web framework that gives ASP.NET Core the developer experience of Laravel: a clear folder convention, facades, Eloquent-style models, hand-written migrations, queues, and a command line that runs through the application itself, like Artisan. Views are [Blade templates](blade.md) (`.blade.html`), styled with Tailwind CSS, with Alpine.js for small interactions.
 
 <a name="why-dotblaze"></a>
 
@@ -107,7 +107,7 @@ dotnet watch --no-hot-reload run
 dotblaze serve --watch -- --urls http://localhost:5050
 ```
 
-Saving a watched C# or Blade file (`resources/views/**/*.blade.html`) rebuilds and restarts the application. Refresh the page after the server starts again. In-memory state and open connections are reset. This is intentionally not in-place managed hot reload: Blade translation runs in MSBuild, which managed hot reload does not reliably rerun. Stop watching with `Ctrl+C`. For a C#/Razor-only project, plain `dotnet watch run` remains available directly.
+Saving a watched C# or Blade file (`resources/views/**/*.blade.html`) rebuilds and restarts the application. Refresh the page after the server starts again. In-memory state and open connections are reset. This is intentionally not in-place managed hot reload: Blade translation runs in MSBuild, which managed hot reload does not reliably rerun. Stop watching with `Ctrl+C`.
 
 The .NET SDK is required. Watch mode is for development, not production. It does not run your frontend build: rebuild CSS/JavaScript separately with `npm run build` (or the frontend watcher configured in your project). Changes to startup configuration or `.env` may require a manual restart.
 

@@ -13,7 +13,7 @@ public sealed class Reports : Page
     public override string? NavigationIcon => "heroicon-o-chart-bar";
     public override string? NavigationGroup => "Insights";
     public override int NavigationSort => 1;
-    public override string? View => "/resources/views/panel/reports.cshtml";
+    public override string? View => "panel.reports";
     public override IReadOnlyList<Type> GetHeaderWidgets() => [typeof(PostsChart), typeof(PostCoversChart)];
     public override IReadOnlyDictionary<string, string> GetBreadcrumbs() => new Dictionary<string, string> { ["/admin"] = "Dashboard", ["/admin/reports"] = "Reports" };
     public override IReadOnlyList<DotBlaze.Actions.Action> GetHeaderActions() =>

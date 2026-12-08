@@ -14,10 +14,10 @@
 <live:post-stats lazy />
 ```
 
-Equivalent Razor:
+Equivalent Blade helper:
 
 ```html
-@(await Live.Render<PostStats>(lazy: true))
+{{ await Live.Render<PostStats>(lazy: true) }}
 ```
 
 In Blade, the helper can be written as `{{ await Live.Render<PostStats>(lazy: true) }}`. Parameters and stable child keys can be supplied normally.

@@ -1,4 +1,0 @@
-@model PanelView
-@* A resource page: header, then the page body for the mode. Each part is its own view so it can be replaced. *@
-@await Html.PartialAsync("/Views/Panel/Pages/_PageHeader.cshtml", Model)
-@await Html.PartialAsync(Model.Mode switch { "list" => "/Views/Panel/Pages/Table.cshtml", "view" => "/Views/Panel/Pages/Infolist.cshtml", "delete" => "/Views/Panel/Pages/Delete.cshtml", _ => "/Views/Panel/Pages/Form.cshtml" }, Model)

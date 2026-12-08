@@ -9,13 +9,12 @@
 
 ## Production Assets
 
-`Vite` can render asset tags in both Blade and Razor:
+`Vite` can render asset tags in Blade layouts:
 
-```cshtml
-@Vite.Assets("resources/js/app.js", "resources/css/app.css")
+```html
+{{ Vite.Assets("resources/js/app.js", "resources/css/app.css") }}
 ```
 
-The block above is Razor (`.cshtml`). In a Blade (`.blade.html`) layout, write `{{ Vite.Assets("resources/js/app.js", "resources/css/app.css") }}`.
 
 Configure Vite to emit a manifest and assets under `wwwroot/build`:
 

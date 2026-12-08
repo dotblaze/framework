@@ -9,7 +9,7 @@ Implement the smallest complete feature using the application's existing DotBlaz
 
 ## Start here
 
-1. Read the project's instructions, `.csproj`, `Program.cs`, relevant providers, and the nearest working feature. Determine the application namespace, installed DotBlaze version, database driver, and whether views use Blade or Razor. Do not assume the consumer has this framework repository checked out.
+1. Read the project's instructions, `.csproj`, `Program.cs`, relevant providers, and the nearest working feature. Determine the application namespace, installed DotBlaze version, database driver, and whether views use Blade. Do not assume the consumer has this framework repository checked out.
 2. Identify the files the change needs: routes, controller or Live component, request validation, policy, model, migration, views, and tests. Add only the parts the feature needs.
 3. Read the relevant documentation from the topic map below, then verify uncertain APIs against the matching version's source or existing tests. Laravel/Livewire/Filament concepts are useful analogies, not API specifications.
 4. Preserve the project's existing stack. Do not replace DotBlaze conventions with a new repository layer, SPA, raw EF migration workflow, or unrelated framework.
@@ -94,12 +94,12 @@ For resource controllers, use `Route.Resource<PostController>("/posts", paramete
 
 ## Blade and Live UI
 
-Blade files end in `.blade.html` but contain **C# expressions**, not PHP. Razor `.cshtml` views also work. Follow the existing layout and helper syntax; escape untrusted output and do not render it as raw HTML.
+Blade files end in `.blade.html` but contain **C# expressions**, not PHP. All views, including package views and shared imports, use Blade. Follow the existing layout and helper syntax; escape untrusted output and do not render it as raw HTML.
 
 For interactive UI:
 
 - Extend `LiveComponent` under `app/Live/`, using the namespace `<App>.LiveComponents`, not `<App>.Live` (which hides the `Live` facade).
-- Put the view at `resources/views/live/<kebab-case-name>.blade.html` or `.cshtml`, with one root element. Use `live:*` directives, not Livewire's `wire:*` syntax.
+- Put the view at `resources/views/live/<kebab-case-name>.blade.html` or `.blade.html`, with one root element. Use `live:*` directives, not Livewire's `wire:*` syntax.
 - The layout needs `Live.Scripts()` once; it already includes Alpine. Do not add a second Alpine runtime.
 - Public get/set properties travel to the browser as state. Do not store secrets in them. Treat client state and action arguments as untrusted, validate them, and authorize each sensitive action. Use `[Locked]` for server-owned state where appropriate, but not as a substitute for authorization.
 - Preserve stable component/list keys, loading/error feedback, labels, keyboard behavior, and the project's UI components.

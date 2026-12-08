@@ -215,7 +215,7 @@ Route.Middleware("auth").Group(() =>
 
 ## Blade Views
 
-Keep the generated layout and `_ViewImports.cshtml`. Create these three views. This uses the controller-name convention: `PostController` resolves views under `resources/views/post`.
+Keep the generated layout and `_ViewImports.blade.html`. Create these three views. This uses the controller-name convention: `PostController` resolves views under `resources/views/post`.
 
 ```html
 <!-- resources/views/post/Index.blade.html -->
@@ -290,7 +290,7 @@ Keep the generated layout and `_ViewImports.cshtml`. Create these three views. T
 @endsection
 ```
 
-`{{ ... }}` escapes user content. `@csrf` protects every state-changing form. In Blade use `{{ Old('Title') }}` and `@method('PUT')`; the equivalent Razor syntax is `@Old("Title")` and `@Method("PUT")`. Hiding buttons is only a UI convenience: the controller enforces the policy even when someone sends a request directly.
+`{{ ... }}` escapes user content. `@csrf` protects every state-changing form. In Blade use `{{ Old('Title') }}` and `@method('PUT')`. Hiding buttons is only a UI convenience: the controller enforces the policy even when someone sends a request directly.
 
 <a name="run-the-application"></a>
 

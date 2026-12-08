@@ -149,11 +149,10 @@ When validation fails, the action is not called. Instead:
 Views read the flashed errors with helpers from `DotBlazePage`:
 
 ```html
-<input type="text" name="Title" value="@Old("Title", Model.Title)" />
+<input type="text" name="Title" value="{{ Old("Title", Model.Title) }}" />
 @if (Error("Title") is string error)
-{
-    <span class="text-sm text-red-600">@error</span>
-}
+    <span class="text-sm text-red-600">{{ error }}</span>
+@endif
 ```
 
 | Helper | Returns |
@@ -164,14 +163,12 @@ Views read the flashed errors with helpers from `DotBlazePage`:
 
 ```html
 @if (HasErrors())
-{
     <div class="text-red-600">Please fix the errors below.</div>
-}
+@endif
 
 @foreach (var message in Errors("Password"))
-{
-    <p>@message</p>
-}
+    <p>{{ message }}</p>
+@endforeach
 ```
 
 Errors are keyed by property name. Lookups ignore case and underscores, so `Error("title")` and `Error("Title")` are the same.
@@ -183,7 +180,7 @@ Errors are keyed by property name. Lookups ignore case and underscores, so `Erro
 `Old(field, fallback)` returns the value the user submitted, or the fallback when there is none:
 
 ```html
-<textarea name="Body">@(Old("Body") ?? Model.Body)</textarea>
+<textarea name="Body">{{ Old("Body") ?? Model.Body }}</textarea>
 ```
 
 Like Laravel, DotBlaze never flashes passwords: any field whose name contains `password` (for example `Password` and `PasswordConfirmation`), the CSRF token, and `_method` are left out of the old input.

@@ -9,7 +9,7 @@ Toggle display without removing the element from the DOM. Use this directive ins
 
 ## Usage and behavior
 
-These directives evaluate JavaScript expressions against the component's **client state**, including pending local edits, without a server round trip. Use property names directly, or `$live.Name`. Client expressions cannot read a server-only computed getter; render computed values in Razor or expose an appropriate ordinary state value.
+These directives evaluate JavaScript expressions against the component's **client state**, including pending local edits, without a server round trip. Use property names directly, or `$live.Name`. Client expressions cannot read a server-only computed getter; render computed values in Blade or expose an appropriate ordinary state value.
 
 ```html
 <div>

@@ -1,0 +1,32 @@
+@model ComponentView
+{{-- ARIA tabs that switch on the client (panel.js keeps the open tab across live updates). Tabs with errors are marked. --}}
+@csharp
+    var tabs = (DotBlaze.Schemas.Components.Tabs)Model.Component;
+    var id = (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + tabs.Identifier("tabs");
+    var visible = tabs.TabList.Where(t => t.IsVisible(Model.Schema.Values)).ToList();
+    var active = Math.Min(tabs.ActiveTabIndex, Math.Max(0, visible.Count - 1));
+    if (tabs.QueryStringKey is { } key && Context.Request.Query[key].ToString() is { Length: > 0 } requested && visible.FindIndex(t => t.Slug == requested) is var index and >= 0) active = index;
+    var errorTab = visible.FindIndex(t => SchemaViews.HasErrors(t.Children, Model.Schema.Errors));
+    var classes = "fi-sc-tabs" + (tabs.IsContained ? " fi-contained" : "") + (tabs.IsVertical ? " fi-vertical" : "");
+@endcsharp
+<div class="{{ classes }}" id="{{ id }}" data-fi-tabs="{{ id }}" data-fi-tabs-query="{{ tabs.QueryStringKey }}" data-fi-tabs-error="{{ errorTab >= 0 ? errorTab.ToString() : null }}">
+    <div class="fi-tabs" role="tablist" aria-label="{{ tabs.HeadingText ?? "Tabs" }}" aria-orientation="{{ tabs.IsVertical ? "vertical" : "horizontal" }}">
+        @for (var i = 0; i < visible.Count; i++)
+        @csharp
+            var tab = visible[i];
+            var invalid = SchemaViews.HasErrors(tab.Children, Model.Schema.Errors);
+@endcsharp             <button type="button" role="tab" class="fi-tabs-item{{ i == active ? " fi-active" : "" }}{{ invalid ? " fi-invalid" : "" }}" id="{{ id + "-tab-" + i }}" aria-controls="{{ id + "-panel-" + i }}" aria-selected="{{ i == active ? "true" : "false" }}" tabindex="{{ i == active ? "0" : "-1" }}" data-fi-tab="{{ tab.Slug }}">
+                {{ PanelIcons.Optional(tab.IconName, "fi-icon fi-tabs-item-icon") }}<span class="fi-tabs-item-label">{{ tab.LabelText }}</span>
+                @if (tab.BadgeText is not null)  <span class="fi-badge fi-size-sm{{ SchemaViews.Color(tab.BadgeColorName) }}">{{ tab.BadgeText }}</span> @endif
+                @if (invalid)  <span class="fi-tabs-item-error" aria-label="Has errors">{{ PanelIcons.Svg("m-exclamation-circle", "fi-icon-sm") }}</span> @endif
+            </button>
+        @endfor
+    </div>
+    @for (var i = 0; i < visible.Count; i++)
+    @csharp
+        var tab = visible[i];
+@endcsharp         <div class="fi-sc-tabs-tab" role="tabpanel" id="{{ id + "-panel-" + i }}" aria-labelledby="{{ id + "-tab-" + i }}" tabindex="0" hidden="{{ i != active }}">
+            {{ SchemaViews.GridStart(tab.GridColumns) }}{{ await PanelViews.Schema(Html, SchemaViews.Children(Model, tab.Children, tab.GridColumns)) }}{{ Html.Raw("</div>") }}
+        </div>
+    @endfor
+</div>

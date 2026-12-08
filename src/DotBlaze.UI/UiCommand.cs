@@ -44,7 +44,7 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
                 if (result != 0) return result;
                 if (content != existing) await Save(css, content);
                 Info("UI CSS installed. Run npm run build with your existing CSS build setup.");
-                Line("Views need @using DotBlaze and @addTagHelper *, DotBlaze. Add @using DotBlaze.UI to _ViewImports.cshtml and {{ UI.Scripts() }} once in your Blade layout to load installed UI assets automatically.");
+                Line("Views need @using DotBlaze and @addTagHelper *, DotBlaze. Add @using DotBlaze.UI to _ViewImports.blade.html and {{ UI.Scripts() }} once in your Blade layout to load installed UI assets automatically.");
                 Line("All components are ready to use without component add. Use component add only to customize a local Blade override. Existing files and theme overrides are preserved.");
                 return 0;
             }

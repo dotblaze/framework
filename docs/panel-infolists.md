@@ -63,4 +63,4 @@ Render one set of child entries per item in a list. The state path of each child
 
 ## Custom entries
 
-Supply a Razor view to control how a value appears on the record page. [Read the custom entries guide](panel-infolists-custom-entries.md).
+Supply a Blade view to control how a value appears on the record page. [Read the custom entries guide](panel-infolists-custom-entries.md).

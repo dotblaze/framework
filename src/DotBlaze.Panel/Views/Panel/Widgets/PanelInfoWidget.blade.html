@@ -1,0 +1,12 @@
+@model DotBlaze.Widgets.PanelInfoWidget
+@csharp var options = PanelContext.Current.Panel!; var version = typeof(PanelRuntime).Assembly.GetName().Version?.ToString(3) ?? ""; @endcsharp
+<section class="card fi-account-widget fi-wi-info">
+    <div class="fi-account-widget-main">
+        <h2 class="fi-wi-info-brand">{{ options.Title }}</h2>
+        <p class="fi-wi-info-version">DotBlaze.Panel {{ version }}</p>
+    </div>
+    @if (Model.DocumentationUrl is { } docs && DotBlaze.Notifications.NotificationAction.IsSafeUrl(docs))
+
+        <a class="fi-link fi-wi-info-link" href="{{ docs }}" target="_blank" rel="noopener">{{ PanelIcons.Svg(PanelIconAlias.WidgetsInfoDocumentation) }}Documentation</a>
+    @endif
+</section>

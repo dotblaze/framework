@@ -33,7 +33,7 @@ public partial class PanelOptions
     public bool RequiresMultiFactorAuthentication { get; internal set; }
     public bool HasProfile { get; internal set; }
     internal bool HasAccountPages => HasLogin || HasRegistration || HasPasswordReset || RequiresEmailVerification || HasProfile;
-    public string LoginView { get; internal set; } = "/Views/Panel/Auth/Login.cshtml";
+    public string LoginView { get; internal set; } = "/Views/Panel/Auth/Login.blade.html";
     public string LoginSlug { get; internal set; } = "login";
     public string LoginPath => Root + "/" + LoginSlug;
     public string ResourceUrl(Resource resource, string operation = "list", string? id = null)

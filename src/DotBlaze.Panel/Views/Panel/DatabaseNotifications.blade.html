@@ -1,0 +1,59 @@
+@model DotBlaze.Panel.Live.DatabaseNotificationsComponent
+{{-- The bell and the slide-over. The slide-over keeps its open state in the browser (live:ignore.self), its content updates. --}}
+@csharp string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+    var poll = PanelShell.PollAttribute(Model.Options.DatabaseNotificationsPollingInterval); @endcsharp
+{{ Html.Raw("<div class=\"fi-topbar-database-notifications\"" + (poll is null ? "" : " " + poll) + ">") }}
+    <button type="button" class="fi-icon-btn fi-topbar-database-notifications-btn" data-fi-open="fi-database-notifications" aria-controls="fi-database-notifications" aria-label="{{ Model.UnreadCount > 0 ? $"Notifications ({Model.UnreadCount} unread)" : "Notifications" }}">
+        {{ PanelIcons.Svg(PanelIconAlias.TopbarOpenDatabaseNotificationsButton, "fi-icon-lg") }}
+        @if (Model.UnreadCount > 0)  {{ PanelShell.Badge(Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString(), "danger", null, "fi-icon-btn-badge") }} @endif
+    </button>
+    <div class="fi-modal fi-modal-slide-over fi-no-database" id="fi-database-notifications" hidden live:ignore.self data-fi-slide-over>
+        <div class="fi-modal-close-overlay" data-fi-close></div>
+        <div class="fi-modal-window" role="dialog" aria-modal="true" aria-labelledby="fi-database-notifications-heading">
+            <div class="fi-modal-header">
+                <h2 class="fi-modal-heading" id="fi-database-notifications-heading">Notifications {{ PanelShell.Badge(Model.UnreadCount > 0 ? Model.UnreadCount.ToString() : null) }}</h2>
+                <button type="button" class="fi-icon-btn fi-modal-close-btn" data-fi-close aria-label="Close notifications">{{ PanelIcons.Svg("heroicon-o-x-mark", "fi-icon-lg") }}</button>
+            </div>
+            @if (Model.Items.Count > 0)
+
+                <div class="fi-no-database-actions">
+                    @if (Model.UnreadCount > 0)  <button type="button" class="fi-link fi-link-primary" live:click="MarkAllAsRead">Mark all as read</button> @endif
+                    <button type="button" class="fi-link fi-link-danger" live:click="ClearAll">Clear</button>
+                </div>
+                <ul class="fi-no-database-list">
+                @foreach (var item in Model.Items)
+                @csharp
+                    var n = item.Notification; var unread = item.Record.Unread(); var icon = n.ResolvedIcon;
+@endcsharp                     <li class="fi-no-database-item{{ unread ? " fi-unread" : "" }}" live:key="{{ item.Record.Id }}">
+                        @if (icon is not null)  <span class="fi-no-notification-icon fi-color-{{ n.ResolvedIconColor ?? "gray" }}">{{ PanelIcons.Svg(icon, "fi-icon-lg") }}</span> @endif
+                        <div class="fi-no-notification-main">
+                            <span class="fi-no-notification-title">{{ n.TitleText }}</span>
+                            <time class="fi-no-notification-date" datetime="{{ item.Record.CreatedAt?.ToString("O") }}">{{ PanelShell.Ago(item.Record.CreatedAt) }}</time>
+                            @if (n.BodyText is not null)  <p class="fi-no-notification-body">{{ n.BodyText }}</p> @endif
+                            <div class="fi-no-notification-actions">
+                                @foreach (var action in n.ActionList.Where(a => a.UrlValue is not null))
+
+                                    @if (action.MarksAsRead)
+
+                                        <button type="button" class="{{ action.Display == "button" ? "fi-btn fi-btn-sm" : "fi-link fi-link-primary" }}" live:click="{{ Call("Open", item.Record.Id, action.Name) }}">{{ action.LabelText }}</button>
+                                    @else
+                                        <a class="{{ action.Display == "button" ? "fi-btn fi-btn-sm" : "fi-link fi-link-primary" }}" href="{{ action.UrlValue }}" target="{{ action.OpensUrlInNewTab ? "_blank" : null }}">{{ action.LabelText }}</a>
+                                    @endif
+                                @endforeach
+                                @if (unread)  <button type="button" class="fi-link" live:click="{{ Call("MarkAsRead", item.Record.Id) }}">Mark as read</button> @else  <button type="button" class="fi-link" live:click="{{ Call("MarkAsUnread", item.Record.Id) }}">Mark as unread</button> @endif
+                            </div>
+                        </div>
+                        <button type="button" class="fi-icon-btn fi-no-notification-close-btn" live:click="{{ Call("Remove", item.Record.Id) }}" aria-label="Remove notification">{{ PanelIcons.Svg(PanelIconAlias.NotificationsCloseButton) }}</button>
+                    </li>
+                @endforeach
+                </ul>
+            @else
+                <div class="fi-no-database-empty">
+                    <span class="fi-no-database-empty-icon">{{ PanelIcons.Svg(PanelIconAlias.DatabaseNotificationsEmptyState, "fi-icon-lg") }}</span>
+                    <h3 class="fi-no-database-empty-heading">No notifications</h3>
+                    <p class="fi-no-database-empty-description">Please check again later.</p>
+                </div>
+            @endif
+        </div>
+    </div>
+{{ Html.Raw("</div>") }}

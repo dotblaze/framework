@@ -11,10 +11,10 @@ Use the CSP runtime when your policy prohibits JavaScript `unsafe-eval`. Selecti
 
 ## Load the CSP variant
 
-Razor layout:
+Blade layout:
 
 ```html
-@Live.Scripts(csp: true)
+{{ Live.Scripts(csp: true) }}
 ```
 
 Blade layout:

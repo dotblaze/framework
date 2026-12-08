@@ -1,9 +1,0 @@
-@model DotBlaze.Panel.ComponentView
-@* A custom entry's view: SchemaViews.EntryStart/EntryEnd render the label, hint and helper text like built-in entries. *@
-@{ var entry = (SampleApp.Panel.Resources.Showcase.Schemas.ProgressEntry)Model.Component; var percent = Model.Schema.Record is null ? 0 : entry.Percent(Model.Schema.Record); }
-@DotBlaze.Panel.SchemaViews.EntryStart(Model, "progress")
-<div class="sample-progress" style="height:0.5rem;border-radius:9999px;background:var(--gray-200);overflow:hidden" role="progressbar" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100" aria-label="@entry.LabelText">
-    <div class="sample-progress-bar" style="height:100%;border-radius:9999px;background:var(--primary-500);width:@(percent)%"></div>
-</div>
-<span class="fi-in-entry-helper-text">@percent%</span>
-@DotBlaze.Panel.SchemaViews.EntryEnd(Model)

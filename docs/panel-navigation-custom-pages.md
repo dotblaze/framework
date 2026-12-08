@@ -2,13 +2,15 @@
 
 Register a page for work that spans several resources, such as a report. Give it a view, permission check and navigation position.
 
+Use a logical Blade view name: `panel.reports` or `panel/reports` resolves to `resources/views/panel/reports.blade.html`. Do not include the view root or file extension.
+
 ```csharp
 public sealed class Reports : DotBlaze.Panel.Pages.Page
 {
     public override string? Subheading => "How your writing is going";
     public override string? NavigationIcon => "heroicon-o-chart-bar";
     public override string? NavigationGroup => "Insights";
-    public override string? View => "/resources/views/panel/reports.cshtml";
+    public override string? View => "panel.reports";
     public override IReadOnlyList<Type> GetHeaderWidgets() => [typeof(PostsChart)];
     public override IReadOnlyList<DotBlaze.Actions.Action> GetHeaderActions() =>
         [DotBlaze.Actions.Action.Make("posts").Label("Open posts").Url("/admin/posts")];

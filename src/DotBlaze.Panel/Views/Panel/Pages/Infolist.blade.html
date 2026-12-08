@@ -1,0 +1,27 @@
+@model PanelView
+{{-- The resource view page: the infolist. Entries that are not inside a layout card are placed in one; layout cards
+   (sections, tabs) sit directly on the page. Columns default to 2 like Filament's view page. --}}
+@csharp
+    var resource = Model.Resource!;
+    var infolist = resource.InfolistSchema;
+    var columns = infolist.HasColumns ? infolist.ColumnCount : 2;
+    var values = SchemaViews.RecordValues(Model.Record);
+    var visible = infolist.Items.Where(c => c.IsVisible(values)).ToList();
+    var bare = visible.Count > 0 && visible.All(c => c is DotBlaze.Schemas.Components.Section or DotBlaze.Schemas.Components.Tabs or DotBlaze.Schemas.Components.Wizard or DotBlaze.Schemas.Components.Callout or DotBlaze.Schemas.Components.Grid or DotBlaze.Schemas.Components.Flex);
+@endcsharp
+@if (infolist.Items.Count > 0 && Model.Record is not null)
+@csharp
+    var schema = new SchemaView(infolist.Items, values, new Dictionary<string, string>()) { Record = Model.Record, Operation = "view", Columns = columns };
+@endcsharp @if (bare)
+
+        <div class="panel-infolist fi-in panel-grid" style="--panel-columns:{{ columns }}">{{ await PanelViews.Schema(Html, schema) }}</div>
+    @else
+        <section class="fi-section fi-in-card"><div class="fi-section-content">
+            <div class="panel-infolist fi-in panel-grid" style="--panel-columns:{{ columns }}">{{ await PanelViews.Schema(Html, schema) }}</div>
+        </div></section>
+    @endif
+@else
+    <section class="fi-section"><div class="fi-section-content">
+        <dl class="panel-infolist">@foreach (var entry in Model.Entries)  <div><dt>{{ entry.Label }}</dt><dd class="{{ entry.Badge ? "panel-badge" : null }}">{{ entry.Value }}</dd></div> @endforeach </dl>
+    </div></section>
+@endif

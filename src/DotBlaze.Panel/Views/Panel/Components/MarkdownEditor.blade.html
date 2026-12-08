@@ -1,0 +1,34 @@
+@model ComponentView
+@using DotBlaze.Forms.Components
+{{-- A Markdown textarea with a formatting toolbar and Write / Preview tabs (preview rendered with marked + DOMPurify). --}}
+@csharp var field = (MarkdownEditor)Model.Component;
+   var icons = new Dictionary<string, (string Icon, string Label)>
+   {
+       ["bold"] = ("m-bold", "Bold"), ["italic"] = ("m-italic", "Italic"), ["strike"] = ("m-strikethrough", "Strikethrough"), ["link"] = ("m-link", "Link"),
+       ["heading"] = ("m-h2", "Heading"), ["blockquote"] = ("m-chat-bubble-bottom-center-text", "Quote"), ["codeBlock"] = ("m-code-bracket", "Code block"),
+       ["bulletList"] = ("m-list-bullet", "Bullet list"), ["orderedList"] = ("m-numbered-list", "Numbered list"), ["table"] = ("m-table-cells", "Table"),
+   };
+   var locked = field.IsDisabled || field.IsReadOnly;
+   var input = PanelFields.Control(Model, "textarea").Class("fi-fo-markdown-editor-input").Attr("rows", 8).Attr("maxlength", field.MaximumLength).Attr("data-fi-autosize", "").Text(Model.Value); @endcsharp
+{{ PanelFields.FieldStart(Model) }}
+<div class="fi-fo-markdown-editor fi-input-wrp{{ Model.Error is null ? "" : " fi-invalid" }}{{ field.IsDisabled ? " fi-disabled" : "" }}" data-fi-field="markdown" data-mode="write" live:ignore.self>
+    <div class="fi-fo-markdown-editor-toolbar" live:ignore>
+        <div class="fi-fo-markdown-editor-tabs" role="tablist" aria-label="{{ field.LabelText }} mode">
+            <button type="button" role="tab" aria-selected="true" data-fi-md-tab="write">Write</button>
+            <button type="button" role="tab" aria-selected="false" data-fi-md-tab="preview">Preview</button>
+        </div>
+        @if (!locked && field.Buttons.Count > 0)
+
+            <div class="fi-fo-markdown-editor-tools" role="toolbar" aria-label="{{ field.LabelText }} formatting">
+                @foreach (var button in field.Buttons)
+                @csharp
+                    var (icon, label) = icons[button];
+@endcsharp                     <button type="button" class="fi-fo-rich-editor-tool" data-fi-md="{{ button }}" aria-label="{{ label }}" title="{{ label }}">{{ PanelIcons.Svg(icon, "fi-icon-sm") }}</button>
+                @endforeach
+            </div>
+        @endif
+    </div>
+    {{ input }}
+    <div class="fi-fo-markdown-editor-preview fi-prose" live:ignore aria-live="polite"></div>
+</div>
+{{ PanelFields.FieldEnd(Model) }}

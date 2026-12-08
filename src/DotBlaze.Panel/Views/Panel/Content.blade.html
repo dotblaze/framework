@@ -1,0 +1,4 @@
+@model PanelView
+{{-- A resource page: header, then the page body for the mode. Each part is its own view so it can be replaced. --}}
+{{ await Html.PartialAsync("/Views/Panel/Pages/_PageHeader.blade.html", Model) }}
+{{ await Html.PartialAsync(Model.Mode switch { "list" => "/Views/Panel/Pages/Table.blade.html", "view" => "/Views/Panel/Pages/Infolist.blade.html", "delete" => "/Views/Panel/Pages/Delete.blade.html", _ => "/Views/Panel/Pages/Form.blade.html" }, Model) }}

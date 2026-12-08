@@ -196,10 +196,10 @@ Registration sends the [verification email](verification.md); failed logins are 
 `LoginRequest` and `RegisterRequest` are [form requests](validation.md#creating-form-requests). The login form posts `Email`, `Password`, and a `Remember` checkbox:
 
 ```html
-<form method="post" action="@Route("login")">
-    @Csrf()
-    <input type="email" name="Email" value="@Old("Email")" />
-    @if (Error("Email") is string error) { <span>@error</span> }
+<form method="post" action="{{ Route("login") }}">
+    @csrf
+    <input type="email" name="Email" value="{{ Old("Email") }}" />
+    @if (Error("Email") is string error)  <span>{{ error }}</span> @endif
     <input type="password" name="Password" />
     <label><input type="checkbox" name="Remember" value="true" /> Remember me</label>
     <button type="submit">Log in</button>
@@ -225,9 +225,8 @@ The user is loaded from the database once per request, so `Auth.User<User>()` re
 
 ```html
 @if (Auth.Check())
-{
-    <span>@(Auth.User<User>()!.Name)</span>
-}
+    <span>{{ Auth.User<User>()!.Name }}</span>
+@endif
 ```
 
 <a name="protecting-routes"></a>
@@ -308,8 +307,8 @@ public async Task<IActionResult> Logout()
 Logging out also deletes the "remember me" cookie, replaces the user's remember token, and clears the [session](session.md) (logging in gives the session a new id). Log out from a `POST` route with a CSRF-protected form, never from a link:
 
 ```html
-<form method="post" action="@Route("logout")">
-    @Csrf()
+<form method="post" action="{{ Route("logout") }}">
+    @csrf
     <button type="submit">Log out</button>
 </form>
 ```

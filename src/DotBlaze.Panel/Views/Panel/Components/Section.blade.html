@@ -1,0 +1,40 @@
+@model ComponentView
+{{-- A Filament-style section: a card with a header (icon, heading, description, header slot, collapse button) and a grid of components. --}}
+@csharp
+    var card = (DotBlaze.Schemas.Components.Section)Model.Component;
+    var id = (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + card.Identifier("section");
+    var hasHeader = card.HeadingText is not null || card.DescriptionText is not null || card.IconName is not null || card.HeaderComponents.Count > 0;
+    var classes = "panel-section fi-section fi-sc-section"
+        + (card.IsAside ? " fi-aside" : "") + (card.IsCompact ? " fi-compact" : "") + (card.IsSecondary ? " fi-secondary" : "")
+        + (card.IsContained ? "" : " fi-not-contained") + (card.IsCollapsible ? " fi-collapsible" : "") + (card.IsCollapsed ? " fi-collapsed" : "")
+        + (hasHeader ? "" : " fi-no-header");
+@endcsharp
+<section class="{{ classes }}" id="{{ id }}" data-fi-section="{{ card.IsCollapsible ? "collapsible" : null }}" aria-labelledby="{{ card.HeadingText is null ? null : id + "-heading" }}">
+    @if (hasHeader)
+
+        <header class="fi-section-header" data-fi-collapse-toggle="{{ card.IsCollapsible ? id : null }}">
+            @if (card.IconName is not null)  <span class="fi-section-header-icon{{ SchemaViews.Color(card.IconColorName) }}">{{ PanelIcons.Svg(card.IconName, "fi-icon-lg") }}</span> @endif
+            <div class="fi-section-header-text">
+                @if (card.HeadingText is not null)  <h3 class="fi-section-header-heading" id="{{ id + "-heading" }}">{{ card.HeadingText }}</h3> @endif
+                @if (card.DescriptionText is not null)  <p class="fi-section-header-description">{{ card.DescriptionText }}</p> @endif
+            </div>
+            @if (card.HeaderComponents.Count > 0)
+
+                <div class="fi-section-header-actions">@foreach (var component in card.HeaderComponents.Where(c => c.IsVisible(Model.Schema.Values)))  {{ await PanelViews.Component(Html, component, Model.Schema) }} @endforeach </div>
+            @endif
+            @if (card.IsCollapsible)
+
+                <button type="button" class="fi-icon-btn fi-section-collapse-btn" data-fi-collapse="{{ id }}" aria-controls="{{ id + "-content" }}" aria-expanded="{{ card.IsCollapsed ? "false" : "true" }}" aria-label="{{ (card.IsCollapsed ? "Expand " : "Collapse ") + (card.HeadingText ?? "section") }}">{{ PanelIcons.Svg("m-chevron-up", "fi-icon") }}</button>
+            @endif
+        </header>
+    @endif
+    <div class="fi-section-content-ctn" id="{{ id + "-content" }}" hidden="{{ card.IsCollapsed }}">
+        <div class="fi-section-content">
+            {{ SchemaViews.GridStart(card.GridColumns) }}{{ await PanelViews.Schema(Html, SchemaViews.Children(Model, card.Children, card.GridColumns)) }}{{ Html.Raw("</div>") }}
+        </div>
+        @if (card.FooterComponents.Count > 0)
+
+            <footer class="fi-section-footer">@foreach (var component in card.FooterComponents.Where(c => c.IsVisible(Model.Schema.Values)))  {{ await PanelViews.Component(Html, component, Model.Schema) }} @endforeach </footer>
+        @endif
+    </div>
+</section>

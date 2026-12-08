@@ -161,7 +161,7 @@ Because the pattern is handed to ASP.NET Core unchanged, its constraints and opt
 
 ## Named Routes
 
-Name a route with `.Name(...)` and generate its URL with `Url.Route` in a controller or `@Route(...)` in a view:
+Name a route with `.Name(...)` and generate its URL with `Url.Route` in a controller or `{{ Route(...) }}` in a view:
 
 ```csharp
 Route.Get<PostController>("/posts/{post}", c => c.Show).Name("posts.show");
@@ -175,7 +175,7 @@ return RedirectRoute("posts.show", new { post = post.Id });
 ```
 
 ```html
-<a href="@Route("posts.show", new { post = post.Id })">@post.Title</a>
+<a href="{{ Route("posts.show", new { post = post.Id }) }}">{{ post.Title }}</a>
 ```
 
 `Url.Route` throws an `InvalidOperationException` when the route does not exist or a required parameter is missing, so a broken link fails loudly instead of rendering an empty `href`. For absolute URLs outside a request (queued mail) and signed URLs, use the [`URL` facade](urls.md).
@@ -293,17 +293,17 @@ The parameter name must match the route parameter name (`{post}` → `Post post`
 
 ## Form Method Spoofing
 
-HTML forms can only send `GET` and `POST`. To reach a `PUT`, `PATCH`, or `DELETE` route from a form, post a hidden `_method` field. The `@Method` view helper writes it for you:
+HTML forms can only send `GET` and `POST`. To reach a `PUT`, `PATCH`, or `DELETE` route from a form, post a hidden `_method` field. The `@method` directive writes it for you:
 
 ```html
-<form method="post" action="@Route("posts.update", new { post = Model.Id })">
-    @Csrf()
-    @Method("PUT")
+<form method="post" action="{{ Route("posts.update", new { post = Model.Id }) }}">
+    @csrf
+    {{ Method("PUT") }}
     ...
 </form>
 ```
 
-The override is applied to `POST` requests with form content before routing, so the route above is matched as a `PUT`. Do not forget `@Csrf()`; see [CSRF protection](csrf.md).
+The override is applied to `POST` requests with form content before routing, so the route above is matched as a `PUT`. Do not forget `@csrf`; see [CSRF protection](csrf.md).
 
 <a name="not-yet-available"></a>
 
