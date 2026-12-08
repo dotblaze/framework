@@ -22,5 +22,13 @@
     color-scheme: light;
 }
 .dark [data-ui-preview] { color-scheme: dark; }
+/* Live documentation captures use these same components in the application. */
+[data-live-example] { color: var(--ui-text); background: var(--ui-surface); color-scheme: light; }
+.dark [data-live-example] { color-scheme: dark; }
+.dark [data-live-example] :is(.bg-white, .bg-gray-100) { background: var(--ui-surface); }
+.dark [data-live-example] :is(input, .bg-gray-200) { background: var(--ui-control); color: var(--ui-text); }
+.dark [data-live-example] :is(.text-gray-500, .text-gray-600) { color: var(--ui-muted); }
+.dark [data-live-example] .text-indigo-600 { color: var(--ui-primary-400); }
+[data-live-example] input[type="text"] { min-width: 0; }
 /* Plain catalog labels read like the kit's field labels. */
 [data-ui-preview] > label:not([class]) { display: block; margin-bottom: .5rem; font-size: .875rem; line-height: 1.5rem; font-weight: 500; }

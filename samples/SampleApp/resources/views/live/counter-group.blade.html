@@ -1,7 +1,7 @@
 @model CounterGroup
-<section class="mt-8 rounded bg-gray-100 p-4">
+<section data-live-example class="mt-8 rounded bg-gray-100 p-4">
     <div class="mb-3 flex items-center justify-between gap-4">
-        <input type="text" live:model.live="Title" class="rounded border px-2 py-1" />
+        <input type="text" live:model.live="Title" aria-label="Counter group title" class="rounded border px-2 py-1" />
         <button type="button" live:click="Add" class="text-sm text-indigo-600" @disabled(Model.Counters >= 5)>Add counter</button>
     </div>
     <h2 class="mb-3 font-semibold" data-title>{{ Model.Title }}</h2>

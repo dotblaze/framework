@@ -1,5 +1,5 @@
 @model PostForm
-<form method="post" action="{{ Route('posts.store') }}" live:submit="Save" class="space-y-4">
+<form data-live-example method="post" action="{{ Route('posts.store') }}" live:submit="Save" class="space-y-4">
     @csrf
     @csharp
         var titleError = Model.Error("Title") ?? Error("Title");

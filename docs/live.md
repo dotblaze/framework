@@ -1,5 +1,27 @@
 # Live Components
 
+The topic guides below split this reference into focused chapters with C#/Blade examples. Existing anchors on this page remain available for older links.
+
+- **Essentials:** [Components](live-essentials-components.md), [Pages](live-essentials-pages.md), [Properties](live-essentials-properties.md), [Actions](live-essentials-actions.md), [Forms](live-essentials-forms.md), [Events](live-essentials-events.md), [Lifecycle hooks](live-essentials-lifecycle-hooks.md), [Nesting](live-essentials-nesting-components.md), [Testing](live-essentials-testing.md).
+- **Features:** [Alpine](live-features-alpine.md), [Styles](live-features-styles.md), [Navigation](live-features-navigate.md), [Lazy loading](live-features-lazy-loading.md), [Validation](live-features-validation.md), [Uploads](live-features-file-uploads.md), [Pagination](live-features-pagination.md), [Computed properties](live-features-computed-properties.md).
+- **HTML directives:** [live:click](live-directives-click.md), [live:submit](live-directives-submit.md), [live:model](live-directives-model.md), [live:loading](live-directives-loading.md), and the complete directive list in the sidebar.
+- **C# attributes and compatibility:** [Locked](live-attributes-locked.md), [On](live-attributes-on.md), [Url](live-attributes-url.md), [Reactive](live-attributes-reactive.md), [Modelable](live-attributes-modelable.md). The other attribute pages explain supported C# alternatives where a Livewire attribute does not exist in DotBlaze.
+- **Blade compatibility:** [@island](live-blade-island.md), [@placeholder](live-blade-placeholder.md), [@persist](live-blade-persist.md), [@teleport](live-blade-teleport.md). These names are migration topics, not implemented Blade directives; each page documents the actual alternative and its limits.
+- **Advanced:** [Morphing](live-advanced-morphing.md), [Hydration](live-advanced-hydration.md), [Release tokens](live-advanced-release-tokens.md), [Troubleshooting](live-advanced-troubleshooting.md), [Security](live-advanced-security.md), [CSP](live-advanced-csp.md), [JavaScript](live-advanced-javascript.md).
+
+## Live examples
+
+The screenshots show real SampleApp components after browser interaction, in light and dark mode. Live is behavior rather than a visual theme; these examples use the sample's CSS and UI Kit. Internal topics and unsupported compatibility features use code examples rather than fabricated screenshots.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/live/nesting-dark.png">
+  <img src="images/live/nesting.png" alt="Two independent Live counters retaining state after their parent title changes">
+</picture>
+
+Regenerate all Live screenshots with `npm --prefix tests/Browser run screenshots:live`. The runner builds SampleApp, uses a temporary SQLite database, exercises the components, and stops its server. It does not modify the application's normal database. Use `BASE_URL` and `SERVER_LOG` only for a disposable test instance.
+
+## Single-page reference
+
 - [Introduction](#introduction)
 - [Complete Example: Counter From Class to Browser](#complete-example)
 - [Installation](#installation)
