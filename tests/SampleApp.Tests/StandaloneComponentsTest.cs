@@ -37,6 +37,53 @@ public class StandaloneComponentsTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Uploads_reject_forged_paths_and_validate_content_before_storage()
+    {
+        using var browser = await app.SignUp("component-upload@example.test");
+        var live = await LiveDriver.Find(browser, "/components", "standalone-components");
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> {
+            ["Components.Forms.post.Title"] = "Upload post", ["Components.Forms.post.Body"] = "Valid body",
+            ["Components.Forms.post.CoverPath"] = "someone-elses.png"
+        }, ("Save", []))).StatusCode);
+        Assert.Contains("stored paths cannot be supplied", live.Html);
+        var fake = await live.Upload("image.png", "not an image"u8.ToArray(), "image/png");
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> {
+            ["Components.Forms.post.CoverPath"] = "", ["Components.Uploads.post.CoverPath"] = fake
+        }, ("Save", []))).StatusCode);
+        Assert.Contains("Upload a PNG", live.Html);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        var upload = await live.Upload("valid.png", png, "image/png");
+        await app.Run(async () =>
+        {
+            var disk = Storage.Fake("public");
+            Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> { ["Components.Uploads.post.CoverPath"] = upload }, ("Save", []))).StatusCode);
+            var post = await Post.Where(p => p.Title == "Upload post").FirstOrFail();
+            Assert.NotNull(post.CoverPath); disk.AssertExists(post.CoverPath!);
+        });
+    }
+
+    [Fact]
+    public async Task Record_actions_recheck_scope_on_confirmation()
+    {
+        using var browser = await app.SignUp("component-revoke@example.test");
+        var post = await app.Run(async () =>
+        {
+            var owner = await User.Where(u => u.Email == "component-revoke@example.test").FirstOrFail();
+            var record = new Post { UserId = owner.Id, Title = "Original", Body = "Body" };
+            await record.Save(); return record;
+        });
+        var live = await LiveDriver.Find(browser, "/components", "standalone-components");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_mount", "rename", "posts", post.Id.ToString())).StatusCode);
+        await app.Run(async () =>
+        {
+            var other = await User.Factory().Create();
+            var record = await Post.FindOrFail(post.Id); record.UserId = other.Id; await record.Save();
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, (await live.Set(new Dictionary<string, object?> { ["Components.ActionData.Title"] = "Forbidden" }, ("$components_confirm", []))).StatusCode);
+        Assert.Equal("Original", await app.Run(async () => (await Post.FindOrFail(post.Id)).Title));
+    }
+
+    [Fact]
     public async Task Nested_items_lazy_instances_and_string_boolean_fields_are_isolated()
     {
         using var browser = await app.SignUp("component-items@example.test");
@@ -64,5 +111,7 @@ public class StandaloneComponentsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(HttpStatusCode.Forbidden, (await live.Set(new Dictionary<string, object?> { ["Components.Action"] = "clear-note" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await live.Set(new Dictionary<string, object?> { ["Components.Forms.post.UserId"] = "1" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await live.Call("DefineComponents")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await live.Set(new Dictionary<string, object?> { ["Components.Tables.posts.PerPage"] = "-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await live.Set(new Dictionary<string, object?> { ["Components.WidgetFilters.chart"] = "unknown" })).StatusCode);
     }
 }

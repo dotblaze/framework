@@ -173,6 +173,9 @@ public sealed partial class ComponentHost
             if (!Tables.TryGetValue(name, out var table) || state is null || state.Search is null || state.Sort is null || state.PerPage is null || state.Filters is null || state.Selected is null || state.Search.Length > 200 || state.Page < 1 || state.Page > 1000000 || state.Selected.Count > 1000 || state.Selected.Any(string.IsNullOrWhiteSpace)) throw new LiveException("Invalid table state.");
             if (state.Sort.Length > 0 && !table.Settings.ColumnDefinitions.Any(c => c.Name == state.Sort && c.IsSortable)) throw new LiveException("Unknown sortable column.");
             if (state.Filters.Any(p => p.Value is null || !table.Settings.FilterDefinitions.Any(f => f.Name == p.Key))) throw new LiveException("Unknown filter.");
+            foreach (var filter in table.Settings.FilterDefinitions)
+                if (filter.Validate(state.Filters) is { } error) throw new LiveException(error);
+            if (state.PerPage.Length > 0 && (!int.TryParse(state.PerPage, out var size) || !table.Settings.PageOptionsOrDefault().Contains(size))) throw new LiveException("Invalid page size.");
         }
         if (!next.Tables.Keys.ToHashSet().SetEquals(State.Tables.Keys)) throw new LiveException("Tables cannot be removed.");
         foreach (var (name, filter) in next.WidgetFilters)

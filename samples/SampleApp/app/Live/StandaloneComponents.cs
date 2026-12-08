@@ -21,7 +21,8 @@ public class StandaloneComponents : LiveComponent<StandaloneComponents>, IHasCom
         host.Form("post", Schema.Make().Components(
             Section.Make("Write a post").Schema(
                 TextInput.Make("Title").Required().MaxLength(100),
-                Textarea.Make("Body").Required().MinLength(5))));
+                Textarea.Make("Body").Required().MinLength(5),
+                FileUpload.Make("CoverPath").Label("Cover image").Image().MaxSize(1024).Disk("public").Directory("component-covers"))));
         host.Form("note", Schema.Make().Components(TextInput.Make("Note").MaxLength(100)));
         host.Schema("intro", Schema.Make().Components(
             Callout.Make("Standalone components").Info().Description("Schemas, forms, infolists, tables, actions and widgets in a normal Live component.")));
@@ -43,8 +44,8 @@ public class StandaloneComponents : LiveComponent<StandaloneComponents>, IHasCom
     public async Task Save()
     {
         await Gate.Authorize("create", typeof(Post));
-        var values = await ComponentHost.For(this).GetState("post");
-        await new Post { UserId = (long)Auth.Id()!, Title = values["Title"], Body = values["Body"] }.Save();
+        await ComponentHost.For(this).SaveForm("post", async values =>
+            await new Post { UserId = (long)Auth.Id()!, Title = values["Title"], Body = values["Body"], CoverPath = values.GetValueOrDefault("CoverPath") }.Save());
         await ComponentHost.For(this).Fill("post");
         Status = "Post created.";
     }
