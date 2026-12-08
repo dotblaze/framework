@@ -35,6 +35,12 @@ dotblaze migrate
 dotblaze serve
 ```
 
+## AI coding skill
+
+Use the [DotBlaze agent skill](skills/README.md) to give your coding assistant framework-specific
+conventions for CRUD, Live components, Panel, and testing. Copy `skills/dotblaze` into your agent's
+skills directory; see the installation and usage instructions in [skills/README.md](skills/README.md).
+
 ## Repository
 
 | Path | Contents |
