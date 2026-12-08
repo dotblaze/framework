@@ -34,8 +34,8 @@ public sealed class ShowcaseTaskResource : DotBlaze.Panel.Resources.Resource<Sho
         .Columns(TextColumn.Make("Title").Searchable().Sortable(), TextColumn.Make("Status").Badge(), TextColumn.Make("DeletedAt").Label("Deleted").DateTime())
         .Filters(TrashedFilter.Make(), SelectFilter.Make("Status").Options(Statuses))
         .RecordActions(
-            ViewAction.Make().Modal(),
-            EditAction.Make().Modal().SlideOver(),
+            ViewAction.Make(),
+            EditAction.Make().SlideOver(),
             ActionGroup.Make(
                 Action.Make("set-status").Label("Change status").Icon("heroicon-m-arrow-path").Color("warning")
                     .Schema(Select.Make("Status").Required().Options(Statuses))
@@ -79,6 +79,6 @@ public sealed class ManageShowcaseTasks : ListRecords<ShowcaseTaskResource>
         ActionGroup.Make(
             Action.Make("docs").Label("Actions documentation").Icon("heroicon-m-book-open").Url("https://filamentphp.com/docs/actions", openInNewTab: true)
         ).Label("More").Tooltip("More"),
-        CreateAction.Make().Modal().Label("New task").KeyBindings("mod+k")
+        CreateAction.Make().Label("New task").KeyBindings("mod+k")
     ];
 }

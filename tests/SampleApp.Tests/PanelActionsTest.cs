@@ -3,6 +3,13 @@ using System.Text;
 using DotBlaze;
 using DotBlaze.Actions;
 using DotBlaze.Forms.Components;
+using DotBlaze.Panel;
+using DotBlaze.Panel.Live;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using SampleApp.Panel.Resources.Posts;
 using SampleApp.Models;
 using SampleApp.Panel.Resources.Showcase.Actions;
 using Action = DotBlaze.Actions.Action;
@@ -39,6 +46,37 @@ public sealed class PanelActionsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Throws<ArgumentException>(() => Action.Make("x").ModalWidth("huge"));
         Assert.Throws<ArgumentException>(() => Action.Make("x").KeyBindings("mod+<"));
         Assert.Throws<ArgumentException>(() => ActionGroup.Make().DropdownPlacement("left"));
+    }
+
+    [Fact]
+    public void Crud_targets_fall_back_without_mutating_actions_and_keep_explicit_urls_and_modals()
+    {
+        var options = app.Services.GetServices<PanelOptions>().Single(p => p.IdValue == "admin");
+        var url = new UrlHelper(new ActionContext { HttpContext = new DefaultHttpContext(), RouteData = new Microsoft.AspNetCore.Routing.RouteData() });
+        var page = new PanelView { Options = options, Navigation = [], Resource = new ShowcaseTaskResource(), LiveComponent = new ResourcePageComponent(null!) };
+        var context = new ActionTriggerContext(page, url, "row", RecordId: "1");
+        foreach (var action in new Action[] { CreateAction.Make(), ViewAction.Make(), EditAction.Make() })
+        {
+            var target = PanelActions.Target(context, action);
+            Assert.Null(target.Href);
+            Assert.Contains("MountAction", target.Click);
+            Assert.False(action.OpensInModal);
+        }
+        Assert.Equal(("/custom", (string?)null), PanelActions.Target(context, ViewAction.Make().Url("/custom")));
+        page.LiveComponent = null;
+        Assert.Equal(((string?)null, (string?)null), PanelActions.Target(context, ViewAction.Make()));
+
+        var fullPage = new PanelView { Options = options, Navigation = [], Resource = new PostResource(), LiveComponent = new ResourcePageComponent(null!) };
+        var fullContext = new ActionTriggerContext(fullPage, url, "row", RecordId: "1");
+        foreach (var action in new Action[] { CreateAction.Make(), ViewAction.Make(), EditAction.Make() })
+        {
+            var target = PanelActions.Target(fullContext, action);
+            Assert.NotNull(target.Href);
+            Assert.Null(target.Click);
+        }
+        var modal = PanelActions.Target(fullContext, ViewAction.Make().Modal());
+        Assert.Null(modal.Href);
+        Assert.Contains("MountAction", modal.Click);
     }
 
     [Fact]
@@ -102,7 +140,7 @@ public sealed class PanelActionsTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
-    public async Task Modal_create_view_edit_and_soft_delete_actions_follow_policies()
+    public async Task Missing_pages_fall_back_to_modal_create_view_edit_and_follow_policies()
     {
         var browser = await app.SignUp("actions-tasks@example.test");
         var owner = await UserFor("actions-tasks@example.test");
@@ -125,7 +163,10 @@ public sealed class PanelActionsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal("doing", task.Status);
         await table.Call("CancelAction");
 
-        await table.Call("MountAction", "view", task.Id.ToString());
+        Assert.Contains("data-fi-action=\"view\"", table.Html);
+        Assert.Contains("data-fi-action=\"edit\"", table.Html);
+        Assert.Equal(HttpStatusCode.NotFound, (await table.Call("MountAction", "view", foreign.Id.ToString())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await table.Call("MountAction", "view", task.Id.ToString())).StatusCode);
         Assert.Contains("View task", table.Html);
         Assert.Contains("Modal task", table.Html);
         await table.Call("ConfirmAction");

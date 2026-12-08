@@ -48,7 +48,7 @@ public sealed partial class ResourcePageComponent
     /// <summary>The action definitions this page offers: row actions (list, with a record), header actions and bulk actions.</summary>
     async Task<(PanelAction Action, string? Record)> FindAction(string name, string? record)
     {
-        var (_, resource, route, page) = await runtime.Resolve(PanelId, PageKey);
+        var (options, resource, route, page) = await runtime.Resolve(PanelId, PageKey);
         IEnumerable<PanelAction> candidates;
         if (route.Operation == "list")
             candidates = record is not null ? resource.RecordActionDefinitions : HeaderActionDefinitions(resource, route.Operation, page).Concat(resource.ToolbarActions.Where(a => a.IsBulk));
@@ -59,7 +59,8 @@ public sealed partial class ResourcePageComponent
             candidates = HeaderActionDefinitions(resource, route.Operation, page);
         }
         else throw new AuthorizationException();
-        var matches = candidates.SelectMany(a => a.Flatten()).Where(a => a.Name == name && a.Mounts).DistinctBy(a => a.Name).ToList();
+        var matches = candidates.SelectMany(a => a.Flatten()).Where(a => a.Name == name)
+            .Select(a => PanelActions.ResolveModal(options, resource, a)).Where(a => a.Mounts).DistinctBy(a => a.Name).ToList();
         if (matches.Count != 1) throw new AuthorizationException();
         var action = matches[0];
         if (action.IsBulk && record is not null) throw new AuthorizationException();

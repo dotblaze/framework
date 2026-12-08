@@ -82,15 +82,21 @@ Selection checkboxes are shown by the table when it has bulk actions.
 
 | Action | Does | Policy |
 | --- | --- | --- |
-| `CreateAction` | create page link, or `.Modal()` with the resource form (`.CreateAnother(false)` hides "Create & create another") | `CanCreate` |
-| `ViewAction` | view page link, or `.Modal()` with the infolist | `CanViewRecord` |
-| `EditAction` | edit page link, or `.Modal()` with the resource form (combine with `.SlideOver()`) | `CanEdit` |
+| `CreateAction` | create page when registered, otherwise a modal with the resource form (`.CreateAnother(false)` hides "Create & create another") | `CanCreate` |
+| `ViewAction` | view page when registered, otherwise a modal with the infolist | `CanViewRecord` |
+| `EditAction` | edit page when registered, otherwise a modal with the resource form (combine with `.SlideOver()`) | `CanEdit` |
 | `DeleteAction` / `DeleteBulkAction` | confirm, then delete (soft delete for `ISoftDeletes` models) | `CanDelete` |
 | `ReplicateAction` | copy the record (not the key or timestamps), optional form, open the copy's edit page | `CanReplicate` (create + view) |
 | `ForceDeleteAction` / `ForceDeleteBulkAction` | delete for good (trashed records of soft-deleting models) | `CanForceDelete` (defaults to delete) |
 | `RestoreAction` / `RestoreBulkAction` | restore trashed records | `CanRestore` (defaults to delete) |
 | `ImportAction` | CSV upload, column mapping preview, optional queue | `CanCreate` |
 | `ExportAction` / `ExportBulkAction` | CSV or XLSX of the filtered table / the selection | `CanView` / `CanViewRecord` |
+
+Create, view and edit actions automatically use a modal when their page is not registered in the panel (for example,
+when the resource registers only its index page in `GetPages()`). Use `.Modal()` to force a modal even when the page
+exists; `.Modal(false)` keeps automatic page-or-modal selection. An explicit `.Url(...)` always takes precedence.
+Modal actions require Live components; without Live, only page and URL links are rendered. Removing a page does not
+disable its operation: remove or hide the action, or deny it in the resource policy to restrict access.
 
 `.Authorize(...)` on a prebuilt action narrows its policy. Modal create/edit forms cover the resource's plain fields; file
 uploads and relationship repeaters keep their stored values (use the create and edit pages for those).

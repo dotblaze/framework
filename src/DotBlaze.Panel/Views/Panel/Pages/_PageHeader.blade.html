@@ -6,8 +6,6 @@
     var heading = Model.Mode switch { "create" => "Create " + resource.ModelLabel, "edit" => "Edit " + resource.ModelLabel, "view" => "View " + resource.ModelLabel, "delete" => "Delete " + resource.ModelLabel, _ => resource.Label };
     var crumb = Model.Mode switch { "create" => "Create", "edit" => "Edit", "view" => "View", "delete" => "Delete", _ => "List" };
     var actions = await PanelActions.HeaderActions(Model);
-    // Without live components only links can run, and the create link needs the create page.
-    if (Model.Mode == "list" && !Model.CanCreate) { actions = actions.Where(a => a.Kind != "create" || a.OpensInModal).ToList(); }
 @endcsharp
 <header class="page-header fi-header">
     <div>

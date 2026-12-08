@@ -37,11 +37,17 @@ public static class PanelActions
         ? Dropdown(target, group)
         : Trigger(target, action, action.Display ?? defaultDisplay, item: false);
 
+    internal static PanelAction ResolveModal(PanelOptions options, Resource resource, PanelAction action) =>
+        action.Kind is "create" or "view" or "edit" && !action.OpensInModal && action.UrlResolver is null &&
+        !options.Routes.Values.Any(r => r.ResourceType == resource.GetType() && r.Operation == action.Kind)
+            ? action.WithModal() : action;
+
     /// <summary>The href and live:click of an action; both null when it cannot be triggered from this page.</summary>
     public static (string? Href, string? Click) Target(ActionTriggerContext context, PanelAction action)
     {
         var page = context.Page;
         if (action.UrlResolver is { } url) return (url(context.Record), null);
+        action = ResolveModal(page.Options, page.Resource!, action);
         if (action.Kind is "create" or "view" or "edit" && !action.OpensInModal)
         {
             var operation = action.Kind;

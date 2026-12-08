@@ -31,6 +31,13 @@ public partial class Action
     public ActionGroup? Group { get; internal set; }
     /// <summary>Create, edit and view actions open their form or infolist in a modal instead of a page.</summary>
     public bool OpensInModal { get; internal set; }
+    /// <summary>A modal copy, leaving shared action definitions unchanged when a panel has no matching page.</summary>
+    public Action WithModal()
+    {
+        var copy = (Action)MemberwiseClone();
+        copy.OpensInModal = true;
+        return copy;
+    }
     /// <summary>Fills the modal form from the record (null for header actions on list pages).</summary>
     public Func<object?, IReadOnlyDictionary<string, string>>? FormFiller { get; internal set; }
 
