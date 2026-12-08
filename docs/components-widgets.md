@@ -23,3 +23,5 @@ Reuse existing `StatsOverviewWidget`, `ChartWidget` or custom `Widget` classes. 
 Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-specific column layout and panel account/info widgets requiring panel identity are not automatically supplied outside Panel. Chart rendering reuses the existing UI/Chart.js runtime and colors scoped to `.db-components`.
 
 [Sample widgets](../samples/SampleApp/app/Live/StandaloneComponents.cs) reuse existing PostStats and PostsChart; [sample host](../samples/SampleApp/resources/views/home/Components.blade.html) also embeds an independent lazy component.
+
+[StandaloneClockWidget](../samples/SampleApp/app/Live/StandaloneClockWidget.cs) and [its custom view](../samples/SampleApp/resources/views/components/clock.blade.html) demonstrate widget-level lazy loading, authorization and a 10-second polling interval on the advanced example.

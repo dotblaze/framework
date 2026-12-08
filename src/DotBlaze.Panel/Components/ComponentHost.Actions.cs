@@ -17,8 +17,7 @@ public sealed partial class ComponentHost
             if (recordId is not null) record = await table.Find(recordId);
         }
         else action = Actions.GetValueOrDefault(name);
-        if (action is not null) CheckAction(action);
-        if (action is null || !await action.Authorization(record)) throw new AuthorizationException();
+        if (action is null || !action.IsVisibleFor(record) || !await action.Authorization(record)) throw new AuthorizationException();
         if (action.UrlResolver is null && action.Handler is null && action.BulkHandler is null)
             throw new InvalidOperationException($"Standalone action '{name}' needs an explicit handler. Resource CRUD is not implicit.");
         return (action, record);
@@ -35,11 +34,11 @@ public sealed partial class ComponentHost
             {
                 var name = Arg(0); var table = Optional(1); var id = Optional(2);
                 var (action, record) = await ResolveAction(name, table, id);
+                if (action.UrlResolver is not null || action is DotBlaze.Actions.ActionGroup) throw new AuthorizationException();
                 State.Action = name; State.ActionTable = table; State.ActionRecord = id;
-                var fill = action.FormFiller?.Invoke(record);
-                State.ActionData = action.FormSchema.Flatten().OfType<Field>().ToDictionary(f => f.Name, f => fill?.GetValueOrDefault(f.Name) ?? f.DefaultValue);
-                State.ActionOriginal = new(State.ActionData);
-                if (!action.ConfirmationRequired && action.FormSchema.Items.Count == 0 && !action.OpensInModal) await ExecuteAction();
+                await BindMountedAction();
+                await Fill(ActionForm, action.FormFiller?.Invoke(record));
+                if (!action.HasModal) await ExecuteAction();
                 break;
             }
             case "$components_loadwidget":
@@ -47,6 +46,9 @@ public sealed partial class ComponentHost
                 if (!Widgets.TryGetValue(widgetName, out var widget) || !await widget.CanView()) throw new AuthorizationException();
                 if (!State.LoadedWidgets.Contains(widgetName)) State.LoadedWidgets.Add(widgetName);
                 break;
+            case "$components_wizard":
+                if (args.Count != 3 || !args[2].TryGetInt32(out var step)) throw new LiveException("Invalid wizard step.");
+                await ValidateWizard(Arg(0), Arg(1), step); break;
             case "$components_confirm": await ExecuteAction(); break;
             case "$components_cancel": Cancel(); break;
             case "$components_items":
@@ -71,6 +73,10 @@ public sealed partial class ComponentHost
                 values[name] = field.IsMultiple ? JsonSerializer.Serialize(paths) : paths.FirstOrDefault() ?? "";
                 break;
             }
+            case "$components_applyfilters":
+            case "$components_resetfilters":
+            case "$components_AddQueryRule":
+            case "$components_RemoveQueryRule": FilterAction(method, args); break;
             case "$components_cell":
             {
                 var name = Arg(0); var id = Arg(1); var column = Arg(2); var value = Arg(3);
@@ -102,29 +108,41 @@ public sealed partial class ComponentHost
     {
         if (State.Action is not { } name) throw new LiveException("No mounted action.");
         var (action, record) = await ResolveAction(name, State.ActionTable, State.ActionRecord);
-        var data = await Validate(action.FormSchema, State.ActionData, "Components.ActionData");
-        if (action.IsBulk)
+        await SaveForm(ActionForm, async data =>
         {
-            if (State.ActionTable is not { } tableName || action.BulkHandler is null) throw new AuthorizationException();
-            var table = Tables[tableName];
-            var records = new List<object>();
-            foreach (var id in State.Tables[tableName].Selected.Distinct())
+            if (action.IsBulk)
             {
-                var selected = await table.Find(id);
-                if (!await action.Authorization(selected)) throw new AuthorizationException();
-                records.Add(selected);
+                if (State.ActionTable is not { } tableName || action.BulkHandler is null) throw new AuthorizationException();
+                var table = Tables[tableName];
+                var records = new List<object>();
+                foreach (var id in State.Tables[tableName].Selected.Distinct())
+                {
+                    var selected = await table.Find(id);
+                    if (!await action.Authorization(selected)) throw new AuthorizationException();
+                    records.Add(selected);
+                }
+                if (records.Count == 0) throw new LiveException("Select at least one record.");
+                await action.BulkHandler(records, data);
+                State.Tables[tableName].Selected.Clear();
             }
-            if (records.Count == 0) throw new LiveException("Select at least one record.");
-            await action.BulkHandler(records, data);
-            State.Tables[tableName].Selected.Clear();
-        }
-        else await (action.Handler ?? throw new InvalidOperationException("An action handler is required."))(record, data);
+            else await (action.Handler ?? throw new InvalidOperationException("An action handler is required."))(record, data);
+        });
         Cancel();
+    }
+    internal const string ActionForm = "mounted-action";
+    async Task BindMountedAction()
+    {
+        if (State.Action is not { } name) return;
+        var (action, record) = await ResolveAction(name, State.ActionTable, State.ActionRecord);
+        Forms[ActionForm] = new(action.FormSchema, () => Task.FromResult(action.FormFiller?.Invoke(record) ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>()), () => Task.FromResult(record));
     }
     void Cancel()
     {
         State.Action = State.ActionTable = State.ActionRecord = null;
-        foreach (var key in State.ActionData.Keys) Owner.ResetErrors("Components.ActionData." + key);
-        State.ActionData.Clear(); State.ActionOriginal.Clear();
+        foreach (var key in Owner.Errors.Keys.Where(k => k.StartsWith(FormPath(ActionForm) + ".", StringComparison.OrdinalIgnoreCase)).ToArray()) Owner.ResetErrors(key);
+        State.Forms.Remove(ActionForm); State.Original.Remove(ActionForm); State.Uploads.Remove(ActionForm); State.MultipleUploads.Remove(ActionForm);
+        // Item state is indexed by parent path, including arbitrarily nested item collections.
+        foreach (var key in State.Items.Keys.Where(k => k.Contains(ItemKey(FormPath(ActionForm) + "."), StringComparison.Ordinal)).ToArray()) State.Items.Remove(key);
+        Forms.Remove(ActionForm);
     }
 }

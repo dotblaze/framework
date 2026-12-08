@@ -40,7 +40,15 @@ public sealed record CellView(Tables.Columns.Column Column, object Record, strin
 }
 
 /// <summary>The model of a table filter view: the filter and the current filter state (bound under FilterValues when live).</summary>
-public sealed record FilterView(Tables.Filters.BaseFilter Filter, IReadOnlyDictionary<string, string> State, bool Live);
+public sealed record FilterView(Tables.Filters.BaseFilter Filter, IReadOnlyDictionary<string, string> State, bool Live)
+{
+    public string StatePath { get; init; } = "FilterValues";
+    public string ListPath { get; init; } = "FilterLists";
+    public string RulesPath { get; init; } = "QueryBuilderData";
+    public string? IdPrefix { get; init; }
+    public string? TableName { get; init; }
+    public IReadOnlyList<Dictionary<string, string>>? Rules { get; init; }
+}
 
 public sealed partial class PanelView
 {

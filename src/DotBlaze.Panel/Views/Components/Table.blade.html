@@ -3,39 +3,73 @@
 @using DotBlaze.Tables.Filters
 @csharp
     var path = "Components.Tables." + Model.Name;
-    var columns = Model.Table.ColumnDefinitions.Where(c => !c.IsHidden).ToArray();
-    var actions = Model.Table.RecordActionDefinitions.SelectMany(a => a.Flatten()).ToArray();
+    var columns = PanelTableViews.VisibleColumns(Model.Table, Model.State.Toggled);
+    var actions = Model.Table.RecordActionDefinitions.ToArray();
+    var filterLayout = Model.Table.FiltersLayoutValue;
+    var hasFilters = Model.Table.FilterDefinitions.Any(f => !f.IsHidden);
     var bulk = Model.Table.ToolbarActionDefinitions.Any(a => a.IsBulk);
 @endcsharp
 <section data-component-table="{{ Model.Name }}" class="fi-ta" aria-label="{{ Model.Table.HeadingText ?? Model.Name }}">
+    {{ PanelTableViews.Poll(Model.Table.PollInterval) }}
     <header class="fi-ta-header">
         @if (Model.Table.HeadingText is { } heading)<h2>{{ heading }}</h2>@endif
         @if (Model.Table.IsSearchable)
             <label>Search <input class="ui-control" type="search" live:model.live.debounce.300ms="{{ path }}.Search" /></label>
         @endif
-        @foreach (var filter in Model.Table.FilterDefinitions.Where(f => !f.IsHidden))
-            <label>{{ filter.LabelText }}
-            @if (filter is SelectFilter select)
-                <select class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}">
-                    <option value="">All</option>
-                    @foreach (var option in select.Choices)<option value="{{ option.Key }}" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == option.Key }}">{{ option.Value }}</option>@endforeach
-                </select>
-            @elseif (filter is TernaryFilter ternary)
-                <select class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}">
-                    <option value="">{{ ternary.PlaceholderText }}</option>
-                    <option value="true" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == "true" }}">{{ ternary.TrueLabelText }}</option>
-                    <option value="false" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == "false" }}">{{ ternary.FalseLabelText }}</option>
-                </select>
-            @else
-                <input class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}" />
-            @endif
-            </label>
-        @endforeach
-        @foreach (var action in Model.Table.ToolbarActionDefinitions.SelectMany(a => a.Flatten()))
-            @if (await action.Authorization(null)){{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name) }}@endif
+        @if (hasFilters && filterLayout == DotBlaze.Tables.FiltersLayout.Dropdown)
+            <details class="fi-dropdown" live:ignore.self><summary class="fi-btn">Filters</summary>{{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}</details>
+        @elseif (hasFilters && filterLayout == DotBlaze.Tables.FiltersLayout.Modal)
+            <button type="button" class="fi-btn" data-components-dialog-open="{{ Model.Owner.Id + "-" + Model.Name + "-filters" }}">Filters</button>
+            <dialog class="panel-modal" id="{{ Model.Owner.Id + "-" + Model.Name + "-filters" }}" live:ignore.self aria-label="Table filters">
+                {{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}
+                <button type="button" class="fi-btn" data-components-dialog-close>Close</button>
+            </dialog>
+        @endif
+        @if (Model.Table.GroupDefinitions.Count > 0 && !Model.Table.IsGroupingSettingsHidden)
+            <label>Group <select class="ui-control" live:model.change="{{ path }}.Group"><option value="-">No grouping</option>
+                @foreach (var group in Model.Table.GroupDefinitions)<option value="{{ group.Attribute }}" selected="{{ Model.Details.Group?.Attribute == group.Attribute }}">{{ group.LabelText }}</option>@endforeach
+            </select></label>
+            <label>Descending groups <input type="checkbox" live:model.change="{{ path }}.GroupDescending" /></label>
+        @endif
+        @if (!Model.Table.IsColumnManagerHidden && Model.Table.ColumnDefinitions.Any(c => c.IsToggleable))
+            <details live:ignore.self><summary class="fi-btn">Columns</summary>
+            @foreach (var column in Model.Table.ColumnDefinitions.Where(c => c.IsToggleable))
+                <label><input type="checkbox" value="{{ column.Name }}" live:model.change="{{ path }}.Toggled" />{{ column.LabelText }}</label>
+            @endforeach
+            </details>
+        @endif
+        @foreach (var action in Model.Table.ToolbarActionDefinitions)
+            {{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name) }}
         @endforeach
     </header>
+    @if (hasFilters && filterLayout is DotBlaze.Tables.FiltersLayout.AboveContent or DotBlaze.Tables.FiltersLayout.AboveContentCollapsible)
+        @if (filterLayout == DotBlaze.Tables.FiltersLayout.AboveContentCollapsible)<details live:ignore.self><summary>Filters</summary>{{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}</details>
+        @else{{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}@endif
+    @endif
+    <div class="{{ hasFilters && filterLayout is DotBlaze.Tables.FiltersLayout.BeforeContent or DotBlaze.Tables.FiltersLayout.AfterContent ? "db-table-sidebar-layout" : "" }}">
+    @if (hasFilters && filterLayout == DotBlaze.Tables.FiltersLayout.BeforeContent)<aside>{{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}</aside>@endif
+    <div style="min-width:0">
     @if (Model.Owner.Error("Components.Tables." + Model.Name + ".cell") is { } error)<p role="alert">{{ error }}</p>@endif
+    @if (Model.Table.HasContentLayout)
+        <div class="fi-ta-content-grid" style="{{ string.Concat(Model.Table.ContentGridColumns.Select(c => "--fi-ta-grid-" + c.Key + ":" + c.Value + ";")) }}">
+        @foreach (var record in Model.Records)
+            <article class="fi-ta-record" live:key="{{ Model.Name + "-" + Model.Key(record) }}">
+                @foreach (var column in Model.Table.ColumnLayout)
+                    @if (column is DotBlaze.Tables.Columns.Layout.LayoutComponent layout)
+                        {{ await Html.PartialAsync("/Views/Panel/Columns/_Layout.blade.html", new LayoutView(layout, new ResourceRow(Model.Key(record), [], []) { Record = record }, null, Model.State.Toggled) { StandaloneLive = true, IdPrefix = Model.Owner.Id + "-" + Model.Name }) }}
+                    @elseif (PanelTableViews.IsVisible(column, Model.State.Toggled))
+                        {{ await PanelViews.Cell(Html, new CellView(column, record, Model.Key(record), true)) }}
+                    @endif
+                @endforeach
+                <div class="row-actions">
+                @foreach (var action in actions)
+                    {{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name, Model.Key(record), "link") }}
+                @endforeach
+                </div>
+            </article>
+        @endforeach
+        </div>
+    @else
     <div class="table-scroll">
         <table class="fi-ta-table">
             <thead><tr>
@@ -46,25 +80,49 @@
                     </th>
                 @endforeach
                 @if (actions.Length > 0)<th scope="col"><span class="sr-only">Actions</span></th>@endif
-            </tr></thead>
+            </tr>
+            @if (columns.Any(c => c.IsIndividuallySearchable))<tr>
+                @if (bulk)<th></th>@endif
+                @foreach (var column in columns)<th>@if (column.IsIndividuallySearchable)<input class="ui-control" aria-label="Search {{ column.LabelText }}" live:model.live.debounce.300ms="{{ path }}.ColumnSearches.{{ column.Name }}" />@endif</th>@endforeach
+                @if (actions.Length > 0)<th></th>@endif
+            </tr>@endif
+            </thead>
             <tbody>
-            @foreach (var record in Model.Records)
-                <tr live:key="{{ Model.Name + "-" + Model.Key(record) }}">
+            @for (var rowIndex = 0; rowIndex < Model.Records.Count; rowIndex++)
+                @csharp var record = Model.Records[rowIndex]; var group = Model.Details.Groups.FirstOrDefault(g => g.Start == rowIndex); @endcsharp
+                @if (group is not null)<tr class="fi-ta-group-header"><th colspan="{{ columns.Count + (bulk ? 1 : 0) + (actions.Length > 0 ? 1 : 0) }}">@if (Model.Details.Group?.IsCollapsible == true)<button type="button" data-fi-ta-group-toggle="{{ group.Key }}" aria-expanded="true">{{ group.Title }}</button>@else{{ group.Title }}@endif @if (group.Description is not null)<span>{{ group.Description }}</span>@endif</th></tr>@endif
+                <tr class="fi-ta-row {{ PanelTableViews.SafeClasses(Model.Table.RecordClassesResolver?.Invoke(record)) }}" data-fi-ta-url="{{ SchemaViews.SafeUrl(Model.Table.RecordUrlResolver?.Invoke(record)) }}" data-fi-ta-group="{{ Model.Details.Groups.FirstOrDefault(g => rowIndex >= g.Start && rowIndex < g.Start + g.Count)?.Key }}" live:key="{{ Model.Name + "-" + Model.Key(record) }}">
                     @if (bulk)<td><input type="checkbox" value="{{ Model.Key(record) }}" live:model="{{ path }}.Selected" aria-label="Select record {{ Model.Key(record) }}" /></td>@endif
                     @foreach (var column in columns)<td>{{ await PanelViews.Cell(Html, new CellView(column, record, Model.Key(record), true)) }}</td>@endforeach
                     @if (actions.Length > 0)
                         <td><div class="row-actions">
                         @foreach (var action in actions)
-                            @if (await action.Authorization(record)){{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name, Model.Key(record), "link") }}@endif
+                            {{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name, Model.Key(record), "link") }}
                         @endforeach
                         </div></td>
                     @endif
                 </tr>
-            @endforeach
-            @if (Model.Records.Count == 0)<tr><td colspan="{{ columns.Length + (bulk ? 1 : 0) + (actions.Length > 0 ? 1 : 0) }}">{{ Model.Table.EmptyStateHeadingText ?? "No records found" }}</td></tr>@endif
+                @csharp var groupEnd = Model.Details.Groups.FirstOrDefault(g => g.Start + g.Count - 1 == rowIndex); @endcsharp
+                @if (groupEnd is not null && Model.Details.HasSummaries)<tr class="fi-ta-summary-row" data-fi-ta-group="{{ groupEnd.Key }}">
+                    @if (bulk)<td></td>@endif
+                    @foreach (var column in columns)<td>@foreach (var summary in groupEnd.Summaries.GetValueOrDefault(column.Name) ?? [])<div>{{ summary.Label }}: {{ summary.Value }}</div>@endforeach</td>@endforeach
+                    @if (actions.Length > 0)<td></td>@endif
+                </tr>@endif
+            @endfor
+            @if (Model.Records.Count == 0)<tr><td colspan="{{ columns.Count + (bulk ? 1 : 0) + (actions.Length > 0 ? 1 : 0) }}">{{ Model.Table.EmptyStateHeadingText ?? "No records found" }}</td></tr>@endif
             </tbody>
+            @if (Model.Details.HasSummaries)<tfoot><tr>
+                @if (bulk)<td></td>@endif
+                @foreach (var column in columns)<td>@foreach (var summary in Model.Details.AllSummaries.GetValueOrDefault(column.Name) ?? [])<div>{{ summary.Label }}: {{ summary.Value }}</div>@endforeach</td>@endforeach
+                @if (actions.Length > 0)<td></td>@endif
+            </tr></tfoot>@endif
         </table>
     </div>
+    @endif
+    </div>
+    @if (hasFilters && filterLayout == DotBlaze.Tables.FiltersLayout.AfterContent)<aside>{{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}</aside>@endif
+    </div>
+    @if (hasFilters && filterLayout == DotBlaze.Tables.FiltersLayout.BelowContent){{ await Html.PartialAsync("/Views/Components/Filters.blade.html", Model) }}@endif
     <footer class="fi-ta-pagination">
         <label>Per page <select class="ui-control" live:model.change="{{ path }}.PerPage">
             @foreach (var size in Model.Table.PageOptionsOrDefault())<option value="{{ size }}" selected="{{ Model.State.PerPage == size.ToString() || Model.State.PerPage.Length == 0 && size == Model.Table.PageSize }}">{{ size == 0 ? "All" : size.ToString() }}</option>@endforeach

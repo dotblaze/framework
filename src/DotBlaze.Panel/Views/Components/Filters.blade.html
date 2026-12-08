@@ -1,0 +1,11 @@
+@model DotBlaze.Components.ComponentTableView
+@csharp var path = "Components.Tables." + Model.Name; @endcsharp
+<div class="fi-ta-filters" data-fi-ta-filters="{{ Model.Table.AreFiltersDeferred ? "deferred" : "live" }}">
+    <div class="fi-ta-filters-header"><h3>Filters</h3><button type="button" class="fi-link" live:click="{{ PanelPage.Call("$components_resetfilters", Model.Name) }}">Reset</button></div>
+    <div class="fi-ta-filters-form" style="--fi-ta-filters-columns:{{ Model.Table.FiltersFormColumnCount }}">
+    @foreach (var filter in Model.Table.FilterDefinitions.Where(f => !f.IsHidden))
+        {{ await PanelViews.Filter(Html, new FilterView(filter, Model.State.Filters, true) { StatePath = path + ".Filters", ListPath = path + ".FilterLists", RulesPath = path + ".QueryRules", TableName = Model.Name, IdPrefix = Model.Owner.Id + "-" + Model.Name, Rules = Model.State.QueryRules.GetValueOrDefault(filter.Name) }) }}
+    @endforeach
+    </div>
+    @if (Model.Table.AreFiltersDeferred)<button type="button" class="fi-btn" live:click="{{ PanelPage.Call("$components_applyfilters", Model.Name) }}">Apply filters</button>@endif
+</div>

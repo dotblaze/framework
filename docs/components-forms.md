@@ -46,4 +46,6 @@ Declared file size/type/image rules and retained-path ownership are checked befo
 
 Use existing `Repeater`/`Builder` schemas. Structural add/delete/clone/move operations validate declared capabilities and item limits on the server; nested rows are independently bound and assembled back into field JSON for validation. See the [notes example](../samples/SampleApp/app/Live/StandaloneNotes.cs).
 
-Relationship persistence still belongs to resource integration or an explicit application handler; a standalone form does not automatically save related records. Uploads inside item rows follow the existing field limitations. Modal form uploads are not supported by this integration; keep file uploads in a named form.
+Relationship persistence still belongs to resource integration or an explicit application handler; a standalone form does not automatically save related records. Uploads inside item rows follow the existing field limitations. Action modal forms use the same upload/item lifecycle.
+
+For record-aware rules such as unique/ignoreRecord, pass a `record:` callback when declaring the form; it must reload and authorize the record on the server. This populates the shared `FormContext` during validation.

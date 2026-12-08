@@ -16,7 +16,7 @@ Import `DotBlaze.Schemas.Components` and alias `DotBlaze.Schemas.Schema` as `Sch
 
 Existing sections, grids, tabs, wizards and custom component views are shared with Panel rendering. Use a named [form](components-forms.md) for editable fields and validation; use an [infolist](components-infolists.md) for record-bound entries. A display schema does not create persistence or editable state by itself.
 
-Form validation runs on submission. Wizard navigation outside resource forms currently uses client-side steps; it is not a substitute for server-side validation or authorization. Do not rely on a hidden step to protect data.
+Form validation runs on submission. Wizard Next validates the current step on the server before advancing. Its response is scoped to the owning Live instance and named form. Final submit still validates the entire form; step visibility is not an authorization boundary.
 
 Component IDs include the Live instance prefix so tabs and collapsible sections in separate instances do not share browser state. Custom views use logical names, such as `.View("components.notice")`.
 

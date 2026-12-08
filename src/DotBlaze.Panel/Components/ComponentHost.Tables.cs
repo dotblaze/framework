@@ -9,9 +9,6 @@ public sealed partial class ComponentHost
     public void Table<T>(string name, Table<T> table, Func<Query<T>> query, Func<T, string> key, Func<T, Task<bool>> authorize, Func<T, Task<bool>>? authorizeUpdate = null) where T : Model<T>, new()
     {
         Name(name);
-        if (table.HasContentLayout || table.GroupDefinitions.Count > 0 || table.ColumnDefinitions.Any(c => c.Summarizers.Count > 0)
-            || table.AreFiltersDeferred || table.FilterDefinitions.Any(f => f is DotBlaze.Tables.Filters.QueryBuilder || f is DotBlaze.Tables.Filters.SelectFilter { IsMultiple: true } || f.StateKeys.Count != 1))
-            throw new NotSupportedException("Standalone tables do not support grouped/content layouts, summaries, deferred or multi-value filters yet.");
         Tables.Add(name, new TableDefinition<T>(table, query, key, authorize, authorizeUpdate));
     }
 
@@ -23,7 +20,7 @@ public sealed partial class ComponentHost
         public abstract string Key(object record);
         public abstract Task<string?> Update(string id, string column, string value);
     }
-    internal sealed record TableResult(IReadOnlyList<object> Records, int Total, int Page, int LastPage);
+    internal sealed record TableResult(IReadOnlyList<object> Records, int Total, int Page, int LastPage, Panel.TableDetails Details);
 
     sealed class TableDefinition<T>(Table<T> table, Func<Query<T>> query, Func<T, string> key, Func<T, Task<bool>> authorize, Func<T, Task<bool>>? authorizeUpdate) : TableDefinition where T : Model<T>, new()
     {
@@ -67,24 +64,15 @@ public sealed partial class ComponentHost
         }
         public override async Task<TableResult> Read(ComponentTableState state)
         {
-            var input = state.QueryState();
-            var perPage = table.PerPage(input);
-            IReadOnlyList<T> records;
-            int total;
-            if (table.HasCustomRecords)
+            var keyName = Facade.Resolve<DatabaseManager>().Context(typeof(T).GetCustomAttributes(typeof(ConnectionAttribute), true).OfType<ConnectionAttribute>().FirstOrDefault()?.Name)
+                .Model.FindEntityType(typeof(T))?.FindPrimaryKey()?.Properties.Single().Name
+                ?? throw new InvalidOperationException("A table requires a single model key.");
+            var page = await Panel.TableQuery<T>.Read(table, state.QueryState(table.AreFiltersDeferred), query, keyName, key, async record =>
             {
-                var all = table.ApplyToRecords(input);
-                total = all.Count;
-                records = perPage == 0 ? all : all.Skip((input.Page - 1) * perPage).Take(perPage).ToArray();
-            }
-            else
-            {
-                var source = table.Apply(query(), input);
-                if (perPage == 0) { records = (await source.Take(10000).Get()).ToList(); total = records.Count; }
-                else { var page = await source.Paginate(perPage, input.Page); records = page.Items.ToList(); total = page.Total; }
-            }
-            foreach (var record in records) if (!await authorize(record)) throw new AuthorizationException();
-            return new(records.Cast<object>().ToArray(), total, input.Page, perPage == 0 ? 1 : Math.Max(1, (int)Math.Ceiling((double)total / perPage)));
+                if (!await authorize(record)) throw new AuthorizationException();
+                return Array.Empty<DotBlaze.Actions.Action>();
+            });
+            return new(page.Rows.Select(r => r.Record!).ToArray(), page.Total, page.Page, page.LastPage, Panel.TableDetails.For(page)!);
         }
     }
 }

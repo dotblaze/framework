@@ -92,4 +92,8 @@ public static class PanelTableViews
 }
 
 /// <summary>The model of a content layout (Split, Stack, Panel) in a record of a table with a content layout.</summary>
-public sealed record LayoutView(Tables.Columns.Layout.LayoutComponent Layout, ResourceRow Row, PanelView Page, IReadOnlyCollection<string>? Toggled);
+public sealed record LayoutView(Tables.Columns.Layout.LayoutComponent Layout, ResourceRow Row, PanelView? Page, IReadOnlyCollection<string>? Toggled)
+{
+    public bool StandaloneLive { get; init; }
+    public string? IdPrefix { get; init; }
+}

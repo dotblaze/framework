@@ -23,7 +23,8 @@ Use `DotBlaze.Tables` and `DotBlaze.Tables.Columns`. Names distinguish state und
 
 - Global search, declared sorting and default sort.
 - Pagination and declared page-size options.
-- Select and simple filters using the existing filter query validation.
+- Select/multiple/ternary/custom-schema/query-builder filters with validated state and deferred Apply/Reset.
+- Per-column search, column visibility, grouping, summaries, and responsive Split/Stack/Panel card layouts.
 - Existing column formatting and custom column views.
 - Record/header actions, confirmation/modal forms and selected-record bulk handlers.
 - Editable columns, with explicit `authorizeUpdate`; no update permission is inferred from read permission.
@@ -34,6 +35,10 @@ The query scope and action authorization are independent: configure both. Editab
 
 ## Boundaries
 
-This standalone renderer is not the full Resource list-page shell. Relation managers, grouped/content-layout tables, summaries, deferred/filter-builder UI, resource page navigation and queued import/export workflows remain Panel features. Configure standalone tables with the supported options; do not assume a configuration option unsupported by the renderer adds its UI automatically.
+A standalone table does not register resource pages or relation-manager routes. Supply explicit authorized application handlers for persistence and import/export jobs. The reusable table query pipeline, grouping, summaries, column renderers and filters are shared with Panel.
+
+Deferred filters use draft state until Apply; browser input cannot overwrite the server-applied filter snapshot. Query-builder constraints/operators and all selected record IDs are validated server-side.
 
 [Sample table with authorized rename action](../samples/SampleApp/app/Live/StandaloneComponents.cs).
+
+[Advanced sample](../samples/SampleApp/app/Live/StandaloneAdvanced.cs) demonstrates grouped summaries, multiple/query-builder filters, editable columns and card layout.

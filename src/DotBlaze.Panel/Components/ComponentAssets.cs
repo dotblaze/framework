@@ -13,6 +13,8 @@ public static class ComponentAssets
         var css = new System.Text.StringBuilder(".db-components{");
         foreach (var (name, palette) in new Dictionary<string, Palette> { ["primary"] = Color.Indigo, ["danger"] = Color.Red, ["gray"] = Color.Zinc, ["info"] = Color.Blue, ["success"] = Color.Green, ["warning"] = Color.Amber })
             foreach (var (shade, value) in palette.Values) css.Append("--").Append(name).Append('-').Append(shade).Append(':').Append(value).Append(';');
+        foreach (var shade in Palette.Shades)
+            css.Append("--fi-gray-").Append(shade).Append(":var(--gray-").Append(shade).Append(");");
         css.Append('}');
         foreach (var name in new[] { "primary", "danger", "gray", "info", "success", "warning" })
         {

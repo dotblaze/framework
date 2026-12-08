@@ -87,6 +87,7 @@ Sign in to SampleApp and open `/components` (the **Components** navigation link)
 
 - [Main Live component](../samples/SampleApp/app/Live/StandaloneComponents.cs) and [Blade view](../samples/SampleApp/resources/views/live/standalone-components.blade.html).
 - [Independent notes component](../samples/SampleApp/app/Live/StandaloneNotes.cs) and [view](../samples/SampleApp/resources/views/live/standalone-notes.blade.html): toggle, repeater, validation, two instances including a lazy instance.
+- [Advanced component](../samples/SampleApp/app/Live/StandaloneAdvanced.cs) and [view](../samples/SampleApp/resources/views/live/standalone-advanced.blade.html): server-validated wizard, modal uploads/checklist, grouped table with summaries and deferred filters, editable columns, cards.
 - [Host page](../samples/SampleApp/resources/views/home/Components.blade.html).
 
 These are builder-driven components, not the hand-authored `<x-ui.*>` form kit. Custom templates use logical Blade names such as `components.summary` or `components/summary`.

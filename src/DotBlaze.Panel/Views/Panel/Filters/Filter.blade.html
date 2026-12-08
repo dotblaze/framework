@@ -1,13 +1,13 @@
 @model FilterView
 {{-- A filter with a checkbox or toggle, or with its own form fields (bound to FilterValues by field name). --}}
-@csharp var filter = (DotBlaze.Tables.Filters.Filter)Model.Filter; var id = "filter-" + filter.Name; @endcsharp
+@csharp var filter = (DotBlaze.Tables.Filters.Filter)Model.Filter; var id = (Model.IdPrefix is { } prefix ? prefix + "-" : "") + "filter-" + filter.Name; @endcsharp
 <div class="fi-ta-filter">
 @if (filter.SchemaFields.Count == 0)
 @csharp
     var on = filter.IsActive(Model.State);
     var toggle = filter.ControlType == "toggle";
 @endcsharp     <label class="fi-fo-checkbox{{ toggle ? " fi-ta-filter-toggle" : "" }}" for="{{ id }}">
-        <input type="checkbox" id="{{ id }}" role="{{ toggle ? "switch" : null }}" name="filter.{{ filter.Name }}" value="true" checked="{{ on }}" data-fi-ta-filter-bool="{{ Model.Live ? "FilterValues." + filter.Name : null }}" />
+        <input type="checkbox" id="{{ id }}" role="{{ toggle ? "switch" : null }}" name="filter.{{ filter.Name }}" value="true" checked="{{ on }}" data-fi-ta-filter-bool="{{ Model.Live ? Model.StatePath + "." + filter.Name : null }}" />
         @if (toggle)  <span class="fi-ta-switch-track" aria-hidden="true"><span class="fi-ta-switch-thumb"></span></span> @endif
         <span>{{ filter.LabelText }}</span>
     </label>
@@ -15,7 +15,7 @@
     <fieldset class="fi-ta-filter-fieldset">
         <legend class="fi-fo-field-label">{{ filter.LabelText }}</legend>
         <div class="panel-grid" style="--panel-columns:{{ filter.SchemaColumns }}">
-            {{ await PanelViews.Schema(Html, new SchemaView(filter.SchemaFields, Model.State, new Dictionary<string, string>(), Model.Live ? "FilterValues" : null) { Operation = "filter", Columns = filter.SchemaColumns }) }}
+            {{ await PanelViews.Schema(Html, new SchemaView(filter.SchemaFields, Model.State, new Dictionary<string, string>(), Model.Live ? Model.StatePath : null) { IdPrefix = Model.IdPrefix, Operation = "filter", Columns = filter.SchemaColumns }) }}
         </div>
     </fieldset>
 @endif

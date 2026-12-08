@@ -27,24 +27,24 @@ public sealed partial class ComponentHost
             values[field.Name] = field.WriteRows(rows);
         }
     }
-    internal (IItemsField Field, List<Dictionary<string, string>> Rows) Item(string key)
+    internal (IItemsField Field, List<Dictionary<string, string>> Rows) Item(string key, bool editable = true)
     {
         foreach (var (name, form) in Forms)
         {
-            var result = FindItem(FormPath(name), form.Schema.Items, State.Forms[name], key);
+            var result = FindItem(FormPath(name), form.Schema.Items, State.Forms[name], key, editable);
             if (result is { } found) return found;
         }
         throw new AuthorizationException();
     }
-    (IItemsField, List<Dictionary<string, string>>)? FindItem(string path, IEnumerable<DotBlaze.Schemas.Component> schema, Dictionary<string, string> values, string target)
+    (IItemsField, List<Dictionary<string, string>>)? FindItem(string path, IEnumerable<DotBlaze.Schemas.Component> schema, Dictionary<string, string> values, string target, bool editable)
     {
-        foreach (var field in DotBlaze.Schemas.Schema.Make().Components(schema.ToArray()).Visible(values).OfType<IItemsField>().Where(f => !f.IsDisabled))
+        foreach (var field in (editable ? DotBlaze.Schemas.Schema.Make().Components(schema.ToArray()).Visible(values) : DotBlaze.Schemas.Schema.Make().Components(schema.ToArray()).Flatten()).OfType<IItemsField>().Where(f => !editable || !f.IsDisabled))
         {
             var key = ItemKey(path + "." + field.Name);
             var rows = State.Items[key];
             if (key == target) return (field, rows);
             for (var i = 0; i < rows.Count; i++)
-                if (FindItem("Components.Items." + key + "." + i, field.SchemaFor(rows[i]), rows[i], target) is { } nested) return nested;
+                if (FindItem("Components.Items." + key + "." + i, field.SchemaFor(rows[i]), rows[i], target, editable) is { } nested) return nested;
         }
         return null;
     }

@@ -1,0 +1,5 @@
+@model SampleApp.LiveComponents.StandaloneClockWidget
+<section class="fi-section" data-standalone-clock>
+    <header class="fi-section-header"><h3>{{ Model.Heading }}</h3></header>
+    <div class="fi-section-content"><p>Loaded lazily; refreshes every 10 seconds.</p><output>{{ Model.Time }}</output></div>
+</section>

@@ -12,9 +12,7 @@ public sealed class ComponentState
     [Locked] public string? Action { get; set; }
     [Locked] public string? ActionTable { get; set; }
     [Locked] public string? ActionRecord { get; set; }
-    public Dictionary<string, string> ActionData { get; set; } = [];
     [Locked] public List<string> LoadedWidgets { get; set; } = [];
-    [Locked] public Dictionary<string, string> ActionOriginal { get; set; } = [];
     public Dictionary<string, string> WidgetFilters { get; set; } = [];
 }
 
@@ -27,7 +25,15 @@ public sealed class ComponentTableState
     public string PerPage { get; set; } = "";
     public Dictionary<string, string> Filters { get; set; } = [];
     public List<string> Selected { get; set; } = [];
-    public Tables.TableState QueryState() => new() { Search = Search, Sort = Sort, Descending = Descending, Page = Page, PerPage = PerPage, Filters = Filters };
+    public Dictionary<string, string> AppliedFilters { get; set; } = [];
+    public Dictionary<string, List<string>> FilterLists { get; set; } = [];
+    public Dictionary<string, List<Dictionary<string, string>>> QueryRules { get; set; } = [];
+    public Dictionary<string, string> ColumnSearches { get; set; } = [];
+    public List<string> Toggled { get; set; } = [];
+    public string Group { get; set; } = "";
+    public bool GroupDescending { get; set; }
+
+    public Tables.TableState QueryState(bool deferred = false) => new() { Search = Search, Sort = Sort, Descending = Descending, Page = Page, PerPage = PerPage, Filters = deferred ? AppliedFilters : Filters, ColumnSearches = ColumnSearches, Group = Group, GroupDescending = GroupDescending };
 }
 
 /// <summary>Implement explicitly to keep declaration methods out of Live's public action list.</summary>

@@ -3,11 +3,11 @@
 {{-- A Split, Stack or Panel layout inside a record of a table with a content layout. --}}
 @csharp
     var layout = Model.Layout;
-    var live = Model.Page.LiveComponent is not null;
+    var live = Model.StandaloneLive || Model.Page?.LiveComponent is not null;
     var kind = layout switch { Split => "split", Stack => "stack", _ => "panel" };
     var classes = "fi-ta-" + kind + (layout.FromBreakpoint is { } from ? " fi-from-" + from : "") + (layout is Stack stack && stack.SpaceValue > 0 ? " fi-space-" + stack.SpaceValue : "");
     var panel = layout as DotBlaze.Tables.Columns.Layout.Panel;
-    var panelId = "fi-ta-panel-" + Model.Row.Id + "-" + Model.Layout.GetHashCode();
+    var panelId = (Model.IdPrefix ?? "fi-ta-panel") + "-" + Model.Row.Id + "-" + Model.Layout.GetHashCode();
 @endcsharp
 @if (panel is { IsCollapsible: true })
 
@@ -19,7 +19,7 @@
     @if (child is LayoutComponent nested)  {{ await Html.PartialAsync("/Views/Panel/Columns/_Layout.blade.html", Model with { Layout = nested }) }} @elseif (PanelTableViews.IsVisible(child, Model.Toggled))
     @csharp
         var grow = child.Grows ?? layout is Split;
-@endcsharp         <div class="fi-ta-col fi-align-{{ child.Alignment }}{{ grow ? " fi-grow" : "" }}" data-column="{{ child.Name }}">{{ await PanelViews.Cell(Html, new CellView(child, Model.Row.Record!, Model.Row.Id, live, Model.Page.Resource!.Slug)) }}</div>
+@endcsharp         <div class="fi-ta-col fi-align-{{ child.Alignment }}{{ grow ? " fi-grow" : "" }}" data-column="{{ child.Name }}">{{ await PanelViews.Cell(Html, new CellView(child, Model.Row.Record!, Model.Row.Id, live, Model.Page?.Resource?.Slug)) }}</div>
     @endif
 @endforeach
 </div>

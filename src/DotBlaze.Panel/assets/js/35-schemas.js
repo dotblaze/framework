@@ -148,9 +148,11 @@
     });
 
     window.addEventListener('panel-wizard-step', event => {
-        const { wizard: id, step } = event.detail ?? {};
+        const { wizard: id, step, component, form } = event.detail ?? {};
         for (const wizard of document.querySelectorAll('[data-fi-wizard]')) {
             if (wizard.dataset.fiWizard !== id) continue;
+            if (component && wizard.closest('[live\\:id]')?.getAttribute('live:id') !== component) continue;
+            if (form && wizard.dataset.componentsForm !== form) continue;
             wizardState.set(wizard.id, step);
             showStep(wizard, step);
         }

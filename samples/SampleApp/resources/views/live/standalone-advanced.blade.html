@@ -1,0 +1,12 @@
+@model StandaloneAdvanced
+@using DotBlaze.Components
+<div class="db-components" style="display:grid;gap:1.5rem">
+    <h2>Advanced standalone components</h2>
+    <form live:submit="Save">{{ await ComponentViews.Form(Html, Model, "wizard") }}</form>
+    {{ await ComponentViews.Action(Model, "attachment-note") }}
+    @if (Model.Status.Length > 0)<p role="status">{{ Model.Status }}</p>@endif
+    {{ await ComponentViews.Table(Html, Model, "advanced") }}
+    {{ await ComponentViews.Table(Html, Model, "cards") }}
+    {{ await ComponentViews.Widget(Html, Model, "clock") }}
+    {{ await ComponentViews.Modals(Html, Model) }}
+</div>

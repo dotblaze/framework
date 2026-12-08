@@ -16,6 +16,7 @@ public sealed partial class ComponentHost
             foreach (var upload in form.Schema.Visible(State.Forms[name]).OfType<FileUpload>().Where(f => !f.IsDisabled && f.IsDehydrated))
             {
                 var paths = upload.Paths(values.GetValueOrDefault(upload.Name, upload.DefaultValue));
+                if (!upload.IsMultiple && Pending(name, upload).Count > 0) paths.Clear();
                 foreach (var file in Pending(name, upload)) { var path = await upload.Store(file); stored.Add((upload, path)); paths.Add(path); }
                 values[upload.Name] = upload.IsMultiple ? JsonSerializer.Serialize(paths) : paths.FirstOrDefault() ?? "";
             }
@@ -41,7 +42,7 @@ public sealed partial class ComponentHost
             var original = field.Paths(State.Original[form].GetValueOrDefault(field.Name, field.DefaultValue));
             if (paths.Any(p => string.IsNullOrWhiteSpace(p) || !original.Contains(p)) || paths.Distinct().Count() != paths.Count) return "Upload a file; stored paths cannot be supplied.";
             var files = Pending(form, field);
-            var total = paths.Count + files.Count;
+            var total = !field.IsMultiple && files.Count > 0 ? files.Count : paths.Count + files.Count;
             if (total > (field.IsMultiple ? field.MaximumFiles : 1)) return "Too many files.";
             if (field.IsRequired && total == 0) return $"{field.LabelText} is required.";
             foreach (var file in files) if (field.ValidateFile(file) is { } error) return error;

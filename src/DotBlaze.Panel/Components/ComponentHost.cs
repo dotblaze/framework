@@ -36,13 +36,13 @@ public sealed partial class ComponentHost
 
     static void Name(string name)
     {
-        if (!Regex.IsMatch(name, "^[a-z][a-z0-9_-]*$")) throw new ArgumentException("Component names must be lowercase identifiers.");
+        if (name == "mounted-action" || !Regex.IsMatch(name, "^[a-z][a-z0-9_-]*$")) throw new ArgumentException("Component names must be lowercase identifiers.");
     }
-    public void Form(string name, Schema schema, Func<Task<IReadOnlyDictionary<string, string>>>? fill = null)
+    public void Form(string name, Schema schema, Func<Task<IReadOnlyDictionary<string, string>>>? fill = null, Func<Task<object?>>? record = null)
     {
         Name(name);
         if (schema.Flatten().OfType<Repeater>().Any(f => f.RelationshipName is not null)) throw new NotSupportedException("Standalone relationship repeaters require explicit application persistence.");
-        Forms.Add(name, new(schema, fill));
+        Forms.Add(name, new(schema, fill, record));
     }
     public void Schema(string name, Schema schema, Func<Task<object?>>? record = null)
     {
@@ -51,14 +51,11 @@ public sealed partial class ComponentHost
     public void Infolist(string name, Schema schema, Func<Task<object?>> record) => Schema(name, schema, record);
     public void Action(ComponentAction action)
     {
+        if (action is DotBlaze.Actions.ActionGroup) { Name(action.Name); Actions.Add(action.Name, action); }
         foreach (var item in action.Flatten())
         {
-            CheckAction(item); Name(item.Name); Actions.Add(item.Name, item);
+            Name(item.Name); Actions.Add(item.Name, item);
         }
-    }
-    internal static void CheckAction(ComponentAction action)
-    {
-        if (action.FormSchema.Flatten().Any(f => f is FileUpload or IItemsField)) throw new NotSupportedException("Use a named form for standalone uploads and item fields, not an action modal.");
     }
     public void Widget(string name, Widget widget) { Name(name); Widgets.Add(name, widget); }
 
@@ -82,6 +79,7 @@ public sealed partial class ComponentHost
         if (!State.Forms.TryGetValue(name, out var values)) await Fill(name);
         values = State.Forms[name];
         AssembleItems(FormPath(name), form.Schema.Items, values);
+        using var context = FormContext.Enter(form.Record is null ? null : await form.Record());
         return await Validate(form.Schema, values, FormPath(name));
     }
 
@@ -103,7 +101,7 @@ public sealed partial class ComponentHost
     }
 
     internal static string FormPath(string name) => "Components.Forms." + name;
-    internal sealed record FormDefinition(Schema Schema, Func<Task<IReadOnlyDictionary<string, string>>>? Fill);
+    internal sealed record FormDefinition(Schema Schema, Func<Task<IReadOnlyDictionary<string, string>>>? Fill, Func<Task<object?>>? Record = null);
     internal sealed record SchemaDefinition(Schema Schema, Func<Task<object?>>? Record);
 
     sealed class Lifecycle : ILiveExtension
@@ -112,9 +110,10 @@ public sealed partial class ComponentHost
         {
             var host = For(component);
             if (host.State is null) throw new LiveException("Component state is required.");
+            await host.BindMountedAction();
             foreach (var (name, _) in host.Forms)
                 if (!host.State.Forms.ContainsKey(name)) await host.Fill(name);
-            foreach (var name in host.Tables.Keys) host.State.Tables.TryAdd(name, new() { Filters = host.Tables[name].Settings.FilterDefinitions.SelectMany(f => f.DefaultState).ToDictionary(p => p.Key, p => p.Value) });
+            foreach (var name in host.Tables.Keys) host.State.Tables.TryAdd(name, host.NewTable(host.Tables[name]));
         }
         public Task Updating(LiveComponent component, string property, object? value)
         {
@@ -144,7 +143,7 @@ public sealed partial class ComponentHost
 
     void CheckState(ComponentState next)
     {
-        if (next.Forms is null || next.Tables is null || next.ActionData is null || next.WidgetFilters is null || next.Items is null || next.Original is null || next.Uploads is null || next.MultipleUploads is null || next.LoadedWidgets is null || next.ActionOriginal is null)
+        if (next.Forms is null || next.Tables is null || next.WidgetFilters is null || next.Items is null || next.Original is null || next.Uploads is null || next.MultipleUploads is null || next.LoadedWidgets is null)
             throw new LiveException("Component state cannot be null.");
         foreach (var (name, values) in next.Forms)
         {
@@ -157,6 +156,7 @@ public sealed partial class ComponentHost
         if (!next.Items.Keys.ToHashSet().SetEquals(State.Items.Keys)) throw new LiveException("Item collections cannot be added or removed directly.");
         foreach (var (key, rows) in next.Items)
         {
+            if (JsonSerializer.Serialize(rows) == JsonSerializer.Serialize(State.Items[key])) continue;
             var (field, before) = Item(key);
             if (rows is null || rows.Count != before.Count || rows.Count > field.MaximumItems) throw new LiveException("Use item actions to change the row count.");
             for (var i = 0; i < rows.Count; i++)
@@ -171,8 +171,10 @@ public sealed partial class ComponentHost
         foreach (var (name, state) in next.Tables)
         {
             if (!Tables.TryGetValue(name, out var table) || state is null || state.Search is null || state.Sort is null || state.PerPage is null || state.Filters is null || state.Selected is null || state.Search.Length > 200 || state.Page < 1 || state.Page > 1000000 || state.Selected.Count > 1000 || state.Selected.Any(string.IsNullOrWhiteSpace)) throw new LiveException("Invalid table state.");
+            SyncFilters(table, state);
+            if (!System.Text.Json.JsonSerializer.Serialize(state.AppliedFilters).Equals(System.Text.Json.JsonSerializer.Serialize(State.Tables[name].AppliedFilters))) throw new AuthorizationException();
             if (state.Sort.Length > 0 && !table.Settings.ColumnDefinitions.Any(c => c.Name == state.Sort && c.IsSortable)) throw new LiveException("Unknown sortable column.");
-            if (state.Filters.Any(p => p.Value is null || !table.Settings.FilterDefinitions.Any(f => f.Name == p.Key))) throw new LiveException("Unknown filter.");
+            if (state.Filters.Any(p => p.Value is null || !table.Settings.FilterDefinitions.Any(f => f.StateKeys.Contains(p.Key)))) throw new LiveException("Unknown filter.");
             foreach (var filter in table.Settings.FilterDefinitions)
                 if (filter.Validate(state.Filters) is { } error) throw new LiveException(error);
             if (state.PerPage.Length > 0 && (!int.TryParse(state.PerPage, out var size) || !table.Settings.PageOptionsOrDefault().Contains(size))) throw new LiveException("Invalid page size.");
@@ -191,17 +193,6 @@ public sealed partial class ComponentHost
             if (!Forms.TryGetValue(formName, out var form) || files is null) throw new LiveException("Invalid upload state.");
             foreach (var (name, list) in files)
                 if (list is null || list.Any(f => f is null) || !form.Schema.Visible(State.Forms[formName]).OfType<FileUpload>().Any(f => f.Name == name && f.IsMultiple && !f.IsDisabled && list.Count <= f.MaximumFiles)) throw new AuthorizationException();
-        }
-        if (next.ActionData.Values.Any(v => v is null)) throw new LiveException("Invalid action data.");
-        if (State.Action is null && next.ActionData.Count > 0) throw new AuthorizationException();
-        if (State.Action is { } actionName)
-        {
-            var action = State.ActionTable is { } tableName
-                ? Tables[tableName].Settings.RecordActionDefinitions.Concat(Tables[tableName].Settings.ToolbarActionDefinitions).SelectMany(a => a.Flatten()).Single(a => a.Name == actionName)
-                : Actions[actionName];
-            var allowed = action.FormSchema.Visible(State.ActionData).OfType<Field>().Where(f => !f.IsDisabled && !f.IsReadOnly).Select(f => f.Name).ToHashSet();
-            foreach (var key in next.ActionData.Keys.Union(State.ActionData.Keys))
-                if (next.ActionData.GetValueOrDefault(key) != State.ActionData.GetValueOrDefault(key) && !allowed.Contains(key)) throw new AuthorizationException();
         }
     }
 }

@@ -7,5 +7,6 @@
     {{ await Live.Render<StandaloneComponents>() }}
     {{ await Live.Render<StandaloneNotes>(key: "notes-one") }}
     {{ await Live.Render<StandaloneNotes>(key: "notes-two", lazy: true) }}
+    {{ await Live.Render<StandaloneAdvanced>() }}
     {{ DotBlaze.Components.ComponentAssets.Scripts() }}
 @endsection

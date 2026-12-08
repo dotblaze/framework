@@ -33,9 +33,31 @@ public static class ComponentViews
     public static async Task<IHtmlContent> Action(LiveComponent owner, string name, string? table = null, string? record = null, string display = "button")
     {
         var host = ComponentHost.For(owner);
-        var (action, item) = await host.ResolveAction(name, table, record);
-        return PanelActions.Render(action, a => a.UrlResolver is { } url ? (SchemaViews.SafeUrl(url(item)), null)
-            : (null, PanelPage.Call("$components_mount", a.Name, table, record)), display);
+        var definitions = table is null ? host.Actions.Values : host.Tables.GetValueOrDefault(table)?.Settings.RecordActionDefinitions.Concat(host.Tables[table].Settings.ToolbarActionDefinitions) ?? [];
+        var declared = definitions.FirstOrDefault(a => a.Name == name);
+        if (declared is null) throw new ArgumentException("Unknown action.");
+        if (declared is DotBlaze.Actions.ActionGroup group)
+        {
+            var targets = new Dictionary<string, (string? Href, string? Click)>();
+            var allowed = new List<ComponentAction>();
+            foreach (var child in group.Actions)
+            {
+                try
+                {
+                    var (_, item) = await host.ResolveAction(child.Name, table, record);
+                    allowed.Add(child); targets[child.Name] = child.UrlResolver is { } url ? (SchemaViews.SafeUrl(url(item)), null) : (null, PanelPage.Call("$components_mount", child.Name, table, record));
+                }
+                catch (AuthorizationException) { }
+            }
+            return PanelActions.Render(group.WithActions(allowed), child => targets[child.Name], display);
+        }
+        try
+        {
+            var (action, item) = await host.ResolveAction(name, table, record);
+            return PanelActions.Render(action, a => a.UrlResolver is { } url ? (SchemaViews.SafeUrl(url(item)), null)
+                : (null, PanelPage.Call("$components_mount", a.Name, table, record)), display);
+        }
+        catch (AuthorizationException) { return HtmlString.Empty; }
     }
 
     public static async Task<IHtmlContent> Modals(IHtmlHelper html, LiveComponent owner)
@@ -43,9 +65,9 @@ public static class ComponentViews
         var host = ComponentHost.For(owner);
         if (host.State.Action is not { } name) return HtmlString.Empty;
         var (action, record) = await host.ResolveAction(name, host.State.ActionTable, host.State.ActionRecord);
-        var schema = new SchemaView(action.FormSchema.Items, host.State.ActionData, Errors(owner, "Components.ActionData"), "Components.ActionData")
+        var schema = new SchemaView(action.FormSchema.Items, host.State.Forms[ComponentHost.ActionForm], Errors(owner, ComponentHost.FormPath(ComponentHost.ActionForm)), ComponentHost.FormPath(ComponentHost.ActionForm))
             { Record = record, Operation = "action", Columns = action.FormSchema.ColumnCount, IdPrefix = owner.Id };
-        return await html.PartialAsync("/Views/Components/Modal.blade.html", new ComponentModalView(owner.Id, action, schema));
+        return await html.PartialAsync("/Views/Components/Modal.blade.html", new ComponentModalView(owner.Id, action, schema, owner, record));
     }
     public static async Task<IHtmlContent> Table(IHtmlHelper html, LiveComponent owner, string name)
     {
@@ -53,7 +75,7 @@ public static class ComponentViews
         var table = host.Tables.GetValueOrDefault(name) ?? throw new ArgumentException("Unknown table.");
         var state = host.State.Tables[name];
         var page = await table.Read(state);
-        return await html.PartialAsync("/Views/Components/Table.blade.html", new ComponentTableView(owner, name, table.Settings, state, page.Records, page.Total, page.Page, page.LastPage, table.Key));
+        return await html.PartialAsync("/Views/Components/Table.blade.html", new ComponentTableView(owner, name, table.Settings, state, page.Records, page.Total, page.Page, page.LastPage, table.Key, page.Details));
     }
     public static async Task<IHtmlContent> Widget(IHtmlHelper html, LiveComponent owner, string name)
     {
@@ -82,6 +104,6 @@ public static class ComponentViews
     }
 }
 
-public sealed record ComponentModalView(string Id, ComponentAction Action, SchemaView Schema);
+public sealed record ComponentModalView(string Id, ComponentAction Action, SchemaView Schema, LiveComponent Owner, object? Record);
 public sealed record ComponentTableView(LiveComponent Owner, string Name, Tables.ITable Table, ComponentTableState State,
-    IReadOnlyList<object> Records, int Total, int Page, int LastPage, Func<object, string> Key);
+    IReadOnlyList<object> Records, int Total, int Page, int LastPage, Func<object, string> Key, TableDetails Details);

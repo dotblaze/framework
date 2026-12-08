@@ -4,14 +4,14 @@
 @csharp
     var builder = (QueryBuilder)Model.Filter;
     var component = ViewData["PanelTableComponent"] as DotBlaze.Panel.Live.ResourcePageComponent;
-    var rules = component?.QueryBuilderData.GetValueOrDefault(builder.Name) ?? [];
+    var rules = Model.Rules ?? component?.QueryBuilderData.GetValueOrDefault(builder.Name) ?? [];
     var groups = rules.Select((rule, index) => (Rule: rule, Index: index)).GroupBy(r => r.Rule.GetValueOrDefault("g", "0")).ToList();
-    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
-    var path = "QueryBuilderData." + builder.Name;
+    string Call(string method, params object?[] args) => Model.TableName is { } table ? PanelPage.Call("$components_" + method, new object?[] { table }.Concat(args).ToArray()) : PanelPage.Call(method, args);
+    var path = Model.RulesPath + "." + builder.Name;
 @endcsharp
 <fieldset class="fi-ta-filter fi-ta-qb">
     <legend class="fi-fo-field-label">{{ builder.LabelText }}</legend>
-    @if (component is null)  <p class="muted">The query builder needs JavaScript.</p> @else
+    @if (component is null && Model.TableName is null)  <p class="muted">The query builder needs JavaScript.</p> @else
         <div class="fi-ta-qb-groups">
         @for (var g = 0; g < groups.Count; g++)
 

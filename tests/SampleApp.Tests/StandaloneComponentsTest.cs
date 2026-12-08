@@ -79,7 +79,7 @@ public class StandaloneComponentsTest(BlogApp app) : IClassFixture<BlogApp>
             var other = await User.Factory().Create();
             var record = await Post.FindOrFail(post.Id); record.UserId = other.Id; await record.Save();
         });
-        Assert.Equal(HttpStatusCode.Forbidden, (await live.Set(new Dictionary<string, object?> { ["Components.ActionData.Title"] = "Forbidden" }, ("$components_confirm", []))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await live.Set(new Dictionary<string, object?> { ["Components.Forms.mounted-action.Title"] = "Forbidden" }, ("$components_confirm", []))).StatusCode);
         Assert.Equal("Original", await app.Run(async () => (await Post.FindOrFail(post.Id)).Title));
     }
 
@@ -99,6 +99,55 @@ public class StandaloneComponentsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(HttpStatusCode.OK, (await notes[1].Call("__lazyLoad")).StatusCode);
         Assert.DoesNotContain("First item", notes[1].Html);
         Assert.Equal(HttpStatusCode.Forbidden, (await notes[0].Set(new Dictionary<string, object?> { ["components.forms.notes.Hacked"] = "no" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Advanced_filters_summaries_cards_wizard_and_modal_items_work()
+    {
+        using var browser = await app.SignUp("components-advanced@example.test");
+        var ids = await app.Run(async () =>
+        {
+            var user = await User.Where(u => u.Email == "components-advanced@example.test").FirstOrFail();
+            var first = new Post { UserId = user.Id, Title = "Example", Body = "First record" }; await first.Save();
+            var second = new Post { UserId = user.Id, Title = "Draft", Body = "Second record" }; await second.Save();
+            return new[] { first.Id, second.Id };
+        });
+        var live = await LiveDriver.Find(browser, "/components", "standalone-advanced");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$refresh")).StatusCode);
+        Assert.Contains("fi-ta-group-header", live.Html);
+        Assert.Contains("fi-ta-content-grid", live.Html);
+        Assert.Contains("Count: 2", live.Html);
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> { ["Components.Tables.advanced.FilterLists.Title"] = new[] { "Example" } })).StatusCode);
+        Assert.Equal("", (string?)live.Data["Components"]?["tables"]?["advanced"]?["appliedFilters"]?["Title"]);
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_applyfilters", "advanced")).StatusCode);
+        Assert.Contains("Count: 1", live.Html);
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_resetfilters", "advanced")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_AddQueryRule", "advanced", "rules", 0, "Title")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> { ["Components.Tables.advanced.QueryRules.rules.0.v"] = "Example" }, ("$components_applyfilters", ["advanced"]))).StatusCode);
+        Assert.Contains("Count: 1", live.Html);
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_cell", "advanced", ids[0].ToString(), "Title", "Updated example")).StatusCode);
+        Assert.Equal("Updated example", await app.Run(async () => (await Post.FindOrFail(ids[0])).Title));
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_wizard", "wizard", "wizard-compose", 0)).StatusCode);
+        Assert.Contains("required", live.Html, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.OK, (await live.Set(new Dictionary<string, object?> { ["Components.Forms.wizard.Subject"] = "Hello" }, ("$components_wizard", ["wizard", "wizard-compose", 0]))).StatusCode);
+        Assert.Contains("panel-wizard-step", live.Effects.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_mount", "attachment-note")).StatusCode);
+        const string items = "Components_Forms_mounted-action_Checklist";
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("$components_items", items, "add", 0, 0)).StatusCode);
+        var token = await live.Upload("note.txt", "attachment content"u8.ToArray(), "text/plain");
+        await app.Run(async () =>
+        {
+            var disk = Storage.Fake("local");
+            var response = await live.Set(new Dictionary<string, object?> {
+                ["Components.Forms.mounted-action.Title"] = "Modal with files",
+                ["Components.Items." + items + ".0.Task"] = "Finish",
+                ["Components.Uploads.mounted-action.Attachment"] = token
+            }, ("$components_confirm", []));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Single(await disk.Files("standalone-attachments"));
+            Assert.Contains("Validated modal: Modal with files", live.Html);
+            Assert.DoesNotContain("<dialog", live.Html);
+        });
     }
 
     [Fact]
