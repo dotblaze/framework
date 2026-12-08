@@ -115,6 +115,34 @@ jobs:
           SERVER_LOG: ${{ runner.temp }}/server.log
         run: npm test
 
+  # Oracle has dedicated fixtures: shared suites contain non-portable raw SQL and empty-string defaults.
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: DotBlaze_Admin_Passw0rd
+          APP_USER: dotblaze
+          APP_USER_PASSWORD: DotBlaze_Passw0rd
+        ports: ["1521:1521"]
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 60s
+          --health-retries 30
+    env:
+      DOTBLAZE_TEST_ORACLE_CONNECTION_STRING: "User Id=dotblaze;Password=DotBlaze_Passw0rd;Data Source=127.0.0.1:1521/FREEPDB1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Oracle driver and live integration tests
+        run: dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~OracleDriverTest
+
   databases:
     runs-on: ubuntu-latest
     strategy:
