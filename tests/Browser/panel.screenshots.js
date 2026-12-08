@@ -107,6 +107,13 @@ async function availablePort() {
     };
     const go = async url => { await page.goto(base + url); await page.evaluate(() => document.fonts.ready); };
 
+    if (process.argv.includes('--themes-only')) {
+      await captureThemes();
+      assert.deepEqual(errors, []);
+      console.log(`Saved ${taken.length * 2} theme screenshots`);
+      return;
+    }
+
     await go('/admin/profile/mfa');
     await page.getByRole('heading', { name: 'Multi-factor authentication' }).waitFor();
     await shot('mfa-profile', { full: false });
@@ -150,6 +157,30 @@ async function availablePort() {
       for (const name of ['Name', 'InStock', 'Image', 'Color', 'Status', 'IsVisible', 'Stock', 'IsFeatured']) {
         const locator = page.locator(`td[data-column="${name}"]`).first();
         await shot('column-' + name.toLowerCase(), { full: false, locator });
+      }
+    }
+
+    // Built-in themes (Panel.Theme(PanelTheme.X)): applied in the page so the sample app keeps its Default provider.
+    async function captureThemes() {
+      const theme = name => page.evaluate(name => {
+        document.documentElement.dataset.fiPanelTheme = name;
+        if (!document.querySelector('link[href*="/assets/themes.css"]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet'; link.href = '/admin/assets/themes.css';
+          document.querySelector('link[href*="/assets/panel.bundle.css"]').after(link);
+          return new Promise(resolve => { link.onload = resolve; });
+        }
+      }, name);
+      await go('/admin/products');
+      if (await page.getByRole('button', { name: 'Seed demo products' }).count())
+        await live(() => page.getByRole('button', { name: 'Seed demo products' }).click());
+      for (const [name, url] of [['list', '/admin/products'], ['tabs', '/admin/schema-demos/create']]) {
+        for (const preset of ['noir', 'sharp', 'soft']) {
+          await go(url);
+          if (name === 'tabs') await page.locator('.fi-sc-tabs').first().scrollIntoViewIfNeeded();
+          await theme(preset);
+          await shot(`theme-${preset}-${name}`, { full: false });
+        }
       }
     }
 
@@ -274,6 +305,9 @@ async function availablePort() {
     await page.locator('tbody tr input[type=checkbox]').first().check().catch(() => {});
     await settle();
     await shot('actions-bulk', { full: false });
+
+    // ---- Built-in themes
+    await captureThemes();
 
     // ---- Mobile
     await page.setViewportSize({ width: 390, height: 844 });

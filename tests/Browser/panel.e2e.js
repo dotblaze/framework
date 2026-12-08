@@ -99,12 +99,15 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     assert.equal(await page.getByRole('button', { name: 'Remove item', exact: true }).count(), 2);
     await live(() => page.getByRole('button', { name: 'Remove item', exact: true }).last().click());
     await live(() => page.locator('input[type=file]').setInputFiles({ name: 'cover.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') }));
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
     await page.getByRole('button', { name: 'Create record', exact: true }).click();
     await page.waitForURL('**/admin/posts');
     await page.getByRole('link', { name: 'Edit', exact: true }).click();
     assert.equal(await page.getByLabel('Label', { exact: false }).inputValue(), 'Docs');
-    await page.getByText(/Stored file:/).waitFor();
+    // FilePond lists the stored cover by its file name.
+    const cover = page.locator('[data-fi-field="file-upload"]').first();
+    assert.equal(JSON.parse(await cover.getAttribute('data-files')).length, 1);
+    await cover.locator('.filepond--file-info-main', { hasText: /\.png$/ }).waitFor();
     await live(() => page.getByRole('button', { name: 'Create related record', exact: true }).click());
     await page.getByRole('dialog').getByLabel('Name').fill('Chromium tag');
     await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());

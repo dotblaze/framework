@@ -1,100 +1,342 @@
-/* Built-in styles. Kept separate so Default retains its existing CSS unchanged.
-   :where() lets application theme styles override these hooks without extra specificity. */
+/* Built-in styles (Panel.Theme(PanelTheme.Noir | Sharp | Soft)). Kept separate so Default retains its existing CSS unchanged.
+   The theme attribute is matched with :where(), so it adds no specificity: a theme stylesheet (Panel.Theme("~/css/x.css"))
+   overrides these rules with the same component selectors.
+   Shared tokens, set per theme in light and dark:
+     --fi-sidebar-bg, --fi-topbar-bg   sidebar and topbar fills
+     --fi-surface-border               card, table, section and dropdown outline
+     --fi-table-head-bg                table header and summary rows
+     --fi-input-bg, --fi-input-border  field fill and outline
+     --fi-theme-radius                 cards, tables, sections, modals
+     --fi-theme-control-radius         buttons, fields, navigation items, tabs
+     --fi-theme-badge-radius           badges and counts */
+
+/* ───────────────────────────── Shared ───────────────────────────── */
+
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) body { background: var(--fi-body-bg); }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-sidebar {
+    background: var(--fi-sidebar-bg); box-shadow: 1px 0 0 var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-sidebar-header { box-shadow: none; }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-topbar {
+    background: var(--fi-topbar-bg); box-shadow: 0 1px 0 var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.card, .fi-section, .fi-sc-section, .fi-ta, .fi-ta-filters-sidebar, .fi-simple-main, .fi-dropdown-panel, .fi-modal-window, .fi-notification) {
+    border-radius: var(--fi-theme-radius); background: var(--fi-surface); box-shadow: var(--fi-shadow-sm), 0 0 0 1px var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-ta > :first-child {
+    border-top-left-radius: var(--fi-theme-radius); border-top-right-radius: var(--fi-theme-radius);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.fi-btn, .action, .fi-icon-btn, .fi-sidebar-item-btn, .fi-sidebar-group-btn, .fi-topbar-item-btn, .fi-dropdown-list-item, .fi-dropdown-item, .fi-theme-switcher-btn, .fi-tabs-item) {
+    border-radius: var(--fi-theme-control-radius);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) :is(.fi-input-wrp, .ui-control, .fi-input) {
+    border-radius: var(--fi-theme-control-radius); background-color: var(--fi-input-bg); box-shadow: inset 0 0 0 1px var(--fi-input-border);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-input-wrp { box-shadow: 0 0 0 1px var(--fi-input-border); }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) :is(.ui-control, .fi-input):focus { box-shadow: inset 0 0 0 2px var(--fi-primary-600); }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-input-wrp:focus-within { box-shadow: 0 0 0 2px var(--fi-primary-600); }
+/* Keep joined inputs flush. */
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-input-wrp :is(.ui-control, .fi-input) {
+    border-radius: 0; background-color: transparent; box-shadow: none;
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) :is(.fi-badge, .fi-ta .fi-badge, .fi-ta-ctn-wrapper .fi-badge, .fi-badge-count, .fi-icon-btn-badge, .panel-badge) {
+    border-radius: var(--fi-theme-badge-radius);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) :is(.ui-table thead, .fi-ta-summary-row td, .fi-ta-group-header td) {
+    background: var(--fi-table-head-bg);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.ui-table td, .fi-ta-header, .fi-ta-header-toolbar, .fi-ta-footer, .fi-ta-filters-above, .fi-ta-record, .fi-sc-section .fi-section-footer, .fi-sc-tabs.fi-contained > .fi-tabs) {
+    border-color: var(--fi-divider);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .fi-sc-section > .fi-section-header + .fi-section-content-ctn { border-top-color: var(--fi-divider); }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"]) .ui-table thead { box-shadow: inset 0 -1px 0 var(--fi-divider); }
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.ui-table tbody tr:hover, .fi-ta-record:hover, .fi-dropdown-item:hover, .fi-ta-striped .ui-table tbody tr.fi-ta-row:nth-child(even)) {
+    background: color-mix(in srgb, var(--fi-surface-hover) 60%, var(--fi-surface));
+}
+
+/* ───────────────────────────── Noir ─────────────────────────────
+   Neutral black-and-white: gray sidebar, outlined white cards, raised "card" for the active item, inverted primary buttons. */
+
 :root:where([data-fi-panel-theme="noir"]) {
-    --fi-body-bg: #f5f5f5;
+    --fi-body-bg: #fafafa;
+    --fi-sidebar-bg: #f5f5f5;
+    --fi-topbar-bg: #fafafa;
     --fi-surface: #fff;
-    --fi-surface-hover: #ededed;
-    --fi-text: #171717;
+    --fi-surface-hover: #f5f5f5;
+    --fi-surface-border: #e5e5e5;
+    --fi-text: #0a0a0a;
     --fi-text-muted: #737373;
     --fi-divider: #e5e5e5;
-    --fi-ring: rgb(0 0 0 / .1);
-    --fi-shadow-sm: 0 0 #0000;
-    --fi-theme-radius: .5rem;
-    --fi-theme-control-radius: .375rem;
+    --fi-ring: #e5e5e5;
+    --fi-ring-input: #e0e0e0;
+    --fi-input-bg: #fff;
+    --fi-input-border: #e0e0e0;
+    --fi-table-head-bg: #f5f5f5;
+    --fi-shadow-sm: 0 1px 2px rgb(0 0 0 / .04);
+    --fi-theme-radius: .75rem;
+    --fi-theme-control-radius: .5rem;
+    --fi-theme-badge-radius: .375rem;
+    /* Neutral accents: Noir uses ink instead of the brand color for buttons, focus rings and checkboxes. */
+    --fi-ink: #0a0a0a;
+    --fi-on-ink: #fff;
+    --fi-primary-600: var(--fi-ink);
+    --fi-on-primary: var(--fi-on-ink);
+    --ui-accent: var(--fi-ink); --ui-accent-content: var(--fi-ink); --ui-ring: var(--fi-ink);
 }
 :root.dark:where([data-fi-panel-theme="noir"]) {
-    --fi-body-bg: #0a0a0a;
-    --fi-surface: #171717;
-    --fi-surface-hover: #262626;
+    --fi-body-bg: #09090b;
+    --fi-sidebar-bg: #0e0e10;
+    --fi-topbar-bg: #09090b;
+    --fi-surface: #0e0e10;
+    --fi-surface-hover: #18181b;
+    --fi-surface-border: #222224;
     --fi-text: #fafafa;
-    --fi-text-muted: #a3a3a3;
-    --fi-divider: #303030;
-    --fi-ring: rgb(255 255 255 / .12);
+    --fi-text-muted: #a1a1a1;
+    --fi-divider: #222224;
+    --fi-ring: #222224;
+    --fi-ring-input: #2a2a2d;
+    --fi-input-bg: #09090b;
+    --fi-input-border: #2a2a2d;
+    --fi-table-head-bg: #131315;
+    --fi-shadow-sm: 0 0 #0000;
+    --fi-ink: #fafafa;
+    --fi-on-ink: #0a0a0a;
+    --fi-primary-500: var(--fi-ink);
+    --fi-primary-400: var(--fi-ink);
 }
-:where([data-fi-panel-theme="noir"]) .fi-sidebar,
-:where([data-fi-panel-theme="noir"]) .fi-topbar {
-    background: var(--fi-body-bg);
+/* The primary color scale used by actions, toggles and badges turns neutral ((0,2,0) outranks the generated .fi-color-primary). */
+:root:where([data-fi-panel-theme="noir"]) .fi-color-primary {
+    --color-50: var(--gray-50); --color-100: var(--gray-100); --color-200: var(--gray-200); --color-300: var(--gray-300); --color-400: var(--gray-500);
+    --color-500: var(--gray-800); --color-600: var(--gray-950); --color-700: var(--gray-950); --color-800: var(--gray-950); --color-900: var(--gray-950); --color-950: var(--gray-950);
 }
+:root.dark:where([data-fi-panel-theme="noir"]) .fi-color-primary { --color-400: var(--gray-200); --color-500: var(--gray-200); --color-600: var(--gray-50); }
+:where([data-fi-panel-theme="noir"]) .fi-ac-btn.fi-color.fi-color-primary:not(.fi-outlined) { color: var(--fi-on-ink); }
+:where([data-fi-panel-theme="noir"]) .fi-ac-btn.fi-color.fi-color-primary:not(.fi-outlined):hover { background: color-mix(in srgb, var(--fi-ink) 85%, var(--fi-body-bg)); }
+:where([data-fi-panel-theme="noir"]) .fi-ac-btn.fi-color-gray { background: var(--fi-surface); color: var(--fi-text); box-shadow: var(--fi-shadow-sm), inset 0 0 0 1px var(--fi-surface-border); }
+:where([data-fi-panel-theme="noir"]) .fi-ac-btn.fi-color-gray:hover { background: var(--fi-surface-hover); }
+/* Navigation: muted groups, dark labels, the active item is a raised outlined card. */
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-group-btn { font-weight: 400; }
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item-btn { color: var(--fi-text); }
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item-icon { color: var(--fi-text-muted); }
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item-btn:is(:hover, :focus-visible) { background: rgb(0 0 0 / .04); }
+:where(.dark[data-fi-panel-theme="noir"]) .fi-sidebar-item-btn:is(:hover, :focus-visible) { background: rgb(255 255 255 / .04); }
 :where([data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
-    background: var(--fi-text);
-    color: var(--fi-surface);
+    background: var(--fi-surface); color: var(--fi-text); box-shadow: 0 0 0 1px var(--fi-surface-border), 0 1px 2px rgb(0 0 0 / .06);
 }
-:where([data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: currentColor; }
+:where(.dark[data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn { background: #18181b; box-shadow: 0 0 0 1px #27272a; }
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: var(--fi-text); }
+:where([data-fi-panel-theme="noir"]) :is(.fi-sidebar-item-badge, .fi-topbar-item .fi-badge) {
+    background: var(--fi-surface); color: var(--fi-text); box-shadow: inset 0 0 0 1px var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"]) :is(.fi-topbar-item.fi-active > .fi-topbar-item-btn, .fi-topbar-item.fi-active > details > .fi-topbar-item-btn) {
+    background: var(--fi-surface); color: var(--fi-text); box-shadow: 0 0 0 1px var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"]) :is(.fi-topbar-item.fi-active .fi-topbar-item-icon, .fi-theme-switcher-btn.fi-active) { color: var(--fi-text); }
+/* Buttons: ink primary, outlined secondary. */
+:where([data-fi-panel-theme="noir"]) :is(.fi-btn-primary, .action.primary, .fi-btn.fi-color-primary:not(.fi-outlined)) {
+    background: var(--fi-ink); color: var(--fi-on-ink); box-shadow: var(--fi-shadow-sm);
+}
+:where([data-fi-panel-theme="noir"]) :is(.fi-btn-primary, .action.primary, .fi-btn.fi-color-primary:not(.fi-outlined)):hover { background: color-mix(in srgb, var(--fi-ink) 85%, var(--fi-body-bg)); }
+:where([data-fi-panel-theme="noir"]) :is(.fi-btn-primary, .action.primary, .fi-btn.fi-color-primary) .fi-icon { color: currentColor; }
+:where([data-fi-panel-theme="noir"]) :is(.fi-btn, .action):not(.fi-btn-primary, .primary, .fi-btn-danger, .fi-color-primary, .fi-color-danger) { box-shadow: var(--fi-shadow-sm), inset 0 0 0 1px var(--fi-surface-border); }
+:where([data-fi-panel-theme="noir"]) :is(.fi-link-primary, .fi-account-link, .fi-link.fi-color-primary) { color: var(--fi-text); }
+:where([data-fi-panel-theme="noir"]) .fi-badge-count { background: var(--fi-surface); color: var(--fi-text); box-shadow: inset 0 0 0 1px var(--fi-surface-border); }
+/* Badges: tinted with a clearer outline. */
+:where([data-fi-panel-theme="noir"]) :is(.fi-ta, .fi-ta-ctn-wrapper) .fi-badge { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-600, var(--gray-600)) 30%, transparent); }
+:where(.dark[data-fi-panel-theme="noir"]) :is(.fi-ta, .fi-ta-ctn-wrapper) .fi-badge { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-400, var(--gray-400)) 40%, transparent); }
+/* Tabs: a gray tray with the active tab raised in white. */
+:where([data-fi-panel-theme="noir"]) .fi-sc-tabs:not(.fi-contained) > .fi-tabs {
+    padding: .25rem; background: var(--fi-sidebar-bg); border-radius: var(--fi-theme-radius); box-shadow: 0 0 0 1px var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="noir"]) .fi-tabs-item { color: var(--fi-text-muted); }
+:where([data-fi-panel-theme="noir"]) .fi-tabs-item:is(:hover, :focus-visible) { background: transparent; color: var(--fi-text); }
+:where([data-fi-panel-theme="noir"]) .fi-tabs-item.fi-active {
+    background: var(--fi-surface); color: var(--fi-text); box-shadow: 0 0 0 1px var(--fi-surface-border), 0 1px 2px rgb(0 0 0 / .06);
+}
+:where(.dark[data-fi-panel-theme="noir"]) .fi-tabs-item.fi-active { background: #1c1c1f; box-shadow: 0 0 0 1px #2a2a2d; }
+:where([data-fi-panel-theme="noir"]) .fi-tabs-item.fi-active .fi-tabs-item-icon { color: var(--fi-text); }
+/* Checkboxes and radios use ink when checked. */
+:where([data-fi-panel-theme="noir"]) :is(input[type="checkbox"], input[type="radio"]):checked:not(.fi-toggle-input) { background-color: var(--fi-ink); }
+:where(.dark[data-fi-panel-theme="noir"]) input[type="checkbox"]:checked:not(.fi-toggle-input) {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='%230a0a0a' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3E%3C/svg%3E");
+}
+:where([data-fi-panel-theme="noir"]) :focus-visible { outline-color: var(--fi-ink); }
+
+/* ───────────────────────────── Sharp ─────────────────────────────
+   Square and technical: flat outlined surfaces, uppercase tracked labels, monospaced figures,
+   a left accent bar on the active item, underlined tabs and a ruled table grid. */
 
 :root:where([data-fi-panel-theme="sharp"]) {
-    --fi-body-bg: #fff;
+    --fi-body-bg: #f5f5f5;
+    --fi-sidebar-bg: #fff;
+    --fi-topbar-bg: #fff;
     --fi-surface: #fff;
     --fi-surface-hover: #f4f4f5;
-    --fi-divider: #d4d4d8;
-    --fi-ring: rgb(24 24 27 / .18);
-    --fi-ring-input: rgb(24 24 27 / .25);
+    --fi-surface-border: #e4e4e7;
+    --fi-divider: #e4e4e7;
+    --fi-ring: #e4e4e7;
+    --fi-ring-input: #d4d4d8;
+    --fi-input-bg: #fff;
+    --fi-input-border: #d4d4d8;
+    --fi-table-head-bg: #fafafa;
     --fi-shadow-sm: 0 0 #0000;
     --fi-theme-radius: 0;
     --fi-theme-control-radius: 0;
+    --fi-theme-badge-radius: 0;
+    --fi-mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 :root.dark:where([data-fi-panel-theme="sharp"]) {
     --fi-body-bg: #09090b;
+    --fi-sidebar-bg: #18181b;
+    --fi-topbar-bg: #18181b;
     --fi-surface: #18181b;
     --fi-surface-hover: #27272a;
-    --fi-divider: #3f3f46;
-    --fi-ring: rgb(255 255 255 / .2);
-    --fi-ring-input: rgb(255 255 255 / .3);
+    --fi-surface-border: #27272a;
+    --fi-divider: #27272a;
+    --fi-ring: #27272a;
+    --fi-ring-input: #3f3f46;
+    --fi-input-bg: #18181b;
+    --fi-input-border: #3f3f46;
+    --fi-table-head-bg: #1f1f23;
 }
-:where([data-fi-panel-theme="sharp"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
-    box-shadow: inset 3px 0 0 currentColor;
+/* Uppercase, tracked labels. */
+:where([data-fi-panel-theme="sharp"]) :is(.fi-sidebar-group-btn, .fi-stat-label, .ui-table thead th, .fi-ta-summary-heading, .fi-dropdown-header-label) {
+    text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; font-weight: 500;
 }
+:where([data-fi-panel-theme="sharp"]) .ui-table thead th { color: var(--fi-text-muted); }
+:where([data-fi-panel-theme="sharp"]) .ui-table thead th :is(a, button) { color: inherit; }
+/* Monospaced figures: stat values, numeric (end-aligned) columns, counts. */
+:where([data-fi-panel-theme="sharp"]) :is(.stat-value, .fi-wi-stats-overview-stat-value, .fi-align-end .fi-ta-text-item, .fi-ta-summary-value, .fi-sidebar-item-badge, .fi-badge-count, .fi-icon-btn-badge, .fi-tabs-item .fi-badge) {
+    font-family: var(--fi-mono); font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+:where([data-fi-panel-theme="sharp"]) :is(.stat-value, .fi-wi-stats-overview-stat-value) { font-weight: 700; letter-spacing: -.02em; }
+/* Navigation: an accent bar on the active item. */
+:where([data-fi-panel-theme="sharp"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn { background: var(--gray-100); box-shadow: inset 3px 0 0 var(--primary-600); }
+:where(.dark[data-fi-panel-theme="sharp"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn { background: rgb(255 255 255 / .06); box-shadow: inset 3px 0 0 var(--primary-500); }
+:where([data-fi-panel-theme="sharp"]) .fi-sidebar-item-badge {
+    background: var(--color-50, var(--primary-50)); color: var(--color-600, var(--primary-600));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-600, var(--primary-600)) 35%, transparent);
+}
+:where(.dark[data-fi-panel-theme="sharp"]) .fi-sidebar-item-badge {
+    background: color-mix(in oklab, var(--color-400, var(--primary-400)) 10%, transparent); color: var(--color-400, var(--primary-400));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-400, var(--primary-400)) 40%, transparent);
+}
+:where([data-fi-panel-theme="sharp"]) .fi-sidebar-nav-groups > .fi-sidebar-group + .fi-sidebar-group { padding-top: 1.75rem; border-top: 1px solid var(--fi-divider); }
+/* Badges: square, outlined, uppercase. */
+:where([data-fi-panel-theme="sharp"]) :is(.fi-ta, .fi-ta-ctn-wrapper) .fi-badge {
+    text-transform: uppercase; letter-spacing: .08em; font-size: .6875rem;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-600, var(--primary-600)) 35%, transparent);
+}
+:where(.dark[data-fi-panel-theme="sharp"]) :is(.fi-ta, .fi-ta-ctn-wrapper) .fi-badge { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-400, var(--primary-400)) 45%, transparent); }
+/* Table: ruled columns. */
+:where([data-fi-panel-theme="sharp"]) .ui-table :is(th, td) + :is(th, td) { border-left: 1px solid var(--fi-divider); }
+/* Tabs: underlined, no tray. */
+:where([data-fi-panel-theme="sharp"]) .fi-sc-tabs:not(.fi-contained) > .fi-tabs {
+    align-self: stretch; margin-inline: 0; padding: 0; gap: 1rem; background: none; border-radius: 0; box-shadow: inset 0 -1px 0 var(--fi-divider);
+}
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item,
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item:is(:hover, :focus-visible),
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item.fi-active { background: none; }
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item { padding-inline: .5rem; }
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item:is(:hover, :focus-visible) { color: var(--fi-text); }
+:where([data-fi-panel-theme="sharp"]) .fi-tabs-item.fi-active { box-shadow: inset 0 -2px 0 var(--primary-600); }
+:where(.dark[data-fi-panel-theme="sharp"]) .fi-tabs-item.fi-active { box-shadow: inset 0 -2px 0 var(--primary-400); }
+:where([data-fi-panel-theme="sharp"]) .fi-sc-tabs.fi-vertical:not(.fi-contained) > .fi-tabs { box-shadow: inset -1px 0 0 var(--fi-divider); }
+:where([data-fi-panel-theme="sharp"]) .fi-sc-tabs.fi-vertical .fi-tabs-item.fi-active { box-shadow: inset -2px 0 0 var(--primary-600); }
+/* Square checkboxes and slash breadcrumbs. */
+:where([data-fi-panel-theme="sharp"]) input[type="checkbox"]:not(.fi-toggle-input) { border-radius: 0; }
+:where([data-fi-panel-theme="sharp"]) .breadcrumbs li > .fi-icon { display: none; }
+:where([data-fi-panel-theme="sharp"]) .breadcrumbs li + li::before { content: "/"; color: var(--gray-400); }
+:where([data-fi-panel-theme="sharp"]) .breadcrumbs li:last-child { color: var(--fi-text); }
+
+/* ───────────────────────────── Soft ─────────────────────────────
+   Warm and rounded: cream surfaces, pill controls, borderless filled fields and badges,
+   gently lifted cards and serif headings. Pairs well with a calm primary (green, teal). */
 
 :root:where([data-fi-panel-theme="soft"]) {
-    --fi-body-bg: #f1f2f6;
-    --fi-surface: #fff;
-    --fi-surface-hover: #f5f5fa;
-    --fi-divider: #e9e9f0;
-    --fi-ring: rgb(30 30 60 / .035);
-    --fi-ring-input: rgb(30 30 60 / .1);
-    --fi-shadow-sm: 0 3px 12px rgb(30 30 60 / .045);
-    --fi-theme-radius: 1.25rem;
-    --fi-theme-control-radius: .75rem;
+    --fi-body-bg: #fbf8f1;
+    --fi-sidebar-bg: #fbf8f1;
+    --fi-topbar-bg: rgb(251 248 241 / .85);
+    --fi-surface: #fffefb;
+    --fi-surface-hover: #f5f0e5;
+    --fi-surface-border: rgb(87 63 30 / .08);
+    --fi-text: #1c1917;
+    --fi-text-muted: #78716c;
+    --fi-divider: #efe9dd;
+    --fi-ring: rgb(87 63 30 / .08);
+    --fi-ring-input: transparent;
+    --fi-input-bg: #f3eee3;
+    --fi-input-border: transparent;
+    --fi-table-head-bg: #fbf7ee;
+    --fi-shadow-sm: 0 1px 2px rgb(87 63 30 / .05), 0 4px 12px -2px rgb(87 63 30 / .06);
+    --fi-theme-radius: 1rem;
+    --fi-theme-control-radius: .875rem;
+    --fi-theme-badge-radius: 9999px;
+    --fi-heading-font: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, ui-serif, serif;
 }
 :root.dark:where([data-fi-panel-theme="soft"]) {
-    --fi-body-bg: #14141c;
-    --fi-surface: #20202b;
-    --fi-surface-hover: #2b2b38;
-    --fi-divider: #353543;
-    --fi-ring: rgb(255 255 255 / .055);
-    --fi-ring-input: rgb(255 255 255 / .15);
-    --fi-shadow-sm: 0 3px 12px rgb(0 0 0 / .12);
+    --fi-body-bg: #17130f;
+    --fi-sidebar-bg: rgb(23 19 15 / .6);
+    --fi-topbar-bg: rgb(23 19 15 / .7);
+    --fi-surface: #1e1a15;
+    --fi-surface-hover: #29231c;
+    --fi-surface-border: rgb(255 240 220 / .08);
+    --fi-text: #f5efe6;
+    --fi-text-muted: #a8a095;
+    --fi-divider: #2c261f;
+    --fi-ring: rgb(255 240 220 / .08);
+    --fi-input-bg: rgb(255 240 220 / .06);
+    --fi-table-head-bg: #221d17;
+    --fi-shadow-sm: 0 1px 2px rgb(0 0 0 / .2), 0 4px 12px -2px rgb(0 0 0 / .2);
 }
-:where([data-fi-panel-theme="soft"]) .fi-sidebar,
-:where([data-fi-panel-theme="soft"]) .fi-topbar {
-    background: var(--fi-body-bg);
-    box-shadow: none;
+/* A warm glow behind the page in dark mode. */
+:where(.dark[data-fi-panel-theme="soft"]) body {
+    background: radial-gradient(120% 60% at 60% -10%, rgb(120 80 40 / .35), transparent 70%) fixed, var(--fi-body-bg);
 }
-:where([data-fi-panel-theme="soft"]) .fi-sidebar-header { box-shadow: none; }
+:where([data-fi-panel-theme="soft"]) .fi-topbar { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+/* Serif headings and brand. */
+:where([data-fi-panel-theme="soft"]) :is(h1, .fi-header-heading, .fi-logo-text, .fi-modal-heading) {
+    font-family: var(--fi-heading-font); font-weight: 600; letter-spacing: -.01em;
+}
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-group-btn { color: var(--fi-text); font-weight: 600; }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item-btn { color: color-mix(in srgb, var(--fi-text) 85%, transparent); }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item-icon { color: var(--fi-text-muted); }
+/* Pills: navigation, buttons, badges and the tab tray. */
+:where([data-fi-panel-theme="soft"]) :is(.fi-sidebar-item-btn, .fi-btn, .action, .fi-tabs-item, .fi-topbar-item-btn) { border-radius: 9999px; }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item-btn { padding-inline: .75rem; }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item-btn:is(:hover, :focus-visible) { background: var(--fi-surface-hover); }
 :where([data-fi-panel-theme="soft"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
-    background: color-mix(in srgb, var(--fi-primary-500) 12%, var(--fi-surface));
+    background: color-mix(in oklab, var(--primary-600) 10%, var(--fi-body-bg)); color: var(--primary-700);
 }
-
-:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
-:is(.card, .fi-section, .fi-ta, .fi-ta-filters-sidebar, .fi-simple-main, .panel-modal, .fi-dropdown-panel, .fi-notification) {
-    border-radius: var(--fi-theme-radius);
-    background: var(--fi-surface);
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: var(--primary-700); }
+:where(.dark[data-fi-panel-theme="soft"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn { background: color-mix(in oklab, var(--primary-400) 14%, var(--fi-body-bg)); color: var(--primary-300); }
+:where(.dark[data-fi-panel-theme="soft"]) .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: var(--primary-300); }
+:where([data-fi-panel-theme="soft"]) :is(.fi-badge, .fi-ta .fi-badge, .fi-ta-ctn-wrapper .fi-badge) {
+    background: color-mix(in oklab, var(--color-500, var(--gray-500)) 14%, var(--fi-surface)); color: var(--color-700, var(--gray-700)); box-shadow: none;
 }
-:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
-:is(.fi-btn, .action, .fi-icon-btn, .fi-input-wrp, .ui-control, .fi-input,
-    .fi-sidebar-item-btn, .fi-sidebar-group-btn, .fi-topbar-item-btn, .fi-dropdown-list-item,
-    .fi-theme-switcher-btn, .fi-tabs, .fi-tabs-item, .fi-badge) {
-    border-radius: var(--fi-theme-control-radius);
+:where(.dark[data-fi-panel-theme="soft"]) :is(.fi-badge, .fi-ta .fi-badge, .fi-ta-ctn-wrapper .fi-badge) {
+    background: color-mix(in oklab, var(--color-400, var(--gray-400)) 18%, var(--fi-surface)); color: var(--color-300, var(--gray-300));
 }
-/* Keep joined inputs flush and avatars, switches and radio controls circular. */
-:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
-.fi-input-wrp :is(.ui-control, .fi-input) { border-radius: 0; }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item-badge { min-width: 1.75rem; padding-inline: .5rem; }
+:where([data-fi-panel-theme="soft"]) .fi-sc-tabs:not(.fi-contained) > .fi-tabs {
+    padding: .375rem; background: var(--fi-surface); border-radius: 9999px; box-shadow: var(--fi-shadow-sm), 0 0 0 1px var(--fi-surface-border);
+}
+:where([data-fi-panel-theme="soft"]) .fi-tabs-item:is(:hover, :focus-visible) { background: var(--fi-surface-hover); }
+:where([data-fi-panel-theme="soft"]) .fi-tabs-item.fi-active { background: color-mix(in oklab, var(--primary-600) 10%, var(--fi-surface)); color: var(--primary-700); }
+:where(.dark[data-fi-panel-theme="soft"]) .fi-tabs-item.fi-active { background: color-mix(in oklab, var(--primary-400) 14%, var(--fi-surface)); color: var(--primary-300); }
+/* Buttons: borderless secondary fill. */
+:where([data-fi-panel-theme="soft"]) :is(.fi-btn, .action):not(.fi-btn-primary, .primary, .fi-btn-danger, .fi-color-primary, .fi-color-danger) {
+    background: var(--fi-input-bg); box-shadow: none;
+}
+:where([data-fi-panel-theme="soft"]) :is(.fi-btn, .action):not(.fi-btn-primary, .primary, .fi-btn-danger, .fi-color-primary, .fi-color-danger):hover { background: var(--fi-surface-hover); }
+/* Table: quiet header, round selection checkboxes. */
+:where([data-fi-panel-theme="soft"]) .ui-table thead th { font-weight: 500; color: var(--fi-text-muted); }
+:where([data-fi-panel-theme="soft"]) .ui-table thead th :is(a, button) { color: inherit; }
+:where([data-fi-panel-theme="soft"]) .fi-ta-selection input[type="checkbox"] { border-radius: 9999px; }
+:where([data-fi-panel-theme="soft"]) input[type="checkbox"]:not(:checked, .fi-toggle-input) { background-color: var(--fi-surface); box-shadow: inset 0 0 0 1px #d6cfc2; }
+:where(.dark[data-fi-panel-theme="soft"]) input[type="checkbox"]:not(:checked, .fi-toggle-input) { background-color: transparent; box-shadow: inset 0 0 0 1px rgb(255 240 220 / .2); }
+:where([data-fi-panel-theme="soft"]) .fi-stat-chart-area { opacity: .15; }
