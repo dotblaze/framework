@@ -93,11 +93,21 @@ public sealed class TableQuery
     public TableQuery WhereRaw(string sql, params object?[] bindings) => Raw("AND", sql.Replace('?', Marker), bindings);
     public TableQuery OrWhereRaw(string sql, params object?[] bindings) => Raw("OR", sql.Replace('?', Marker), bindings);
 
+    /// <summary>
+    /// Equality on a text column (<see cref="Blueprint.Text"/>). Oracle stores those as NCLOB, which <c>=</c> cannot compare.
+    /// </summary>
+    internal TableQuery WhereText(string column, string value) => connection.Dialect == "oracle"
+        ? Raw("AND", $"DBMS_LOB.COMPARE({Q(column)}, TO_NCLOB({Marker})) = 0", value)
+        : Where(column, value);
+
     TableQuery AddWhere(string boolean, string column, string op, object? value)
     {
         op = op.ToLowerInvariant();
         if (value is null && op is "=") return Raw(boolean, $"{Q(column)} IS NULL");
         if (value is null && op is "!=" or "<>") return Raw(boolean, $"{Q(column)} IS NOT NULL");
+        // Oracle stores an empty string as NULL.
+        if (value is "" && connection.Dialect == "oracle" && op is "=") return Raw(boolean, $"{Q(column)} IS NULL");
+        if (value is "" && connection.Dialect == "oracle" && op is "!=" or "<>") return Raw(boolean, $"{Q(column)} IS NOT NULL");
         return Raw(boolean, $"{Q(column)} {CheckOperator(op).ToUpperInvariant()} {Marker}", value);
     }
 

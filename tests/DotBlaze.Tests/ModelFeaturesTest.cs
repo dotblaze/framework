@@ -248,6 +248,10 @@ public class ModelFeaturesTest
             Assert.Null(ordinary["password"]);
             Assert.NotNull(ordinary["name"]);
             Assert.Null(ordinary["notAppended"]);
+            // A hidden value-type property is left out instead of failing to read as null.
+            var hiddenBool = JsonNode.Parse(other.MakeHidden("IsActive").ToJson())!;
+            Assert.Null(hiddenBool["isActive"]);
+            Assert.NotNull(hiddenBool["name"]);
         });
     }
 
@@ -386,7 +390,8 @@ public class ModelFeaturesTest
             var streamed = new List<string>();
             await foreach (var tag in Tag.OrderBy(t => t.Id).Cursor()) streamed.Add(tag.Name);
             Assert.Equal(lazy, streamed);
-            await DB.Statement("CREATE UNIQUE INDEX authors_name_unique ON authors (name)");
+            var q = DB.Connection();
+            await DB.Statement($"CREATE UNIQUE INDEX authors_name_unique ON {q.Quote("authors")} ({q.Quote("name")})");
             var author = await Author.Create(new { Name = "cast", Password = "secret" });
             await Author.Query().Upsert(new[]
             {

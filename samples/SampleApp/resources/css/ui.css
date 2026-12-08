@@ -681,7 +681,15 @@
     .ui-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
     .ui-color-picker::-webkit-color-swatch { border: 0; border-radius: .25rem; }
     .ui-color-picker::-moz-color-swatch { border: 0; border-radius: .25rem; }
-    .ui-otp { letter-spacing: .5em; font-variant-numeric: tabular-nums; max-width: 18rem; }
+    .ui-otp { letter-spacing: .5em; font-variant-numeric: tabular-nums; max-width: 24rem; }
+    .ui-otp-group { position: relative; display: block; width: min(100%, 24rem); direction: ltr; }
+    .ui-otp-slots { display: grid; grid-template-columns: repeat(var(--otp-length), minmax(0, 1fr)); gap: .625rem; }
+    .ui-otp-slots > span { display: grid; place-items: center; height: 3.5rem; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius); background: var(--ui-control); color: var(--ui-text); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: var(--ui-shadow); }
+    .ui-otp-group > input.ui-otp { position: absolute; inset: 0; z-index: 1; width: 100%; max-width: none; height: 100%; margin: 0; opacity: 0; cursor: text; }
+    .ui-otp-slots > .ui-otp-active { outline: 2px solid var(--ui-ring); outline-offset: 2px; }
+    .ui-otp-group:has(input[aria-invalid="true"]) .ui-otp-slots > span { border-color: var(--ui-danger); }
+    .ui-otp-disabled { opacity: .5; }
+    @media (forced-colors: active) { .ui-otp-group > input.ui-otp { position: static; opacity: 1; height: 3.5rem; } .ui-otp-slots { display: none; } }
 
     /* Dropdown and context menu (Filament dropdown: rounded-lg, shadow-lg, ring-1; items rounded-md, hover gray-50) */
     .ui-dropdown { position: relative; display: inline-block; }

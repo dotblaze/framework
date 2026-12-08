@@ -22,6 +22,7 @@ public sealed class BladeIslandProbe : LiveComponent
     public void SilentIncrement() { Count++; SkipRender(); }
 }
 
+[Collection("app")]
 public class LiveIslandsTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
 {
     [Fact]

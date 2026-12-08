@@ -117,8 +117,9 @@ Oracle-specific considerations:
 - Use a dedicated application user with a tablespace quota and permission to create tables and indexes. **`migrate:fresh` drops and purges every table owned by that user**, including unrelated tables. Never point it at a shared schema or an administrative user.
 - Oracle DDL commits implicitly. Migration failures cannot be rolled back as a single transaction; inspect partially applied changes before retrying. `Truncate` also commits implicitly.
 - Identifiers created by migrations are quoted, lowercase by convention. Raw SQL must quote them too: `SELECT "id" FROM "users"`. Values still use `{0}`, `{1}`, etc.; the driver binds them by name.
-- Oracle treats empty strings as `NULL`. An empty string cannot satisfy a non-null string column. Adjust application defaults and migrations accordingly.
-- `Text`, `Json`, and vector fallback columns use `NCLOB`. Oracle does not support ordinary equality, grouping, or unique indexes on LOBs; use bounded `String` columns for searchable values. In particular, the existing job-batch optimistic comparison of `failed_job_ids` requires an Oracle-compatible bounded string column rather than the template's text column.
+- Oracle treats empty strings as `NULL`. Migrations therefore create string columns as nullable on Oracle (primary keys stay `NOT NULL`), non-nullable `string` model properties read `NULL` back as `""`, and `Where("column", "")` on a table query matches `NULL`.
+- `Text`, `Json`, and vector fallback columns use `NCLOB`. Oracle does not support ordinary equality, sorting, grouping, or unique indexes on LOBs; use bounded `String` columns for values you filter or sort on. The framework's own queries on text columns (cache increments, job-batch failures, Pulse, `AssertDatabaseHas`) handle `NCLOB` on Oracle.
+- `Date` columns are `DATE`.
 - Vector similarity queries still require PostgreSQL/pgvector; Oracle native vectors are not enabled.
 
 The opt-in Oracle integration test uses `DOTBLAZE_TEST_ORACLE_CONNECTION_STRING` and creates/drops only its uniquely named test table:

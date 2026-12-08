@@ -63,7 +63,7 @@ internal sealed class DatabaseCacheStore(string? connection, string table, strin
             var current = row["value"]?.ToString() ?? "0";
             var next = long.Parse(current, System.Globalization.CultureInfo.InvariantCulture) + by;
             // Optimistic: only if nobody changed it meanwhile.
-            var updated = await Table(table).Where("key", full).Where("value", current)
+            var updated = await Table(table).Where("key", full).WhereText("value", current)
                 .Update(new { value = next.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             if (updated == 1) return next;
         }

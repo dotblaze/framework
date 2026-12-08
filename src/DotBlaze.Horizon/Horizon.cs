@@ -191,6 +191,8 @@ public sealed class HorizonController(IConfiguration config, IHostEnvironment en
         await Dashboard.Authorized(HttpContext, "viewHorizon", Horizon.AuthCallback) ? null : new StatusCodeResult(403);
 
     static TableQuery Table() => DB.Table("horizon_jobs");
+    /// <summary>A quoted column for raw SQL (Oracle folds unquoted names to upper case).</summary>
+    static string Column(string name) => DB.Connection().Quote(name);
 
     public async Task<IActionResult> Index()
     {
@@ -234,7 +236,7 @@ public sealed class HorizonController(IConfiguration config, IHostEnvironment en
     sealed record QueueStat(string Queue, long Count, double Runtime);
 
     static async Task<List<QueueStat>> QueueStats() =>
-        [.. (await Table().Select("queue", DB.Raw("COUNT(*) AS jobs"), DB.Raw("AVG(runtime) AS runtime"))
+        [.. (await Table().Select("queue", DB.Raw("COUNT(*) AS jobs"), DB.Raw($"AVG({Column("runtime")}) AS runtime"))
             .Where("status", "completed").Where("completed_at", ">=", Now - 3_600_000).GroupBy("queue").Get())
             .Select(r => new QueueStat((string)r["queue"]!, Convert.ToInt64(r["jobs"]), r["runtime"] is null ? 0 : Convert.ToDouble(r["runtime"])))];
 
@@ -436,14 +438,21 @@ public sealed class HorizonController(IConfiguration config, IHostEnvironment en
     {
         if (await Denied() is { } denied) return denied;
         var since = Now - 3_600_000;
-        var jobs = await Table().Select("name", DB.Raw("COUNT(*) AS jobs"), DB.Raw("AVG(runtime) AS runtime"), DB.Raw("MAX(runtime) AS slowest"))
+        var runtime = Column("runtime");
+        var jobs = await Table().Select("name", DB.Raw("COUNT(*) AS jobs"), DB.Raw($"AVG({runtime}) AS runtime"), DB.Raw($"MAX({runtime}) AS slowest"))
             .Where("status", "completed").Where("completed_at", ">=", since).GroupBy("name").Get();
         var failures = (await Table().Select("name", DB.Raw("COUNT(*) AS jobs")).Where("status", "failed").Where("failed_at", ">=", since).GroupBy("name").Get())
             .ToDictionary(r => (string)r["name"]!, r => Convert.ToInt64(r["jobs"]));
         var queues = await QueueStats();
 
         // Completed jobs per minute over the last hour.
-        var bucket = DB.Connection().Dialect == "mysql" ? "(completed_at DIV 60000)" : "(completed_at / 60000)";
+        var completedAt = Column("completed_at");
+        var bucket = DB.Connection().Dialect switch
+        {
+            "mysql" => $"({completedAt} DIV 60000)",
+            "oracle" => $"FLOOR({completedAt} / 60000)",   // Oracle divides NUMBERs exactly
+            _ => $"({completedAt} / 60000)",
+        };
         var perMinute = (await Table().Select(DB.Raw($"{bucket} AS minute"), DB.Raw("COUNT(*) AS jobs"))
                 .Where("status", "completed").Where("completed_at", ">=", since).GroupBy(DB.Raw(bucket)).Get())
             .ToDictionary(r => Convert.ToInt64(r["minute"]), r => Convert.ToInt64(r["jobs"]));

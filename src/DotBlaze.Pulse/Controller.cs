@@ -28,7 +28,15 @@ public sealed class PulseController(IConfiguration config) : Controller
 
     sealed record Window(long Since, long Size, long Now, string Dialect)
     {
-        public string Bucket => Dialect == "mysql" ? $"({Quote(Dialect, "timestamp")} DIV {Size})" : $"({Quote(Dialect, "timestamp")} / {Size})";
+        public string Bucket => Dialect switch
+        {
+            "mysql" => $"({Quote(Dialect, "timestamp")} DIV {Size})",
+            "oracle" => $"FLOOR({Quote(Dialect, "timestamp")} / {Size})",   // Oracle divides NUMBERs exactly
+            _ => $"({Quote(Dialect, "timestamp")} / {Size})",
+        };
+        public string Value => Quote(Dialect, "value");
+        /// <summary>A representative key per group. Oracle cannot aggregate an NCLOB, so it compares the first 2000 characters.</summary>
+        public string MinKey => Dialect == "oracle" ? $"MIN(DBMS_LOB.SUBSTR({Quote(Dialect, "key")}, 2000, 1))" : $"MIN({Quote(Dialect, "key")})";
         public int Index(long bucket) => (int)(bucket - Since / Size);
     }
 
@@ -38,8 +46,8 @@ public sealed class PulseController(IConfiguration config) : Controller
 
     static async Task<List<Top>> Tops(string type, Window w, bool byMax = false, int limit = 10) =>
         [.. (await Entries(type, w)
-            .Select("key_hash", DB.Raw("MIN(" + Quote(w.Dialect, "key") + ") AS entry_key"), DB.Raw("COUNT(*) AS entry_count"), DB.Raw("MAX(value) AS entry_max"), DB.Raw($"MAX({Quote(w.Dialect, "timestamp")}) AS entry_latest"))
-            .GroupBy("key_hash").OrderByDesc(DB.Raw(byMax ? "MAX(value)" : "COUNT(*)")).Limit(limit).Get())
+            .Select("key_hash", DB.Raw($"{w.MinKey} AS entry_key"), DB.Raw("COUNT(*) AS entry_count"), DB.Raw($"MAX({w.Value}) AS entry_max"), DB.Raw($"MAX({Quote(w.Dialect, "timestamp")}) AS entry_latest"))
+            .GroupBy("key_hash").OrderByDesc(DB.Raw(byMax ? $"MAX({w.Value})" : "COUNT(*)")).Limit(limit).Get())
             .Select(r => new Top((string)r["entry_key"]!, Convert.ToInt64(r["entry_count"]), r["entry_max"] is null ? null : Convert.ToInt64(r["entry_max"]), Convert.ToInt64(r["entry_latest"])))];
 
     // "key" is a reserved word in MySQL.
@@ -60,7 +68,7 @@ public sealed class PulseController(IConfiguration config) : Controller
     static async Task<Dictionary<(string Type, string Hash), long?[]>> Series(string[] types, Window w, bool average = false)
     {
         var rows = await DB.Table("pulse_entries")
-            .Select("type", "key_hash", DB.Raw($"{w.Bucket} AS bucket"), DB.Raw(average ? "AVG(value) AS amount" : "COUNT(*) AS amount"))
+            .Select("type", "key_hash", DB.Raw($"{w.Bucket} AS bucket"), DB.Raw(average ? $"AVG({w.Value}) AS amount" : "COUNT(*) AS amount"))
             .WhereIn("type", types).Where("timestamp", ">=", w.Since)
             .GroupBy("type", "key_hash", DB.Raw(w.Bucket)).Get();
         var series = new Dictionary<(string, string), long?[]>();
@@ -106,7 +114,11 @@ public sealed class PulseController(IConfiguration config) : Controller
 
     async Task<object> Servers(Window w)
     {
-        var rows = await DB.Table("pulse_values").Where("type", "system").OrderBy("key").Get();
+        var system = DB.Table("pulse_values").Where("type", "system");
+        // Oracle cannot sort an NCLOB column.
+        var rows = w.Dialect == "oracle"
+            ? [.. (await system.Get()).OrderBy(r => (string?)r["key"], StringComparer.Ordinal)]
+            : await system.OrderBy("key").Get();
         var series = await Series(["cpu", "memory"], w, average: true);
         return rows.Select(r =>
         {
@@ -153,7 +165,7 @@ public sealed class PulseController(IConfiguration config) : Controller
 
     static async Task<object> Queues(Window w)
     {
-        var totals = await DB.Table("pulse_entries").Select("type", "key_hash", DB.Raw("MIN(" + Quote(w.Dialect, "key") + ") AS entry_key"), DB.Raw("COUNT(*) AS entry_count"))
+        var totals = await DB.Table("pulse_entries").Select("type", "key_hash", DB.Raw($"{w.MinKey} AS entry_key"), DB.Raw("COUNT(*) AS entry_count"))
             .WhereIn("type", QueueTypes).Where("timestamp", ">=", w.Since).GroupBy("type", "key_hash").Get();
         var series = await Series(QueueTypes, w);
         return totals.GroupBy(r => (string)r["key_hash"]!).Select(g => new
@@ -169,7 +181,7 @@ public sealed class PulseController(IConfiguration config) : Controller
         var hits = await Entries("cache_hit", w).Count();
         var misses = await Entries("cache_miss", w).Count();
         var keys = await DB.Table("pulse_entries")
-            .Select("key_hash", DB.Raw("MIN(" + Quote(w.Dialect, "key") + ") AS entry_key"),
+            .Select("key_hash", DB.Raw($"{w.MinKey} AS entry_key"),
                 DB.Raw($"SUM(CASE WHEN {Quote(w.Dialect, "type")} = 'cache_hit' THEN 1 ELSE 0 END) AS hits"),
                 DB.Raw($"SUM(CASE WHEN {Quote(w.Dialect, "type")} = 'cache_miss' THEN 1 ELSE 0 END) AS misses"))
             .WhereIn("type", new[] { "cache_hit", "cache_miss" }).Where("timestamp", ">=", w.Since)
