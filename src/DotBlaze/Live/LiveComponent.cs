@@ -141,24 +141,37 @@ public abstract class LiveComponent<TSelf> : LiveComponent where TSelf : LiveCom
     public virtual void Rules(RuleSet<TSelf> rules) { }
 
     /// <summary>Validate every rule. On failure the errors are shown and the current action stops (like Livewire's validate()).</summary>
-    protected async Task Validate()
+    protected Task Validate() => Validate(Rules);
+
+    /// <summary>
+    /// Validate inline rules instead of <see cref="Rules"/>: <c>await Validate(r =&gt; r.Field(x =&gt; x.Title).NotEmpty());</c>
+    /// On failure the errors are shown and the current action stops.
+    /// </summary>
+    protected async Task Validate(Action<RuleSet<TSelf>> rules)
     {
-        var rules = new RuleSet<TSelf>();
-        Rules(rules);
-        var result = await rules.ValidateAsync((TSelf)this);
+        var result = await Validator.Validate((TSelf)this, rules ?? throw new ArgumentNullException(nameof(rules)));
         ResetErrors();
-        if (result.IsValid) return;
-        foreach (var e in result.Errors) AddError(e.PropertyName, e.ErrorMessage);
-        throw new LiveValidationException();
+        Fail(result);
     }
 
     /// <summary>Validate the rules of one property (real-time validation in an Updated hook); other errors are kept.</summary>
-    protected async Task ValidateOnly(string property)
+    protected Task ValidateOnly(string property) => ValidateOnly(property, Rules);
+
+    /// <summary>
+    /// Validate one property against inline rules instead of <see cref="Rules"/>; other errors are kept:
+    /// <c>public Task UpdatedTitle() =&gt; ValidateOnly(nameof(Title), r =&gt; r.Field(x =&gt; x.Title).NotEmpty());</c>
+    /// </summary>
+    protected async Task ValidateOnly(string property, Action<RuleSet<TSelf>> rules)
     {
-        var rules = new RuleSet<TSelf>();
-        Rules(rules);
-        var result = await rules.ValidateAsync((TSelf)this, o => o.IncludeProperties(property));
+        ArgumentException.ThrowIfNullOrWhiteSpace(property);
+        var result = await Validator.Make(rules ?? throw new ArgumentNullException(nameof(rules)))
+            .ValidateAsync((TSelf)this, o => o.IncludeProperties(property));
         ResetErrors(property);
+        Fail(result);
+    }
+
+    void Fail(FluentValidation.Results.ValidationResult result)
+    {
         if (result.IsValid) return;
         foreach (var e in result.Errors) AddError(e.PropertyName, e.ErrorMessage);
         throw new LiveValidationException();

@@ -409,6 +409,8 @@ public class PostForm : LiveComponent<PostForm>
 
 `Error(field)`, `HasError(field)`, `HasErrors()`, `Errors`, `AddError(field, message)`, and `ResetErrors(fields...)` manage the error bag, which is kept between requests.
 
+Rules can also be passed inline instead of overriding `Rules`: `await Validate(r => r.Field(x => x.Title).NotEmpty());` and `ValidateOnly(nameof(Title), r => ...)`. See [Inline rules](live-features-validation.md#inline-rules).
+
 <a name="real-time-validation"></a>
 
 ### Real-Time Validation
