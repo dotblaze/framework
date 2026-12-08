@@ -117,6 +117,16 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
 
     string QuotePart(string part) => part == "*" ? "*" : db.GetService<ISqlGenerationHelper>().DelimitIdentifier(part);
 
+    /// <summary>Columns of a table stored as large objects (Oracle CLOB/NCLOB), which plain <c>=</c> cannot compare. Empty elsewhere.</summary>
+    internal async Task<HashSet<string>> LobColumns(string table)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Dialect != "oracle") return columns;
+        await Read("SELECT column_name FROM user_tab_columns WHERE table_name = {0} AND data_type IN ('CLOB', 'NCLOB')", [table],
+            reader => columns.Add(reader.GetString(0)));
+        return columns;
+    }
+
     internal async Task<object?> Scalar(string sql, object?[] bindings)
     {
         bindings = await DeferredVector.Resolve(bindings);

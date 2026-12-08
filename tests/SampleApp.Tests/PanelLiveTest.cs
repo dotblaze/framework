@@ -41,7 +41,8 @@ public sealed class BuilderPostResource : DotBlaze.Panel.Resources.Resource<Post
     ));
     public override Table<Post> Table(Table<Post> table) => table
         .Columns(TextColumn.Make("Title").Searchable().Sortable(), TextColumn.Make("Body").Badge())
-        .Filters(SelectFilter.Make("Body").Options(new Dictionary<string, string> { ["draft"] = "Draft", ["published"] = "Published" }))
+        // Filters on a bounded column: Oracle cannot compare the NCLOB body column with "=".
+        .Filters(SelectFilter.Make("Title").Options(new Dictionary<string, string> { ["Generated title"] = "Generated", ["Other title"] = "Other" }))
         .RecordActions(EditAction.Make(), DeleteAction.Make(), DotBlaze.Actions.Action.Make("rename").Label("Rename").RequiresConfirmation()
             .Schema(TextInput.Make("Title").Required().MaxLength(255))
             .Authorize(record => Gate.Allows("update", record))
@@ -102,14 +103,14 @@ public sealed class PanelLiveTest(BuilderPanelApp app) : IClassFixture<BuilderPa
         var post = await app.Run(() => Post.Where(p => p.Title == "Generated title").FirstOrFail());
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync($"/editor/posts/{post.Id}/change")).StatusCode);
         var table = await LiveDriver.Find(browser, "/editor/posts", "panel::resource-page");
-        await table.Set(new Dictionary<string, object?> { ["FilterValues.Body"] = "published" });
+        await table.Set(new Dictionary<string, object?> { ["FilterValues.Title"] = "Other title" });
         Assert.Contains("No records found", table.Html);
-        await table.Set(new Dictionary<string, object?> { ["FilterValues.Body"] = "draft" });
+        await table.Set(new Dictionary<string, object?> { ["FilterValues.Title"] = "Generated title" });
         Assert.Contains("Generated title", table.Html);
         Assert.Equal(HttpStatusCode.BadRequest, (await table.Set(new Dictionary<string, object?> { ["FilterValues.UserId"] = "1" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await table.Call("SortBy", "UserId")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await table.Set(new { SelectedRecords = (string[]?)null })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await table.Set(new Dictionary<string, object?> { ["FilterValues.Body"] = null })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await table.Set(new Dictionary<string, object?> { ["FilterValues.Title"] = null })).StatusCode);
 
         await ServiceScope.Run(app.Services, () => DB.Table("users").Where("email", "panel-builder@example.test").Update(new { email_verified_at = (DateTime?)null }));
         Assert.Equal(HttpStatusCode.Forbidden, (await table.Call("ApplySearch")).StatusCode);

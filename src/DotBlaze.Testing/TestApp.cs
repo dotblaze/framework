@@ -87,13 +87,13 @@ public class TestApp<TProgram> : WebApplicationFactory<TProgram> where TProgram 
 
     public async Task AssertDatabaseHas(string table, object conditions, string? connection = null)
     {
-        var count = await Run(() => Where(table, conditions, connection).Count());
+        var count = await Run(() => Where(table, conditions, connection));
         if (count == 0) throw new AssertionFailedException($"Failed asserting that table [{table}] has a row matching {Describe(conditions)}.{await Sample(table, connection)}");
     }
 
     public async Task AssertDatabaseMissing(string table, object conditions, string? connection = null)
     {
-        var count = await Run(() => Where(table, conditions, connection).Count());
+        var count = await Run(() => Where(table, conditions, connection));
         if (count > 0) throw new AssertionFailedException($"Failed asserting that table [{table}] has no row matching {Describe(conditions)}; found {count}.");
     }
 
@@ -133,11 +133,15 @@ public class TestApp<TProgram> : WebApplicationFactory<TProgram> where TProgram 
             throw new AssertionFailedException($"Failed asserting that {typeof(T).Name} {model.GetKey()} exists and is not soft deleted.");
     }
 
-    static TableQuery Where(string table, object conditions, string? connection)
+    static async Task<long> Where(string table, object conditions, string? connection)
     {
-        var query = DB.Connection(connection).Table(table);
-        foreach (var (column, value) in Naming.ToDictionary(conditions)) query.Where(column, value);
-        return query;
+        var db = DB.Connection(connection);
+        var lobs = await db.LobColumns(table);
+        var query = db.Table(table);
+        foreach (var (column, value) in Naming.ToDictionary(conditions))
+            if (value is string text && text.Length > 0 && lobs.Contains(column)) query.WhereText(column, text);
+            else query.Where(column, value);
+        return await query.Count();
     }
 
     async Task<string> Sample(string table, string? connection)

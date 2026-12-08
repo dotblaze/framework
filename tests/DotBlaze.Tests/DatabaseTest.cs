@@ -248,7 +248,9 @@ public class DatabaseTest
             Assert.Equal(1, await DB.Table("authors").Where("name", "like", "Ra%").Update(new { name = "Renamed" }));
             Assert.Equal("Renamed", (await DB.Table("authors").Where("is_active", true).First())!["name"]);
 
-            var rows = await DB.Select<AuthorRow>("SELECT id, name, is_active FROM authors WHERE name = {0}", "Renamed");
+            // Quoted identifiers: Oracle folds unquoted names to upper case.
+            var q = DB.Connection();
+            var rows = await DB.Select<AuthorRow>($"SELECT {q.Quote("id")}, {q.Quote("name")}, {q.Quote("is_active")} FROM {q.Quote("authors")} WHERE {q.Quote("name")} = {{0}}", "Renamed");
             Assert.Equal("Renamed", Assert.Single(rows).Name);
             Assert.True(rows[0].IsActive);
 

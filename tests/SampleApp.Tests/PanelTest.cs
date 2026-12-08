@@ -63,7 +63,9 @@ public class PanelTest(BlogApp app) : IClassFixture<BlogApp>
         });
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
         Assert.Equal("/admin/posts", created.Location());
-        var post = await app.Run(() => Post.Where(p => p.Body == "Panel body").FirstOrFail());
+        // By title: Oracle cannot compare the NCLOB body column with "=".
+        var post = await app.Run(() => Post.Where(p => p.Title == "<script>alert(1)</script>").FirstOrFail());
+        Assert.Equal("Panel body", post.Body);
         var owner = await app.Run(() => User.Where(u => u.Email == "panel-crud@example.test").FirstOrFail());
         Assert.Equal(owner.Id, post.UserId);
         Assert.NotEqual(999999, post.Id);

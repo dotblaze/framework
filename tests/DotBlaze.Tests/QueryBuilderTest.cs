@@ -54,6 +54,8 @@ public class QueryBuilderTest
             });
 
             var books = DB.Table("books");
+            // Raw SQL quotes its identifiers: Oracle folds unquoted names to upper case.
+            var price = DB.Connection().Quote("price");
             Assert.Equal(4, await books.Count());
             Assert.Equal(["A1", "B1"], (await DB.Table("books").Where("status", "Published").WhereNull("deleted_at").OrderBy("title").Pluck("title")).Cast<string>());
             Assert.Equal(["A2", "B1"], (await DB.Table("books").Where(q => q.Where("title", "A2").OrWhere("title", "B1")).OrderBy("title").Pluck("title")).Cast<string>());
@@ -62,7 +64,7 @@ public class QueryBuilderTest
             Assert.Equal(3, await DB.Table("books").WhereNotIn("title", new[] { "A1" }).Count());
             Assert.Equal(2, await DB.Table("books").WhereBetween("price", 15m, 35m).Count());
             Assert.Equal(1, await DB.Table("books").WhereNotNull("deleted_at").Count());
-            Assert.Equal(1, await DB.Table("books").WhereRaw("price > ? * 2", 10m).Where("status", "!=", "Draft").WhereNull("deleted_at").Count());
+            Assert.Equal(1, await DB.Table("books").WhereRaw($"{price} > ? * 2", 10m).Where("status", "!=", "Draft").WhereNull("deleted_at").Count());
             Assert.Equal("B2", await DB.Table("books").OrderByDesc("price").Value("title"));
             Assert.Equal(["B1", "B2"], (await DB.Table("books").OrderBy("price").Skip(2).Take(5).Pluck("title")).Cast<string>());
             Assert.Equal(["A2"], (await DB.Table("books").OrderBy("price").ForPage(2, 1).Pluck("title")).Cast<string>());
@@ -77,8 +79,8 @@ public class QueryBuilderTest
                 .Select("books.title", "authors.name as author").Where("authors.is_active", true).OrderBy("books.title").Get();
             Assert.Equal(["A1:Ali", "A2:Ali"], joined.Select(r => $"{r["title"]}:{r["author"]}"));
 
-            var totals = await DB.Table("books").Select("author_id", DB.Raw("SUM(price) AS total")).GroupBy("author_id")
-                .Having(DB.Raw("SUM(price)"), ">", 50m).Get();
+            var totals = await DB.Table("books").Select("author_id", DB.Raw($"SUM({price}) AS {DB.Connection().Quote("total")}")).GroupBy("author_id")
+                .Having(DB.Raw($"SUM({price})"), ">", 50m).Get();
             Assert.Equal(budi, Convert.ToInt64(Assert.Single(totals)["author_id"]));
             Assert.Equal(2, await DB.Table("books").Select("author_id").Distinct().Count());
 

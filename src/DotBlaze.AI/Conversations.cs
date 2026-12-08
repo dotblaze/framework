@@ -130,6 +130,7 @@ public sealed class DatabaseConversationStore(DatabaseManager database, IConfigu
         { } name when name.Contains("SqlServer") => "CAST(JSON_VALUE(meta, '$.sequence') AS int)",
         { } name when name.Contains("MySql", StringComparison.OrdinalIgnoreCase) => "CAST(JSON_UNQUOTE(JSON_EXTRACT(meta, '$.sequence')) AS UNSIGNED)",
         { } name when name.Contains("Npgsql") => "CAST(CAST(meta AS json)->>'sequence' AS integer)",
+        { } name when name.Contains("Oracle") => "JSON_VALUE(TO_CLOB(\"meta\"), '$.sequence' RETURNING NUMBER)",
         _ => "CAST(json_extract(meta, '$.sequence') AS INTEGER)",
     });
 

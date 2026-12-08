@@ -27,6 +27,7 @@ public class BladeViewsApp : BlogApp
         Regex.Replace(await ServiceScope.Current.GetRequiredService<IViewRenderer>().Render(view, model), @"\s+", " ").Trim());
 }
 
+[Collection("app")]
 public class BladeTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
 {
     [Fact]

@@ -340,7 +340,9 @@ public static class ModelJson
             var computed = p.AttributeProvider is PropertyInfo { SetMethod: null };
             bool Included(object model) => ModelState.Of(model).Includes(name, Attr<HiddenAttribute>(p), Attr<VisibleAttribute>(p), anyVisible, computed, Attr<AppendsAttribute>(p));
             var previous = p.ShouldSerialize;
-            p.Get = model => Included(model) ? get(model) : null;
+            // A hidden value-type property (e.g. a [Hidden] bool) must still read as its type's default, not null.
+            var fallback = p.PropertyType.IsValueType && Nullable.GetUnderlyingType(p.PropertyType) is null ? Activator.CreateInstance(p.PropertyType) : null;
+            p.Get = model => Included(model) ? get(model) : fallback;
             p.ShouldSerialize = (model, value) => Included(model) && (previous?.Invoke(model, value) ?? true);
         }
         var extras = info.CreateJsonPropertyInfo(typeof(Dictionary<string, object?>), "__model_attributes");

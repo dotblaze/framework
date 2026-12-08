@@ -285,7 +285,7 @@ internal sealed class BatchRepository(QueueManager queue)
             var ids = JsonSerializer.Deserialize<List<string>>(current) ?? [];
             first = ids.Count == 0;
             ids.Add(uuid);
-            var updated = await Table.Where("id", id).Where("failed_job_ids", current)
+            var updated = await Table.Where("id", id).WhereText("failed_job_ids", current)
                 .Update(new { failed_job_ids = JsonSerializer.Serialize(ids) });
             if (updated == 1) break;
         }
