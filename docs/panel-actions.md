@@ -45,72 +45,11 @@ Colors are panel palettes (`primary`, `gray`, `danger`, `success`, `warning`, `i
 
 ## Modals
 
-A form modal (the data is validated with the fields' rules before the handler runs):
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-create-modal-dark.png">
-  <img src="images/panel/actions-create-modal.png" alt="A create action in a modal">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/slide-over-dark.png">
-  <img src="images/panel/slide-over.png" alt="A slide-over action with a form">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-view-modal-dark.png">
-  <img src="images/panel/actions-view-modal.png" alt="A view modal">
-</picture>
-
-```csharp
-Action.Make("retitle")
-    .Schema(TextInput.Make("Title").Required().MaxLength(255))
-    .FillForm(record => new Dictionary<string, string> { ["Title"] = ((Post)record!).Title })
-    .Action(async (record, data) => { var post = (Post)record!; post.Title = data["Title"]; await post.Save(); });
-```
-
-Modal options:
-
-```csharp
-.ModalHeading("Change the title").ModalDescription("The old title is kept in the history.")
-.ModalIcon("heroicon-o-pencil", "warning")
-.ModalWidth("lg")                    // xs, sm, md, lg, xl, 2xl … 7xl, screen (default: md for confirmations, 4xl for forms)
-.SlideOver()                         // full-height panel from the right
-.ModalSubmitActionLabel("Save").ModalCancelActionLabel("Close")
-.ModalFooterActionsAlignment("end")  // start (forms), center (confirmations), end
-.CloseModalByClickingAway(false)
-.ModalContent("/Views/Posts/Preview.cshtml")       // model: ActionModalView (Action, Record, Component, Page)
-.ModalContentFooter("/Views/Posts/Hint.cshtml")
-.ModalSubmitAction(false)                          // only a cancel button
-.ModalHidden()                                     // run right away
-```
-
-Confirmation modals show the icon in a colored circle, the heading ("Delete post") and "Are you sure you would like to do
-this?", with **Cancel** and **Confirm** buttons. Modals are `<dialog>` elements labelled by their heading: focus stays inside,
-Esc closes them, and clicking the backdrop closes them unless disabled.
+Use a modal to keep the reader on the current page while they inspect a record, enter action data or confirm a change. [Read the modals guide](panel-actions-modals.md).
 
 ## Grouping actions
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/action-group-dark.png">
-  <img src="images/panel/action-group.png" alt="An action group dropdown on a row">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/actions-row-menu-dark.png">
-  <img src="images/panel/actions-row-menu.png" alt="A grouped row menu with a destructive action">
-</picture>
-
-```csharp
-table.RecordActions(
-    ViewAction.Make(), EditAction.Make(),
-    ActionGroup.Make(ReplicateAction.Make(), DeleteAction.Make()));   // ellipsis-vertical dropdown
-
-ActionGroup.Make(...).Label("More").Button().Icon("heroicon-m-chevron-down", "after").DropdownPlacement("bottom-start");
-```
-
-Groups work in table rows and in page headers. Items are authorized one by one; a group with no allowed items is hidden.
-The dropdown is keyboard accessible (arrow keys, Esc) and positioned so table scrolling does not clip it.
+Group related commands in a dropdown to keep the row or header compact. [Read the grouping actions guide](panel-actions-grouping-actions.md).
 
 ## Bulk actions
 

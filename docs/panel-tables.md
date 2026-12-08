@@ -45,74 +45,23 @@ name split into words.
 
 ### Common options
 
-```csharp
-TextColumn.Make("Name")
-    .Label("Product")
-    .Sortable()                       // click the header to sort
-    .Searchable()                     // included in the table search
-    .Toggleable()                     // can be hidden in the column manager
-    .Toggleable(isToggledHiddenByDefault: true)
-    .AlignEnd()                       // AlignStart / AlignCenter / AlignEnd
-    .Width("12rem")
-    .Grow(false)                      // in a Split layout
-    .Wrap()
-    .Tooltip("The product name")      // or .Tooltip(record => ...)
-    .Placeholder("No name")           // shown for empty states
-    .Hidden(!showNames)               // or .Visible(...)
-    .ExtraAttributes(new Dictionary<string, string> { ["data-test"] = "name" })
-    .Url(record => $"/products/{((Product)record).Id}").OpenUrlInNewTab();
-```
-
-- `State(record => ...)` computes the column's value instead of reading the property; `FormatStateUsing(state => ...)`
-  changes how a value is displayed.
-- `Sortable<TextColumn, Product>((query, descending) => ...)` and `Searchable<TextColumn, Product>((query, term) => ...)`
-  customize sorting and search. A custom search is combined with the other searchable columns with OR.
-- `Searchable(isIndividual: true)` adds a search box under the header (for this column only);
-  `Searchable(isIndividual: true, isGlobal: false)` removes the column from the table search. Individual search needs a
-  column name without dots.
+Set up columns in the resource table using `DotBlaze.Tables.Columns`. Each column reads a property path such as `Name` or `Author.Name`. Eager-load the relation for a nested path. [Read the overview guide](panel-tables-columns-overview.md).
 
 ### Text column
 
-```csharp
-TextColumn.Make("Status").Badge().Color(state => state as string == "published" ? "success" : "gray")
-    .Icon(state => state as string == "published" ? "heroicon-o-check-circle" : null);
-TextColumn.Make("Name").Description(record => ((Product)record).Sku);          // below; or position: "above"
-TextColumn.Make("Body").Limit(80);                                             // or .Words(12), .LineClamp(2)
-TextColumn.Make("CreatedAt").DateTime();                                       // .Date(), .Time(), .Since()
-TextColumn.Make("Price").Money("EUR");                                         // .Numeric(2)
-TextColumn.Make("Rating").Numeric(1).Prefix("★ ").Suffix(" / 5");
-TextColumn.Make("Tags").Badge().Separator(",").LimitList(3);                    // lists: .ListWithLineBreaks(), .Bulleted()
-TextColumn.Make("Description").Markdown();                                      // or .Html() (sanitized)
-TextColumn.Make("Sku").Copyable().FontFamily("mono").Size("sm").Weight("bold");
-```
-
-Colors are `primary`, `gray`, `success`, `warning`, `danger`, `info` (or any color registered in the panel). HTML is
-sanitized to a small set of formatting tags without attributes.
+Display a value, add a description, or format a date, price or list. Formatting changes the display while the underlying record keeps its original value. [Read the text column guide](panel-tables-columns-text-column.md).
 
 ### Icon column
 
-```csharp
-IconColumn.Make("IsFeatured").Boolean();                                        // check / x
-IconColumn.Make("IsFeatured").Boolean().TrueIcon("heroicon-s-star").FalseColor("gray");
-IconColumn.Make("Status").Icon(state => state as string == "draft" ? "heroicon-o-pencil" : "heroicon-o-check")
-    .Color(state => state as string == "draft" ? "warning" : "success").Size("lg");
-```
+Use a boolean icon for a two-state value, or map each status to an icon and color. [Read the icon column guide](panel-tables-columns-icon-column.md).
 
 ### Image column
 
-```csharp
-ImageColumn.Make("Avatar").Circular().ImageSize(40);
-ImageColumn.Make("CoverPath").Disk("public").Square().DefaultImageUrl("/images/placeholder.png");
-ImageColumn.Make("Photos").Circular().Stacked().Limit(3).LimitedRemainingText();
-```
-
-Values are URLs (`https://` or site-relative), `data:image/...` URLs, or paths on the column's disk.
+Display an avatar, cover or stack of photos. Use a storage disk for paths saved by a file upload field. [Read the image column guide](panel-tables-columns-image-column.md).
 
 ### Color column
 
-```csharp
-ColorColumn.Make("Color").Copyable();
-```
+Render a stored color value as a swatch. Enable copying when readers need the exact value. [Read the color column guide](panel-tables-columns-color-column.md).
 
 ### Editable columns
 
@@ -140,13 +89,7 @@ yourself (for computed columns). Tables with custom data (`Records(...)`) do not
 
 ### Custom columns
 
-Subclass `Column` (or `TextColumn`) and add a view at `Views/Panel/Columns/{TypeName}.cshtml`, or give any column a view:
-
-```csharp
-TextColumn.Make("Progress").View("/Views/Panel/Columns/Progress.cshtml");
-```
-
-The view's model is a `CellView` (`Column`, `Record`, `RecordId`, `Live`). Encode every value (Razor does this for `@value`).
+Use a Razor cell view when the built-in formatting options cannot express the content. [Read the custom columns guide](panel-tables-columns-custom-columns.md).
 
 ## Filters
 
@@ -176,31 +119,11 @@ Every filter value is validated against the filter's options before it reaches t
 
 ### Query builder
 
-```csharp
-QueryBuilder.Make().Constraints(
-    TextConstraint.Make("Name"),
-    NumberConstraint.Make("Price"),
-    DateConstraint.Make("PublishedAt").Label("Published at"),
-    BooleanConstraint.Make("IsFeatured"),
-    SelectConstraint.Make("Category").Options(Product.Categories)
-).ColumnSpanFull();
-```
-
-Users add rules (all rules of a group must match) and OR groups. Only the declared constraints and their operators are
-accepted, and values are passed to the database as parameters. The query builder needs a live table.
+Expose a small set of allowed conditions when readers need to combine several rules. [Read the query builder guide](panel-tables-filters-query-builder.md).
 
 ### Filter layouts
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-filters-dark.png">
-  <img src="images/panel/tables-filters.png" alt="Filters in a dropdown with the active-count badge">
-</picture>
-
-```csharp
-table.Filters([...], FiltersLayout.AboveContent);   // Dropdown (default), AboveContent, AboveContentCollapsible, BeforeContent, AfterContent
-table.FiltersFormColumns(2);
-table.DeferFilters();                               // apply with an "Apply filters" button
-```
+Place the filter form above, beside or after the results. Deferred filters let the reader finish selecting values before applying them. [Read the filter layout guide](panel-tables-filters-filter-layout.md).
 
 ## Table options
 
@@ -220,72 +143,23 @@ table
 
 ### Empty state
 
-```csharp
-table.EmptyStateHeading("No products yet")
-    .EmptyStateDescription("Create your first product.")
-    .EmptyStateIcon("heroicon-o-shopping-bag")
-    .EmptyStateActions(CreateAction.Make(),
-        Action.Make("seed").Label("Seed demo data").Handle((_, _) => DemoSeeder.Seed()));
-```
-
-Without a heading the empty state reads "No records found". Custom actions run only when `Authorize(...)` allows them, or
-when the user can create records.
+Tell readers why the list is empty and give them an appropriate first action. [Read the empty state guide](panel-tables-empty-state.md).
 
 ### Summaries
 
-```csharp
-TextColumn.Make("Price").Money("USD").Summarize(Sum.Make().Money("USD"), Average.Make().Label("Avg"));
-TextColumn.Make("Rating").Summarize(Range.Make(), Count.Make());
-```
-
-Summarizers are in `DotBlaze.Tables.Columns.Summarizers`. The footer shows the current page and all records (filters
-included); grouped tables also show a subtotal per group. Database columns are summarized with SQL aggregates.
+Attach an aggregate to a column to display totals or ranges at the bottom of the table. [Read the summaries guide](panel-tables-summaries.md).
 
 ### Grouping
 
-```csharp
-table.Groups(
-        Group.Make("Category").Collapsible().GetTitleFromRecordUsing(record => ((Product)record).CategoryName),
-        Group.Make("PublishedAt").Label("Published").Date())
-    .DefaultGroup("Category");
-```
-
-Users pick a group and direction in the toolbar (`GroupingSettingsHidden()` hides the picker).
+Group rows by a category or calendar date so readers can compare similar records. [Read the grouping rows guide](panel-tables-grouping-rows.md).
 
 ### Content layout
 
-Instead of rows, records can be cards built from `Split`, `Stack` and `Panel` (namespace `DotBlaze.Tables.Columns.Layout`):
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-gallery-dark.png">
-  <img src="images/panel/tables-gallery.png" alt="A grid content layout">
-</picture>
-
-```csharp
-table.Columns(
-        Split.Make(
-            ImageColumn.Make("Image").Circular().Grow(false),
-            Stack.Make(TextColumn.Make("Name").Weight("bold"), TextColumn.Make("Sku").Color("gray")),
-            TextColumn.Make("Price").Money("USD").AlignEnd()
-        ).From("md"),
-        Panel.Make(TextColumn.Make("Description").Markdown()).Collapsible())
-    .ContentGrid(md: 2, xl: 3);
-```
+Build a card grid from the same columns used in a conventional table. [Read the layout guide](panel-tables-layout.md).
 
 ### Custom data
 
-A table can show records that do not come from the database:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/tables-custom-query-dark.png">
-  <img src="images/panel/tables-custom-query.png" alt="A table fed by a custom query">
-</picture>
-
-```csharp
-table.Records(() => supplier.Items());                  // or .Records(state => ...) to use search/filters yourself
-```
-
-Search, sorting, filters (`Filter.Records(...)` for custom ones), summaries and pagination then run in memory.
+Supply records yourself when the data comes from an external service or an in-memory collection. [Read the custom data guide](panel-tables-custom-data.md).
 
 ## Relation managers
 

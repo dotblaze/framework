@@ -42,80 +42,23 @@ TextInput.Make("Name")
 
 ## Validation
 
-Rules run on the server when the form is saved. A live field also checks its sync rules each time it updates. `Required` runs first, and the other rules are skipped when the value is empty.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/panel/forms-validation-dark.png">
-  <img src="images/panel/forms-validation.png" alt="Inline validation errors and the error banner">
-</picture>
-
-```csharp
-TextInput.Make("Email").Email().Required().Unique<User>(ignoreRecord: true);
-TextInput.Make("Website").Url();
-TextInput.Make("Sku").Regex("^[A-Z]{3}-[0-9]{3}$");
-TextInput.Make("Handle").AlphaDash().MinLength(3).MaxLength(30);   // or .Length(8)
-TextInput.Make("Price").Numeric().MinValue(0).MaxValue(1000);
-TextInput.Make("Age").Integer();
-Select.Make("Size").In("s", "m", "l");                              // .NotIn(...)
-TextInput.Make("Password").Password().Confirmed();                  // compares PasswordConfirmation
-TextInput.Make("Repeat").Same("Password");                          // .Different("OldPassword")
-TextInput.Make("Company").RequiredIf("Type", "business");           // RequiredUnless, RequiredWith, RequiredWithout
-DatePicker.Make("EndsOn").After("StartsOn");                        // Before, BeforeOrEqual, AfterOrEqual; "today", "tomorrow", "now", "2026-01-31"
-Select.Make("AuthorId").Exists<User>("id");
-```
-
-`Unique<TModel>(column, ignoreRecord)` and `Exists<TModel>(column)` query the database. They run asynchronously when the form is saved or a modal action is confirmed. When `ignoreRecord` is true, the edit page ignores the record that is being edited.
-
-Custom rules and messages:
-
-```csharp
-TextInput.Make("Code")
-    .Rule((value, state) => int.TryParse(value, out var n) && n % 2 == 0 ? null : "The code must be even.")
-    .Rule(async (value, state) => await Codes.IsFree(value) ? null : "That code is taken.")   // async: runs on save
-    .ValidationMessages(new Dictionary<string, string> { ["required"] = "We need a :attribute.", ["regex"] = "Use ABC-123." })
-    .ValidationAttribute("product code");
-```
-
-Messages are keyed by rule name (`required`, `email`, `regex`, `unique`, `min`, `max`, ...). `:attribute` is replaced with the validation attribute, which defaults to the label.
+Define the rules on the same fields used by create and edit pages. [Read the validation guide](panel-forms-validation.md).
 
 ## Text input
 
-```csharp
-TextInput.Make("Email").Email();
-TextInput.Make("Password").Password().Revealable();
-TextInput.Make("Phone").Tel().Mask("(999) 999-9999");   // 9 = digit, a = letter, * = any
-TextInput.Make("Website").Url();
-TextInput.Make("Price").Numeric().Step(0.01m);
-TextInput.Make("Quantity").Integer();
-TextInput.Make("Country").Datalist("Indonesia", "Netherlands");
-TextInput.Make("Code").Autocomplete("one-time-code").InputMode("numeric");
-```
+Use a single-line input for a string, email address or scalar number. Choose the input type to match the value you expect. [Read the text input guide](panel-forms-text-input.md).
 
 ## Textarea
 
-```csharp
-Textarea.Make("Description").Rows(4).Autosize().MaxLength(2000);
-```
+Use a textarea for multiline plain text. `Rows` sets its initial height, `Autosize` grows it with the content, and `MaxLength` bounds the value. [Read the textarea guide](panel-forms-textarea.md).
 
 ## Hidden
 
-```csharp
-Hidden.Make("Source").Default("import");
-```
+Keep a value in form state without rendering a visible control. Set security-sensitive defaults, such as record ownership, on the server. [Read the hidden guide](panel-forms-hidden.md).
 
 ## Select
 
-```csharp
-Select.Make("Category").Options(new Dictionary<string, string> { ["a"] = "Alpha", ["b"] = "Beta" });
-Select.Make("Country").Searchable().SearchPromptText("Type a country").NoSearchResultsMessage("No countries.");
-Select.Make("Technologies").Multiple().Options(() => LoadTechnologies()).MaxItems(3);
-Select.Make("City").Options(state => Cities(state["Country"]));     // options that depend on other fields
-Select.Make("Status").Options<PostStatus>();                       // from an enum
-Select.Make("Plan").Native().DisablePlaceholderSelection();
-Select.Make("Owner").DisableOptionWhen((value, label) => value == "system");
-```
-
-A multiple select stores a JSON array. All option fields reject values that are not in their options.
+Offer a controlled set of options. Option keys are submitted as values and the labels are shown to the reader. [Read the select guide](panel-forms-select.md).
 
 ## Checkbox and toggle
 
@@ -126,127 +69,59 @@ Toggle.Make("IsActive").OnColor("success").OffColor("danger").OnIcon("m-check").
 
 ## Checkbox list
 
-```csharp
-CheckboxList.Make("Features")
-    .Options(features).Descriptions(descriptions)
-    .Columns(3).Searchable().BulkToggleable().MinItems(1);
-```
+Let the reader choose several options at once. Give each option a stable key and use the same keys for descriptions. [Read the checkbox list guide](panel-forms-checkbox-list.md).
 
 ## Radio
 
-```csharp
-Radio.Make("Plan").Options(plans).Descriptions(descriptions).Inline();
-Radio.Make("Confirmed").Boolean();     // Yes / No
-```
+Display all choices when the reader must pick one value. A description can explain the difference between plans. [Read the radio guide](panel-forms-radio.md).
 
 ## Toggle buttons
 
-```csharp
-ToggleButtons.Make("Status").Options(statuses)
-    .Colors(new Dictionary<string, string> { ["draft"] = "gray", ["published"] = "success" })
-    .Icons(new Dictionary<string, string> { ["draft"] = "o-pencil", ["published"] = "o-check-circle" })
-    .Grouped();
-ToggleButtons.Make("Channels").Multiple().Inline().Options(channels);
-```
+Present a short set of choices as adjacent buttons. Use `Multiple()` for a field that accepts several values. [Read the toggle buttons guide](panel-forms-toggle-buttons.md).
 
 ## Date, date-time and time pickers
 
-```csharp
-DatePicker.Make("ReleaseDate").MinDate("2020-01-01").MaxDate("2035-12-31");
-DateTimePicker.Make("PublishAt").Native(false).Seconds(false).DisplayFormat("d M Y H:i").FirstDayOfWeek(1);
-TimePicker.Make("OpensAt").Seconds(false);
-DatePicker.Make("Day").Native(false).DisabledDates("2026-12-25", "2026-12-26");
-```
-
-Pickers use the browser's native input by default. `Native(false)` opens a calendar (flatpickr), and `DisplayFormat` uses flatpickr tokens. The stored value is always ISO (`2026-05-02`, `2026-05-02T09:30`, `09:30`). It can be converted to `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan` or `DateTimeOffset`.
+Choose a date, time or combined timestamp. Configure display formatting separately from the stored value. [Read the date-time picker guide](panel-forms-date-time-picker.md).
 
 ## File upload
 
-```csharp
-FileUpload.Make("Cover").Image().Disk("public").Directory("covers").MaxSize(2048).Downloadable();
-FileUpload.Make("Attachments").Multiple().Reorderable().MaxFiles(5).AcceptedFileTypes("application/pdf", "image/png");
-```
+Choose a storage disk and directory, then restrict the type and size of accepted files. `MaxSize` is measured in kilobytes. [Read the file upload guide](panel-forms-file-upload.md).
 
 ## Rich editor
 
-```csharp
-RichEditor.Make("Content")
-    .ToolbarButtons("bold", "italic", "underline", "strike", "link", "h2", "h3", "blockquote", "bulletList", "orderedList", "codeBlock", "undo", "redo");
-RichEditor.Make("Summary").DisableToolbarButtons("link");
-```
-
-The editor stores HTML. `HtmlSanitizer.Sanitize` keeps only formatting tags and safe links. `script` and `style` elements are removed along with their content, and so are event attributes and `javascript:` URLs. Render the stored HTML only after it has been sanitized.
+Offer rich text controls when the stored value is HTML. Choose toolbar buttons to match the formatting your application renders. [Read the rich editor guide](panel-forms-rich-editor.md).
 
 ## Markdown editor
 
-```csharp
-MarkdownEditor.Make("Notes");
-```
-
-The editor has a toolbar and Write and Preview tabs. It stores Markdown text.
+Let authors write Markdown and inspect a preview before saving. [Read the markdown editor guide](panel-forms-markdown-editor.md).
 
 ## Code editor
 
-```csharp
-CodeEditor.Make("Snippet").Language("JSON");
-```
+Use a code editor for multiline source text. Set the language to communicate the expected syntax. Validate any structured value before consuming it. [Read the code editor guide](panel-forms-code-editor.md).
 
 ## Tags input
 
-```csharp
-TagsInput.Make("Tags").Suggestions("alpha", "beta").SplitKeys(",", "Tab").MaxItems(10).Reorderable();
-TagsInput.Make("Keywords").Separator(",").Color("success");   // stored as "a,b" instead of JSON
-```
+Accept a list of short strings. Suggestions speed up common entries and split keys determine when a tag is added. [Read the tags input guide](panel-forms-tags-input.md).
 
 ## Key-value
 
-```csharp
-KeyValue.Make("Meta").KeyLabel("Property").ValueLabel("Value").AddActionLabel("Add property").Reorderable();
-KeyValue.Make("Headers").EditableKeys(false).Addable(false).Deletable(false);
-```
-
-A key-value field stores a JSON object.
+Edit a dictionary of named properties. You can restrict changes to keys when the application defines the allowed structure. [Read the key-value guide](panel-forms-key-value.md).
 
 ## Color picker
 
-```csharp
-ColorPicker.Make("Color");          // #rrggbb
-ColorPicker.Make("Accent").Rgb();   // or .Rgba(), .Hsl()
-```
+Use a color picker for a stored CSS color. Choose the format your application expects to read back. [Read the color picker guide](panel-forms-color-picker.md).
 
 ## Slider
 
-```csharp
-Slider.Make("Rating").Range(0, 10).Step(1).Tooltips().Pips();
-Slider.Make("PriceRange").Range(0, 1000).Step(50).Dual();   // stored as ["200","800"]
-```
+Set the numeric range and step to define selectable positions. A dual slider stores both endpoints. [Read the slider guide](panel-forms-slider.md).
 
 ## Repeater
 
-```csharp
-Repeater.Make("Links")
-    .Schema(TextInput.Make("Label").Required(), TextInput.Make("Url").Url().Required(), Toggle.Make("External"))
-    .Columns(2).Collapsible().Cloneable().Reorderable()
-    .ItemLabel(row => row.GetValueOrDefault("Label"))
-    .AddActionLabel("Add link").MinItems(1).MaxItems(5);
-```
-
-Rows are saved as a JSON array of objects. Fields inside an item are validated per row, and errors show under the field in that row.
+Use repeated rows for a collection with one shared schema, such as links with a label and URL. [Read the repeater guide](panel-forms-repeater.md).
 
 ## Builder
 
-A builder is a repeater whose items each use one of several block schemas.
-
-```csharp
-Builder.Make("Content").Blocks(
-    Block.Make("heading").Icon("o-h1").Label(data => data.GetValueOrDefault("Content"))
-        .Schema(TextInput.Make("Content").Required(), Select.Make("Level").Options(levels)).Columns(2),
-    Block.Make("paragraph").Icon("o-bars-3-bottom-left").Schema(Textarea.Make("Content").Required()),
-    Block.Make("image").Schema(TextInput.Make("Url").Url().Required()).MaxItems(3)
-).Cloneable().Collapsed().BlockNumbers().MaxItems(10);
-```
-
-Builder state is stored as `[{"type":"heading","data":{"Content":"Intro","Level":"h2"}}]`. Unknown block types are rejected, and so are blocks beyond their `MaxItems`.
+Give authors a choice of block types when items in a collection have different fields. [Read the builder guide](panel-forms-builder.md).
 
 ## Fields in action modals
 
@@ -262,44 +137,11 @@ Action.Make("schedule").Schema(
 
 ## Custom fields
 
-Subclass `Field<TSelf>`, set the field's options and validation, and point it at a Razor view:
-
-```csharp
-public sealed class StarRating : Field<StarRating>
-{
-    StarRating(string name) : base(name) { InputType = "star-rating"; DefaultValue = "0"; }
-    public static StarRating Make(string name) => new StarRating(name).View("/app/Panel/Fields/StarRating.cshtml");
-    public int StarCount { get; private set; } = 5;
-    public StarRating Stars(int count) { StarCount = count; return this; }
-    public override Type ItemValueType => typeof(int);
-    protected override string? ValidateValue(string value, IReadOnlyDictionary<string, string> state) =>
-        int.TryParse(value, out var stars) && stars >= 0 && stars <= StarCount ? null : Message("stars", $"Choose up to {StarCount} stars.");
-}
-```
-
-```cshtml
-@model DotBlaze.Panel.ComponentView
-@using DotBlaze.Panel
-@{ var field = (StarRating)Model.Component; }
-@PanelFields.FieldStart(Model, labelFor: false)
-<div role="radiogroup" aria-labelledby="@(Model.Id)-label">
-    @for (var star = 1; star <= field.StarCount; star++)
-    {
-        var id = Model.Id + "-" + star;
-        @PanelFields.Control(Model, "input").Attr("id", id).Attr("type", "radio").Attr("value", star).Attr("checked", Model.Value == star.ToString())
-        <label for="@id">&#9733;</label>
-    }
-</div>
-@PanelFields.FieldEnd(Model)
-```
-
-`PanelFields.Control` builds an input that already has the field's `id`, `name`, `live:model` binding, `required`, `disabled` and ARIA attributes. `FieldStart` and `FieldEnd` render the label, hint, helper text and error. If you don't call `.View(...)`, the panel looks for `/Views/Panel/Components/{ClassName}.cshtml`.
-
-To convert values, override `ReadValue` (model to state), `ConvertValue` (state to model) and `IsEmpty`. A field that keeps a list or an object in state can use `FieldState.ToList`/`FromList` and `ToObject`/`FromObject`.
+Define a reusable field when an application-specific control needs its own value conversion, validation and Razor markup. [Read the custom fields guide](panel-forms-custom-fields.md).
 
 ## Styling
 
-Field markup uses Filament class names (`fi-input-wrp`, `fi-fo-field`, `fi-fo-repeater-item`, and so on). The styles are in `assets/css/30-forms.css`, with dark variants under `:where(.dark)`. Scripted fields are set up by `assets/js/30-forms.js`. It loads the calendar, editor and combobox scripts only when a page needs them.
+Field markup uses Filament class names (`fi-input-wrp`, `fi-fo-field`, `fi-fo-repeater-item`, and so on). The styles are in `assets/css/30-forms.css`, with dark variants under `:where(.dark)`. Scripted fields are set up by `assets/js/30-forms.js`. Panel bundles the calendar, editor and combobox libraries. See [registering assets](panel-advanced-registering-assets.md) for script entry points.
 
 ## Tests
 

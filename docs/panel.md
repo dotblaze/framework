@@ -2,7 +2,7 @@
 
 An optional admin framework using resource definitions, schemas, tables, actions, pages, and panel providers. Forms and tables run through DotBlaze Live; authentication, policies, model persistence, CSRF, and UI components come from the existing framework.
 
-The architectural reference is [Filament's 4.x branch](https://github.com/filamentphp/filament/tree/819374ac7576ba02cbb05c3d4b51664f6e7ca455), pinned to commit `819374ac7576ba02cbb05c3d4b51664f6e7ca455`. This is a C# implementation of the resource-oriented structure and fluent configuration pattern, **not complete Filament feature parity or a PHP compatibility layer**. See the coverage section before choosing it for an application.
+The architectural reference is [Filament's 4.x branch](https://github.com/filamentphp/filament/tree/819374ac7576ba02cbb05c3d4b51664f6e7ca455), pinned to commit `819374ac7576ba02cbb05c3d4b51664f6e7ca455`. This is a C# implementation of the resource-oriented structure and fluent configuration pattern, **not complete Filament feature parity or a PHP compatibility layer**. Start with [Getting started](panel-getting-started.md) or browse the [documentation index](documentation.md).
 
 ## Packages
 
@@ -15,79 +15,20 @@ Install `DotBlaze.Panel` to bring in its dependencies. Every module is packaged 
 | forms | DotBlaze.Forms | Field definitions, state rules and validation |
 | tables | DotBlaze.Tables | Columns, search, ordering, filters and pagination |
 | actions | DotBlaze.Actions | Record actions, action forms, confirmations and bulk action definitions |
-| infolists | DotBlaze.Infolists | Read-only text entries |
-| widgets | DotBlaze.Widgets | Stats overview widgets |
-| notifications | DotBlaze.Notifications | Flash feedback |
+| infolists | DotBlaze.Infolists | Read-only text, icon, image, color, code, key-value and repeatable entries |
+| widgets | DotBlaze.Widgets | Stats, charts and custom dashboard widgets |
+| notifications | DotBlaze.Notifications | Toast, database and broadcast notifications |
 | support | DotBlaze.Support | Declared property paths and invariant scalar conversion |
 
 The component packages provide definitions reusable by application code. The current renderer and Live integration belong to Panel; standalone form/table rendering outside Panel is not yet supplied. These source packages are not automatically published to NuGet.
 
 ## Install and generate
 
-When the packages are available in your configured NuGet source:
-
-```sh
-dotnet add package DotBlaze.Panel
-dotnet run -- make:panel Admin
-dotnet run -- make:panel-resource Product --generate --view
-```
-
-The equivalent commands through the installed tool are `dotblaze make:panel Admin` and `dotblaze make:panel-resource Product --generate --view`.
-
-The model must already exist and compile. `--generate` reads EF metadata without querying application records. It generates fields only for explicitly `[Fillable]` writable scalar properties, excluding primary keys, foreign keys, generated values, `[Hidden]`, and `[Guarded]` properties. Review the generated fields and configure trusted ownership separately. Without `--generate`, schema/table definitions are empty. `--view` adds a view page and infolist. Existing files are protected unless `--force` is passed; a conflict is detected before any file is written.
-
-The generated structure follows the Filament 4 resource layout:
-
-```text
-app/
-  Providers/Panel/AdminPanelProvider.cs
-  Panel/Resources/Products/
-    ProductResource.cs
-    Schemas/
-      ProductForm.cs
-      ProductInfolist.cs
-    Tables/
-      ProductsTable.cs
-    Pages/
-      ListProducts.cs
-      CreateProduct.cs
-      EditProduct.cs
-      ViewProduct.cs
-```
-
-Generated providers enable the panel login page and initially deny access. Configure the application's user model, choose the users who may enter, and define model policies before granting access.
-
-An alternative item template is available:
-
-```sh
-dotnet new install DotBlaze.Templates
-dotnet new dotblaze-panel -n YourAppNamespace -o app/Providers/Panel
-```
-
-This creates only `AdminPanelProvider.cs`. Use either the command or the item template for a given panel, not both.
+Build an admin panel for an existing model, grant a user access, and open the first resource. [Read the getting started guide](panel-getting-started.md).
 
 ## Panel provider
 
-```csharp
-using DotBlaze.Panel;
-
-namespace Shop.Providers.Panel;
-
-public sealed class AdminPanelProvider : PanelProvider
-{
-    public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
-        .Id("admin")
-        .Path("admin")
-        .Login()
-        .BrandName("Shop administration")
-        .Access(_ => DotBlaze.Gate.Allows("viewPanel"))
-        .DiscoverResources(typeof(AdminPanelProvider).Assembly, "Shop.Panel.Resources");
-}
-```
-
-Define `viewPanel` in the application. Resource discovery is limited to the supplied assembly and namespace; it does not turn every model into a resource. Explicit registration is also available with `.Resources(typeof(ProductResource))`.
-
-Register another provider with a unique `.Id()` and non-overlapping `.Path()` for a second panel. Each panel has its own access callback, resources, widgets and `.Middleware(...)`.
+Define the URL, login behavior, access rule and resource discovery in a panel provider. [Read the panel configuration guide](panel-configuration-panel-configuration.md).
 
 ### Panel login
 
@@ -99,19 +40,7 @@ For a custom Razor form, pass its view path to `.Login("/Views/Admin/SignIn.csht
 
 ### Multi-factor authentication
 
-Enable both enrollment methods on the built-in profile page:
-
-```csharp
-panel.Login().Profile().MultiFactorAuthentication();
-```
-
-Use `MultiFactorAuthentication(required: true)` to require enrollment before accessing panel resources. Users who already have an application session must still satisfy the panel challenge. The setting applies to this panel; the application controls its own sign-in routes.
-
-- For an authenticator app, implement `ITwoFactorAuthenticatable` on the user model and add the [two-factor columns](two-factor.md). Under **Profile ? Manage multi-factor authentication**, enter the current password, add the setup key to the authenticator and confirm a code. Save the eight recovery codes shown after confirmation. Regenerating them replaces the previous set.
-- For email, implement `DotBlaze.Panel.IPanelEmailMfa` with an `Email` address and a persisted `bool PanelEmailMfaEnabled` property. Add a boolean `panel_email_mfa_enabled` column defaulting to false, and keep the property out of mass assignment. Confirm a code sent to the account address to enable it. During sign-in, select **Email me a code**. Email codes expire after five minutes and are bound to the panel, session and purpose.
-
-Apply the migration before enabling MFA. Configure a working mail transport for email codes. Multi-instance deployments need shared session and cache storage with atomic add and lock support. The sample migration is `AddPanelEmailMfa`.
-
+Give users a choice of an authenticator app or an email code, and manage enrollment from the panel profile. [Read the multi-factor authentication guide](panel-users-multi-factor-authentication.md).
 
 ### Appearance
 
@@ -135,67 +64,7 @@ Named routes include the panel ID: `panel.admin.index`, `panel.admin.products.in
 
 ## Resource, form and table
 
-```csharp
-using DotBlaze.Panel.Resources;
-using DotBlaze.Panel.Resources.Pages;
-using DotBlaze.Tables;
-using Shop.Models;
-using Shop.Panel.Resources.Products.Pages;
-using Shop.Panel.Resources.Products.Schemas;
-using Shop.Panel.Resources.Products.Tables;
-
-namespace Shop.Panel.Resources.Products;
-using Schema = DotBlaze.Schemas.Schema;
-
-public sealed class ProductResource : Resource<Product>
-{
-    public override Schema Form(Schema schema) => ProductForm.Configure(schema);
-    public override Table<Product> Table(Table<Product> table) => ProductsTable.Configure(table);
-    public override Schema Infolist(Schema schema) => ProductInfolist.Configure(schema);
-
-    public override IReadOnlyDictionary<string, PageRegistration> GetPages() =>
-        new Dictionary<string, PageRegistration>
-        {
-            ["index"] = Page.Route<ListProducts>("/"),
-            ["create"] = Page.Route<CreateProduct>("/create"),
-            ["view"] = Page.Route<ViewProduct>("/{record}"),
-            ["edit"] = Page.Route<EditProduct>("/{record}/edit")
-        };
-}
-```
-
-Schema configuration uses `Make()` and fluent field methods:
-
-```csharp
-public static Schema Configure(Schema schema) => schema.Components(
-    Section.Make("Product details").Columns(2).Schema(
-        TextInput.Make("Name").Required().MaxLength(120),
-        TextInput.Make("Price").Numeric().MinValue(0).Required(),
-        Toggle.Make("IsActive").Default(true),
-        DatePicker.Make("AvailableOn")
-    )
-);
-```
-
-Use `DotBlaze.Forms.Components` and `DotBlaze.Schemas.Components` for fields and sections. Schema needs an explicit `DotBlaze.Schemas.Schema` alias where the core database `DotBlaze.Schema` would otherwise be selected.
-
-```csharp
-public static Table<Product> Configure(Table<Product> table) => table
-    .Columns(
-        TextColumn.Make("Name").Searchable().Sortable(),
-        TextColumn.Make("Price").Sortable(),
-        TextColumn.Make("IsActive").Badge()
-    )
-    .Filters(SelectFilter.Make("IsActive").Options(
-        new Dictionary<string, string> { ["true"] = "Active", ["false"] = "Inactive" }))
-    .RecordActions(ViewAction.Make(), EditAction.Make(), DeleteAction.Make())
-    .ToolbarActions(BulkActionGroup.Make(DeleteBulkAction.Make()))
-    .Paginated(25);
-```
-
-Import `DotBlaze.Tables`, `.Columns`, `.Filters`, and `DotBlaze.Actions`. Only developer-declared sortable columns and filter options are accepted from requests. Search, filtering, sorting and pagination run in the database. Search uses string `Contains`; case sensitivity follows the database/provider. Columns may read declared navigation paths such as `User.Name`; eager-load those relations in `GetQuery()` when needed. Editable fields target direct model properties; repeaters also support JSON strings and typed lists.
-
-C# adaptations: resource methods use instance overrides rather than PHP static overrides; table model types are explicit (`Table<Product>`); page routes use `Page.Route<EditProduct>(...)`; custom action callbacks use `.Handle(...)`.
+A resource connects a model to a table, a form, an infolist and the URLs that display them. The product example below delegates each definition to its own class. [Read the overview guide](panel-resources-overview.md).
 
 ## Pages and authorization
 
@@ -224,25 +93,7 @@ CRUD forms and delete confirmation pages also work through normal HTTP requests.
 
 ## Relation managers
 
-Create a manager under the resource's `RelationManagers` directory and return its type from `GetRelations()`. Managers appear on edit/view pages and use the same `Form(Schema)` and `Table(Table<T>)` builders as resources.
-
-```csharp
-public sealed class PostsRelationManager : RelationManager<User, Post>
-{
-    public override string Relationship => "Posts";
-    public override Schema Form(Schema schema) => schema.Components(
-        TextInput.Make("Title").Required(), Textarea.Make("Body").Required());
-    public override Table<Post> Table(Table<Post> table) => table
-        .Columns(TextColumn.Make("Title").Searchable().Sortable());
-}
-
-// On the owner resource:
-public override IReadOnlyList<Type> GetRelations() => [typeof(PostsRelationManager)];
-```
-
-Import `DotBlaze.Panel.Resources.RelationManagers`. Has-many managers apply the owner's foreign key to every query and save, including forged input. Many-to-many managers use mapped EF skip navigations and the core pivot API. Creating a related record creates its association in the same transaction. Parent access, parent update permission for writes, and child policies are checked on every request. Manager types and owner identity are locked in Live snapshots. Managers are excluded from `DiscoverResources()` so they do not become standalone, unscoped routes.
-
-For many-to-many attach/detach, override `CanAttachRecords => true`, `RecordTitleAttribute`, and `GetAttachableQuery()`. The default candidate query is empty: explicitly restrict it to records the owner may associate. `CanAttach` and `CanDetach` default to the related record's update policy. Candidate selection is searchable and returns at most 50 choices. A forged candidate ID is checked against the same query again. Detach removes the pivot, preserving the related model. See the sample `TagsRelationManager` for a complete implementation.
+Use a relation manager when editors need a table of children on an owner’s view or edit page. [Read the managing relationships guide](panel-resources-managing-relationships.md).
 
 ## Uploads and repeaters
 
@@ -319,41 +170,11 @@ Input/results are stored privately under `storage/framework/panel-transfers`, ou
 
 ## Tenancy
 
-```csharp
-panel.Id("workspace").Path("workspace")
-    .Access(_ => Task.FromResult(Auth.Check()))
-    .Tenant<Team>(ownershipRelationship: "Team", slugAttribute: "Slug")
-    .Resources(typeof(ProjectResource));
-```
-
-Implement `DotBlaze.Panel.Contracts.IHasTenants` on the authenticated user:
-
-```csharp
-public Task<IEnumerable<object>> GetTenants(PanelOptions panel) { /* accessible tenants */ }
-public Task<bool> CanAccessTenant(object tenant) { /* current membership check */ }
-```
-
-The panel root displays a tenant picker. Resource routes become `/workspace/{tenant}/projects/...`; omit `slugAttribute` to use the tenant's primary key. Every HTTP/Live request rechecks membership. Tenant identity is locked in Live state. `PanelContext.Current.Tenant` and `.TenantKey` expose request-scoped identity; panel definitions and plugins never hold mutable tenant state.
-
-Resources automatically constrain their queries through the mapped belongs-to ownership relationship and force that foreign key on saves. `TenantOwnershipRelationshipName` can override the relationship for one resource. A missing ownership mapping fails closed. Set `IsScopedToTenant => false` only for explicitly global resources with their own query/policy restrictions. Relation managers inherit scope from their authorized parent; attach candidate queries still require explicit restriction. Raw queries in widgets, plugins, custom handlers, or external endpoints are not globally scoped by Panel?use the current tenant explicitly there.
-
-The sample `/workspace` uses a user's personal workspace as a tenant and demonstrates automatic post ownership, a profile has-many manager, and a plugin. Team registration, invitations, tenant billing, and tenancy outside Panel are application responsibilities.
+Use a tenant-aware panel when the same user can work in more than one team or workspace. [Read the multi-tenancy guide](panel-users-multi-tenancy.md).
 
 ## Panel plugins
 
-```csharp
-public sealed class PublishingPlugin : IPlugin
-{
-    public string GetId() => "publishing";
-    public void Register(Panel panel) => panel.Resources(typeof(PostResource));
-    public Task Boot(PanelContext context) => Task.CompletedTask;
-}
-
-panel.Plugin(new PublishingPlugin());
-var plugin = panel.GetPlugin("publishing");
-```
-
-Import `DotBlaze.Panel.Contracts`. `Register` configures resources/widgets before DI registration and routing. `Boot` runs after panel access and tenant resolution, once per panel in each request. Plugin IDs must be unique within a panel. Plugin instances live with panel configuration; keep user/tenant state in the scoped context, not plugin instance fields.
+Keep model rules and application services in their domain module. A module can contribute panel resources through an `IPlugin` while the application provider controls which modules are installed. [Read the modular architecture (ddd) guide](panel-advanced-modular-architecture-ddd.md).
 
 ## Widgets and feedback
 
@@ -371,7 +192,7 @@ The working sample is `samples/SampleApp/app/Panel/Resources/Posts`, with `app/P
 
 Implemented and exercised: package boundaries, panel providers/discovery, multiple panel paths, resource page registration, form/table/infolist configuration classes, typed scalar forms, section layouts, conditional/reactive fields, search/sort/select filters/pagination, policy checks, view/create/edit/delete, custom action forms and confirmations, atomic bulk delete, stats widgets, flash feedback, generators, a NuGet-only consumer, has-many/many-to-many relation managers, attach/detach, file uploads, nested/relationship repeaters, CSV imports with failed-row reports, CSV/XLSX exports with optional queued execution, multiple-file uploads, tenant routing/scoping, and panel plugins.
 
-Not yet implemented: relationship selects, polymorphic relation managers, rich editors, builder fields, wizard/tabs, table inline editing/summaries/grouping/reordering, restore/force-delete/replicate actions, arbitrary custom panel pages, chart widgets, notification inbox, global search, user-menu configuration, themes/render hooks, separate auth guards, and concurrent-edit conflict detection. Standalone form/table renderers are also pending. The existence of separate packages does not imply the full Filament catalogue is implemented.
+See the guides for the current scope of [nested resources](panel-resources-nested-resources.md), [global search](panel-resources-global-search.md), [resource page widgets](panel-resources-using-widgets-on-resource-pages.md) and [clusters](panel-navigation-clusters.md). Standalone form and table renderers outside Panel remain pending.
 
 Validation in this change uses SQLite and Chromium. The existing CI database matrix can exercise panel route tests, but this change does not claim all database providers have been verified locally.
 
@@ -388,7 +209,7 @@ The package smoke test creates a temporary NuGet feed, installs only packed depe
 
 ## Screenshots
 
-Every screenshot is taken from the real SampleApp panel in light and dark mode (the page picks the matching image). Regenerate them with `npm --prefix tests/Browser run screenshots:panel`; see [Regenerating screenshots](#regenerating-screenshots).
+The [topic screenshots](panel-forms-text-input.md) can be regenerated separately with `npm --prefix tests/Browser run screenshots:panel -- --topics-only`. Every screenshot is taken from the real SampleApp panel in light and dark mode (the page picks the matching image). Regenerate them with `npm --prefix tests/Browser run screenshots:panel`; see [Regenerating screenshots](#regenerating-screenshots).
 
 ### Dashboard
 

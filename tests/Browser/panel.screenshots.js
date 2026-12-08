@@ -84,7 +84,7 @@ async function availablePort() {
     fs.mkdirSync(output, { recursive: true });
     const taken = [];
     // One state, two themes: the page is captured as is, then again with .dark on <html>.
-    const shot = async (name, { full = true, clip } = {}) => {
+    const shot = async (name, { full = true, clip, locator } = {}) => {
       await page.mouse.move(0, 0);
       await page.evaluate(() => document.fonts.ready);
       // Grow the viewport instead of using fullPage so the sticky sidebar spans the whole page.
@@ -98,7 +98,7 @@ async function availablePort() {
         await page.evaluate(mode => document.documentElement.classList.toggle('dark', mode === 'dark'), mode);
         await page.waitForTimeout(150);
         const file = path.join(output, `${name}${mode === 'dark' ? '-dark' : ''}.png`);
-        await page.screenshot({ path: file, animations: 'disabled', caret: 'hide', ...(clip ? { clip } : {}) });
+        await (locator ?? page).screenshot({ path: file, animations: 'disabled', caret: 'hide', ...(clip ? { clip } : {}) });
       }
       if (full) await page.setViewportSize(size);
       await page.evaluate(() => document.documentElement.classList.remove('dark'));
@@ -106,6 +106,62 @@ async function availablePort() {
       taken.push(name);
     };
     const go = async url => { await page.goto(base + url); await page.evaluate(() => document.fonts.ready); };
+
+    await go('/admin/profile/mfa');
+    await page.getByRole('heading', { name: 'Multi-factor authentication' }).waitFor();
+    await shot('mfa-profile', { full: false });
+    await go('/admin/form-showcase/create');
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill('writer@example.test');
+    const fieldExamples = ['Email', 'Description', 'Category', 'IsFeatured', 'IsActive', 'Features',
+      'Plan', 'Status', 'PublishAt', 'Cover', 'Content', 'Notes', 'Snippet', 'Tags', 'Meta',
+      'Links', 'Blocks', 'Color', 'Rating', 'Stars'];
+    for (const name of fieldExamples) {
+      const locator = page.locator(`[data-field="${name}"]`).first();
+      await shot('field-' + name.toLowerCase(), { full: false, locator });
+    }
+    async function captureInfolist(overview) {
+      await go('/admin/schema-demos/create');
+      await page.getByLabel('Name').fill('Showcase record');
+      await page.getByLabel('Email').fill('showcase@example.test');
+      await shot('schema-callout', { full: false, locator: page.locator('.fi-callout').first() });
+      await page.getByLabel('Price').fill('149');
+      await page.getByRole('tablist', { name: 'Options' }).getByRole('tab', { name: /Details/ }).click();
+      await page.getByLabel('Bio').fill('**Bold** bio with *markdown*.');
+      await page.getByLabel('Tags').fill('alpha, beta, gamma');
+      await page.getByLabel('Color').fill('#10b981');
+      await page.getByLabel('Settings').fill('{"theme":"dark","beta":true}');
+      await page.getByLabel('Payload').fill('{"currency":"USD","budget":149}');
+      await page.getByLabel('Milestones').fill('[{"Title":"Kickoff","Date":"2026-01-05","Done":true},{"Title":"Launch","Date":"2026-06-01","Done":false}]');
+      await page.getByRole('button', { name: 'Create record' }).first().click();
+      await page.waitForURL('**/admin/schema-demos');
+      await page.getByRole('row').filter({ hasText: 'Showcase record' }).first().getByRole('link', { name: 'View', exact: true }).click();
+      if (overview) await shot('infolist');
+      for (const kind of ['text', 'icon', 'image', 'color', 'progress']) {
+        await shot('entry-' + kind, { full: false, locator: page.locator('.fi-in-entry-' + kind + ':visible').first() });
+      }
+      await shot('schema-empty-state', { full: false, locator: page.locator('.fi-empty-state').first() });
+      await page.getByRole('tablist', { name: 'Record' }).getByRole('tab', { name: /Data/ }).click();
+      for (const kind of ['code', 'key-value', 'repeatable']) {
+        await shot('entry-' + kind, { full: false, locator: page.locator('.fi-in-entry-' + kind + ':visible').first() });
+      }
+    }
+
+    async function captureColumns() {
+      for (const name of ['Name', 'InStock', 'Image', 'Color', 'Status', 'IsVisible', 'Stock', 'IsFeatured']) {
+        const locator = page.locator(`td[data-column="${name}"]`).first();
+        await shot('column-' + name.toLowerCase(), { full: false, locator });
+      }
+    }
+
+    if (process.argv.includes('--topics-only')) {
+      await captureInfolist(false);
+      await go('/admin/products');
+      await live(() => page.getByRole('button', { name: 'Seed demo products' }).click());
+      await captureColumns();
+      assert.deepEqual(errors, []);
+      console.log(`Saved ${taken.length * 2} topic screenshots`);
+      return;
+    }
 
     // ---- Posts: dashboard, list, forms, view, modals
     for (const [title, body] of [['Welcome to DotBlaze.Panel', 'A resource, not another controller. Define the form and the table once.'],
@@ -179,27 +235,14 @@ async function availablePort() {
     await shot('schemas-wizard');
     await page.getByLabel('Name').fill('Showcase record');
     await page.getByLabel('Email').fill('showcase@example.test');
-    await go('/admin/schema-demos/create');
-    await page.getByLabel('Name').fill('Showcase record');
-    await page.getByLabel('Email').fill('showcase@example.test');
-    await page.getByLabel('Price').fill('149');
-    await page.getByRole('tablist', { name: 'Options' }).getByRole('tab', { name: /Details/ }).click();
-    await page.getByLabel('Bio').fill('**Bold** bio with *markdown*.');
-    await page.getByLabel('Tags').fill('alpha, beta, gamma');
-    await page.getByLabel('Color').fill('#10b981');
-    await page.getByLabel('Settings').fill('{"theme":"dark","beta":true}');
-    await page.getByLabel('Milestones').fill('[{"Title":"Kickoff","Date":"2026-01-05","Done":true},{"Title":"Launch","Date":"2026-06-01","Done":false}]');
-    await page.getByRole('button', { name: 'Create record' }).first().click();
-    await page.waitForURL('**/admin/schema-demos').catch(() => {});
-    await page.waitForTimeout(500);
-    const demoId = await page.evaluate(async () => (await (await fetch('/admin/schema-demos')).text()).match(/\/admin\/schema-demos\/(\d+)/)?.[1]);
-    if (demoId) { await go(`/admin/schema-demos/${demoId}`); await shot('infolist'); }
+    await captureInfolist(true);
 
     // ---- Tables
     await go('/admin/products');
     await shot('tables-empty');
     await live(() => page.getByRole('button', { name: 'Seed demo products' }).click());
     await shot('tables');
+    await captureColumns();
     await page.locator('summary[aria-label="Filter"]').click();
     await shot('tables-filters', { full: false });
     await page.locator('summary[aria-label="Filter"]').click();
