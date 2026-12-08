@@ -183,6 +183,13 @@ export function fileUpload(root) {
                 pond.removeFiles().then(() => pond.addFiles(existing())).finally(() => { syncing = false; renderActions(); });
             }
         },
-        destroy() { for (const xhr of requests) xhr.abort(); form?.removeEventListener('submit', guard, true); pond.destroy(); },
+        destroy() {
+            for (const xhr of requests) xhr.abort();
+            form?.removeEventListener('submit', guard, true);
+            // A Live morph can detach the pond before the field is destroyed; FilePond then restores the original
+            // input next to its root element, which needs a parent.
+            if (!pond.element.parentNode) document.createElement('div').append(pond.element);
+            pond.destroy();
+        },
     };
 }
