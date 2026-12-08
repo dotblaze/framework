@@ -1,0 +1,25 @@
+# Standalone widgets
+
+Use [standalone setup](components.md) and register widget instances in the owning Live component:
+
+```csharp
+host.Widget("stats", new PostStats());
+host.Widget("chart", new PostsChart());
+```
+
+```html
+{{ await ComponentViews.Widget(Html, Model, "stats") }}
+{{ await ComponentViews.Widget(Html, Model, "chart") }}
+```
+
+Reuse existing `StatsOverviewWidget`, `ChartWidget` or custom `Widget` classes. Custom widgets specify a logical Blade `View` and load their data in `Load()`. Query the current user's authorized records; rendering outside Panel does not supply tenant or panel context.
+
+- `CanView()` is checked before each render/load, including lazy updates.
+- Chart filters are independently named per widget and validated against `GetFilters()`.
+- `PollingInterval` refreshes the owning Live component. It may therefore refresh other widgets on that same owner; use separate Live components when independent polling is required.
+- `IsLazy` initially renders a placeholder. Visibility triggers an authorized server load using the registered widget name, never a browser-supplied CLR type.
+- Alternatively render a whole ordinary Live component lazily with `Live.Render<T>(lazy: true)`.
+
+Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-specific column layout and panel account/info widgets requiring panel identity are not automatically supplied outside Panel. Chart rendering reuses the existing UI/Chart.js runtime and colors scoped to `.db-components`.
+
+[Sample widgets](../samples/SampleApp/app/Live/StandaloneComponents.cs) reuse existing PostStats and PostsChart; [sample host](../samples/SampleApp/resources/views/home/Components.blade.html) also embeds an independent lazy component.

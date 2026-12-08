@@ -1,0 +1,76 @@
+@model DotBlaze.Components.ComponentTableView
+@using DotBlaze.Components
+@using DotBlaze.Tables.Filters
+@csharp
+    var path = "Components.Tables." + Model.Name;
+    var columns = Model.Table.ColumnDefinitions.Where(c => !c.IsHidden).ToArray();
+    var actions = Model.Table.RecordActionDefinitions.SelectMany(a => a.Flatten()).ToArray();
+    var bulk = Model.Table.ToolbarActionDefinitions.Any(a => a.IsBulk);
+@endcsharp
+<section data-component-table="{{ Model.Name }}" class="fi-ta" aria-label="{{ Model.Table.HeadingText ?? Model.Name }}">
+    <header class="fi-ta-header">
+        @if (Model.Table.HeadingText is { } heading)<h2>{{ heading }}</h2>@endif
+        @if (Model.Table.IsSearchable)
+            <label>Search <input class="ui-control" type="search" live:model.live.debounce.300ms="{{ path }}.Search" /></label>
+        @endif
+        @foreach (var filter in Model.Table.FilterDefinitions.Where(f => !f.IsHidden))
+            <label>{{ filter.LabelText }}
+            @if (filter is SelectFilter select)
+                <select class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}">
+                    <option value="">All</option>
+                    @foreach (var option in select.Choices)<option value="{{ option.Key }}" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == option.Key }}">{{ option.Value }}</option>@endforeach
+                </select>
+            @elseif (filter is TernaryFilter ternary)
+                <select class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}">
+                    <option value="">{{ ternary.PlaceholderText }}</option>
+                    <option value="true" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == "true" }}">{{ ternary.TrueLabelText }}</option>
+                    <option value="false" selected="{{ Model.State.Filters.GetValueOrDefault(filter.Name) == "false" }}">{{ ternary.FalseLabelText }}</option>
+                </select>
+            @else
+                <input class="ui-control" live:model.change="{{ path }}.Filters.{{ filter.Name }}" />
+            @endif
+            </label>
+        @endforeach
+        @foreach (var action in Model.Table.ToolbarActionDefinitions.SelectMany(a => a.Flatten()))
+            @if (await action.Authorization(null)){{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name) }}@endif
+        @endforeach
+    </header>
+    @if (Model.Owner.Error("Components.Tables." + Model.Name + ".cell") is { } error)<p role="alert">{{ error }}</p>@endif
+    <div class="table-scroll">
+        <table class="fi-ta-table">
+            <thead><tr>
+                @if (bulk)<th scope="col"><span class="sr-only">Select records</span></th>@endif
+                @foreach (var column in columns)
+                    <th scope="col" aria-sort="{{ Model.State.Sort == column.Name ? (Model.State.Descending ? "descending" : "ascending") : null }}">
+                        @if (column.IsSortable)<button type="button" live:click="{{ PanelPage.Call("$components_sort", Model.Name, column.Name) }}">{{ column.LabelText }}</button>@else{{ column.LabelText }}@endif
+                    </th>
+                @endforeach
+                @if (actions.Length > 0)<th scope="col"><span class="sr-only">Actions</span></th>@endif
+            </tr></thead>
+            <tbody>
+            @foreach (var record in Model.Records)
+                <tr live:key="{{ Model.Name + "-" + Model.Key(record) }}">
+                    @if (bulk)<td><input type="checkbox" value="{{ Model.Key(record) }}" live:model="{{ path }}.Selected" aria-label="Select record {{ Model.Key(record) }}" /></td>@endif
+                    @foreach (var column in columns)<td>{{ await PanelViews.Cell(Html, new CellView(column, record, Model.Key(record), true)) }}</td>@endforeach
+                    @if (actions.Length > 0)
+                        <td><div class="row-actions">
+                        @foreach (var action in actions)
+                            @if (await action.Authorization(record)){{ await ComponentViews.Action(Model.Owner, action.Name, Model.Name, Model.Key(record), "link") }}@endif
+                        @endforeach
+                        </div></td>
+                    @endif
+                </tr>
+            @endforeach
+            @if (Model.Records.Count == 0)<tr><td colspan="{{ columns.Length + (bulk ? 1 : 0) + (actions.Length > 0 ? 1 : 0) }}">{{ Model.Table.EmptyStateHeadingText ?? "No records found" }}</td></tr>@endif
+            </tbody>
+        </table>
+    </div>
+    <footer class="fi-ta-pagination">
+        <label>Per page <select class="ui-control" live:model.change="{{ path }}.PerPage">
+            @foreach (var size in Model.Table.PageOptionsOrDefault())<option value="{{ size }}" selected="{{ Model.State.PerPage == size.ToString() || Model.State.PerPage.Length == 0 && size == Model.Table.PageSize }}">{{ size == 0 ? "All" : size.ToString() }}</option>@endforeach
+        </select></label>
+        <span>{{ Model.Total }} records · Page {{ Model.Page }} of {{ Model.LastPage }}</span>
+        <button type="button" class="fi-btn" disabled="{{ Model.Page <= 1 }}" live:click="{{ PanelPage.Call("$components_page", Model.Name, Model.Page - 1) }}">Previous</button>
+        <button type="button" class="fi-btn" disabled="{{ Model.Page >= Model.LastPage }}" live:click="{{ PanelPage.Call("$components_page", Model.Name, Model.Page + 1) }}">Next</button>
+    </footer>
+</section>

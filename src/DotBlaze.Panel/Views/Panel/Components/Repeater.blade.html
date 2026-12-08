@@ -7,9 +7,11 @@
    List<Dictionary<string, string>> rows;
    try { rows = items.ReadRows(Model.Value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { rows = []; }
    var repeaterPath = statePath?.StartsWith("RepeaterData.") == true ? statePath[13..].Replace(".", "__") + "__" + field.Name : field.Name;
+   var standalone = statePath?.StartsWith("Components.", StringComparison.Ordinal) == true;
+   if (standalone) repeaterPath = (statePath + "." + field.Name).Replace('.', '_');
    var live = statePath is not null;
    var editable = live && !field.IsDisabled;
-   string Modify(string operation, int index = 0, int position = 0, string? block = null) => "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(repeaterPath) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + (block is null ? "" : "," + System.Text.Json.JsonSerializer.Serialize(block)) + ")"; @endcsharp
+   string Modify(string operation, int index = 0, int position = 0, string? block = null) => standalone ? PanelPage.Call("$components_items", repeaterPath, operation, index, position, block) : "ModifyRepeater(" + System.Text.Json.JsonSerializer.Serialize(repeaterPath) + "," + System.Text.Json.JsonSerializer.Serialize(operation) + "," + index + "," + position + (block is null ? "" : "," + System.Text.Json.JsonSerializer.Serialize(block)) + ")"; @endcsharp
 {{ PanelFields.FieldStart(Model, labelFor: false) }}
 <div class="panel-repeater fi-fo-repeater{{ builder is null ? "" : " fi-fo-builder" }}" role="group" aria-labelledby="{{ Model.Id }}-label">
     @if (!live)  {{ PanelFields.State(Model) }} @endif
@@ -38,7 +40,7 @@
                 </div>
                 <div class="fi-repeater-item-content fi-fo-repeater-item-content">
                     <div class="panel-grid" style="--panel-columns:{{ columns }}">
-                        {{ await PanelViews.Schema(Html, new SchemaView(items.SchemaFor(rows[i]), rows[i], new Dictionary<string, string>(), "RepeaterData." + repeaterPath + "." + i) { Columns = columns, Record = Model.Schema.Record, Operation = Model.Schema.Operation }) }}
+                        {{ await PanelViews.Schema(Html, new SchemaView(items.SchemaFor(rows[i]), rows[i], new Dictionary<string, string>(), (standalone ? "Components.Items." : "RepeaterData.") + repeaterPath + "." + i) { Columns = columns, IdPrefix = Model.Schema.IdPrefix, Record = Model.Schema.Record, Operation = Model.Schema.Operation }) }}
                     </div>
                 </div>
             </li>

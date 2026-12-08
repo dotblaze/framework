@@ -1,0 +1,11 @@
+@extends('layouts.app')
+@section('title', 'Standalone components')
+@section('content')
+    {{ DotBlaze.Components.ComponentAssets.Styles() }}
+    <h1 class="mb-4 text-3xl font-bold">Standalone components</h1>
+    <p class="mb-6">This page uses the ordinary application layout, not the admin panel.</p>
+    {{ await Live.Render<StandaloneComponents>() }}
+    {{ await Live.Render<StandaloneNotes>(key: "notes-one") }}
+    {{ await Live.Render<StandaloneNotes>(key: "notes-two", lazy: true) }}
+    {{ DotBlaze.Components.ComponentAssets.Scripts() }}
+@endsection

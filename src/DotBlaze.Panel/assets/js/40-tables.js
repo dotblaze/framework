@@ -22,7 +22,8 @@
         const component = componentOf(el);
         if (!component || el.disabled) return;
         const value = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
-        component.commit([{ method: 'UpdateColumnState', params: [el.dataset.record, el.dataset.column, value] }]);
+        const table = el.closest('[data-component-table]')?.dataset.componentTable;
+        component.commit([{ method: table ? '$components_cell' : 'UpdateColumnState', params: table ? [table, el.dataset.record, el.dataset.column, value] : [el.dataset.record, el.dataset.column, value] }]);
     };
     document.addEventListener('change', event => {
         const el = event.target;

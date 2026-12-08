@@ -2,7 +2,7 @@
 {{-- A Filament-style section: a card with a header (icon, heading, description, header slot, collapse button) and a grid of components. --}}
 @csharp
     var card = (DotBlaze.Schemas.Components.Section)Model.Component;
-    var id = (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + card.Identifier("section");
+    var id = (Model.Schema.IdPrefix is { } prefix ? prefix + "-" : "") + (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + card.Identifier("section");
     var hasHeader = card.HeadingText is not null || card.DescriptionText is not null || card.IconName is not null || card.HeaderComponents.Count > 0;
     var classes = "panel-section fi-section fi-sc-section"
         + (card.IsAside ? " fi-aside" : "") + (card.IsCompact ? " fi-compact" : "") + (card.IsSecondary ? " fi-secondary" : "")

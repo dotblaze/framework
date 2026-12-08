@@ -5,12 +5,14 @@
 @csharp var upload = (FileUpload)Model.Component; var statePath = Model.Schema.StatePath; var value = Model.Value;
    List<string> paths;
    try { paths = upload.Paths(value); } catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { paths = []; }
-   string Call(string method, params object?[] args) => PanelPage.Call(method, args);
+   var standalone = statePath?.StartsWith("Components.Forms.", StringComparison.Ordinal) == true;
+   var form = standalone ? statePath![17..] : null;
+   string Call(string method, params object?[] args) => standalone ? PanelPage.Call("$components_" + method, new object?[] { form }.Concat(args).ToArray()) : PanelPage.Call(method, args);
    var editable = statePath is not null && !upload.IsDisabled;
    var types = upload.AcceptedTypes.Count == 0 ? null : string.Join(", ", upload.AcceptedTypes.Select(t => t.Contains('/') ? t.Split('/')[1].ToUpperInvariant() : t));
    var input = PanelFields.Control(Model, "input", bind: false).Attr("type", "file").Attr("name", upload.Name).Class("fi-fo-file-upload-input")
        .Attr("multiple", upload.IsMultiple).Attr("accept", upload.AcceptedTypes.Count == 0 ? null : string.Join(",", upload.AcceptedTypes))
-       .Attr("live:model", statePath is null ? null : (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + upload.Name).Attr("data-fi-file-input", "").Attr("required", null); @endcsharp
+       .Attr("live:model", statePath is null ? null : (standalone ? "Components." + (upload.IsMultiple ? "MultipleUploads." : "Uploads.") + form + "." : upload.IsMultiple ? "MultipleUploads." : "Uploads.") + upload.Name).Attr("data-fi-file-input", "").Attr("required", null); @endcsharp
 {{ PanelFields.FieldStart(Model) }}
 <div class="fi-fo-file-upload{{ upload.PanelLayoutName == "grid" ? " fi-grid" : "" }}" data-fi-field="file-upload" style="--fi-preview-height:{{ upload.ImagePreviewHeightValue }}">
     <label class="fi-fo-file-upload-dropzone fi-dropzone{{ upload.IsDisabled ? " fi-disabled" : "" }}" for="{{ Model.Id }}">

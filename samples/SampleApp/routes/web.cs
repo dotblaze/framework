@@ -14,6 +14,7 @@ public static class Web
 
         Route.Middleware("auth", "verified").Group(() =>
         {
+            Route.Get<HomeController>("/components", c => c.Components).Name("components");
             Route.Resource<PostController>("/posts", parameter: "post");
 
             Route.Get<NotificationController>("/notifications", c => c.Index).Name("notifications.index");

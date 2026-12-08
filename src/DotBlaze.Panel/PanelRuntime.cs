@@ -12,6 +12,7 @@ namespace DotBlaze.Panel;
 public sealed record SchemaView(IReadOnlyList<Schemas.Component> Components, IReadOnlyDictionary<string, string> Values,
     IReadOnlyDictionary<string, string> Errors, string? StatePath = null)
 {
+    public string? IdPrefix { get; init; }
     public object? Record { get; init; }
     public string Operation { get; init; } = "edit";
     /// <summary>Columns of the grid the components are placed in.</summary>
@@ -23,7 +24,7 @@ public sealed record SchemaView(IReadOnlyList<Schemas.Component> Components, IRe
 /// <summary>The model of a component view: the component and the schema it renders in.</summary>
 public sealed record ComponentView(Schemas.Component Component, SchemaView Schema)
 {
-    public string Id => (Schema.StatePath ?? "form") + "-" + Component.Name;
+    public string Id => (Schema.IdPrefix is { } prefix ? prefix + "-" : "") + (Schema.StatePath ?? "form") + "-" + Component.Name;
     public string? StatePath => Schema.StatePath is null ? null : Schema.StatePath + "." + Component.Name;
     public string Value => Schema.Values.GetValueOrDefault(Component.Name, (Component as Forms.Components.Field)?.DefaultValue ?? "");
     public string? Error => Schema.Errors.GetValueOrDefault(Component.Name);

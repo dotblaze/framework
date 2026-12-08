@@ -1,5 +1,7 @@
 # Live Components
 
+> Use builders outside the admin panel: [Standalone components](components.md) (Actions, Forms, Infolists, Tables, Widgets and Schemas).
+
 The topic guides below split this reference into focused chapters with C#/Blade examples. Existing anchors on this page remain available for older links.
 
 - **Essentials:** [Components](live-essentials-components.md), [Pages](live-essentials-pages.md), [Properties](live-essentials-properties.md), [Actions](live-essentials-actions.md), [Forms](live-essentials-forms.md), [Events](live-essentials-events.md), [Lifecycle hooks](live-essentials-lifecycle-hooks.md), [Nesting](live-essentials-nesting-components.md), [Testing](live-essentials-testing.md).

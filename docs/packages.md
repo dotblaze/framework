@@ -1,5 +1,7 @@
 # Package Development
 
+> Use builders outside the admin panel: [Standalone components](components.md) (Actions, Forms, Infolists, Tables, Widgets and Schemas).
+
 - [Introduction](#introduction)
 - [Complete Example: A Discoverable Package Command](#complete-example)
 - [Creating a Package](#creating-a-package)

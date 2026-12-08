@@ -56,6 +56,7 @@ public sealed class PanelPackageProvider : Provider
 
     public override void Boot(WebApplication app)
     {
+        Route.Get<Components.ComponentAssetsController>("/_components/{asset}", c => c.Show);
         using var scope = app.Services.CreateScope();
         Route.AliasMiddleware<AuthenticatePanel>("panel-auth");
         Route.AliasMiddleware<RequirePanelMfa>("panel-mfa");

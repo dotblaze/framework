@@ -1,0 +1,21 @@
+@model DotBlaze.Components.ComponentModalView
+@csharp
+    var action = Model.Action;
+    var heading = action.ModalHeadingText ?? action.LabelText;
+    var description = PanelActions.ModalDescription(action);
+@endcsharp
+<dialog class="panel-modal fi-modal fi-width-{{ action.ModalWidth }}" data-panel-dialog data-fi-modal live:ignore.self live:key="{{ Model.Id + "-action-" + action.Name }}" aria-labelledby="{{ Model.Id }}-action-title" data-close-on-click-away="{{ action.ClosesModalByClickingAway == false ? "false" : "true" }}">
+    <form live:submit="$components_confirm" class="fi-modal-window">
+        <header class="fi-modal-header">
+            <div class="fi-modal-heading-wrp">
+                <h2 id="{{ Model.Id }}-action-title" class="fi-modal-heading">{{ heading }}</h2>
+                @if (description is not null)<p class="fi-modal-description">{{ description }}</p>@endif
+            </div>
+        </header>
+        <div class="fi-modal-content">{{ await PanelViews.Schema(Html, Model.Schema) }}</div>
+        <footer class="fi-modal-footer fi-modal-footer-actions">
+            <button type="button" class="fi-btn" data-panel-cancel live:click="$components_cancel">{{ PanelActions.CancelLabel(action) }}</button>
+            <button type="submit" class="fi-btn fi-ac-btn fi-color fi-color-{{ PanelActions.SubmitColor(action) }}">{{ PanelActions.SubmitLabel(action) }}</button>
+        </footer>
+    </form>
+</dialog>

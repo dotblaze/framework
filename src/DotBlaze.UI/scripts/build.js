@@ -19,6 +19,8 @@ for (const format of ["iife", "esm"]) {
   if (format === "iife") {
     entryPoints.push({ in: "css/ui.widgets.css", out: "DotBlaze.UI/assets/ui.widgets" });
     entryPoints.push({ in: "../DotBlaze.Panel/assets/css/index.css", out: panel });
+    entryPoints.push({ in: "../DotBlaze.Panel/assets/js/components.js", out: "DotBlaze.Panel/assets/components" });
+    entryPoints.push({ in: "standalone-components.css", out: "DotBlaze.Panel/assets/components" });
     sampleFiles.push(["DotBlaze.UI/assets/ui.widgets.css", "css"]);
   }
   const options = {
@@ -26,6 +28,17 @@ for (const format of ["iife", "esm"]) {
     bundle: true, minify: true, platform: "browser", format,
     banner: { js: "/*!\n" + notices.replaceAll("*/", "* /").replaceAll("\r\n", "\n") + "\n*/" },
     plugins: [{
+      name: "standalone-component-styles",
+      setup(build) {
+        build.onResolve({ filter: /^standalone-components\.css$/ }, () => ({ path: "standalone-components.css", namespace: "components" }));
+        build.onLoad({ filter: /.*/, namespace: "components" }, () => {
+          const directory = path.resolve(root, "../DotBlaze.Panel/assets/css");
+          const files = ["20-page.css", "30-forms.css", "35-schemas.css", "40-tables.css", "50-infolists.css", "60-widgets.css", "80-actions.css"].map(name => path.join(directory, name));
+          const defaults = path.join(directory, "components.css");
+          return { contents: readFileSync(defaults, "utf8") + "\n@scope (.db-components) {\n" + files.map(file => readFileSync(file, "utf8")).join("\n") + "\n}", loader: "css", watchFiles: [defaults, ...files] };
+        });
+      },
+    }, {
       name: "sample-assets",
       setup(build) {
         build.onEnd(result => {

@@ -7,6 +7,8 @@ public class HomeController : BaseController
 {
     public IActionResult Index() => View(model: Config.Get<string>("app.name"));
 
+    public IActionResult Components() => View("home.Components");
+
     public IActionResult Ui() => View("home/Ui");
 
     public IActionResult LiveFeatures() => Config.Get<string>("app.env") == "Testing"

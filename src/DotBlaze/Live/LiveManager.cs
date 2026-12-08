@@ -196,6 +196,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         }
 
         await component.Boot();
+        foreach (var extension in Extensions(component)) await extension.Boot(component);
         foreach (var prop in metadata.Properties)
         {
             if (prop.GetCustomAttribute<UrlAttribute>() is not { } url) continue;
@@ -245,6 +246,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         component.State.Stream = stream ?? (frame => { component.State.Streams.Add(frame); return Task.CompletedTask; });
         await component.Boot();
         await component.Hydrate();
+        foreach (var extension in Extensions(component)) await extension.Boot(component);
 
         try
         {
@@ -435,9 +437,11 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         }
 
         var changed = name.Contains('.') ? name : prop.Name;
+        foreach (var extension in Extensions(component)) await extension.Updating(component, changed, parsed);
         await component.Updating(changed, parsed);
         await InvokeHook(component, "Updating" + prop.Name, parsed);
         prop.SetValue(component, parsed);
+        foreach (var extension in Extensions(component)) await extension.Updated(component, changed);
         await component.Updated(changed);
         await InvokeHook(component, "Updated" + prop.Name, parsed);
     }
@@ -449,6 +453,9 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         var result = method.Invoke(component, method.GetParameters().Length == 1 ? [value] : []);
         if (result is Task task) await task;
     }
+
+    static IEnumerable<ILiveExtension> Extensions(LiveComponent component) =>
+        component is ILiveExtensionHost host ? host.LiveExtensions : [];
 
     async Task Call(LiveComponent component, LiveType type, LiveCall call)
     {
@@ -466,6 +473,9 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
                     await Invoke(component, listener, call.Params.Count > 1 ? [call.Params[1]] : []);
                 return;
         }
+
+        foreach (var extension in Extensions(component))
+            if (await extension.Call(component, call.Method, call.Params ?? [])) return;
 
         if (!type.Actions.TryGetValue(call.Method, out var method))
             throw new LiveException($"{component.GetType().Name} has no public action '{call.Method}'.", StatusCodes.Status404NotFound);

@@ -1,0 +1,10 @@
+@model StandaloneNotes
+@using DotBlaze.Components
+<div class="db-components">
+    <h2>Independent notes component</h2>
+    <form live:submit="Save">
+        {{ await ComponentViews.Form(Html, Model, "notes") }}
+        <button type="submit" class="fi-btn">Validate notes</button>
+    </form>
+    @if (Model.Status.Length > 0)<p role="status">{{ Model.Status }}</p>@endif
+</div>

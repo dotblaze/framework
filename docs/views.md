@@ -1,5 +1,7 @@
 # Views
 
+> Use builders outside the admin panel: [Standalone components](components.md) (Actions, Forms, Infolists, Tables, Widgets and Schemas).
+
 - [Introduction](#introduction)
 - [Complete Example: Typed View](#complete-example)
 - [Creating and Rendering Views](#creating-and-rendering-views)

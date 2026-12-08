@@ -1,7 +1,8 @@
 // Chart widgets: <script type="application/json" data-fi-chart> holds the chart.js config written by ChartWidget.ConfigJson().
 (() => {
     const charts = new Map();
-    const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    let paletteRoot = document.documentElement;
+    const css = name => getComputedStyle(paletteRoot).getPropertyValue(name).trim();
     const color = (name, shade) => normalize(css(`--${name}-${shade}`) || css(`--primary-${shade}`));
     const probe = document.createElement('canvas').getContext('2d');
     // Any CSS color → #rrggbb (via the canvas), then with an alpha suffix.
@@ -70,6 +71,7 @@
             Chart.getChart(canvas)?.destroy();
             const container = canvas.closest('.fi-wi-chart-canvas-ctn');
             if (container && !container.style.height) container.style.height = '16rem';
+            paletteRoot = script.closest(".db-components") || document.documentElement;
             charts.set(script, { json, canvas, chart: new Chart(canvas, build(config)) });
         }
     }

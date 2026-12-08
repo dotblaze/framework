@@ -29,9 +29,13 @@ public static class PanelActions
     }
 
     /// <summary>Renders one action trigger, or a dropdown for an ActionGroup. Renders nothing when the action cannot run here.</summary>
-    public static IHtmlContent Render(ActionTriggerContext context, PanelAction action) => action is Actions.ActionGroup group
-        ? Dropdown(context, group)
-        : Trigger(context, action, action.Display ?? context.DefaultDisplay, item: false);
+    public static IHtmlContent Render(ActionTriggerContext context, PanelAction action) =>
+        Render(action, a => Target(context, a), context.DefaultDisplay);
+
+    /// <summary>Shared trigger markup for Panel and standalone component hosts.</summary>
+    public static IHtmlContent Render(PanelAction action, Func<PanelAction, (string? Href, string? Click)> target, string defaultDisplay = "button") => action is Actions.ActionGroup group
+        ? Dropdown(target, group)
+        : Trigger(target, action, action.Display ?? defaultDisplay, item: false);
 
     /// <summary>The href and live:click of an action; both null when it cannot be triggered from this page.</summary>
     public static (string? Href, string? Click) Target(ActionTriggerContext context, PanelAction action)
@@ -52,9 +56,9 @@ public static class PanelActions
 
     static string Color(PanelAction action) => action.ColorName ?? (action.Kind is "view" or "import" or "export" ? "gray" : "primary");
 
-    static IHtmlContent Trigger(ActionTriggerContext context, PanelAction action, string display, bool item)
+    static IHtmlContent Trigger(Func<PanelAction, (string? Href, string? Click)> target, PanelAction action, string display, bool item)
     {
-        var (href, click) = Target(context, action);
+        var (href, click) = target(action);
         if (href is null && click is null) return HtmlString.Empty;
         var tag = new TagBuilder(href is null ? "button" : "a");
         if (href is null) tag.Attributes["type"] = "button";
@@ -114,15 +118,15 @@ public static class PanelActions
         return tag;
     }
 
-    static IHtmlContent Dropdown(ActionTriggerContext context, Actions.ActionGroup group)
+    static IHtmlContent Dropdown(Func<PanelAction, (string? Href, string? Click)> target, Actions.ActionGroup group)
     {
         var items = new HtmlContentBuilder();
         var any = false;
         foreach (var action in group.Actions)
         {
-            var (href, click) = Target(context, action);
+            var (href, click) = target(action);
             if (href is null && click is null) continue;
-            items.AppendHtml(Trigger(context, action, "item", item: true));
+            items.AppendHtml(Trigger(target, action, "item", item: true));
             any = true;
         }
         if (!any) return HtmlString.Empty;

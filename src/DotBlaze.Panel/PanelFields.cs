@@ -20,7 +20,8 @@ public static class PanelFields
         field.IsLiveOnBlur ? "live:model.blur" : field.IsLive ? (field.LiveDebounce is int ms ? $"live:model.live.debounce.{ms}ms" : "live:model.live") : "live:model";
 
     /// <summary>Whether the field is inside a repeater or builder item (string state).</summary>
-    public static bool InItem(ComponentView view) => view.Schema.StatePath?.StartsWith("RepeaterData.", StringComparison.Ordinal) == true;
+    public static bool InItem(ComponentView view) => view.Schema.StatePath?.StartsWith("RepeaterData.", StringComparison.Ordinal) == true
+        || view.Schema.StatePath?.StartsWith("Components.", StringComparison.Ordinal) == true;
 
     public static string DescribedBy(ComponentView view)
     {

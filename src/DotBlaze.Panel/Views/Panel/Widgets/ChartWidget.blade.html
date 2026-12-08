@@ -12,7 +12,7 @@
             @if (filters is { Count: > 0 })
 
                 <label class="fi-wi-chart-filter"><span class="sr-only">Filter {{ Model.Heading ?? "chart" }}</span>
-                    <select class="fi-select-input" live:model.change="Filter">
+                    <select class="fi-select-input" live:model.change="{{ ViewData["ComponentWidgetFilter"] as string ?? "Filter" }}">
                     @foreach (var (key, label) in filters)  <option value="{{ key }}" selected="{{ key == Model.Filter ? "selected" : null }}">{{ label }}</option> @endforeach
                     </select>
                 </label>

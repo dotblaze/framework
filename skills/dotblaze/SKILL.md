@@ -28,6 +28,7 @@ These references describe the 1.x family (.NET 10). Check the installed package 
 | Validation and security | `validation.md`, `authentication.md`, `authorization.md`, `csrf.md`, `api-tokens.md` |
 | Persistence | `models.md`, `models-relationships.md`, `queries.md`, `migrations.md`, `database.md` |
 | Views and assets | `blade.md`, `views.md`, `frontend.md`, `vite.md`, `ui.md`, `icons.md` |
+| Standalone builders | `components.md`, `components-actions.md`, `components-forms.md`, `components-infolists.md`, `components-tables.md`, `components-widgets.md`, `components-schemas.md` |
 | Live components | `live.md`, `live-essentials-components.md`, `live-essentials-forms.md`, `live-advanced-security.md` |
 | Live islands | `live-features-islands.md`, `live-blade-island.md` |
 | Admin panels | `panel-getting-started.md`, `panel-resources-overview.md`, `panel-tables.md` |
@@ -126,3 +127,7 @@ Follow the generated resource layout: resource class, `Schemas/`, `Tables/`, and
 - In the framework repository, the main suites are `dotnet test tests/DotBlaze.Tests`, `dotnet test tests/SampleApp.Tests`, and `dotnet test tests/DotBlaze.Cli.Tests`; choose the affected suite(s). External-driver and browser checks need their documented infrastructure.
 - For frontend changes, use the target project's existing package scripts. Framework Live runtime changes require rebuilding `src/DotBlaze/Live/Assets/` from `src/DotBlaze/Live`; UI/Panel assets are built from `src/DotBlaze.UI`. Rebuild the .NET application to embed updated assets.
 - Finish with changed files, commands actually run and their outcomes, and any unverified behavior or required migration/configuration step. Do not claim a passing build or test without running it.
+
+### Standalone builders
+
+Ordinary `LiveComponent` subclasses can implement `IHasComponents` explicitly, expose `ComponentState Components`, and declare named builders in `DefineComponents`. Render with async `ComponentViews` helpers inside `.db-components`; include `ComponentAssets.Styles/Scripts`, Live and UI assets once. No PanelProvider or Resource is needed (renderers currently ship in DotBlaze.Panel). Reauthorize mutations; keep declarations out of public Live actions. See `docs/components.md` and `/components` in SampleApp for supported features and limits.

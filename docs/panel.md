@@ -1,5 +1,7 @@
 # DotBlaze.Panel
 
+> Use builders outside the admin panel: [Standalone components](components.md) (Actions, Forms, Infolists, Tables, Widgets and Schemas).
+
 An optional admin framework using resource definitions, schemas, tables, actions, pages, and panel providers. Forms and tables run through DotBlaze Live; authentication, policies, model persistence, CSRF, and UI components come from the existing framework.
 
 The architectural reference is [Filament's 4.x branch](https://github.com/filamentphp/filament/tree/819374ac7576ba02cbb05c3d4b51664f6e7ca455), pinned to commit `819374ac7576ba02cbb05c3d4b51664f6e7ca455`. This is a C# implementation of the resource-oriented structure and fluent configuration pattern, **not complete Filament feature parity or a PHP compatibility layer**. Start with [Getting started](panel-getting-started.md) or browse the [documentation index](documentation.md).

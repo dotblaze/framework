@@ -2,7 +2,7 @@
 {{-- ARIA tabs that switch on the client (panel.js keeps the open tab across live updates). Tabs with errors are marked. --}}
 @csharp
     var tabs = (DotBlaze.Schemas.Components.Tabs)Model.Component;
-    var id = (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + tabs.Identifier("tabs");
+    var id = (Model.Schema.IdPrefix is { } prefix ? prefix + "-" : "") + (Model.Schema.StatePath ?? Model.Schema.Operation) + "-" + tabs.Identifier("tabs");
     var visible = tabs.TabList.Where(t => t.IsVisible(Model.Schema.Values)).ToList();
     var active = Math.Min(tabs.ActiveTabIndex, Math.Max(0, visible.Count - 1));
     if (tabs.QueryStringKey is { } key && Context.Request.Query[key].ToString() is { Length: > 0 } requested && visible.FindIndex(t => t.Slug == requested) is var index and >= 0) active = index;

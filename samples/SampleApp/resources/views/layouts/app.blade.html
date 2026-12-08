@@ -16,7 +16,10 @@
             <div class="flex items-center gap-4 text-sm">
                 <a href="{{ Route("ui") }}">UI kit</a>
                 @auth
-                    <a href="{{ Route("panel.admin.index") }}">Panel</a>
+                    <a href="{{ Route("components") }}">Components</a>
+                    @if (Context.RequestServices.GetService(typeof(DotBlaze.Panel.PanelOptions)) is not null)
+                        <a href="{{ Route("panel.admin.index") }}">Panel</a>
+                    @endif
                     {{-- RouteIs marks the link of the current section; "posts.*" covers index, create, show and edit. --}}
                     <a href="{{ Route("posts.index") }}" @class(("font-semibold text-blue-700", RouteIs("posts.*")))>@lang('Posts')</a>
                     <a href="{{ Route("settings") }}" @class(("font-semibold text-blue-700", RouteIs("settings", "two-factor.*")))>@lang('Settings')</a>
