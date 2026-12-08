@@ -1,5 +1,6 @@
 import { focusBack, closeContext, showContext } from "./context.js";
 import { tabs } from "./tabs.js";
+import { otp } from "./otp.js";
 import { carousel } from "./carousel.js";
 import { command } from "./command.js";
 import { pills, addPill } from "./pillbox.js";
@@ -8,10 +9,11 @@ import { $, all, blocked, openers, mounts } from "./shared.js";
 
 (() => {
   if (window.DotBlazeUI) return;
-  const selectors = '[data-ui-tabs],[data-ui-carousel],[data-ui-pillbox],[data-ui-kanban],[data-ui-command]';
+  const selectors = '[data-ui-tabs],[data-ui-carousel],[data-ui-pillbox],[data-ui-kanban],[data-ui-command],input.ui-otp';
   function init(root = document) {
     for (const el of (root.matches?.(selectors) ? [root, ...all(root, selectors)] : all(root, selectors))) {
       if (!mounts.has(el)) mounts.set(el, {});
+      if (el.matches('input.ui-otp')) otp(el);
       if (el.hasAttribute('data-ui-tabs')) tabs(el);
       if (el.hasAttribute('data-ui-carousel')) carousel(el);
       if (el.hasAttribute('data-ui-pillbox')) pills(el);

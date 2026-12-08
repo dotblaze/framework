@@ -135,4 +135,21 @@ a.fi-dropdown-header-label:hover { text-decoration: underline; }
 .fi-account-link:hover { text-decoration: underline; }
 :where(.dark) .fi-account-link { color: var(--fi-primary-400); }
 .fi-login-remember { display: inline-flex; align-items: center; gap: .75rem; font-size: .875rem; }
+.fi-simple-description { margin: 0; text-align: center; color: var(--fi-text-muted); font-size: .875rem; line-height: 1.6; }
+.fi-mfa-description { margin: 0; color: var(--fi-text-muted); font-size: .8125rem; line-height: 1.6; }
+.fi-mfa-method { display: grid; gap: .875rem; padding: 1.25rem; border: 1px solid var(--fi-divider); border-radius: .75rem; }
+.fi-mfa-method-heading { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; }
+.fi-mfa-method-heading > .fi-icon { color: var(--fi-text-muted); width: 1.25rem; height: 1.25rem; }
+.fi-mfa-method h2 { margin: 0; font-size: .875rem; font-weight: 600; }
+.fi-mfa-badge { margin-left: auto; padding: .125rem .5rem; border-radius: .375rem; background: var(--fi-surface-hover); color: var(--fi-text-muted); font-size: .6875rem; font-weight: 500; }
+.fi-mfa-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.fi-mfa-actions .fi-btn { flex: 1 1 auto; }
+.fi-mfa-feedback, .fi-mfa-secret { padding: 1rem; margin-bottom: 1.5rem; border-radius: .5rem; background: var(--fi-surface-hover); font-size: .875rem; }
+.fi-mfa-secret code { display: block; margin-top: .5rem; overflow-wrap: anywhere; font-size: 1rem; }
+.fi-mfa-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: 1rem; list-style: none; border: 1px solid var(--fi-divider); border-radius: .5rem; font-size: .8125rem; overflow-wrap: anywhere; }
+.fi-mfa-recovery { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--fi-divider); }
+.fi-mfa-recovery summary { cursor: pointer; }
+.fi-mfa-recovery[open] summary { margin-bottom: 1.25rem; }
+.fi-mfa-link { border: 0; background: none; cursor: pointer; padding: 0; }
+.fi-mfa-back { text-align: center; }
 @media (min-width: 640px) { .fi-simple-main { padding: 3rem; } }

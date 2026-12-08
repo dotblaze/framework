@@ -63,7 +63,11 @@ public class PanelLoginTest(BlogApp app) : IClassFixture<BlogApp>
         using var guest = app.Browser();
         Assert.Equal(Login, (await guest.GetAsync("/admin/posts")).Location());
         Assert.Equal(Login, (await guest.Submit(Login, Login, new() { ["email"] = email, ["password"] = "password123" })).Location());
-        Assert.Contains("Two-factor authentication", await guest.GetStringAsync(Login));
+        var challenge = await guest.GetStringAsync(Login);
+        Assert.Contains("Verify your identity", challenge);
+        Assert.Contains("ui-control ui-otp", challenge);
+        Assert.Contains("Use a recovery code", challenge);
+        Assert.Contains("Confirm sign in", challenge);
         Assert.Equal("/login", (await guest.GetAsync("/posts")).Location());
         Assert.Contains("authentication code is invalid", await (await guest.Submit(Login, Login, new() { ["code"] = "invalid" })).Content.ReadAsStringAsync());
         Assert.Equal("/admin/posts", (await guest.Submit(Login, Login, new() { ["code"] = recovery })).Location());

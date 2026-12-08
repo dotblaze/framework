@@ -16,6 +16,7 @@
         <header class="fi-simple-header">
             @await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", (panel, Url.Content("~" + panel.Root)))
             <h1 id="account-heading">@heading</h1>
+            @if (ViewData["Description"] is string description) { <p class="fi-simple-description">@description</p> }
         </header>
         @if (TempData["status"] is string status) { <p role="status">@status</p> }
         @RenderBody()

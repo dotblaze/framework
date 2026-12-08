@@ -720,7 +720,7 @@ dotblaze ui component add otp-input
 <label for="catalog-otp">Verification code</label><x-ui.otp-input id="catalog-otp" name="code" length="6" placeholder="000000" />
 ```
 
-Single accessible text field with numeric keyboard, one-time-code autofill and length/pattern constraints. Paste and leading zeroes are preserved. Browser constraints do not replace verification/rate-limiting on the server.
+With `UI.Scripts()`, the input is displayed as separate digit boxes (six by default, configurable with `length="1"` through `length="12"`). It remains one accessible native text field with numeric keyboard, one-time-code autofill and length/pattern constraints. Paste, keyboard editing and leading zeroes are preserved. Without JavaScript or in forced-colors mode, it stays a regular text field. The visual boxes are hidden from screen readers; keep a label associated with the input. Browser constraints do not replace verification/rate-limiting on the server.
 
 <a name="file-upload"></a>
 

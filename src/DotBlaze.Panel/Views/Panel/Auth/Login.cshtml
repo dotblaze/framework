@@ -1,31 +1,26 @@
 @model PanelLoginView
 @{ Layout = "/Views/Panel/Auth/Layout.cshtml"; var panel = Model.Panel; var login = Url.Content("~" + panel.LoginPath);
-    ViewData["Panel"] = panel; ViewData["Title"] = Model.Challenge ? "Two-factor authentication" : "Sign in"; }
-@if (!Model.Challenge && panel.HasRegistration)
-{
-    <p class="fi-account-switch">Or <a class="fi-account-link" href="@Url.Content("~" + panel.Root + "/register")">create an account</a></p>
+    ViewData["Panel"] = panel; ViewData["Title"] = Model.Challenge ? "Verify your identity" : "Sign in";
+    if (Model.Challenge) ViewData["Description"] = "To continue signing in, you need to verify your identity.";
 }
-<form method="post" action="@login" class="fi-login-form" asp-antiforgery="false">
-    @Html.AntiForgeryToken()
-    @if (Model.Challenge)
+@if (Model.Challenge)
+{
+    @await Html.PartialAsync("/Views/Panel/Auth/_MfaChallenge.cshtml", (true, Model.EmailChallenge, Model.Error))
+}
+else
+{
+    @if (panel.HasRegistration)
     {
-        <div class="fi-fo-field">
-            <label class="fi-fo-field-label" for="login-code">Authentication or recovery code</label>
-            <input class="fi-input" id="login-code" name="code" autocomplete="one-time-code" required autofocus
-                   aria-describedby="@(Model.Error is null ? null : "login-error")" />
-        </div>
+        <p class="fi-account-switch">Or <a class="fi-account-link" href="@Url.Content("~" + panel.Root + "/register")">create an account</a></p>
     }
-    else
-    {
+    <form method="post" action="@login" class="fi-login-form" asp-antiforgery="false">
+        @Html.AntiForgeryToken()
         <div class="fi-fo-field">
             <label class="fi-fo-field-label" for="login-email">Email address <sup aria-hidden="true">*</sup></label>
             <input class="fi-input" id="login-email" type="email" name="email" value="@Model.Email" required autofocus
                    autocomplete="username" aria-describedby="@(Model.Error is null ? null : "login-error")" />
         </div>
-    }
-    @if (Model.Error is not null) { <p id="login-error" class="fi-fo-field-error" role="alert">@Model.Error</p> }
-    @if (!Model.Challenge)
-    {
+        @if (Model.Error is not null) { <p id="login-error" class="fi-fo-field-error" role="alert">@Model.Error</p> }
         <div class="fi-fo-field">
             <label class="fi-fo-field-label" for="login-password">Password <sup aria-hidden="true">*</sup></label>
             <div class="fi-input-wrp">
@@ -38,9 +33,7 @@
             </div>
         </div>
         <label class="fi-login-remember"><input class="ui-checkbox" type="checkbox" name="remember" value="true" checked="@Model.Remember" /> Remember me</label>
-    }
-    @if (!Model.Challenge && panel.HasPasswordReset) { <a class="fi-account-link" href="@Url.Content("~" + panel.Root + "/password-reset/request")">Forgot password?</a> }
-    <button type="submit" class="fi-btn fi-btn-primary">@(Model.Challenge ? "Verify" : "Sign in")</button>
-    @if (Model.EmailChallenge) { <button type="submit" class="fi-btn" name="sendEmail" value="true" formnovalidate>Email me a code</button> }
-    @if (Model.Challenge) { <button type="submit" class="fi-btn" name="restart" value="true" formnovalidate>Back to sign in</button> }
-</form>
+        @if (panel.HasPasswordReset) { <a class="fi-account-link" href="@Url.Content("~" + panel.Root + "/password-reset/request")">Forgot password?</a> }
+        <button type="submit" class="fi-btn fi-btn-primary">Sign in</button>
+    </form>
+}
