@@ -10,6 +10,7 @@ using Oracle.ManagedDataAccess.Client;
 
 namespace DotBlaze.Tests;
 
+[Collection("database")]
 public class OracleDriverTest
 {
     static DatabaseManager Manager(Dictionary<string, string?>? settings = null)

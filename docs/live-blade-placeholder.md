@@ -1,6 +1,19 @@
 # @placeholder
 
-**There is no `@placeholder` Blade directive.** Override the C# `Placeholder()` method and render the component lazily.
+Use `@placeholder ... @endplaceholder` directly inside a lazy, deferred, or skipped [`@island`](live-blade-island.md):
+
+```html
+@island(name: 'stats', lazy: true)
+    @placeholder
+        <p role="status" style="min-height:4rem">Loading statistics…</p>
+    @endplaceholder
+    <p>{{ Model.Total }}</p>
+@endisland
+```
+
+The placeholder renders instead of the island body until the island loads. It shares the component's model and uses normal Blade HTML escaping. Only one placeholder is allowed per island.
+
+For a whole lazy **component**, continue to override the C# `Placeholder()` method; that is separate from an island placeholder.
 
 - [Lazy placeholder](#lazy-placeholder)
 - [Accessible placeholder](#accessible-placeholder)
@@ -12,7 +25,7 @@
 A slow component can render a placeholder first and load when that placeholder enters the viewport:
 
 ```html
-@(await Live.Render<PostStats>(lazy: true))
+{{ await Live.Render<PostStats>(lazy: true) }}
 ```
 
 ```csharp

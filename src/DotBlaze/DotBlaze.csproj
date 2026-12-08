@@ -21,6 +21,7 @@
     <PackageReference Include="AngleSharp" Version="1.11.0" />
     <PackageReference Include="Humanizer.Core" Version="3.0.10" />
     <InternalsVisibleTo Include="DotBlaze.Tests" />
+    <InternalsVisibleTo Include="SampleApp.Tests" />
     <InternalsVisibleTo Include="DotBlaze.Testing" />
     <!-- First-party monitoring packages, versioned and released together with DotBlaze. -->
     <InternalsVisibleTo Include="DotBlaze.Horizon" />

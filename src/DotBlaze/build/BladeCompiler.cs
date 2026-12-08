@@ -47,6 +47,10 @@ namespace DotBlaze.Build
             public string Name = "";
             public bool CaseOpen;
             public bool EmptySeen;
+            public int OutputStart;
+            public string Arguments = "";
+            public string Parent = "null";
+            public string? Placeholder;
         }
 
         // Blocks that @else can continue.
@@ -65,6 +69,8 @@ namespace DotBlaze.Build
         readonly string viewPath;
         readonly StringBuilder o = new StringBuilder();
         readonly List<Block> blocks = new List<Block>();
+        readonly List<string> islands = new List<string>();
+        readonly List<(int Start, int Length, string Text)> razorDirectives = new List<(int, int, string)>();
         int pos;
         int ids;
         bool extends;
@@ -112,6 +118,18 @@ namespace DotBlaze.Build
             {
                 var open = blocks[blocks.Count - 1];
                 throw Error($"@{open.Kind} is never closed (expected @{EndOf(open.Kind)})." + Hint(EndOf(open.Kind)), open.At);
+            }
+
+            if (islands.Count > 0)
+            {
+                var body = o.ToString();
+                for (var i = razorDirectives.Count - 1; i >= 0; i--)
+                    body = body.Remove(razorDirectives[i].Start, razorDirectives[i].Length);
+                o.Clear();
+                foreach (var directive in razorDirectives) o.Append(directive.Text).Append('\n');
+                foreach (var island in islands) o.Append(island);
+                o.Append("@if (!Blade.IslandRequest) {<text>").Append(body)
+                    .Append("</text>} else { await Blade.RenderIslands(); }");
             }
 
             // Blade semantics: a view without @extends has no layout, even if _ViewStart sets one.
@@ -207,6 +225,53 @@ namespace DotBlaze.Build
         {
             switch (name)
             {
+                case "island":
+                    {
+                        if (blocks.Exists(b => b.Kind != "island"))
+                            throw Error("@island cannot be inside a loop, conditional, or other Blade block.", at);
+                        var args = Args();
+                        var parent = Top;
+                        var block = Open(name, at, "");
+                        block.Id = ++ids;
+                        block.Name = viewPath + "#island-" + block.Id;
+                        block.Parent = parent == null ? "null" : Quote(parent.Name);
+                        block.Arguments = args == null || args.Trim().Length == 0 ? "" : ", " + Expr(args);
+                        block.OutputStart = o.Length;
+                        return true;
+                    }
+                case "endisland":
+                    {
+                        var block = Close(at, "island", emit: false);
+                        var body = o.ToString(block.OutputStart, o.Length - block.OutputStart);
+                        o.Length = block.OutputStart;
+                        var bodyName = "__bladeIsland" + block.Id;
+                        var placeholderName = block.Placeholder == null ? "null" : bodyName + "Placeholder";
+                        islands.Add("@{ async global::System.Threading.Tasks.Task " + bodyName + "() {<text>" + body
+                            + "</text> await global::System.Threading.Tasks.Task.CompletedTask; } "
+                            + (placeholderName == "null" ? "" : "async global::System.Threading.Tasks.Task " + placeholderName
+                                + "() {<text>" + block.Placeholder + "</text> await global::System.Threading.Tasks.Task.CompletedTask; } ")
+                            + "Blade.RegisterIsland(" + Quote(block.Name) + ", " + block.Parent + ", " + bodyName + ", "
+                            + placeholderName + block.Arguments + "); }");
+                        o.Append("@{ await Blade.RenderIsland(" + Quote(block.Name) + "); }");
+                        return true;
+                    }
+                case "placeholder":
+                    {
+                        var island = Expect(at, "@placeholder", "island");
+                        if (island.Placeholder != null) throw Error("An island can have only one @placeholder.", at);
+                        var block = Open(name, at, "");
+                        block.OutputStart = o.Length;
+                        return true;
+                    }
+                case "endplaceholder":
+                    {
+                        var block = Close(at, "placeholder", emit: false);
+                        var body = o.ToString(block.OutputStart, o.Length - block.OutputStart);
+                        o.Length = block.OutputStart;
+                        Top!.Placeholder = body;
+                        return true;
+                    }
+
                 // Conditionals
                 case "if": Open("if", at, "@if (" + Expr(Required(name, at)) + ") {<text>"); return true;
                 case "elseif":
@@ -475,10 +540,13 @@ namespace DotBlaze.Build
                 default:
                     if (RazorDirectives.Contains(name) && StartsLine(at))
                     {
+                        if (blocks.Exists(b => b.Kind == "island")) throw Error("Razor directives must be outside @island.", at);
                         // @model, @using, @inject, ...: Razor's own directives, copied as they are.
                         var end = src.IndexOf('\n', pos);
                         if (end < 0) end = src.Length;
-                        o.Append('@').Append(name).Append(src, pos, end - pos);
+                        var directive = "@" + name + src.Substring(pos, end - pos);
+                        razorDirectives.Add((o.Length, directive.Length, directive));
+                        o.Append(directive);
                         pos = end;
                         return true;
                     }

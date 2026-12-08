@@ -1,3 +1,4 @@
+import { mountIsland } from "./live-island.js";
 import { cancelTransition } from "./live-transition.js";
 import { mountTeleport } from "./live-teleport.js";
 import { mountInit } from "./live-init.js";
@@ -23,6 +24,7 @@ export function mountDirectives(component, el, init) {
   if (el.tagName === "TEMPLATE" && el.hasAttribute("live:teleport")) {
     if (!mountTeleport(component, el, state, init)) return;
   }
+  mountIsland(component, el, state);
   mountInit(component, el, state);
   mountIntersect(component, el, state);
   if (el.hasAttribute("live:sort")) state.cleanups.push(sortable(component, el));

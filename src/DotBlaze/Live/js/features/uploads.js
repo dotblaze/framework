@@ -1,3 +1,4 @@
+import { islandContext } from "../directives/live-island.js";
 import { token } from "../request/index.js";
 
 export async function upload(component, name, el) {
@@ -39,5 +40,5 @@ export async function upload(component, name, el) {
     if (component.uploads.get(name) === xhr) component.uploads.delete(name);
     done();
   }
-  await component.commit();
+  await component.commit([], islandContext(component, el));
 }

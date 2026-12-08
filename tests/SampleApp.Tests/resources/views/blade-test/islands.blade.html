@@ -1,0 +1,31 @@
+@model SampleApp.Tests.BladeIslandProbe
+<section>
+    <p data-outside>{{ Model.ReadOutside() }}</p>
+    @island(name: 'stats')
+        <p data-stats>{{ Model.ReadIsland() }}</p>
+        <button live:click="Increment">Increment</button>
+        {{ await Live.Render<SampleApp.LiveComponents.Counter>(key: "child") }}
+        @island(name: 'inner')
+            <span data-inner>{{ Model.Count }}</span>
+        @endisland
+        @island(name: 'inner-always', always: true)
+            <span data-inner-always>{{ Model.Count }}</span>
+        @endisland
+    @endisland
+    @island(name: 'stats')
+        <span data-linked>{{ Model.Count }}</span>
+    @endisland
+    @island(name: 'lazy', lazy: true)
+        @placeholder
+            <p role="status">Loading {{ Model.Count }}</p>
+        @endplaceholder
+        <p data-lazy>{{ Model.ReadLazy() }}</p>
+    @endisland
+    @island(name: 'deferred', defer: true)
+        <p data-deferred>{{ Model.Count }}</p>
+    @endisland
+    @island(name: 'on-demand', skip: true)
+        @placeholder<p>Waiting</p>@endplaceholder
+        <p data-demand>{{ Model.Count }}</p>
+    @endisland
+</section>

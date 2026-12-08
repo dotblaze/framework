@@ -127,7 +127,7 @@ The opt-in Oracle integration test uses `DOTBLAZE_TEST_ORACLE_CONNECTION_STRING`
 dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~OracleDriverTest
 ```
 
-Do not run the entire shared fixture suite against Oracle without adapting its raw SQL and empty-string fixtures; SQL-generation tests run without a database server.
+CI runs both complete test projects (`DotBlaze.Tests` and `SampleApp.Tests`) for every database matrix entry, including Oracle. Oracle fixture incompatibilities fail the same gates rather than being excluded. SQL-generation tests can also run locally without a database server.
 
 <a name="where-the-database-can-be-used"></a>
 

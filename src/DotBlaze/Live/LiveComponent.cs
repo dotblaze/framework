@@ -206,6 +206,9 @@ internal sealed class LiveState
     public string Id { get; set; } = "";
     public Dictionary<string, string[]> Errors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, LiveChild> Children { get; set; } = [];
+    public Dictionary<string, LiveIsland> Islands { get; set; } = [];
+    public LiveIslandTarget? IslandTarget { get; set; }
+    public LiveIslandRenderer? IslandRenderer { get; set; }
     public bool Lazy { get; set; }
     /// <summary>The page route's persistent middleware and passed Can checks, run again on every update.</summary>
     public System.Text.Json.Nodes.JsonObject? Route { get; set; }
@@ -220,5 +223,5 @@ internal sealed class LiveState
     public LiveModelBinding? Model { get; set; }
 }
 
-internal sealed record LiveChild(string Id, string Tag);
+internal sealed record LiveChild(string Id, string Tag, string? Island = null);
 internal sealed record LiveModelBinding(string Parent, string Property, string ChildProperty);

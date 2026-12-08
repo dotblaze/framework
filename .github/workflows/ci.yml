@@ -115,40 +115,12 @@ jobs:
           SERVER_LOG: ${{ runner.temp }}/server.log
         run: npm test
 
-  # Oracle has dedicated fixtures: shared suites contain non-portable raw SQL and empty-string defaults.
-  oracle:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      oracle:
-        image: gvenzl/oracle-free:23-slim-faststart
-        env:
-          ORACLE_PASSWORD: DotBlaze_Admin_Passw0rd
-          APP_USER: dotblaze
-          APP_USER_PASSWORD: DotBlaze_Passw0rd
-        ports: ["1521:1521"]
-        options: >-
-          --health-cmd healthcheck.sh
-          --health-interval 10s
-          --health-timeout 5s
-          --health-start-period 60s
-          --health-retries 30
-    env:
-      DOTBLAZE_TEST_ORACLE_CONNECTION_STRING: "User Id=dotblaze;Password=DotBlaze_Passw0rd;Data Source=127.0.0.1:1521/FREEPDB1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Oracle driver and live integration tests
-        run: dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~OracleDriverTest
-
   databases:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        db: [pgsql, mysql, sqlsrv]
+        db: [pgsql, mysql, sqlsrv, oracle]
     services:
       postgres:
         image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
@@ -170,6 +142,19 @@ jobs:
           ACCEPT_EULA: "Y"
           MSSQL_SA_PASSWORD: DotBlaze_Passw0rd
         ports: ["1433:1433"]
+      oracle:
+        image: ${{ matrix.db == 'oracle' && 'gvenzl/oracle-free:23-slim-faststart' || '' }}
+        env:
+          ORACLE_PASSWORD: DotBlaze_Admin_Passw0rd
+          APP_USER: dotblaze
+          APP_USER_PASSWORD: DotBlaze_Passw0rd
+        ports: ["1521:1521"]
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 60s
+          --health-retries 30
     env:
       DOTBLAZE_TEST_DB: ${{ matrix.db }}
       database__connections__pgsql__driver: pgsql
@@ -188,6 +173,12 @@ jobs:
       database__connections__sqlsrv__username: sa
       database__connections__sqlsrv__password: DotBlaze_Passw0rd
       database__connections__sqlsrv__trust_server_certificate: "true"
+      database__connections__oracle__driver: oracle
+      database__connections__oracle__host: 127.0.0.1
+      database__connections__oracle__database: FREEPDB1
+      database__connections__oracle__username: dotblaze
+      database__connections__oracle__password: DotBlaze_Passw0rd
+      DOTBLAZE_TEST_ORACLE_CONNECTION_STRING: ${{ matrix.db == 'oracle' && 'User Id=dotblaze;Password=DotBlaze_Passw0rd;Data Source=127.0.0.1:1521/FREEPDB1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

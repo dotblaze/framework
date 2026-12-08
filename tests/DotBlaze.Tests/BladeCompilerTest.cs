@@ -23,6 +23,28 @@ public class BladeCompilerTest
         Assert.Null(BladeCompiler.Validate("@if (true)\r\n{{ Model.Name }}\r\n@endif"));
     }
 
+    [Fact]
+    public void Islands_extract_callbacks_and_keep_model_directives_outside_the_render_guard()
+    {
+        var razor = Compile("@model Counter\n<div>@island(name: 'stats', lazy: true)\n@placeholder<p>Loading</p>@endplaceholder\n{{ Model.Count }}\n@endisland</div>");
+        Assert.StartsWith("@model Counter\n", razor);
+        Assert.Contains("Blade.RegisterIsland(\"resources/views/test.cshtml#island-1\", null, __bladeIsland1", razor);
+        Assert.Contains("name: \"stats\", lazy: true", razor);
+        Assert.Contains("__bladeIsland1Placeholder() {<text><p>Loading</p></text>", razor);
+        Assert.Contains("@if (!Blade.IslandRequest)", razor);
+        Assert.Contains("await Blade.RenderIslands()", razor);
+    }
+
+    [Theory]
+    [InlineData("@island x", "@island is never closed")]
+    [InlineData("@endisland", "without an open @island")]
+    [InlineData("@placeholder x @endplaceholder", "without an open @island")]
+    [InlineData("@if(true) @island x @endisland @endif", "cannot be inside")]
+    [InlineData("@foreach(var x in xs) @island x @endisland @endforeach", "cannot be inside")]
+    [InlineData("@island @placeholder a @endplaceholder @placeholder b @endplaceholder @endisland", "only one @placeholder")]
+    public void Invalid_island_structure_fails_compilation(string source, string message) =>
+        Assert.Contains(message, Assert.Throws<BladeException>(() => Compile(source)).Message);
+
     // The "no layout" epilogue every view without @extends gets.
     const string NoLayout = "@{ Layout = null; }";
 

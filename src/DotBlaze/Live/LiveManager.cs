@@ -115,7 +115,7 @@ internal sealed class LiveType
 }
 
 /// <summary>The request the browser sends to /_live/update.</summary>
-internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls, string? Parent = null);
+internal sealed record LiveRequest(string Snapshot, string Checksum, Dictionary<string, JsonElement>? Updates, List<LiveCall>? Calls, string? Parent = null, LiveIslandTarget? Island = null);
 internal sealed record LiveCall(string Method, List<JsonElement>? Params);
 internal sealed record LiveParentUpdate(string Id, Dictionary<string, JsonElement> Values);
 internal sealed record LiveBatchRequest(LiveRequest[] Components);
@@ -132,8 +132,21 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
     {
         public LiveComponent Component { get; } = component;
         public Dictionary<string, LiveChild> Previous { get; } = component.State.Children;
-        public Dictionary<string, LiveChild> Children { get; } = [];
+        public Dictionary<string, LiveChild> Children { get; } = new(component.State.Children);
+        public string? Island;
         public int Position;
+    }
+
+    internal static async Task<string> RenderIslandBody(string id, Func<Task<string>> render)
+    {
+        var current = scope.Value ?? throw new InvalidOperationException("An island needs a Live render scope.");
+        var (island, position) = (current.Island, current.Position);
+        current.Island = id;
+        current.Position = 0;
+        foreach (var key in current.Children.Where(c => c.Value.Island == id).Select(c => c.Key).ToArray())
+            current.Children.Remove(key);
+        try { return await render(); }
+        finally { (current.Island, current.Position) = (island, position); }
     }
 
     // ---- first render ----
@@ -151,6 +164,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             values[metadata.Modelable.Name] = LiveBinding.Read(parent.Component, model);
         }
         key ??= parent is null ? null : "p" + parent.Position++;
+        if (parent?.Island is { } island) key = island + ":" + key;
         if (parent is not null && key is not null && parent.Previous.TryGetValue(key, out var existing))
         {
             // Already on the page: the browser keeps it (and its state) when the parent is patched.
@@ -207,7 +221,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         }
         await component.Dehydrate();
         var result = WithRootAttributes(component, html, out var tag);
-        if (parent is not null && key is not null) parent.Children[key] = new LiveChild(component.Id, tag);
+        if (parent is not null && key is not null) parent.Children[key] = new LiveChild(component.Id, tag, parent.Island);
         return new HtmlString(result);
     }
 
@@ -226,6 +240,8 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         }
 
         var (component, type) = Restore(root);
+        if (request.Island is { } island) LiveIslandRenderer.Validate(component.State, island);
+        component.State.IslandTarget = request.Island;
         component.State.Stream = stream ?? (frame => { component.State.Streams.Add(frame); return Task.CompletedTask; });
         await component.Boot();
         await component.Hydrate();
@@ -266,11 +282,12 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         var (snapshot, checksum) = Snapshot(component);
         return Results.Json(new
         {
-            html = html is null ? null : WithRootAttributes(component, html, out _, includeSnapshot: false),
+            html = html is null || request.Island is not null ? null : WithRootAttributes(component, html, out _, includeSnapshot: false),
             snapshot,
             checksum,
             effects = new
             {
+                islands = component.State.IslandRenderer?.Patches,
                 download = component.State.Download,
                 streams = component.State.Streams,
                 redirect = component.State.Redirect,
@@ -490,6 +507,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
             ["name"] = component.Name,
             ["errors"] = JsonSerializer.SerializeToNode(component.State.Errors),
             ["children"] = JsonSerializer.SerializeToNode(component.State.Children),
+            ["islands"] = JsonSerializer.SerializeToNode(component.State.Islands),
             ["listeners"] = JsonSerializer.SerializeToNode(type.Listeners.Keys.ToArray()),
             ["lazy"] = component.State.Lazy,
             ["url"] = JsonSerializer.SerializeToNode(type.Properties.Where(p => p.IsDefined(typeof(UrlAttribute))).ToDictionary(p => p.Name, p => new
@@ -528,6 +546,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         component.State.Id = memo["id"]!.GetValue<string>();
         component.State.Errors = new(memo["errors"].Deserialize<Dictionary<string, string[]>>() ?? [], StringComparer.OrdinalIgnoreCase);
         component.State.Children = memo["children"].Deserialize<Dictionary<string, LiveChild>>() ?? [];
+        component.State.Islands = memo["islands"].Deserialize<Dictionary<string, LiveIsland>>() ?? [];
         component.State.Lazy = memo["lazy"]?.GetValue<bool>() ?? false;
         component.State.Route = memo["route"]?.DeepClone().AsObject();
         component.State.UrlDefaults = memo["urlDefaults"]?.DeepClone().AsObject() ?? new();
@@ -550,6 +569,10 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         var previous = scope.Value;
         var current = new RenderScope(component);
         scope.Value = current;
+        component.State.IslandRenderer = new LiveIslandRenderer(component);
+        if (component.State.IslandTarget is null)
+            foreach (var key in current.Children.Where(c => c.Value.Island is null).Select(c => c.Key).ToArray())
+                current.Children.Remove(key);
         try
         {
             var html = await views.Render(component.View, component);

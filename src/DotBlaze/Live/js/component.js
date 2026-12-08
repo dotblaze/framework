@@ -1,3 +1,4 @@
+import { patchIslands } from "./directives/live-island.js";
 import { refs } from "./directives/live-ref.js";
 import { components, ownerOf } from "./store.js";
 import { trigger } from "./hooks.js";
@@ -94,7 +95,7 @@ export class Component {
     const loading = this.loading(true, calls.map(c => c.method).concat(Object.keys(updates)), extra.form);
     try {
       this.streamed.clear();
-      const response = await request({ snapshot: this.snapshot, checksum: this.checksum, updates, calls, parent: extra.parent },
+      const response = await request({ snapshot: this.snapshot, checksum: this.checksum, updates, calls, parent: extra.parent, island: extra.island },
         this.ownElements().some(el => directives(el, "live:stream").length));
       if (this.destroyed) return;
       if (!response.ok) {
@@ -118,6 +119,7 @@ export class Component {
         if (parent && !equal(parent.get(binding.Property), value)) { parent.set(binding.Property, value); parent.commit(); }
       }
       const effects = json.effects ?? {};
+      patchIslands(this, effects.islands, init);
       for (const frame of effects.streams ?? []) this.stream(frame);
       if (effects.download) download(effects.download);
       for (const d of effects.dispatches ?? []) dispatch(d.name, d.data, d.to);
@@ -143,7 +145,7 @@ export class Component {
     for (const node of [el, ...el.querySelectorAll("*")]) this.discard(node);
   }
 
-  morph(html) { morph(this, html, init); }
+  morph(html, root = this.el) { morph(this, html, init, root); }
   refresh() { refreshDirectives(this); }
 
   ownElements() {

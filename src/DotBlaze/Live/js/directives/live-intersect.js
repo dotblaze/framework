@@ -11,7 +11,7 @@ export function mountIntersect(component, el, state) {
         if (visible === previous) continue;
         previous = visible;
         if (visible === !d.mods.includes("leave")) {
-          run(component, d.value);
+          run(component, d.value, null, null, el);
           if (d.mods.includes("once")) { observer.disconnect(); break; }
         }
       }

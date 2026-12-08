@@ -16,7 +16,7 @@ export function onEvent(type, event) {
       if (d.mods.includes("stop")) event.stopPropagation();
       if (d.mods.includes("self") && event.target !== el) continue;
       if (!confirmed(el)) { event.preventDefault(); return; }
-      run(component, d.value, event, type === "submit" ? el : null);
+      run(component, d.value, event, type === "submit" ? el : null, el);
     }
   }
 }

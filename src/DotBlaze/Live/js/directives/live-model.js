@@ -1,3 +1,4 @@
+import { islandContext } from "./live-island.js";
 import { directives, duration } from "./shared.js";
 import { ownerOf, components } from "../store.js";
 import { upload } from "../features/uploads.js";
@@ -46,9 +47,9 @@ export async function onModel(type, event) {
   if (type === "input" || type === "change") component.set(name, value);
   if (live && type === "input") {
     clearTimeout(component.debounces[name]);
-    component.debounces[name] = setTimeout(() => component.commit(), duration(model.mods, 150));
+    component.debounces[name] = setTimeout(() => component.commit([], islandContext(component, el)), duration(model.mods, 150));
   } else if ((blur && type === "focusout") || (change && type === "change") || (live && type === "change" && el.tagName === "SELECT")) {
     component.set(name, value);   // leaving a field sends its value even if unchanged, so its Updated hook (validation) runs
-    component.commit();
+    component.commit([], islandContext(component, el));
   }
 }

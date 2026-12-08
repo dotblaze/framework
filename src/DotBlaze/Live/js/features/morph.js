@@ -11,17 +11,17 @@ import { preserveIgnoredAttributes } from "../directives/live-ignore.js";
 // Existing application scripts can also use the bundled DOM patcher through window.morphdom.
 window.morphdom = morphdom;
 
-export function morph(component, html, init) {
-  const root = component.el;
+export function morph(component, html, init, root = component.el) {
   trigger("morph.updating", { component, el: root });
   window.morphdom(root, html, {
-    getNodeKey,
+    getNodeKey: node => getNodeKey(node, component.id),
     onBeforeElUpdated(from, to) {
       if (from._liveLeaving) { cancelTransition(from); delete from._liveLeaving; from.removeAttribute("data-live-leaving"); }
       if (from !== root && from.hasAttribute("live:id")) {
         components.get(from.getAttribute("live:id"))?.parentProps(to.getAttribute("live:props"));
         return false;
       }
+      if (to.hasAttribute("live:island-preserve")) return false;
       if (from.hasAttribute("live:ignore")) return false;
       if (from.hasAttribute("live:replace.self")) {
         replaceElement(component, from, to, init);

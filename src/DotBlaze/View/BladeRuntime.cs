@@ -67,6 +67,28 @@ public sealed class BladeRuntime
 
     HttpContext Http => page.ViewContext.HttpContext;
 
+    LiveIslandRenderer Islands => page.ViewContext.ViewData.Model is LiveComponent component
+        ? component.State.IslandRenderer ?? throw new InvalidOperationException("@island needs a Live render.")
+        : throw new InvalidOperationException("@island can only be used in a Live component view.");
+
+    public bool IslandRequest => Islands.Targeted;
+
+    public void RegisterIsland(string id, string? parent, Func<Task> body, Func<Task>? placeholder,
+        string? name = null, bool lazy = false, bool defer = false, bool skip = false, bool always = false) =>
+        Islands.Register(id, parent, name, lazy, defer, skip, always, () => CaptureIsland(body),
+            placeholder is null ? null : () => CaptureIsland(placeholder));
+
+    async Task<string> CaptureIsland(Func<Task> render)
+    {
+        using var writer = new StringWriter();
+        pushWriter(writer);
+        try { await render(); return writer.ToString(); }
+        finally { popWriter(); }
+    }
+
+    public async Task RenderIsland(string id) => page.Write(new HtmlString(await Islands.Render(id)));
+    public Task RenderIslands() => Islands.RenderTargets();
+
     /// <summary>The innermost running loop, or null outside loops.</summary>
     public BladeLoop? Loop => loops.Count > 0 ? loops.Peek() : null;
 
