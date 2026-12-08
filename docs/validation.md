@@ -307,6 +307,12 @@ Inline validation does not automatically stop the action or produce an error res
 
 This action binds form fields with `[FromForm]`. For a JSON-only action, use `[FromBody] PostInput input` and have clients send `Accept: application/json` for JSON errors. Ordinary input objects use MVC model binding; the automatic form-or-JSON binding described above is provided by `FormRequest<T>`.
 
+In a [Live component](live-features-validation.md#inline-rules) deriving from `LiveComponent<TSelf>`, pass the rules to `Validate` instead; it fills the component's error bag and stops the action on failure:
+
+```csharp
+await Validate(r => r.Field(x => x.Title).NotEmpty().MaximumLength(255));
+```
+
 <a name="manually-adding-errors"></a>
 
 ## Manually Adding Errors

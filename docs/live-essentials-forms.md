@@ -4,6 +4,7 @@ Build forms with writable component properties, server validation, and a submit 
 
 - [Bind form state](#bind-form-state)
 - [Validate and submit](#validate-and-submit)
+- [Inline rules](#inline-rules)
 - [Validate on blur](#validate-on-blur)
 - [Progressive enhancement](#progressive-enhancement)
 
@@ -80,6 +81,32 @@ public class PostForm : LiveComponent<PostForm>
 
 `Error(field)`, `HasError(field)`, `HasErrors()`, `Errors`, `AddError(field, message)`, and `ResetErrors(fields...)` manage the error bag, which is kept between requests.
 
+<a name="inline-rules"></a>
+
+## Inline rules
+
+Instead of overriding `Rules`, pass the rules to `Validate` in the action that needs them:
+
+```csharp
+public class PostForm : LiveComponent<PostForm>
+{
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+
+    public async Task Save()
+    {
+        await Validate(r =>
+        {
+            r.Field(x => x.Title).NotEmpty().MaximumLength(255);
+            r.Field(x => x.Body).NotEmpty();
+        });
+        ...
+    }
+}
+```
+
+Inline rules replace `Rules` for that call, so different actions can check different rules. Errors are handled the same way as with `Validate()`.
+
 <a name="validate-on-blur"></a>
 
 ## Validate on blur
@@ -88,6 +115,9 @@ Validate one field when it changes with an `Updated{Property}` hook and `Validat
 
 ```csharp
 public Task UpdatedTitle() => ValidateOnly(nameof(Title));
+
+// With inline rules instead of Rules:
+public Task UpdatedBody() => ValidateOnly(nameof(Body), r => r.Field(x => x.Body).NotEmpty());
 ```
 
 <a name="progressive-enhancement"></a>
