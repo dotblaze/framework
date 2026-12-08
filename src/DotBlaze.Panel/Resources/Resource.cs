@@ -174,7 +174,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
                 if (retained.Any(string.IsNullOrWhiteSpace) || retained.Distinct().Count() != retained.Count) { errors[field.Name] = "Invalid file list."; continue; }
                 var count = posted.Count + files.Count;
                 if (!upload.IsMultiple && count > 1) { errors[field.Name] = "Upload a single file."; continue; }
-                if (upload.IsMultiple && retained.Count + count > upload.MaximumFiles) { errors[field.Name] = $"Upload at most {upload.MaximumFiles} files."; continue; }
+                if (upload.ValidateCount(!upload.IsMultiple && count > 0 ? count : retained.Count + count) is { } countError) { errors[field.Name] = countError; continue; }
                 foreach (var file in posted)
                     if (upload.ValidateFile(file) is { } problem) errors[field.Name] = problem;
                     else postedFiles.Add((upload, properties[0], file));

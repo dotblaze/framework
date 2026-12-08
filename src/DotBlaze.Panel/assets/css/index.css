@@ -1,5 +1,8 @@
 @import "../../../DotBlaze.UI/css/ui.widgets.css";
 @import "../../../DotBlaze.UI/assets/ui.css";
+@import "../../../DotBlaze.UI/node_modules/filepond/dist/filepond.min.css";
+@import "../../../DotBlaze.UI/node_modules/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.min.css";
+@import "../../../DotBlaze.UI/node_modules/cropperjs/dist/cropper.min.css";
 @import "./00-base.css";
 @import "./10-layout.css";
 @import "./20-page.css";

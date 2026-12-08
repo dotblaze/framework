@@ -114,8 +114,8 @@ const shots = process.env.SCREENSHOTS;
     await page.locator('[data-field=Notes] [data-fi-md-tab=write]').click();
 
     // Code editor line numbers
-    await page.locator('#Data-Snippet').fill('{\n  "a": 1\n}');
-    await page.waitForFunction(() => document.querySelector('[data-field=Snippet] .fi-fo-code-editor-gutter').textContent.trim() === '1\n2\n3', null, { timeout: 5000 });
+    await page.locator('[data-field=Snippet] .cm-content').fill('{\n  "a": 1\n}');
+    await page.waitForFunction(() => document.querySelector('[data-field=Snippet] textarea').value === '{\n  "a": 1\n}' && document.querySelectorAll('[data-field=Snippet] .cm-lineNumbers .cm-gutterElement').length >= 3, null, { timeout: 5000 });
 
     // Color, sliders
     await page.locator('[data-field=Accent] [data-fi-swatch]').evaluate(input => { input.value = '#ff0000'; input.dispatchEvent(new Event('input', { bubbles: true })); });

@@ -263,15 +263,6 @@ public sealed class Slider : Field<Slider>
     }
 }
 
-/// <summary>A code editor: a monospace textarea with line numbers and a language label.</summary>
-public sealed class CodeEditor : Field<CodeEditor>
-{
-    CodeEditor(string name) : base(name) { InputType = "code"; }
-    public static CodeEditor Make(string name) => new(name);
-    public string? LanguageName { get; private set; }
-    public CodeEditor Language(string language) { LanguageName = language; return this; }
-}
-
 /// <summary>Tags typed into a pillbox. State is a JSON array, or text joined by Separator(",").</summary>
 public sealed class TagsInput : Field<TagsInput>
 {

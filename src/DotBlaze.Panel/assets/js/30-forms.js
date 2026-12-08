@@ -1,3 +1,5 @@
+import { codeEditor } from './code-editor.js';
+import { fileUpload } from './file-upload.js';
 // DotBlaze.Panel form fields: scripted fields keep their string state in a hidden [data-fi-state] input that carries the
 // live:model binding; this script syncs their UI with it. Fields are found by [data-fi-field] and set up once; after
 // every morph, sync() re-renders a field's UI when its state changed on the server.
@@ -214,26 +216,7 @@
             return {};
         },
 
-        // ---- code editor ----
-        code(root) {
-            // Listeners sit on the root and look the textarea up each time, so a morph that replaces it keeps working.
-            const area = () => $(root, 'textarea'), gutter = () => $(root, '.fi-fo-code-editor-gutter');
-            const lines = () => {
-                const a = area(), g = gutter(); if (!a || !g) return;
-                const count = Math.max(1, a.value.split('\n').length);
-                if (g.dataset.count != count) { g.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); g.dataset.count = count; }
-            };
-            root.addEventListener('input', lines);
-            root.addEventListener('scroll', event => { if (event.target === area()) gutter().scrollTop = event.target.scrollTop; }, true);
-            root.addEventListener('keydown', event => {
-                const a = area();
-                if (event.target !== a || event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.metaKey || a.readOnly) return;
-                event.preventDefault(); a.setRangeText('    ', a.selectionStart, a.selectionEnd, 'end');
-                a.dispatchEvent(new Event('input', { bubbles: true }));
-            });
-            lines();
-            return { sync: lines };
-        },
+        code: codeEditor,
 
         // ---- color picker ----
         color(root) {
@@ -317,28 +300,7 @@
             return { sync() { if (!picker) return; const current = picker.selectedDates[0] ? window.flatpickr.formatDate(picker.selectedDates[0], iso) : ''; if (current !== state.value) picker.setDate(state.value || null, false, iso); } };
         },
 
-        // ---- file upload previews ----
-        'file-upload'(root) {
-            const input = $(root, '[data-fi-file-input]'), list = $(root, '.fi-fo-file-upload-pending'), zone = $(root, '.fi-fo-file-upload-dropzone');
-            const size = bytes => bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
-            const urls = [];
-            const render = () => {
-                urls.splice(0).forEach(URL.revokeObjectURL);
-                list.replaceChildren(...[...(input.files || [])].map(file => {
-                    const item = el('li', 'fi-fo-file-upload-file fi-pending' + (file.type.startsWith('image/') ? ' fi-image' : ''));
-                    if (file.type.startsWith('image/')) { const url = URL.createObjectURL(file); urls.push(url); item.append(el('img', 'fi-fo-file-upload-thumb', { src: url, alt: '' })); }
-                    const info = el('span', 'fi-fo-file-upload-file-info'), name = el('span', 'fi-fo-file-upload-file-name'), meta = el('span', 'fi-fo-file-upload-file-size');
-                    name.textContent = file.name; meta.textContent = size(file.size) + ' · ready to save';
-                    info.append(name, meta); item.append(info);
-                    return item;
-                }));
-            };
-            input.addEventListener('change', render);
-            input.addEventListener('live:upload-progress', event => list.style.setProperty('--fi-progress', (event.detail.progress || 0) + '%'));
-            for (const type of ['dragenter', 'dragover']) zone.addEventListener(type, () => zone.classList.add('fi-dragging'));
-            for (const type of ['dragleave', 'drop']) zone.addEventListener(type, () => zone.classList.remove('fi-dragging'));
-            return { sync() { if (!input.files?.length && list.childElementCount) render(); } };
-        },
+        'file-upload': fileUpload,
     };
 
     // Small behaviors that need no state of their own.
@@ -384,13 +346,15 @@
         if (target.matches?.('input[data-fi-mask]') && !target._fiMasking) { target._fiMasking = true; mask(target); target._fiMasking = false; }
     }, true);
 
+    const mounted = new Set();
     function scan() {
+        for (const root of mounted) if (!root.isConnected) { root._fi?.destroy?.(); mounted.delete(root); }
         for (const root of document.querySelectorAll('[data-fi-field]')) {
             const kind = root.dataset.fiField;
             if (!widgets[kind]) continue;
             if (root._fiReady && !root.classList.contains('fi-ready')) root.classList.add('fi-ready');
             if (root._fi?.kind === kind) { try { root._fi.sync?.(); } catch (e) { console.error(e); } continue; }
-            try { root._fi = Object.assign({ kind }, widgets[kind](root)); } catch (e) { console.error('[panel forms]', kind, e); }
+            try { root._fi = Object.assign({ kind }, widgets[kind](root)); mounted.add(root); } catch (e) { console.error('[panel forms]', kind, e); }
         }
         for (const area of document.querySelectorAll('textarea[data-fi-autosize]')) if (area.offsetParent) autosize(area);
     }

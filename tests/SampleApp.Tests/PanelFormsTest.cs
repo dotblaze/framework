@@ -14,6 +14,52 @@ public sealed class PanelFormsTest(BlogApp app) : IClassFixture<BlogApp>
     static string? Check(Field field, string value, Dictionary<string, string>? state = null) => field.Validate(value, state ?? Empty);
 
     [Fact]
+    public void Code_editor_supports_builtin_languages_custom_modules_and_wrapping()
+    {
+        var field = CodeEditor.Make("Snippet");
+        Assert.Null(field.ResolveLanguage(Empty));
+        Assert.False(field.IsWrapped);
+        foreach (var language in Enum.GetValues<CodeEditorLanguage>())
+            Assert.Equal(language.ToString().ToLowerInvariant(), field.Language(language).ResolveLanguage(Empty));
+        Assert.Equal("json", field.Language("JSON").LanguageName);
+        Assert.Equal("cpp", field.Language("C++").LanguageName);
+        Assert.Equal("/js/custom.js", field.Language("/js/custom.js").LanguageName);
+        Assert.Throws<ArgumentException>(() => field.Language("javascript:alert(1)"));
+        Assert.Throws<ArgumentException>(() => field.Language("unsupported"));
+        field.Language(values => values.GetValueOrDefault("Language", "json"));
+        Assert.Equal("python", field.ResolveLanguage(new Dictionary<string, string> { ["Language"] = "Python" }));
+        Assert.True(field.Wrap().IsWrapped);
+        Assert.False(field.Wrap(false).IsWrapped);
+        Assert.Equal("Loading...", field.LoadingPlaceholder("Loading...").LoadingPlaceholderText);
+        Assert.Equal("Loading code editor...", field.LoadingPlaceholder(null).LoadingPlaceholderText);
+    }
+
+    [Fact]
+    public void File_upload_options_and_limits_are_validated_on_the_server()
+    {
+        var field = FileUpload.Make("Photos").Multiple().MinFiles(2).MaxFiles(3).MinSize(1).MaxSize(2)
+            .Image().ImageEditor().ImageEditorAspectRatioOptions(null, "16:9", "1:1").ImageEditorMode(2)
+            .ImageEditorViewportWidth("800").ImageEditorViewportHeight("600").Openable().Previewable(false).Pasteable(false);
+        Assert.NotNull(field.ValidateCount(1));
+        Assert.Null(field.ValidateCount(2));
+        Assert.NotNull(field.ValidateCount(4));
+        using var bytes = new MemoryStream(new byte[512]);
+        var file = new Microsoft.AspNetCore.Http.FormFile(bytes, 0, bytes.Length, "Photos", "photo.png") { Headers = new Microsoft.AspNetCore.Http.HeaderDictionary(), ContentType = "image/png" };
+        Assert.Equal("File must be at least 1 KB.", field.ValidateFile(file));
+        Assert.Throws<ArgumentException>(() => field.ImageEditorAspectRatioOptions("0:1"));
+        Assert.Throws<ArgumentException>(() => field.ImageEditorViewportWidth("20000"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => field.MaxParallelUploads(0));
+        Assert.Null(FileUpload.SafeUrl("javascript:alert(1)"));
+        Assert.Null(FileUpload.SafeUrl("//outside.test/image.png"));
+        Assert.Equal("/storage/photo.png", FileUpload.SafeUrl("/storage/photo.png"));
+        using var options = JsonDocument.Parse(JsonSerializer.Serialize(field.ClientOptions()));
+        Assert.True(options.RootElement.GetProperty("editor").GetBoolean());
+        Assert.False(options.RootElement.GetProperty("allowImagePreview").GetBoolean());
+        Assert.Equal(2, options.RootElement.GetProperty("editorMode").GetInt32());
+        Assert.Equal("250", field.ImagePreviewHeight("250").ImagePreviewHeightValue);
+    }
+
+    [Fact]
     public void Common_rules_validate_like_laravel_and_use_custom_messages()
     {
         Assert.Equal("Name is required.", Check(TextInput.Make("Name").Required(), " "));

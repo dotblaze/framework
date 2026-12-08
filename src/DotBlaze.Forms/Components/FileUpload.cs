@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace DotBlaze.Forms.Components;
 
-public sealed class FileUpload : Field<FileUpload>
+public sealed partial class FileUpload : Field<FileUpload>
 {
     FileUpload(string name) : base(name) { InputType = "file"; }
     public static FileUpload Make(string name) => new(name);
@@ -16,7 +16,7 @@ public sealed class FileUpload : Field<FileUpload>
     public bool IsDownloadable { get; private set; }
     /// <summary>Multiple files can be reordered with move buttons.</summary>
     public FileUpload Reorderable(bool enabled = true) { IsReorderable = enabled; return this; }
-    public FileUpload ImagePreviewHeight(string height) { if (!System.Text.RegularExpressions.Regex.IsMatch(height, @"^\d+(\.\d+)?(px|rem|em)$")) throw new ArgumentException("Use a CSS length such as 8rem."); ImagePreviewHeightValue = height; return this; }
+    public FileUpload ImagePreviewHeight(string height) { if (!System.Text.RegularExpressions.Regex.IsMatch(height, @"^\d+(\.\d+)?(px|rem|em)?$")) throw new ArgumentException("Use a CSS length such as 8rem."); ImagePreviewHeightValue = height; return this; }
     /// <summary>"grid" shows multiple files as tiles instead of a list.</summary>
     public FileUpload PanelLayout(string layout) { PanelLayoutName = layout is "grid" or "integrated" or "compact" ? layout : throw new ArgumentException("Use grid, integrated or compact."); return this; }
     /// <summary>Stored files get a download link.</summary>
@@ -39,8 +39,7 @@ public sealed class FileUpload : Field<FileUpload>
         {
             var paths = Paths(value);
             if (paths.Any(string.IsNullOrWhiteSpace) || paths.Distinct().Count() != paths.Count) return "Invalid file list.";
-            if (IsRequired && paths.Count == 0) return $"{LabelText} is required.";
-            return paths.Count > MaximumFiles ? $"Upload at most {MaximumFiles} files." : base.Validate(value, state);
+            return ValidateCount(paths.Count) ?? base.Validate(value, state);
         }
         catch (JsonException) { return "Invalid file list."; }
     }
@@ -70,6 +69,7 @@ public sealed class FileUpload : Field<FileUpload>
     }
     string? ValidateFile(long size, string contentType, string? imageExtension)
     {
+        if (size < MinimumBytes) return $"File must be at least {MinimumBytes / 1024} KB.";
         if (size > MaximumBytes) return $"File must be at most {MaximumBytes / 1024} KB.";
         if (ImagesOnly && imageExtension is null) return "Upload a PNG, JPEG, GIF, or WebP image.";
         if (AcceptedTypes.Count > 0 && !AcceptedTypes.Any(t => t == contentType || t.EndsWith("/*") && contentType.StartsWith(t[..^1], StringComparison.Ordinal))) return "This file type is not allowed.";

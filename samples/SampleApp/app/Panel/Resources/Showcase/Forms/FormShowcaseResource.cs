@@ -73,7 +73,7 @@ public sealed class FormShowcaseResource : DotBlaze.Panel.Resources.Resource<For
         Section.Make("Rich content").Schema(
             RichEditor.Make("Content").ToolbarButtons("bold", "italic", "underline", "strike", "link", "h2", "h3", "blockquote", "bulletList", "orderedList", "undo", "redo"),
             MarkdownEditor.Make("Notes"),
-            CodeEditor.Make("Snippet").Language("JSON")
+            CodeEditor.Make("Snippet").Language(CodeEditorLanguage.Json)
         ),
         Section.Make("Collections").Columns(2).Schema(
             TagsInput.Make("Tags").Suggestions("alpha", "beta", "stable").SplitKeys(",", "Tab").MaxItems(10),
@@ -89,7 +89,8 @@ public sealed class FormShowcaseResource : DotBlaze.Panel.Resources.Resource<For
             ).Cloneable().MaxItems(10).ColumnSpanFull()
         ),
         Section.Make("Uploads").Columns(2).Schema(
-            FileUpload.Make("Cover").Image().Disk("public").Directory("showcase").MaxSize(2048).Downloadable(),
+            FileUpload.Make("Cover").Image().ImageEditor().ImageEditorAspectRatioOptions(null, "16:9", "4:3", "1:1")
+                .Disk("public").Directory("showcase").MaxSize(2048).Openable().Downloadable(),
             FileUpload.Make("Attachments").Multiple().Reorderable().Disk("public").Directory("showcase").MaxFiles(5).MaxSize(4096)
                 .AcceptedFileTypes("image/png", "image/jpeg", "application/pdf", "text/plain")
         ),

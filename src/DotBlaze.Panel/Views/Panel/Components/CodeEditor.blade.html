@@ -1,16 +1,18 @@
 @model ComponentView
 @using DotBlaze.Forms.Components
-{{-- A monospace code textarea with a line-number gutter and a language label. --}}
-@csharp var field = (CodeEditor)Model.Component;
-   var lines = Math.Max(1, Model.Value.Split('\n').Length);
-   var input = PanelFields.Control(Model, "textarea").Class("fi-fo-code-editor-input").Attr("spellcheck", "false").Attr("wrap", "off")
-       .Attr("autocapitalize", "off").Attr("autocomplete", "off").Attr("rows", Math.Max(6, Math.Min(lines, 30))).Attr("maxlength", field.MaximumLength).Text(Model.Value); @endcsharp
+@csharp
+    var field = (CodeEditor)Model.Component;
+    var language = field.ResolveLanguage(Model.Schema.Values);
+    var input = PanelFields.Control(Model, "textarea").Class("fi-fo-code-editor-input").Attr("data-fi-code-state", "")
+        .Attr("spellcheck", "false").Attr("wrap", field.IsWrapped ? "soft" : "off")
+        .Attr("rows", 6).Attr("maxlength", field.MaximumLength).Text(Model.Value);
+@endcsharp
 {{ PanelFields.FieldStart(Model) }}
-<div class="fi-fo-code-editor fi-input-wrp{{ Model.Error is null ? "" : " fi-invalid" }}{{ field.IsDisabled ? " fi-disabled" : "" }}" data-fi-field="code">
-    <div class="fi-fo-code-editor-header"><span class="fi-fo-code-editor-language">{{ PanelIcons.Svg("m-code-bracket", "fi-icon-sm") }}{{ field.LanguageName ?? "Code" }}</span></div>
-    <div class="fi-fo-code-editor-body">
-        <pre class="fi-fo-code-editor-gutter" aria-hidden="true" live:ignore>{{ string.Join("\n", Enumerable.Range(1, lines)) }}</pre>
-        {{ input }}
+<div class="fi-fo-code-editor fi-input-wrp{{ Model.Error is null ? "" : " fi-invalid" }}{{ field.IsDisabled ? " fi-disabled" : "" }}" data-fi-field="code" data-language="{{ language }}" data-wrap="{{ field.IsWrapped ? "true" : "false" }}" data-label="{{ field.LabelText }}">
+    {{ input }}
+    <div data-fi-code-host live:ignore>
+        <span data-fi-code-loading role="status">{{ field.LoadingPlaceholderText }}</span>
+        <span data-fi-code-error role="alert"></span>
     </div>
 </div>
 {{ PanelFields.FieldEnd(Model) }}

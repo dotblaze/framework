@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const licenses = ['marked/LICENSE', 'turndown/LICENSE', 'quill/LICENSE', 'dompurify/LICENSE', 'dompurify/LICENSE-MPL', 'chart.js/LICENSE.md', '@kurkle/color/LICENSE', 'flatpickr/LICENSE.md', 'sortablejs/LICENSE', 'parchment/LICENSE', 'quill-delta/LICENSE', 'eventemitter3/LICENSE', 'lodash-es/LICENSE', 'lodash.clonedeep/LICENSE', 'lodash.isequal/LICENSE', 'fast-diff/LICENSE'];
+licenses.push(...['filepond', 'filepond-plugin-file-validate-type', 'filepond-plugin-file-validate-size', 'filepond-plugin-image-preview', 'filepond-plugin-image-exif-orientation', 'filepond-plugin-image-crop', 'filepond-plugin-image-resize', 'filepond-plugin-image-transform', 'cropperjs'].map(name => name + '/LICENSE'));
+const uploadStyles = ['filepond/dist/filepond.min.css', 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.min.css', 'cropperjs/dist/cropper.min.css'].map(file => readFileSync(path.join(root, 'node_modules', file), 'utf8')).join('\n');
+const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+for (const key of Object.keys(lock.packages)) if (/^node_modules\/(?:@codemirror\/|@lezer\/|codemirror$|crelt$|style-mod$|w3c-keyname$)/.test(key)) licenses.push(key.slice('node_modules/'.length) + '/LICENSE');
 const notices = licenses.map(file => file + "\n" + readFileSync(path.join(root, "node_modules", file), "utf8")).join("\n\n");
 const sample = path.resolve(root, "../../samples/SampleApp/wwwroot");
 for (const format of ["iife", "esm"]) {
@@ -25,7 +29,7 @@ for (const format of ["iife", "esm"]) {
   }
   const options = {
     absWorkingDir: root, outdir: "..", entryPoints,
-    bundle: true, minify: true, platform: "browser", format,
+    bundle: true, minify: true, platform: "browser", format, nodePaths: [path.join(root, 'node_modules')],
     banner: { js: "/*!\n" + notices.replaceAll("*/", "* /").replaceAll("\r\n", "\n") + "\n*/" },
     plugins: [{
       name: "standalone-component-styles",
@@ -35,7 +39,7 @@ for (const format of ["iife", "esm"]) {
           const directory = path.resolve(root, "../DotBlaze.Panel/assets/css");
           const files = ["20-page.css", "30-forms.css", "35-schemas.css", "40-tables.css", "50-infolists.css", "60-widgets.css", "80-actions.css"].map(name => path.join(directory, name));
           const defaults = path.join(directory, "components.css");
-          return { contents: readFileSync(defaults, "utf8") + "\n@scope (.db-components) {\n" + files.map(file => readFileSync(file, "utf8")).join("\n") + "\n}", loader: "css", watchFiles: [defaults, ...files] };
+          return { contents: uploadStyles + '\n' + readFileSync(defaults, "utf8") + "\n@scope (.db-components) {\n" + files.map(file => readFileSync(file, "utf8")).join("\n") + "\n}", loader: "css", watchFiles: [defaults, ...files] };
         });
       },
     }, {

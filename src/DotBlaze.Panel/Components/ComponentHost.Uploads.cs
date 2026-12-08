@@ -43,8 +43,7 @@ public sealed partial class ComponentHost
             if (paths.Any(p => string.IsNullOrWhiteSpace(p) || !original.Contains(p)) || paths.Distinct().Count() != paths.Count) return "Upload a file; stored paths cannot be supplied.";
             var files = Pending(form, field);
             var total = !field.IsMultiple && files.Count > 0 ? files.Count : paths.Count + files.Count;
-            if (total > (field.IsMultiple ? field.MaximumFiles : 1)) return "Too many files.";
-            if (field.IsRequired && total == 0) return $"{field.LabelText} is required.";
+            if (field.ValidateCount(total) is { } countError) return countError;
             foreach (var file in files) if (field.ValidateFile(file) is { } error) return error;
             return null;
         }
