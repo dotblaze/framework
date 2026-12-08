@@ -1,8 +1,9 @@
 # Validation Rules
 
-**DotBlaze does not implement a `[Validate]` Live attribute.** Derive from `LiveComponent<TSelf>`, override `Rules(RuleSet<TSelf>)`, and explicitly call `Validate()` or `ValidateOnly()`.
+**DotBlaze does not implement a `[Validate]` Live attribute.** Derive from `LiveComponent<TSelf>`, then either override `Rules(RuleSet<TSelf>)` and call `Validate()` or `ValidateOnly(property)`, or pass the rules inline: `Validate(r => ...)` or `ValidateOnly(property, r => ...)`.
 
 - [Validate an Action](#validate-an-action)
+- [Inline Rules](#inline-rules)
 - [Validate on Update](#validate-on-update)
 - [Error State and Limits](#error-state-and-limits)
 - [Related Documentation](#related-documentation)
@@ -40,6 +41,29 @@ This example only sets a success flag. In a real editor, authorize the target re
 ```
 
 Use instance-unique IDs if this form can appear multiple times on one page.
+
+<a name="inline-rules"></a>
+## Inline Rules
+
+The same component without a `Rules` override:
+
+```csharp
+public class TitleEditor : LiveComponent<TitleEditor>
+{
+    public string Title { get; set; } = "";
+    public bool Saved { get; set; }
+
+    public async Task Save()
+    {
+        await Validate(r => r.Field(x => x.Title).NotEmpty().MaximumLength(255));
+        Saved = true;
+    }
+
+    public Task UpdatedTitle() => ValidateOnly(nameof(Title), r => r.Field(x => x.Title).MaximumLength(255));
+}
+```
+
+Inline rules replace `Rules` for that call. Error handling is the same as with `Rules`.
 
 <a name="validate-on-update"></a>
 ## Validate on Update
