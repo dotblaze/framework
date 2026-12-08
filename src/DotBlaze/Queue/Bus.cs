@@ -235,7 +235,10 @@ internal sealed class BatchRepository(QueueManager queue)
     {
         var batch = await Find(id) ?? throw new InvalidOperationException($"Batch {id} does not exist.");
         if (batch.Finished) throw new InvalidOperationException($"Batch {id} has already finished.");
-        await DB.Statement("UPDATE job_batches SET total_jobs = total_jobs + {0}, pending_jobs = pending_jobs + {0} WHERE id = {1}", jobs.Length, id);
+        var connection = DB.Connection();
+        var total = connection.Quote("total_jobs");
+        var pending = connection.Quote("pending_jobs");
+        await connection.Statement($"UPDATE {connection.Quote("job_batches")} SET {total} = {total} + {{0}}, {pending} = {pending} + {{0}} WHERE {connection.Quote("id")} = {{1}}", jobs.Length, id);
         var options = await ReadOptions(id);
         foreach (var job in jobs)
         {
@@ -263,11 +266,11 @@ internal sealed class BatchRepository(QueueManager queue)
         };
     }
 
-    public Task Cancel(string id) => DB.Statement("UPDATE job_batches SET cancelled_at = {0} WHERE id = {1} AND cancelled_at IS NULL", Now, id);
+    public Task Cancel(string id) => Table.Where("id", id).WhereNull("cancelled_at").Update(new { cancelled_at = Now });
 
     public async Task JobSucceeded(string id)
     {
-        await DB.Statement("UPDATE job_batches SET pending_jobs = pending_jobs - 1 WHERE id = {0}", id);
+        await Table.Where("id", id).Decrement("pending_jobs");
         await TryFinish(id);
     }
 
@@ -286,7 +289,7 @@ internal sealed class BatchRepository(QueueManager queue)
                 .Update(new { failed_job_ids = JsonSerializer.Serialize(ids) });
             if (updated == 1) break;
         }
-        await DB.Statement("UPDATE job_batches SET failed_jobs = failed_jobs + 1 WHERE id = {0}", id);
+        await Table.Where("id", id).Increment("failed_jobs");
 
         var options = await ReadOptions(id);
         if (!options.AllowFailures) await Cancel(id);
@@ -297,8 +300,8 @@ internal sealed class BatchRepository(QueueManager queue)
     // Exactly one worker wins the conditional update when the last job has run, and dispatches the callbacks.
     async Task TryFinish(string id)
     {
-        var claimed = await DB.Statement(
-            "UPDATE job_batches SET finished_at = {0} WHERE id = {1} AND finished_at IS NULL AND pending_jobs = failed_jobs", Now, id);
+        var claimed = await Table.Where("id", id).WhereNull("finished_at").WhereColumn("pending_jobs", "=", "failed_jobs")
+            .Update(new { finished_at = Now });
         if (claimed != 1) return;
         var batch = (await Find(id))!;
         var options = await ReadOptions(id);

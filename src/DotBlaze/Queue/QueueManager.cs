@@ -178,8 +178,10 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds)
         var now = Now;
         var available = now + (long)(delay?.TotalSeconds ?? 0);
         // Direct SQL, not SaveChanges: other unsaved model changes are not saved along with it.
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO jobs (queue, payload, attempts, reserved_at, available_at, created_at) VALUES ({queue}, {payload}, 0, NULL, {available}, {now})");
+        await new DatabaseConnection(db).Table("jobs").Insert(new
+        {
+            queue, payload, attempts = 0, reserved_at = (long?)null, available_at = available, created_at = now,
+        });
     }
 
     public async Task<ReservedJob?> Pop(string queue)
@@ -228,8 +230,10 @@ internal sealed class FailedJobStore(DotBlazeDbContext db)
     {
         var now = Date.UtcNow.UtcDateTime;
         var text = exception.ToString();
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO failed_jobs (uuid, connection, queue, payload, exception, failed_at) VALUES ({uuid}, {connection}, {job.Queue}, {job.Payload}, {text}, {now})");
+        await new DatabaseConnection(db).Table("failed_jobs").Insert(new
+        {
+            uuid, connection, queue = job.Queue, payload = job.Payload, exception = text, failed_at = now,
+        });
     }
 
     public Task<List<FailedJobRecord>> FailedJobs() => db.Set<FailedJobRecord>().AsNoTracking().OrderBy(f => f.Id).ToListAsync();

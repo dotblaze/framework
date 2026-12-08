@@ -9,6 +9,7 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Templates | Application and tested package templates | [Source](../templates), [package development](packages.md) |
 | DotBlaze.Testing | Small-host HTTP, database and live testing | [Source](../src/DotBlaze.Testing), [testing](testing.md) |
 | DotBlaze.Database.MySql | MySQL driver | [Source](../src/DotBlaze.Database.MySql), [database](database.md) |
+| DotBlaze.Database.Oracle | Oracle Database 19c+ driver | [Source](../src/DotBlaze.Database.Oracle), [database](database.md#oracle) |
 | DotBlaze.Database.Postgres | PostgreSQL driver | [Source](../src/DotBlaze.Database.Postgres), [database](database.md) |
 | DotBlaze.Database.SqlServer | SQL Server driver | [Source](../src/DotBlaze.Database.SqlServer), [database](database.md) |
 | DotBlaze.Redis | Redis-backed framework services | [Source](../src/DotBlaze.Redis), [Redis](redis.md) |

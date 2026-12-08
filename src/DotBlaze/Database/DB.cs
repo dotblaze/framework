@@ -95,20 +95,23 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         return callback();
     }
 
-    /// <summary>"sqlite", "pgsql", "mysql", or "sqlsrv".</summary>
+    /// <summary>"sqlite", "pgsql", "mysql", "sqlsrv", or "oracle".</summary>
     internal string Dialect { get; } = db.Database.ProviderName switch
     {
         { } p when p.Contains("Npgsql") => "pgsql",
         { } p when p.Contains("MySql", StringComparison.OrdinalIgnoreCase) => "mysql",
         { } p when p.Contains("SqlServer") => "sqlsrv",
+        { } p when p.Contains("Oracle") => "oracle",
         _ => "sqlite",
     };
 
     /// <summary>Quotes "column", "table.column", "table.*", and "column as alias".</summary>
-    internal string Quote(string identifier)
+    internal string Quote(string identifier) => Quote(identifier, table: false);
+
+    internal string Quote(string identifier, bool table)
     {
         var alias = System.Text.RegularExpressions.Regex.Match(identifier, @"^(.+?)\s+as\s+(\S+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (alias.Success) return Quote(alias.Groups[1].Value) + " AS " + QuotePart(alias.Groups[2].Value);
+        if (alias.Success) return Quote(alias.Groups[1].Value) + (table && Dialect == "oracle" ? " " : " AS ") + QuotePart(alias.Groups[2].Value);
         return string.Join(".", identifier.Trim().Split('.').Select(QuotePart));
     }
 
@@ -173,6 +176,20 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
         finally { await db.Database.CloseConnectionAsync(); }
     }
 
+    internal async Task<long> InsertGetId(string sql, object?[] bindings, string column)
+    {
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await using var command = Command(sql, bindings);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var id = await db.Driver.InsertGetId(command, column);
+            Executed(command, started);
+            return id;
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
+
     // Commands run here bypass EF Core's interceptors, so they emit QueryExecuted themselves.
     void Executed(DbCommand command, long started) =>
         Instrumentation.Emit(() => new QueryExecuted(command.CommandText,
@@ -183,21 +200,24 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
     {
         var command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        db.Driver.ConfigureCommand(command);
+        var helper = db.GetService<ISqlGenerationHelper>();
         var text = sql;
         for (var i = 0; i < bindings.Length; i++)
         {
             var p = command.CreateParameter();
-            p.ParameterName = $"@p{i}";
+            p.ParameterName = helper.GenerateParameterName($"p{i}");
             // SQLite has no decimal type: a decimal parameter would be sent as text and compared as text.
             // A float[] (embedding) is a real[] on PostgreSQL, cast to vector on assignment; elsewhere vectors are JSON text.
             p.Value = bindings[i] switch
             {
                 decimal d when Dialect == "sqlite" => (double)d,
+                bool b when Dialect == "oracle" => b ? 1 : 0,
                 float[] vector when Dialect != "pgsql" => VectorMath.ToLiteral(vector),
                 _ => bindings[i] ?? DBNull.Value,
             };
             command.Parameters.Add(p);
-            text = text.Replace($"{{{i}}}", $"@p{i}");
+            text = text.Replace($"{{{i}}}", helper.GenerateParameterNamePlaceholder($"p{i}"));
         }
         command.CommandText = text;
         return command;

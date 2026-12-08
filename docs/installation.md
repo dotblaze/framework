@@ -153,7 +153,7 @@ Everything else is in the `DotBlaze` package. Add these when you need them:
 
 | Package | For |
 |---|---|
-| `DotBlaze.Database.Postgres`, `DotBlaze.Database.MySql`, `DotBlaze.Database.SqlServer` | PostgreSQL, MySQL, and SQL Server ([Database](database.md)). SQLite is built in. |
+| `DotBlaze.Database.Postgres`, `DotBlaze.Database.MySql`, `DotBlaze.Database.SqlServer`, `DotBlaze.Database.Oracle` | PostgreSQL, MySQL, SQL Server, and Oracle ([Database](database.md)). SQLite is built in. |
 | `DotBlaze.Storage.S3` | The S3 disk ([File Storage](filesystem.md)). |
 | `DotBlaze.Redis` | Redis for the cache, queues, and broadcasting ([Redis](redis.md)). |
 | `DotBlaze.Tinker` | The `tinker` console ([Console Commands](console.md#tinker)). |

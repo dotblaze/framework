@@ -39,6 +39,7 @@ public sealed class TableQuery
     }
 
     string Q(string identifier) => connection.Quote(identifier);
+    string Table(string identifier) => connection.Quote(identifier, table: true);
     string Column(object column) => column is RawExpression raw ? raw.Sql : Q(column.ToString()!);
 
     // ---- select ----
@@ -53,11 +54,11 @@ public sealed class TableQuery
     public TableQuery Join(string other, string first, string op, string second) => AddJoin("INNER JOIN", other, first, op, second);
     public TableQuery LeftJoin(string other, string first, string op, string second) => AddJoin("LEFT JOIN", other, first, op, second);
     public TableQuery RightJoin(string other, string first, string op, string second) => AddJoin("RIGHT JOIN", other, first, op, second);
-    public TableQuery CrossJoin(string other) { joins.Add($"CROSS JOIN {Q(other)}"); return this; }
+    public TableQuery CrossJoin(string other) { joins.Add($"CROSS JOIN {Table(other)}"); return this; }
 
     TableQuery AddJoin(string type, string other, string first, string op, string second)
     {
-        joins.Add($"{type} {Q(other)} ON {Q(first)} {CheckOperator(op)} {Q(second)}");
+        joins.Add($"{type} {Table(other)} ON {Q(first)} {CheckOperator(op)} {Q(second)}");
         return this;
     }
 
@@ -154,7 +155,7 @@ public sealed class TableQuery
 
     public TableQuery InRandomOrder()
     {
-        orders.Add(connection.Dialect switch { "mysql" => "RAND()", "sqlsrv" => "NEWID()", _ => "RANDOM()" });
+        orders.Add(connection.Dialect switch { "mysql" => "RAND()", "sqlsrv" => "NEWID()", "oracle" => "DBMS_RANDOM.VALUE", _ => "RANDOM()" });
         return this;
     }
 
@@ -346,11 +347,12 @@ public sealed class TableQuery
     // ---- writing ----
 
     /// <summary>Insert one row (an object or dictionary) or several (a list of them).</summary>
-    public Task<int> Insert(object values)
+    public async Task<int> Insert(object values)
     {
         var rows = Rows(values);
         var (sql, bindings) = InsertSql(rows);
-        return connection.Execute(sql, bindings);
+        var affected = await connection.Execute(sql, bindings);
+        return connection.Dialect == "oracle" && rows.Count > 1 ? rows.Count : affected;
     }
 
     /// <summary>Insert one row and return its auto-increment key.</summary>
@@ -359,11 +361,13 @@ public sealed class TableQuery
         var row = Naming.ToDictionary(values);
         var columnList = string.Join(", ", row.Keys.Select(Q));
         var placeholders = string.Join(", ", row.Keys.Select((_, i) => $"{{{i}}}"));
+        if (connection.Dialect == "oracle")
+            return await connection.InsertGetId($"INSERT INTO {Table(table)} ({columnList}) VALUES ({placeholders})", [.. row.Values], Q(sequence));
         var sql = connection.Dialect switch
         {
-            "sqlsrv" => $"INSERT INTO {Q(table)} ({columnList}) OUTPUT INSERTED.{Q(sequence)} VALUES ({placeholders})",
-            "mysql" => $"INSERT INTO {Q(table)} ({columnList}) VALUES ({placeholders}); SELECT LAST_INSERT_ID()",
-            _ => $"INSERT INTO {Q(table)} ({columnList}) VALUES ({placeholders}) RETURNING {Q(sequence)}",
+            "sqlsrv" => $"INSERT INTO {Table(table)} ({columnList}) OUTPUT INSERTED.{Q(sequence)} VALUES ({placeholders})",
+            "mysql" => $"INSERT INTO {Table(table)} ({columnList}) VALUES ({placeholders}); SELECT LAST_INSERT_ID()",
+            _ => $"INSERT INTO {Table(table)} ({columnList}) VALUES ({placeholders}) RETURNING {Q(sequence)}",
         };
         return Convert.ToInt64(await connection.Scalar(sql, [.. row.Values]));
     }
@@ -374,19 +378,43 @@ public sealed class TableQuery
     /// </summary>
     public Task<int> Upsert(object values, string[] uniqueBy, string[]? update = null)
     {
+        var (sql, bindings) = UpsertSql(values, uniqueBy, update);
+        return connection.Execute(sql, bindings);
+    }
+
+    internal (string Sql, object?[] Bindings) UpsertSql(object values, string[] uniqueBy, string[]? update = null)
+    {
         var rows = Rows(values);
         var cols = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         update ??= [.. cols.Where(c => !uniqueBy.Contains(c, StringComparer.OrdinalIgnoreCase))];
+        if (connection.Dialect == "oracle")
+        {
+            if (uniqueBy.Length == 0) throw new ArgumentException("Upsert needs at least one unique column.", nameof(uniqueBy));
+            if (update.Any(c => uniqueBy.Contains(c, StringComparer.OrdinalIgnoreCase)))
+                throw new ArgumentException("Oracle cannot update columns used in the MERGE condition.", nameof(update));
+            var bindings = new List<object?>();
+            var source = string.Join(" UNION ALL ", rows.Select(r => "SELECT " + string.Join(", ", cols.Select(c =>
+            {
+                bindings.Add(r.GetValueOrDefault(c));
+                return $"{{{bindings.Count - 1}}} {Q(c)}";
+            })) + " FROM DUAL"));
+            var on = string.Join(" AND ", uniqueBy.Select(c => $"target.{Q(c)} = source.{Q(c)}"));
+            var set = string.Join(", ", update.Select(c => $"target.{Q(c)} = source.{Q(c)}"));
+            var sql = $"MERGE INTO {Table(table)} target USING ({source}) source ON ({on})"
+                      + (update.Length > 0 ? $" WHEN MATCHED THEN UPDATE SET {set}" : "")
+                      + $" WHEN NOT MATCHED THEN INSERT ({string.Join(", ", cols.Select(Q))}) VALUES ({string.Join(", ", cols.Select(c => "source." + Q(c)))})";
+            return (sql, [.. bindings]);
+        }
         if (connection.Dialect == "sqlsrv")
         {
             var bindings = new List<object?>();
             var valueRows = string.Join(", ", rows.Select(r => "(" + string.Join(", ", cols.Select(c => { bindings.Add(r.GetValueOrDefault(c)); return $"{{{bindings.Count - 1}}}"; })) + ")"));
             var on = string.Join(" AND ", uniqueBy.Select(u => $"target.{Q(u)} = source.{Q(u)}"));
             var set = string.Join(", ", update.Select(c => $"{Q(c)} = source.{Q(c)}"));
-            var sql = $"MERGE INTO {Q(table)} AS target USING (VALUES {valueRows}) AS source ({string.Join(", ", cols.Select(Q))}) ON {on}"
+            var sql = $"MERGE INTO {Table(table)} AS target USING (VALUES {valueRows}) AS source ({string.Join(", ", cols.Select(Q))}) ON {on}"
                       + (update.Length > 0 ? $" WHEN MATCHED THEN UPDATE SET {set}" : "")
                       + $" WHEN NOT MATCHED THEN INSERT ({string.Join(", ", cols.Select(Q))}) VALUES ({string.Join(", ", cols.Select(c => "source." + Q(c)))});";
-            return connection.Execute(sql, [.. bindings]);
+            return (sql, [.. bindings]);
         }
 
         var (insert, insertBindings) = InsertSql(rows);
@@ -395,7 +423,7 @@ public sealed class TableQuery
             : $" ON CONFLICT ({string.Join(", ", uniqueBy.Select(Q))}) " +
               (update.Length > 0 ? "DO UPDATE SET " + string.Join(", ", update.Select(c => $"{Q(c)} = excluded.{Q(c)}")) : "DO NOTHING");
         if (connection.Dialect == "mysql" && update.Length == 0) insert = "INSERT IGNORE" + insert["INSERT".Length..];
-        return connection.Execute(insert + conflict, insertBindings);
+        return (insert + conflict, insertBindings);
     }
 
     public Task<int> Update(object values)
@@ -403,7 +431,7 @@ public sealed class TableQuery
         var data = Naming.ToDictionary(values);
         var set = string.Join(", ", data.Keys.Select((k, i) => $"{Q(k)} = {{{i}}}"));
         var (where, bindings) = WhereSql(data.Count);
-        return connection.Execute($"UPDATE {Q(table)} SET {set}{where}", [.. data.Values, .. bindings]);
+        return connection.Execute($"UPDATE {Table(table)} SET {set}{where}", [.. data.Values, .. bindings]);
     }
 
     /// <summary>Add to a numeric column (and optionally set other columns): <c>.Increment("votes", 5)</c>.</summary>
@@ -412,7 +440,7 @@ public sealed class TableQuery
         var data = extra is null ? new Dictionary<string, object?>() : Naming.ToDictionary(extra);
         var set = string.Join("", data.Keys.Select((k, i) => $", {Q(k)} = {{{i + 1}}}"));
         var (where, bindings) = WhereSql(data.Count + 1);
-        return connection.Execute($"UPDATE {Q(table)} SET {Q(column)} = {Q(column)} + {{0}}{set}{where}", [amount, .. data.Values, .. bindings]);
+        return connection.Execute($"UPDATE {Table(table)} SET {Q(column)} = {Q(column)} + {{0}}{set}{where}", [amount, .. data.Values, .. bindings]);
     }
 
     public Task<int> Decrement(string column, decimal amount = 1, object? extra = null) => Increment(column, -amount, extra);
@@ -420,12 +448,12 @@ public sealed class TableQuery
     public Task<int> Delete()
     {
         var (where, bindings) = WhereSql(0);
-        return connection.Execute($"DELETE FROM {Q(table)}{where}", bindings);
+        return connection.Execute($"DELETE FROM {Table(table)}{where}", bindings);
     }
 
     /// <summary>Delete every row (and reset the auto-increment where the database supports it).</summary>
     public Task<int> Truncate() =>
-        connection.Execute(connection.Dialect == "sqlite" ? $"DELETE FROM {Q(table)}" : $"TRUNCATE TABLE {Q(table)}", []);
+        connection.Execute(connection.Dialect == "sqlite" ? $"DELETE FROM {Table(table)}" : $"TRUNCATE TABLE {Table(table)}", []);
 
     // ---- SQL ----
 
@@ -465,7 +493,7 @@ public sealed class TableQuery
         var bindings = new List<object?>();
         var sb = new StringBuilder("SELECT ");
         if (distinct) sb.Append("DISTINCT ");
-        sb.Append(columns.Count > 0 ? Number(string.Join(", ", columns), bindings, columnBindings) : "*").Append(" FROM ").Append(Q(table));
+        sb.Append(columns.Count > 0 ? Number(string.Join(", ", columns), bindings, columnBindings) : "*").Append(" FROM ").Append(Table(table));
         foreach (var join in joins) sb.Append(' ').Append(join);
 
         if (wheres.Count > 0)
@@ -486,7 +514,7 @@ public sealed class TableQuery
 
         if (page)
         {
-            if (connection.Dialect == "sqlsrv")
+            if (connection.Dialect is "sqlsrv" or "oracle")
             {
                 sb.Append($" OFFSET {offset ?? 0} ROWS");
                 if (limit is not null) sb.Append($" FETCH NEXT {limit} ROWS ONLY");
@@ -539,7 +567,7 @@ public sealed class TableQuery
 
     static object? Plain(object? value) => value is JsonElement json ? json.ToString() : value;
 
-    (string Sql, object?[] Bindings) InsertSql(List<Dictionary<string, object?>> rows)
+    internal (string Sql, object?[] Bindings) InsertSql(List<Dictionary<string, object?>> rows)
     {
         var cols = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var bindings = new List<object?>();
@@ -548,7 +576,14 @@ public sealed class TableQuery
             bindings.Add(r.TryGetValue(c, out var v) ? v : null);
             return $"{{{bindings.Count - 1}}}";
         })) + ")");
-        return ($"INSERT INTO {Q(table)} ({string.Join(", ", cols.Select(Q))}) VALUES {string.Join(", ", valueRows)}", [.. bindings]);
+        var target = $"{Table(table)} ({string.Join(", ", cols.Select(Q))})";
+        if (connection.Dialect == "oracle" && rows.Count > 1)
+        {
+            // Separate INSERTs let Oracle generate a distinct identity for every row.
+            var sql = "BEGIN " + string.Join(" ", valueRows.Select(row => $"INSERT INTO {target} VALUES {row};")) + " END;";
+            return (sql, [.. bindings]);
+        }
+        return ($"INSERT INTO {target} VALUES {string.Join(", ", valueRows)}", [.. bindings]);
     }
 
     static List<Dictionary<string, object?>> Rows(object values)

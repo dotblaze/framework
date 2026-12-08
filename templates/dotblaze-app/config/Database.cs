@@ -35,6 +35,15 @@ public class DatabaseConfig : ConfigFile
                 username = Env("DB_USERNAME", "sa"),
                 password = Env("DB_PASSWORD"),
             },
+            oracle = new
+            {
+                driver = "oracle",
+                host = Env("DB_HOST", "127.0.0.1"),
+                port = Env("DB_PORT", 1521),
+                database = Env("DB_DATABASE", "FREEPDB1"),
+                username = Env("DB_USERNAME", "dotblaze"),
+                password = Env("DB_PASSWORD"),
+            },
         },
         redis = new
         {

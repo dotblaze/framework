@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 namespace DotBlaze;
 
 /// <summary>
-/// Database drivers. SQLite is in the core package; pgsql, mysql, and sqlsrv are in separate packages
-/// (DotBlaze.Database.Postgres / MySql / SqlServer) and are loaded automatically based on the driver name.
+/// Database drivers. SQLite is in the core package; pgsql, mysql, sqlsrv, and oracle are in separate packages
+/// (DotBlaze.Database.Postgres / MySql / SqlServer / Oracle) and are loaded automatically based on the driver name.
 /// </summary>
 public interface IDatabaseDriver
 {
@@ -14,8 +14,20 @@ public interface IDatabaseDriver
     /// <summary>Mark a column as auto increment (EF provider annotation).</summary>
     void Identity(AddColumnOperation column);
 
+    /// <summary>Apply provider-specific column types before generating migration SQL.</summary>
+    void ConfigureColumn(AddColumnOperation column) { }
+
     /// <summary>Drop all tables (for migrate:fresh).</summary>
     Task DropAllTables(DbConnection connection);
+
+    /// <summary>Configure commands created outside EF Core.</summary>
+    void ConfigureCommand(DbCommand command) { }
+
+    /// <summary>Insert with a driver-specific output parameter.</summary>
+    Task<long> InsertGetId(DbCommand command, string column) => throw new NotSupportedException();
+
+    /// <summary>Drop a quoted table only if it exists.</summary>
+    string DropTableIfExists(string quotedTable) => $"DROP TABLE IF EXISTS {quotedTable}";
 
     /// <summary>Native vector columns and similarity queries (PostgreSQL with pgvector). Otherwise vectors are stored as JSON text.</summary>
     bool SupportsVectors => false;
@@ -31,6 +43,7 @@ internal static class DatabaseDrivers
         ["pgsql"] = "DotBlaze.Database.Postgres",
         ["mysql"] = "DotBlaze.Database.MySql",
         ["sqlsrv"] = "DotBlaze.Database.SqlServer",
+        ["oracle"] = "DotBlaze.Database.Oracle",
     };
 
     public static IDatabaseDriver Resolve(string driver)

@@ -14,12 +14,13 @@
 
 ## Introduction
 
-DotBlaze talks to databases through [Entity Framework Core](https://learn.microsoft.com/ef/core/). You rarely touch EF directly: models use the Eloquent-style [active record API](models.md), the `DB` facade runs raw SQL and simple [table queries](queries.md), and the `Schema` builder writes [migrations](migrations.md). Four databases are supported:
+DotBlaze talks to databases through [Entity Framework Core](https://learn.microsoft.com/ef/core/). You rarely touch EF directly: models use the Eloquent-style [active record API](models.md), the `DB` facade runs raw SQL and simple [table queries](queries.md), and the `Schema` builder writes [migrations](migrations.md). Five databases are supported:
 
 - SQLite (built in)
 - PostgreSQL (`pgsql`)
 - MySQL (`mysql`)
 - SQL Server (`sqlsrv`)
+- Oracle Database 19c or newer (`oracle`)
 
 <a name="configuration"></a>
 
@@ -38,6 +39,7 @@ public class DatabaseConfig : ConfigFile
             sqlite = new { driver = "sqlite", database = Env("DB_DATABASE", "database/app.db") },
             pgsql = new { driver = "pgsql", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 5432), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "postgres"), password = Env("DB_PASSWORD") },
             mysql = new { driver = "mysql", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 3306), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "root"), password = Env("DB_PASSWORD") },
+            oracle = new { driver = "oracle", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 1521), database = Env("DB_DATABASE", "FREEPDB1"), username = Env("DB_USERNAME", "dotblaze"), password = Env("DB_PASSWORD") },
             sqlsrv = new { driver = "sqlsrv", host = Env("DB_HOST", "127.0.0.1"), port = Env("DB_PORT", 1433), database = Env("DB_DATABASE", "dotblaze"), username = Env("DB_USERNAME", "sa"), password = Env("DB_PASSWORD") },
         },
     };
@@ -52,12 +54,12 @@ Each connection accepts these keys:
 
 | Key | Used by | Description |
 |---|---|---|
-| `driver` | all | `sqlite`, `pgsql`, `mysql`, or `sqlsrv`. Defaults to the connection name. |
+| `driver` | all | `sqlite`, `pgsql`, `mysql`, `sqlsrv`, or `oracle`. Defaults to the connection name. |
 | `connection_string` | all | A full ADO.NET connection string. When present, the other keys below are ignored. |
-| `database` | all | Database name. For SQLite, a file path relative to the project root (default `database/app.db`). |
-| `host` | pgsql, mysql, sqlsrv | Defaults to `127.0.0.1`. |
-| `port` | pgsql, mysql, sqlsrv | Defaults to `5432`, `3306`, and `1433`. |
-| `username`, `password` | pgsql, mysql, sqlsrv | Credentials. |
+| `database` | all | Database name (Oracle: service name, default `FREEPDB1`). For SQLite, a file path relative to the project root (default `database/app.db`). |
+| `host` | pgsql, mysql, sqlsrv, oracle | Defaults to `127.0.0.1`. |
+| `port` | pgsql, mysql, sqlsrv, oracle | Defaults to `5432`, `3306`, `1433`, and `1521`, respectively. |
+| `username`, `password` | pgsql, mysql, sqlsrv, oracle | Credentials. |
 | `trust_server_certificate` | sqlsrv | `true` to accept a self-signed certificate (local development). Defaults to `false`. |
 
 When `default` is missing, DotBlaze uses a connection named `sqlite`. A `sqlite` connection works even when it is not listed in the file; any other undefined connection name throws an `InvalidOperationException`.
@@ -80,6 +82,7 @@ SQLite ships with the core `DotBlaze` package. The other drivers live in separat
 | `pgsql` | `DotBlaze.Database.Postgres` | Npgsql |
 | `mysql` | `DotBlaze.Database.MySql` | Oracle's `MySql.EntityFrameworkCore` |
 | `sqlsrv` | `DotBlaze.Database.SqlServer` | Microsoft.Data.SqlClient |
+| `oracle` | `DotBlaze.Database.Oracle` | Oracle.EntityFrameworkCore / Oracle.ManagedDataAccess.Core |
 
 Add the package and set the driver name in the config; DotBlaze loads the package automatically based on the driver name. You don't register anything:
 
@@ -91,6 +94,40 @@ If the package is missing, the first database call fails with a message telling 
 
 > [!NOTE]
 > The MySQL driver uses Oracle's official EF Core provider because Pomelo has no EF Core 10 release yet.
+
+#### Oracle
+
+Install `DotBlaze.Database.Oracle` and select `DB_CONNECTION=oracle`. For example:
+
+```dotenv
+DB_CONNECTION=oracle
+DB_HOST=127.0.0.1
+DB_PORT=1521
+DB_DATABASE=FREEPDB1
+DB_USERNAME=dotblaze
+DB_PASSWORD=your-password
+```
+
+`DB_DATABASE` is the Oracle **service name**, not the SID or schema. The schema belongs to the connecting user. For a TNS alias, wallet, or full connect descriptor, set `connection_string` instead (for example through `database__connections__oracle__connection_string`). The managed driver does not require Oracle Instant Client.
+
+The provider uses Oracle 19c SQL compatibility, including numeric booleans (`NUMBER(1)`), identity columns, and `OFFSET … FETCH` pagination. Newer Oracle servers use the same compatibility level. Table queries support `InsertGetId` through `RETURNING … INTO`, multi-row inserts, and `Upsert` through `MERGE`. Oracle cannot update the columns listed in `uniqueBy`; omit those from the upsert update list.
+
+Oracle-specific considerations:
+
+- Use a dedicated application user with a tablespace quota and permission to create tables and indexes. **`migrate:fresh` drops and purges every table owned by that user**, including unrelated tables. Never point it at a shared schema or an administrative user.
+- Oracle DDL commits implicitly. Migration failures cannot be rolled back as a single transaction; inspect partially applied changes before retrying. `Truncate` also commits implicitly.
+- Identifiers created by migrations are quoted, lowercase by convention. Raw SQL must quote them too: `SELECT "id" FROM "users"`. Values still use `{0}`, `{1}`, etc.; the driver binds them by name.
+- Oracle treats empty strings as `NULL`. An empty string cannot satisfy a non-null string column. Adjust application defaults and migrations accordingly.
+- `Text`, `Json`, and vector fallback columns use `NCLOB`. Oracle does not support ordinary equality, grouping, or unique indexes on LOBs; use bounded `String` columns for searchable values. In particular, the existing job-batch optimistic comparison of `failed_job_ids` requires an Oracle-compatible bounded string column rather than the template's text column.
+- Vector similarity queries still require PostgreSQL/pgvector; Oracle native vectors are not enabled.
+
+The opt-in Oracle integration test uses `DOTBLAZE_TEST_ORACLE_CONNECTION_STRING` and creates/drops only its uniquely named test table:
+
+```shell
+dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~OracleDriverTest
+```
+
+Do not run the entire shared fixture suite against Oracle without adapting its raw SQL and empty-string fixtures; SQL-generation tests run without a database server.
 
 <a name="where-the-database-can-be-used"></a>
 

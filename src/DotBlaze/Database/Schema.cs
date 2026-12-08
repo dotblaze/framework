@@ -55,7 +55,7 @@ public static class Schema
     public static void Drop(string table) => Context.Operations.Add(new DropTableOperation { Name = table });
 
     public static void DropIfExists(string table) =>
-        Context.Operations.Add(new SqlOperation { Sql = $"DROP TABLE IF EXISTS {Context.Quote(table)}" });
+        Context.Operations.Add(new SqlOperation { Sql = Context.Driver.DropTableIfExists(Context.Quote(table)) });
 
     /// <summary>
     /// Enable pgvector (<c>CREATE EXTENSION IF NOT EXISTS vector</c>) before creating <see cref="Blueprint.Vector"/> columns.
@@ -226,6 +226,7 @@ public sealed class ColumnDefinition(string name, Type type)
             DefaultValue = defaultValue,
             DefaultValueSql = defaultSql,
         };
+        driver.ConfigureColumn(op);
         if (IsAutoIncrement) driver.Identity(op);
         if (VectorDimensions is { } dimensions && driver.SupportsVectors) op.ColumnType = $"vector({dimensions})";
         return op;

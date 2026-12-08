@@ -7,6 +7,7 @@
     <Project Path="src/DotBlaze.AI/DotBlaze.AI.csproj" />
     <Project Path="src/DotBlaze.Cli/DotBlaze.Cli.csproj" />
     <Project Path="src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />
+    <Project Path="src/DotBlaze.Database.Oracle/DotBlaze.Database.Oracle.csproj" />
     <Project Path="src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <Project Path="src/DotBlaze.Database.SqlServer/DotBlaze.Database.SqlServer.csproj" />
     <Project Path="src/DotBlaze.Forms/DotBlaze.Forms.csproj" />

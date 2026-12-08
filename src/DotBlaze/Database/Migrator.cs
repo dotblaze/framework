@@ -31,7 +31,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
         foreach (var entry in pending)
         {
             await Run(entry, up: true);
-            await Repository.Statement("INSERT INTO migrations (migration, batch) VALUES ({0}, {1})", entry.Name, batch);
+            await Repository.Table("migrations").Insert(new { migration = entry.Name, batch });
         }
         return pending.Select(e => e.Name).ToList();
     }
@@ -51,7 +51,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
         {
             if (!known.TryGetValue(name, out var entry)) throw new InvalidOperationException($"Migration '{name}' was not found in code.");
             await Run(entry, up: false);
-            await Repository.Statement("DELETE FROM migrations WHERE migration = {0}", name);
+            await Repository.Table("migrations").Where("migration", name).Delete();
         }
         return targets;
     }
@@ -90,7 +90,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
     }
 
     async Task<Dictionary<string, int>> Ran() =>
-        (await Repository.Select("SELECT migration, batch FROM migrations"))
+        (await Repository.Table("migrations").Select("migration", "batch").Get())
         .ToDictionary(r => (string)r["migration"]!, r => Convert.ToInt32(r["batch"]));
 
     async Task EnsureRepository()
@@ -98,7 +98,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
         var repository = Repository;
         try
         {
-            await repository.Select("SELECT migration FROM migrations WHERE 1 = 0");
+            await repository.Table("migrations").Select("migration").WhereRaw("1 = 0").Get();
             return;
         }
         catch (DbException) { }
