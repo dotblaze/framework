@@ -1,6 +1,10 @@
 # Styling
 
 - [Built-in themes](#built-in-themes)
+  - [Default](#default)
+  - [Noir](#noir)
+  - [Sharp](#sharp)
+  - [Soft](#soft)
 - [Custom themes](#custom-themes)
 - [Brand and content width](#brand-and-content-width)
 
@@ -27,16 +31,61 @@ using DotBlaze.Panel;
 panel.Theme(PanelTheme.Noir); // Default, Noir, Sharp or Soft
 ```
 
-- **Default** keeps the existing appearance and loads no additional preset CSS.
-- **Noir** is neutral black and white: a gray sidebar, outlined white cards, the active navigation item raised as an outlined card, a gray tab tray and ink (black, or white in dark mode) primary buttons, toggles and checkboxes.
-- **Sharp** is square and technical: flat outlined surfaces, uppercase tracked labels, monospaced figures (stat values, end-aligned columns, counts), an accent bar on the active navigation item, underlined tabs, a ruled table grid and `/` breadcrumbs.
-- **Soft** is warm and rounded: cream surfaces (a warm glow in dark mode), pill buttons, navigation, tabs and badges, borderless filled fields, gently lifted cards and serif headings.
+### Default
 
-All presets support light and dark modes on both panel and account pages. This is a provider-level selection, not a new end-user switcher; the existing light/dark/system switcher works independently. Selecting another preset replaces the previous one. Presets preserve your `.Colors(...)`, `.PrimaryColor(...)` and `.Font(...)` settings, except that Noir deliberately renders the primary color as neutral ink. To match the reference look more closely, pair Sharp with a blue primary and Soft with a green primary and a warm gray:
+The existing appearance: zinc grays, ring-bordered white surfaces and the primary color for active states. No extra preset CSS is loaded. See the [dashboard](#brand-and-content-width) screenshot below.
+
+### Noir
+
+Neutral black and white. The sidebar is light gray, cards are white with a visible outline, and the active navigation item is raised as an outlined card. Tabs sit in a gray tray with the active tab in white. Primary buttons, toggles and checkboxes use ink: black in light mode and white in dark mode.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-noir-list-dark.png">
+  <img src="images/panel/theme-noir-list.png" alt="Noir theme: products table with outlined cards and black primary button.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-noir-tabs-dark.png">
+  <img src="images/panel/theme-noir-tabs.png" alt="Noir theme: form with a tab tray and outlined fields.">
+</picture>
+
+### Sharp
+
+Square and technical. All corners are square, and surfaces are flat and outlined. Group labels, stat labels and table headers use uppercase with letter spacing. Stat values, end-aligned (numeric) columns and counts use a monospaced font. The active navigation item has an accent bar on the left. Tabs are underlined, table columns are ruled, and breadcrumbs are separated by `/`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-sharp-list-dark.png">
+  <img src="images/panel/theme-sharp-list.png" alt="Sharp theme: products table with ruled columns, uppercase headers and monospaced prices.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-sharp-tabs-dark.png">
+  <img src="images/panel/theme-sharp-tabs.png" alt="Sharp theme: form with underlined tabs and square fields.">
+</picture>
+
+### Soft
+
+Warm and rounded. Surfaces are cream, with a warm glow behind the page in dark mode. Navigation items, buttons, tabs and badges are pills. Fields are filled without borders, cards are gently lifted, and headings and the brand name use a serif font.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-soft-list-dark.png">
+  <img src="images/panel/theme-soft-list.png" alt="Soft theme: products table with cream surfaces, pill badges and filled fields.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel/theme-soft-tabs-dark.png">
+  <img src="images/panel/theme-soft-tabs.png" alt="Soft theme: form with pill tabs and filled fields.">
+</picture>
+
+### Notes
+
+All presets support light and dark modes on both panel and account pages. This is a provider-level selection, not a new end-user switcher; the existing light/dark/system switcher works independently. Selecting another preset replaces the previous one. Presets preserve your `.Colors(...)`, `.PrimaryColor(...)` and `.Font(...)` settings, except that Noir deliberately renders the primary color as neutral ink. Sharp works well with a blue primary, and Soft with a green primary and a warm gray:
 
 ```csharp
 panel.Theme(PanelTheme.Soft).Colors(new { primary = Color.Emerald, gray = Color.Stone });
 ```
+
+The screenshots use the sample app's indigo primary and zinc gray. Regenerate them with `npm run screenshots:panel -- --themes-only` from `tests/Browser`.
 
 ## Custom themes
 
