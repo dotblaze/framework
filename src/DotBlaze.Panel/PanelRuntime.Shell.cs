@@ -29,7 +29,8 @@ public sealed partial class PanelRuntime
         foreach (var type in options.PageTypes.Distinct().Where(t => !typeof(DashboardPage).IsAssignableFrom(t)))
         {
             var page = CreatePage(type);
-            if (await page.CanAccess()) pages.Add(page);
+            // Parameterized pages need an explicit link, not a sidebar URL with unresolved placeholders.
+            if (!page.Slug.Contains('{') && await page.CanAccess()) pages.Add(page);
         }
         return pages;
     }

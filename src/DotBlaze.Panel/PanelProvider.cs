@@ -116,13 +116,23 @@ public sealed class PanelPackageProvider : Provider
                     Route.Post<PanelController>(tenantPrefix + delete, c => c.Submit).Name(resource.Slug + ".delete.save");
                 }
                 options.PageRoutes.Clear();
-                foreach (var type in options.PageTypes.Distinct().Where(t => !typeof(Pages.Dashboard).IsAssignableFrom(t)))
+                var pagePatterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var customPages = options.PageTypes.Distinct().Where(t => !typeof(Pages.Dashboard).IsAssignableFrom(t))
+                    .Select(t => (Pages.Page)ActivatorUtilities.CreateInstance(scope.ServiceProvider, t));
+                // Conventional routes match in registration order: literals must precede parameters.
+                foreach (var custom in customPages.OrderBy(p => Regex.Replace(p.Slug, "\\{[^}]+\\}", "~"), StringComparer.Ordinal))
                 {
-                    var custom = (Pages.Page)ActivatorUtilities.CreateInstance(scope.ServiceProvider, type);
-                    if (!Regex.IsMatch(custom.Slug, "^[a-z][a-z0-9-]*$") || custom.Slug == "assets" || !slugs.Add(custom.Slug))
-                        throw new InvalidOperationException($"Page slugs must be unique lowercase URL segments; '{custom.Slug}' is taken or invalid.");
-                    options.PageRoutes.Add("page-" + custom.Slug, type);
-                    Route.Get<PanelController>(tenantPrefix + "/" + custom.Slug, c => c.Page).Name("page-" + custom.Slug);
+                    var slug = custom.Slug;
+                    var root = slug.Split('/')[0];
+                    var parameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                        { "controller", "action", "area", "dotblaze_controller", "tenant" };
+                    if (!Regex.IsMatch(slug, "\\A[a-z][a-z0-9-]*(?:/(?:[a-z][a-z0-9-]*|\\{[a-zA-Z][a-zA-Z0-9_]*\\}))*(?:/\\{[a-zA-Z][a-zA-Z0-9_]*\\?\\})?\\z") ||
+                        root == "assets" || slugs.Contains(root) ||
+                        Regex.Matches(slug, "\\{([^}]+)\\}").Any(m => !parameters.Add(m.Groups[1].Value.TrimEnd('?'))) ||
+                        !pagePatterns.Add(Regex.Replace(slug, "\\{[^}]+\\}", "{}")))
+                        throw new InvalidOperationException($"Page slug '{slug}' is taken or invalid. Use lowercase literal segments and unique {{parameter}} segments after a literal prefix, with at most one optional {{parameter?}} at the end; panel routes and routing parameter names are reserved.");
+                    options.PageRoutes.Add("page-" + slug, custom.GetType());
+                    Route.Get<PanelController>(tenantPrefix + "/" + slug, c => c.Page).Name("page-" + slug);
                 }
                 Route.Get<PanelController>("/{resource}", c => c.Unknown).Name("unknown");
             });

@@ -21,7 +21,10 @@ public abstract class Page
     /// <summary>The page heading and browser title. Defaults to the class name in words ("SalesReport" → "Sales Report").</summary>
     public virtual string Title => Words(GetType().Name);
     public virtual string? Subheading => null;
-    /// <summary>The URL segment(s) after the panel path. Defaults to the class name in kebab case.</summary>
+    /// <summary>The URL after the panel path: lowercase literal segments and {parameter} segments after a literal prefix.
+    /// One optional {parameter?} is allowed at the end.
+    /// Parameters are available in HttpContext.Request.RouteValues. Parameterized pages are omitted from automatic navigation.
+    /// Defaults to the class name in kebab case.</summary>
     public virtual string Slug => string.Join("-", Words(GetType().Name).ToLowerInvariant().Split(' '));
     public virtual string? NavigationIcon => "heroicon-o-document-text";
     public virtual string? ActiveNavigationIcon => null;

@@ -11,7 +11,7 @@ import zipfile
 from xml.sax.saxutils import escape
 
 repo = Path(__file__).resolve().parents[1]
-version = "1.4.7-smoke." + uuid.uuid4().hex
+version = "1.4.8-smoke." + uuid.uuid4().hex
 
 
 def run(*args, cwd, env):
@@ -51,7 +51,7 @@ def main():
         for project in templates.rglob("*.csproj"):
             text = project.read_text(encoding="utf-8")
             for name in ["DotBlaze", "DotBlaze.Testing"]:
-                text = text.replace(f'Include="{name}" Version="1.4.7"', f'Include="{name}" Version="{version}"')
+                text = text.replace(f'Include="{name}" Version="1.4.8"', f'Include="{name}" Version="{version}"')
             project.write_text(text, encoding="utf-8")
         run("pack", templates / "DotBlaze.Templates.csproj", f"-p:Version={version}", "-o", feed, cwd=root, env=env)
         hive = root / "template-hive"

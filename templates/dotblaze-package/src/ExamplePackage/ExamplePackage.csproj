@@ -14,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="DotBlaze" Version="1.4.7" />
+    <PackageReference Include="DotBlaze" Version="1.4.8" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

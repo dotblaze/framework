@@ -4,7 +4,7 @@
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>DotBlaze.Templates</PackageId>
-    <VersionPrefix>1.4.7</VersionPrefix>
+    <VersionPrefix>1.4.8</VersionPrefix>
     <Title>DotBlaze templates</Title>
     <Description>DotBlaze application, package, and panel provider templates: dotblaze-app, dotblaze-package, and dotblaze-panel.</Description>
     <Authors>DotBlaze contributors</Authors>
