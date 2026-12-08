@@ -8,11 +8,12 @@
     <script>(()=>{const d=document.documentElement,m=localStorage.getItem('theme')||d.dataset.themeDefault||'system';if(m==='dark'||m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)d.classList.add('dark')})()</script>
 @endif
 <link rel="stylesheet" href="{{ root }}/assets/panel.bundle.css?v={{ panelVersion }}" />
+@if (options.ThemeValue != PanelTheme.Default)  <link rel="stylesheet" href="{{ root }}/assets/themes.css?v={{ panelVersion }}" /> @endif
 <style>{{ Html.Raw(options.ColorCss()) }}</style>
 @if (options.PrimaryColorValue is { } primary)  <style>:root { --fi-primary: {{ primary }}; }</style> @endif
 @if (options.SidebarWidthValue is { } sidebarWidth)  <style>:root { --fi-sidebar-width: {{ sidebarWidth }}; }</style> @endif
 @if (options.CollapsedSidebarWidthValue is { } collapsedWidth)  <style>:root { --fi-collapsed-sidebar-width: {{ collapsedWidth }}; }</style> @endif
-@foreach (var theme in options.ThemeStylesheets)  <link rel="stylesheet" href="{{ theme }}" /> @endforeach
+@foreach (var theme in options.ThemeStylesheets)  <link rel="stylesheet" href="{{ Url.Content(theme) }}" /> @endforeach
 @if (Model.IncludeLive)  {{ DotBlaze.Live.Scripts() }} @endif
 @if (options.UsesEsm)
 

@@ -55,6 +55,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
             "panel.bundle.js" or "panel.js" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.panel.bundle.js"),
             "panel.esm.js" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.panel.esm.js"),
             "panel.bundle.css" or "panel.css" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.panel.bundle.css"),
+            "themes.css" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.themes.css"),
             "ui.css" => ui.GetManifestResourceStream("DotBlaze.UI.assets.ui.css"),
             _ => null
         };

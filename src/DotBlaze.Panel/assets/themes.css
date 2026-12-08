@@ -1,0 +1,100 @@
+/* Built-in styles. Kept separate so Default retains its existing CSS unchanged.
+   :where() lets application theme styles override these hooks without extra specificity. */
+:root:where([data-fi-panel-theme="noir"]) {
+    --fi-body-bg: #f5f5f5;
+    --fi-surface: #fff;
+    --fi-surface-hover: #ededed;
+    --fi-text: #171717;
+    --fi-text-muted: #737373;
+    --fi-divider: #e5e5e5;
+    --fi-ring: rgb(0 0 0 / .1);
+    --fi-shadow-sm: 0 0 #0000;
+    --fi-theme-radius: .5rem;
+    --fi-theme-control-radius: .375rem;
+}
+:root.dark:where([data-fi-panel-theme="noir"]) {
+    --fi-body-bg: #0a0a0a;
+    --fi-surface: #171717;
+    --fi-surface-hover: #262626;
+    --fi-text: #fafafa;
+    --fi-text-muted: #a3a3a3;
+    --fi-divider: #303030;
+    --fi-ring: rgb(255 255 255 / .12);
+}
+:where([data-fi-panel-theme="noir"]) .fi-sidebar,
+:where([data-fi-panel-theme="noir"]) .fi-topbar {
+    background: var(--fi-body-bg);
+}
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
+    background: var(--fi-text);
+    color: var(--fi-surface);
+}
+:where([data-fi-panel-theme="noir"]) .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: currentColor; }
+
+:root:where([data-fi-panel-theme="sharp"]) {
+    --fi-body-bg: #fff;
+    --fi-surface: #fff;
+    --fi-surface-hover: #f4f4f5;
+    --fi-divider: #d4d4d8;
+    --fi-ring: rgb(24 24 27 / .18);
+    --fi-ring-input: rgb(24 24 27 / .25);
+    --fi-shadow-sm: 0 0 #0000;
+    --fi-theme-radius: 0;
+    --fi-theme-control-radius: 0;
+}
+:root.dark:where([data-fi-panel-theme="sharp"]) {
+    --fi-body-bg: #09090b;
+    --fi-surface: #18181b;
+    --fi-surface-hover: #27272a;
+    --fi-divider: #3f3f46;
+    --fi-ring: rgb(255 255 255 / .2);
+    --fi-ring-input: rgb(255 255 255 / .3);
+}
+:where([data-fi-panel-theme="sharp"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
+    box-shadow: inset 3px 0 0 currentColor;
+}
+
+:root:where([data-fi-panel-theme="soft"]) {
+    --fi-body-bg: #f1f2f6;
+    --fi-surface: #fff;
+    --fi-surface-hover: #f5f5fa;
+    --fi-divider: #e9e9f0;
+    --fi-ring: rgb(30 30 60 / .035);
+    --fi-ring-input: rgb(30 30 60 / .1);
+    --fi-shadow-sm: 0 3px 12px rgb(30 30 60 / .045);
+    --fi-theme-radius: 1.25rem;
+    --fi-theme-control-radius: .75rem;
+}
+:root.dark:where([data-fi-panel-theme="soft"]) {
+    --fi-body-bg: #14141c;
+    --fi-surface: #20202b;
+    --fi-surface-hover: #2b2b38;
+    --fi-divider: #353543;
+    --fi-ring: rgb(255 255 255 / .055);
+    --fi-ring-input: rgb(255 255 255 / .15);
+    --fi-shadow-sm: 0 3px 12px rgb(0 0 0 / .12);
+}
+:where([data-fi-panel-theme="soft"]) .fi-sidebar,
+:where([data-fi-panel-theme="soft"]) .fi-topbar {
+    background: var(--fi-body-bg);
+    box-shadow: none;
+}
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-header { box-shadow: none; }
+:where([data-fi-panel-theme="soft"]) .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
+    background: color-mix(in srgb, var(--fi-primary-500) 12%, var(--fi-surface));
+}
+
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.card, .fi-section, .fi-ta, .fi-ta-filters-sidebar, .fi-simple-main, .panel-modal, .fi-dropdown-panel, .fi-notification) {
+    border-radius: var(--fi-theme-radius);
+    background: var(--fi-surface);
+}
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+:is(.fi-btn, .action, .fi-icon-btn, .fi-input-wrp, .ui-control, .fi-input,
+    .fi-sidebar-item-btn, .fi-sidebar-group-btn, .fi-topbar-item-btn, .fi-dropdown-list-item,
+    .fi-theme-switcher-btn, .fi-tabs, .fi-tabs-item, .fi-badge) {
+    border-radius: var(--fi-theme-control-radius);
+}
+/* Keep joined inputs flush and avatars, switches and radio controls circular. */
+:where([data-fi-panel-theme="noir"], [data-fi-panel-theme="sharp"], [data-fi-panel-theme="soft"])
+.fi-input-wrp :is(.ui-control, .fi-input) { border-radius: 0; }

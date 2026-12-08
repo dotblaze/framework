@@ -3,8 +3,13 @@ using Microsoft.AspNetCore.Html;
 
 namespace DotBlaze.Panel;
 
+/// <summary>Built-in panel styles, independent of the light/dark appearance mode.</summary>
+public enum PanelTheme { Default, Noir, Sharp, Soft }
+
 public partial class PanelOptions
 {
+    public PanelTheme ThemeValue { get; internal set; } = PanelTheme.Default;
+    public string ThemeName => ThemeValue.ToString().ToLowerInvariant();
     /// <summary>The panel's named color palettes. primary, danger, gray, info, success and warning always exist.</summary>
     public Dictionary<string, Palette> ColorPalettes { get; } = new(StringComparer.Ordinal)
     {
@@ -61,6 +66,12 @@ public sealed partial class Panel
     }
     /// <summary>Overrides icons by alias or replaces built-in icon names: .Icons(new() { ["panels::topbar.user-menu"] = "heroicon-o-user" }).</summary>
     public Panel Icons(IReadOnlyDictionary<string, string> icons) { foreach (var (alias, icon) in icons) IconAliases[alias] = icon; return this; }
+    /// <summary>Selects a built-in style without changing colors, fonts or extra stylesheets.</summary>
+    public Panel Theme(PanelTheme theme)
+    {
+        if (!Enum.IsDefined(theme)) throw new ArgumentOutOfRangeException(nameof(theme));
+        ThemeValue = theme; return this;
+    }
     /// <summary>Links an additional stylesheet (a theme) after the panel CSS. Use an app-relative or absolute URL.</summary>
     public Panel Theme(string stylesheetUrl)
     {

@@ -9,10 +9,13 @@ When the packages are available in your configured NuGet source:
 ```sh
 dotnet add package DotBlaze.Panel
 dotblaze make:panel Admin
+dotblaze make:panel-theme Acme
 dotblaze make:panel-resource Product --generate --view
 ```
 
 If you run commands through the project, use `dotnet run -- make:panel Admin` and `dotnet run -- make:panel-resource Product --generate --view` from the application root.
+
+`make:panel-theme Acme` creates `wwwroot/css/panel/Acme.css` with light/dark tokens. Register it with `.Theme("~/css/panel/Acme.css")` in the provider; see [custom themes](panel-styling-overview.md#custom-themes). It does not rewrite the provider, and protects existing CSS unless `--force` is supplied.
 
 The model must already exist and compile. `--generate` reads EF metadata without querying application records. It generates fields only for explicitly `[Fillable]` writable scalar properties, excluding primary keys, foreign keys, generated values, `[Hidden]`, and `[Guarded]` properties. Review the generated fields and configure trusted ownership separately. Without `--generate`, schema/table definitions are empty. `--view` adds a view page and infolist. Existing files are protected unless `--force` is passed; a conflict is detected before any file is written.
 

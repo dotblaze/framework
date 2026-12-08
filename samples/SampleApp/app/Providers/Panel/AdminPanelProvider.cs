@@ -18,6 +18,7 @@ public sealed class AdminPanelProvider : PanelProvider
         .EmailVerification()
         .EmailChangeVerification()
         .BrandName("Sample workspace")
+        .Theme(PanelTheme.Default)
         .Colors(new { primary = Color.Indigo, gray = Color.Zinc })
         // Newly registered users can start verification. Resources and queued jobs require verified email.
         .Access(_ => Task.FromResult(Auth.User<User>() is { } user &&

@@ -1,6 +1,6 @@
 @csharp  var panel = (PanelOptions)ViewData["Panel"]!; var heading = (string)ViewData["Title"]!; @endcsharp
 <!DOCTYPE html>
-<html lang="en" class="fi" data-theme-default="{{ panel.DefaultThemeModeValue }}">
+<html lang="en" class="fi" data-theme-default="{{ panel.DefaultThemeModeValue }}" data-fi-panel-theme="{{ panel.ThemeName }}">
 <head>
     {{ panel.RenderHook(PanelsRenderHook.HeadStart) }}
     <meta charset="utf-8" />
