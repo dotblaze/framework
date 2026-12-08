@@ -28,11 +28,15 @@ panel.Theme(PanelTheme.Noir); // Default, Noir, Sharp or Soft
 ```
 
 - **Default** keeps the existing appearance and loads no additional preset CSS.
-- **Noir** uses neutral surfaces, restrained corners and contrasting active navigation.
-- **Sharp** uses square corners, defined borders and flat surfaces.
-- **Soft** uses rounded corners, gentle shadows and softly tinted surfaces.
+- **Noir** is neutral black and white: a gray sidebar, outlined white cards, the active navigation item raised as an outlined card, a gray tab tray and ink (black, or white in dark mode) primary buttons, toggles and checkboxes.
+- **Sharp** is square and technical: flat outlined surfaces, uppercase tracked labels, monospaced figures (stat values, end-aligned columns, counts), an accent bar on the active navigation item, underlined tabs, a ruled table grid and `/` breadcrumbs.
+- **Soft** is warm and rounded: cream surfaces (a warm glow in dark mode), pill buttons, navigation, tabs and badges, borderless filled fields, gently lifted cards and serif headings.
 
-All presets support light and dark modes on both panel and account pages. This is a provider-level selection, not a new end-user switcher; the existing light/dark/system switcher works independently. Selecting another preset replaces the previous one. Presets preserve your `.Colors(...)`, `.PrimaryColor(...)` and `.Font(...)` settings, so branding can differ from the reference images.
+All presets support light and dark modes on both panel and account pages. This is a provider-level selection, not a new end-user switcher; the existing light/dark/system switcher works independently. Selecting another preset replaces the previous one. Presets preserve your `.Colors(...)`, `.PrimaryColor(...)` and `.Font(...)` settings, except that Noir deliberately renders the primary color as neutral ink. To match the reference look more closely, pair Sharp with a blue primary and Soft with a green primary and a warm gray:
+
+```csharp
+panel.Theme(PanelTheme.Soft).Colors(new { primary = Color.Emerald, gray = Color.Stone });
+```
 
 ## Custom themes
 
@@ -53,7 +57,7 @@ panel.Theme("~/css/panel/Acme.css");
 panel.Theme(PanelTheme.Soft).Theme("~/css/panel/Acme.css");
 ```
 
-`~/` respects the application's path base. Custom stylesheets load after the preset and configured colors, in registration order. Edit the generated `:root` and `:root.dark` rules and use the [CSS hooks](panel-styling-css-hooks.md) for individual components. On a preset, `--fi-theme-radius` and `--fi-theme-control-radius` control the main surface and control corners. Serve the generated file through the application's normal static-file middleware.
+`~/` respects the application's path base. Custom stylesheets load after the preset and configured colors, in registration order. Edit the generated `:root` and `:root.dark` rules and use the [CSS hooks](panel-styling-css-hooks.md) for individual components. On a preset, `--fi-theme-radius`, `--fi-theme-control-radius` and `--fi-theme-badge-radius` control the corners of surfaces, controls and badges; `--fi-sidebar-bg`, `--fi-topbar-bg`, `--fi-surface-border`, `--fi-table-head-bg`, `--fi-input-bg` and `--fi-input-border` control the remaining fills and outlines. Serve the generated file through the application's normal static-file middleware.
 
 <a name="brand-and-content-width"></a>
 
