@@ -97,6 +97,18 @@ public static class TwoFactor
     /// <summary>Use a recovery code: true if it was valid; it is then replaced by a new one.</summary>
     public static async Task<bool> UseRecoveryCode(ITwoFactorAuthenticatable user, string code)
     {
+        if (user is not IModel model || user.TwoFactorRecoveryCodes is null) return false;
+        var used = false;
+        await Cache.Lock($"2fa-recovery:{user.GetType().FullName}:{user.GetAuthIdentifier()}", TimeSpan.FromSeconds(15)).Block(TimeSpan.FromSeconds(5), async () =>
+        {
+            await model.Reload();
+            used = await ReplaceRecoveryCode(user, code);
+        });
+        return used;
+    }
+
+    static async Task<bool> ReplaceRecoveryCode(ITwoFactorAuthenticatable user, string code)
+    {
         var codes = RecoveryCodes(user).ToList();
         var index = codes.FindIndex(c => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c), Encoding.UTF8.GetBytes(code.Trim())));
         if (index < 0) return false;

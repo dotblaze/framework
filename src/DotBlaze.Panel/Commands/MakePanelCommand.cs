@@ -17,6 +17,7 @@ public sealed class MakePanelCommand : GeneratorCommand
                 public override global::DotBlaze.Panel.Panel Panel(global::DotBlaze.Panel.Panel panel) => panel
                     .Id("{{name.ToLowerInvariant()}}")
                     .Path("{{name.ToLowerInvariant()}}")
+                    .Login()
                     .BrandName("{{name}}")
                     .Access(_ => Task.FromResult(false))
                     .DiscoverResources(typeof({{name}}PanelProvider).Assembly, "{{root}}.Panel.Resources");

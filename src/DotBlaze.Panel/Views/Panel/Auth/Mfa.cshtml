@@ -1,0 +1,56 @@
+@model PanelMfaView
+@{
+    Layout = "/Views/Panel/Auth/Layout.cshtml";
+    ViewData["Panel"] = Model.Panel;
+    ViewData["Title"] = "Multi-factor authentication";
+}
+@if (Model.Message is not null) { <p role="status">@Model.Message</p> }
+@if (Model.Secret is not null) { <p>Authenticator setup key <code>@Model.Secret</code></p> }
+@if (Model.RecoveryCodes is { } codes) { <ul>@foreach (var code in codes) { <li><code>@code</code></li> }</ul> }
+<form method="post" class="fi-login-form" asp-antiforgery="false">
+    @Html.AntiForgeryToken()
+    @if (Model.Challenge)
+    {
+        <label>Authentication or recovery code <input class="fi-input" name="code" autocomplete="one-time-code" required /></label>
+        <button class="fi-btn fi-btn-primary" name="operation" value="verify">Verify</button>
+        @if (Model.EmailEnabled) { <button class="fi-btn" name="operation" value="send" formnovalidate>Email me a code</button> }
+    }
+    else
+    {
+        @if (Model.Panel.RequiresMultiFactorAuthentication && !Model.AppEnabled && !Model.EmailEnabled)
+        { <p>Set up an authentication method to access this panel.</p> }
+        <label>Current password <input class="fi-input" type="password" name="password" autocomplete="current-password" required /></label>
+        <label>Verification code <input class="fi-input" name="code" autocomplete="one-time-code" inputmode="numeric" /></label>
+        @if (Model.AppAvailable)
+        {
+            <fieldset><legend>Authenticator app</legend>
+            @if (Model.AppEnabled)
+            {
+                <button class="fi-btn" name="operation" value="regenerate">Replace recovery codes</button>
+                @if (!Model.Panel.RequiresMultiFactorAuthentication || Model.EmailEnabled)
+                { <button class="fi-btn" name="operation" value="disable-app">Disable authenticator</button> }
+            }
+            else
+            {
+                <button class="fi-btn" name="operation" value="setup-app">Generate setup key</button>
+                @if (Model.AppPending) { <button class="fi-btn" name="operation" value="confirm-app">Confirm authenticator code</button> }
+            }
+            </fieldset>
+        }
+        @if (Model.EmailAvailable)
+        {
+            <fieldset><legend>Email authentication</legend>
+            @if (!Model.EmailEnabled)
+            {
+                <button class="fi-btn" name="operation" value="setup-email">Send setup code</button>
+                <button class="fi-btn" name="operation" value="confirm-email">Confirm email code</button>
+            }
+            else if (!Model.Panel.RequiresMultiFactorAuthentication || Model.AppEnabled)
+            { <button class="fi-btn" name="operation" value="disable-email">Disable email authentication</button> }
+            else { <p>Enabled</p> }
+            </fieldset>
+        }
+        @if (Model.AppEnabled || Model.EmailEnabled || !Model.Panel.RequiresMultiFactorAuthentication)
+        { <a href="@Url.Content("~" + Model.Panel.Root)">Back to panel</a> }
+    }
+</form>

@@ -91,7 +91,7 @@ public class PanelTest(BlogApp app) : IClassFixture<BlogApp>
     [Fact]
     public async Task Requests_enforce_auth_access_csrf_and_record_scope()
     {
-        Assert.Equal("/login", (await app.Browser().GetAsync("/admin")).Location());
+        Assert.Equal("/admin/login", (await app.Browser().GetAsync("/admin")).Location());
         var unverified = app.Browser();
         await unverified.Submit("/register", "/register", BlogApp.Registration("panel-unverified@example.test"));
         Assert.Equal(HttpStatusCode.Forbidden, (await unverified.GetAsync("/admin")).StatusCode);

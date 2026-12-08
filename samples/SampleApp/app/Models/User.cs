@@ -1,6 +1,6 @@
 namespace SampleApp.Models;
 
-public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable, DotBlaze.Panel.Contracts.IHasTenants
+public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable, DotBlaze.Panel.IPanelEmailMfa, DotBlaze.Panel.Contracts.IHasTenants
 {
     public long Id { get; set; }
     [Fillable] public string Name { get; set; } = "";
@@ -10,6 +10,7 @@ public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPasswor
     [Hidden] public string? RememberToken { get; set; }
     [Hidden] public string? TwoFactorSecret { get; set; }
     [Hidden] public string? TwoFactorRecoveryCodes { get; set; }
+    [Hidden] public bool PanelEmailMfaEnabled { get; set; }
     public DateTime? TwoFactorConfirmedAt { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }

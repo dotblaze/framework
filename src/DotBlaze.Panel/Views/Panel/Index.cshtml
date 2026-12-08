@@ -1,7 +1,6 @@
 @model PanelView
 @inject PanelRuntime Runtime
 @{ Layout = null; var options = Model.Options; var root = Url.Content("~" + options.Root);
-    var panelVersion = typeof(PanelRuntime).Assembly.ManifestModule.ModuleVersionId.ToString("N");
     var home = Url.Content("~" + (options.ContentRoot.Length == 0 ? "/" : options.ContentRoot));
     var shell = new ShellView(Model, options.HasNavigation ? await Runtime.NavigationGroups(Model) : [], PanelShell.User(options), root, home);
     var pageTitle = Model.CustomPage?.Title ?? Model.Resource?.Label ?? "Dashboard";
@@ -21,27 +20,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@pageTitle · @Model.Title</title>
-    @if (options.FaviconUrl is { } favicon) { <link rel="icon" href="@favicon" /> }
-    @if (options.HasDarkMode)
-    {
-        @* Applies the stored theme before the first paint (localStorage "theme": light, dark or system). *@
-        <script>(()=>{const d=document.documentElement,m=localStorage.getItem('theme')||d.dataset.themeDefault||'system';if(m==='dark'||m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)d.classList.add('dark')})()</script>
-    }
-    <link rel="stylesheet" href="@(root)/assets/panel.bundle.css?v=@panelVersion" />
-    <style>@Html.Raw(options.ColorCss())</style>
-    @if (options.PrimaryColorValue is { } primary) { <style>:root { --fi-primary: @primary; }</style> }
-    @if (options.SidebarWidthValue is { } sidebarWidth) { <style>:root { --fi-sidebar-width: @sidebarWidth; }</style> }
-    @if (options.CollapsedSidebarWidthValue is { } collapsedWidth) { <style>:root { --fi-collapsed-sidebar-width: @collapsedWidth; }</style> }
-    @foreach (var theme in options.ThemeStylesheets) { <link rel="stylesheet" href="@theme" /> }
-    @DotBlaze.Live.Scripts()
-    @if (options.UsesEsm)
-    {
-        <script type="module" src="@(root)/assets/panel.esm.js?v=@panelVersion"></script>
-    }
-    else
-    {
-        <script defer src="@(root)/assets/panel.bundle.js?v=@panelVersion"></script>
-    }
+    @await Html.PartialAsync("/Views/Panel/Shell/Assets.cshtml", (options, true))
     @if (options.HasBroadcastNotifications)
     {
         @if (options.SignalRScriptUrl is { } signalR) { <script defer src="@Url.Content("~" + signalR)"></script> }

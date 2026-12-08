@@ -18,7 +18,7 @@ public sealed class SelectPanelApp : BlogApp
         builder.ConfigureTestServices(services =>
         {
             var options = (DotBlaze.Panel.Panel)services.Single(s => s.ServiceType == typeof(PanelOptions) && ((PanelOptions)s.ImplementationInstance!).IdValue == "admin").ImplementationInstance!;
-            options.UseEsm();
+            options.UseEsm().LoginRouteSlug("sign-in");
             options.Resource<SelectPostResource>();
             services.AddScoped<SelectPostResource>();
         });
@@ -51,6 +51,9 @@ public class PanelResourceTest(SelectPanelApp app) : IClassFixture<SelectPanelAp
     public async Task Second_resource_reuses_views_validates_select_and_enforces_default_operation_denials()
     {
         var browser = await app.SignUp("panel-select@example.test");
+        using var guest = app.Browser();
+        Assert.Equal("/admin/sign-in", (await guest.GetAsync("/admin")).Location());
+        Assert.Contains("type=\"module\" src=\"/admin/assets/panel.esm.js", await guest.GetStringAsync("/admin/sign-in"));
         var form = await browser.GetStringAsync("/admin/select-posts/create");
         Assert.Contains("type=\"module\" src=\"/admin/assets/panel.esm.js?v=", form);
         Assert.DoesNotContain("/assets/panel.bundle.js", form);

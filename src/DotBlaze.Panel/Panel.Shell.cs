@@ -134,9 +134,9 @@ public sealed partial class Panel
     public Panel Profile(string url)
     {
         if (!Notifications.NotificationAction.IsSafeUrl(url)) throw new ArgumentException("Use a relative or http(s) URL.", nameof(url));
-        ProfileUrl = url; return this;
+        HasProfile = false; ProfileUrl = url; return this;
     }
-    /// <summary>The URL the "Sign out" item posts to. By default the app's route named "logout", when it exists.</summary>
+    /// <summary>Overrides the default panel or application sign-out URL.</summary>
     public Panel LogoutUrl(string url)
     {
         if (!Notifications.NotificationAction.IsSafeUrl(url)) throw new ArgumentException("Use a relative or http(s) URL.", nameof(url));

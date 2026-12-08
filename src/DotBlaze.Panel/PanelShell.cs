@@ -29,12 +29,13 @@ public static class PanelShell
         return new(name, Text("Email"), initials.Length == 0 ? "?" : initials, avatar);
     }
 
-    /// <summary>The URL the sign-out item posts to: Panel.LogoutUrl(), else the app's "logout" route, else none.</summary>
+    /// <summary>Resolves the configured sign-out URL, falling back to the panel or application logout route.</summary>
     public static string? LogoutUrl(PanelOptions options)
     {
         if (!options.HasLogout) return null;
         if (options.UserMenuItemList.TryGetValue("logout", out var item) && item.UrlValue is { } custom) return custom;
         if (options.LogoutUrlValue is { } url) return url;
+        if (options.HasLogin) return URL.Route("panel." + options.IdValue + ".auth.logout", absolute: false);
         try { return URL.Route("logout", absolute: false); }
         catch (InvalidOperationException) { return null; }
         catch (ArgumentException) { return null; }
@@ -48,7 +49,7 @@ public static class PanelShell
     public static MenuItem? ProfileItem(PanelOptions options)
     {
         options.UserMenuItemList.TryGetValue("profile", out var custom);
-        var url = custom?.UrlValue ?? options.ProfileUrl;
+        var url = custom?.UrlValue ?? (options.HasProfile ? URL.Route("panel." + options.IdValue + ".auth.profile", absolute: false) : options.ProfileUrl);
         if (url is null || custom is { IsVisible: false }) return null;
         var item = (custom?.Copy() ?? MenuItem.Make()).Url(url);
         return item.LabelText is null ? item.Label(PanelShell.User(options).Name) : item;

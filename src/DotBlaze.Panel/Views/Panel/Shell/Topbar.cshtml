@@ -9,7 +9,7 @@
         }
         @if (options.HasTopNavigation || !options.HasNavigation)
         {
-            <div class="fi-topbar-start">@await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", Model)</div>
+            <div class="fi-topbar-start">@await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", (Model.Page.Options, Model.Home))</div>
         }
         @if (options.HasTopNavigation && options.HasNavigation)
         {

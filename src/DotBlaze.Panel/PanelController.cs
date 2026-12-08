@@ -45,7 +45,8 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     }
     public async Task<IActionResult> Asset(string asset)
     {
-        await runtime.Navigation(runtime.Options(Current().Panel));
+        var options = runtime.Options(Current().Panel);
+        if (!options.HasAccountPages) await runtime.Navigation(options);
         var panel = typeof(PanelPackageProvider).Assembly;
         var ui = typeof(UI.UiProvider).Assembly;
         var type = asset.EndsWith(".js", StringComparison.Ordinal) ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";

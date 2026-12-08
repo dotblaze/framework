@@ -71,7 +71,7 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     const string UserKey = "dotblaze.auth.user";
     internal const string SessionUserKey = "auth.user_id";
     const string PasswordStampKey = "auth.password_stamp";
-    static string PasswordStamp(IAuthenticatable user) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    internal static string PasswordStamp(IAuthenticatable user) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())));
     internal const string RememberCookie = ".dotblaze.remember";
 
@@ -138,6 +138,21 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
             new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!),
         ], "Session"));
         Context.Items[UserKey] = user;
+    }
+
+    // Evaluate an access policy in the real request before issuing a session or remember cookie.
+    internal async Task<bool> Allows(IAuthenticatable candidate, Func<HttpContext, Task<bool>> policy)
+    {
+        var context = Context;
+        var principal = context.User;
+        var previous = User;
+        try { SetUser(candidate); return await policy(context); }
+        finally
+        {
+            context.User = principal;
+            if (previous is null) context.Items.Remove(UserKey);
+            else context.Items[UserKey] = previous;
+        }
     }
 
     public async Task RunAs(string identifier, Func<Task> work)

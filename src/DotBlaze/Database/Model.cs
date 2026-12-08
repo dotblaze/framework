@@ -169,6 +169,8 @@ public abstract partial class Model<T> : IModel where T : Model<T>, new()
         return (T)this;
     }
 
+    async Task IModel.Reload() => await Refresh();
+
     public async Task<T> Refresh()
     {
         await AttachedEntry().ReloadAsync();
@@ -297,6 +299,7 @@ public abstract partial class Model<T> : IModel where T : Model<T>, new()
 /// <summary>Non-generic access to a model instance, for framework code that only knows the object (e.g. the auth user).</summary>
 internal interface IModel
 {
+    Task Reload();
     Task Save();
     Task SaveQuietly();
     Task BeforeSave(bool quiet, bool timestamps);

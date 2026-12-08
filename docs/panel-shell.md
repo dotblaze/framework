@@ -252,7 +252,7 @@ panel.Profile("/settings")
 ```
 
 The avatar comes from `UserAvatarUsing`, then `IHasAvatar.GetAvatarUrl()`, and finally the user's initials. The name
-comes from `IHasName.GetPanelName()`, then a `Name` property, then `Email`. Logout posts to the `logout` route with an antiforgery token.
+comes from `IHasName.GetPanelName()`, then a `Name` property, then `Email`. Sign out posts an antiforgery token to the panel logout route when `.Login()` is enabled. Other panels use the application's named `logout` route. An explicit sign-out URL takes priority.
 
 ## Custom pages
 

@@ -1,0 +1,25 @@
+@{ Layout = null; var panel = (PanelOptions)ViewData["Panel"]!; var heading = (string)ViewData["Title"]!; }
+<!DOCTYPE html>
+<html lang="en" class="fi" data-theme-default="@panel.DefaultThemeModeValue">
+<head>
+    @panel.RenderHook(PanelsRenderHook.HeadStart)
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@heading · @panel.Title</title>
+    @await Html.PartialAsync("/Views/Panel/Shell/Assets.cshtml", (panel, false))
+    @panel.RenderHook(PanelsRenderHook.HeadEnd)
+</head>
+<body class="fi-body fi-simple-layout fi-panel-@panel.IdValue" data-fi-dark-mode="@(panel.HasDarkMode ? "true" : "false")">
+    @panel.RenderHook(PanelsRenderHook.BodyStart)
+    <main class="fi-simple-main" aria-labelledby="account-heading">
+        <header class="fi-simple-header">
+            @await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", (panel, Url.Content("~" + panel.Root)))
+            <h1 id="account-heading">@heading</h1>
+        </header>
+        @if (TempData["status"] is string status) { <p role="status">@status</p> }
+        @RenderBody()
+    </main>
+    @panel.RenderHook(PanelsRenderHook.BodyEnd)
+</body>
+</html>

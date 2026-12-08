@@ -24,6 +24,7 @@
     <InternalsVisibleTo Include="DotBlaze.Testing" />
     <!-- First-party monitoring packages, versioned and released together with DotBlaze. -->
     <InternalsVisibleTo Include="DotBlaze.Horizon" />
+    <InternalsVisibleTo Include="DotBlaze.Panel" />
     <InternalsVisibleTo Include="DotBlaze.Telescope" />
     <InternalsVisibleTo Include="DotBlaze.Pulse" />
     <InternalsVisibleTo Include="DotBlaze.Mcp" />

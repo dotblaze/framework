@@ -4,7 +4,7 @@
 <div class="fi-sidebar-close-overlay" data-fi-sidebar-close aria-hidden="true"></div>
 <aside class="fi-sidebar" id="fi-sidebar">
     <div class="fi-sidebar-header">
-        @await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", Model)
+        @await Html.PartialAsync("/Views/Panel/Shell/Logo.cshtml", (Model.Page.Options, Model.Home))
         @if (options.IsSidebarCollapsibleOnDesktop || options.IsSidebarFullyCollapsibleOnDesktop)
         {
             <button type="button" class="fi-icon-btn fi-sidebar-collapse-btn" data-fi-sidebar-collapse aria-label="Collapse sidebar">@PanelIcons.Svg(PanelIconAlias.SidebarCollapseButton)</button>

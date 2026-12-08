@@ -24,6 +24,18 @@ public partial class PanelOptions
     public Contracts.IPlugin GetPlugin(string id) => Plugins.Single(p => p.GetId() == id);
     public void Resource<T>() where T : Resource => ResourceTypes.Add(typeof(T));
     public string Root => "/" + PathValue;
+    public bool HasLogin { get; set; }
+    public bool HasRegistration { get; set; }
+    public bool HasPasswordReset { get; set; }
+    public bool RequiresEmailVerification { get; set; }
+    public bool VerifiesEmailChanges { get; set; }
+    public bool HasMultiFactorAuthentication { get; internal set; }
+    public bool RequiresMultiFactorAuthentication { get; internal set; }
+    public bool HasProfile { get; internal set; }
+    internal bool HasAccountPages => HasLogin || HasRegistration || HasPasswordReset || RequiresEmailVerification || HasProfile;
+    public string LoginView { get; internal set; } = "/Views/Panel/Auth/Login.cshtml";
+    public string LoginSlug { get; internal set; } = "login";
+    public string LoginPath => Root + "/" + LoginSlug;
     public string ResourceUrl(Resource resource, string operation = "list", string? id = null)
     {
         var route = Routes.Values.FirstOrDefault(r => r.ResourceType == resource.GetType() && r.Operation == operation);
@@ -38,6 +50,30 @@ public sealed partial class Panel : PanelOptions
     public Panel Id(string id) { IdValue = id; return this; }
     public Panel Path(string path) { PathValue = path.Trim('/'); return this; }
     public Panel BrandName(string name) { Title = name; return this; }
+    public Panel Login(bool enabled = true) { HasLogin = enabled; return this; }
+    public Panel Registration(bool enabled = true) { HasRegistration = enabled; return this; }
+    public Panel PasswordReset(bool enabled = true) { HasPasswordReset = enabled; return this; }
+    public Panel EmailVerification(bool enabled = true) { RequiresEmailVerification = enabled; return this; }
+    public Panel EmailChangeVerification(bool enabled = true) { VerifiesEmailChanges = enabled; return this; }
+    public Panel MultiFactorAuthentication(bool required = false)
+    {
+        HasMultiFactorAuthentication = true;
+        RequiresMultiFactorAuthentication = required;
+        return this;
+    }
+    public Panel Profile() { HasProfile = true; ProfileUrl = null; return this; }
+    public Panel Login(string view)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(view);
+        LoginView = view;
+        return Login();
+    }
+    public Panel LoginRouteSlug(string slug)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(slug, "^[a-z][a-z0-9-]*\\z") || slug is "assets" or "logout")
+            throw new ArgumentException("Use a unique lowercase URL segment for the login page.", nameof(slug));
+        LoginSlug = slug; return this;
+    }
     /// <summary>Sets the primary color used for buttons, links and the active navigation item; shades derive from it.</summary>
     public Panel PrimaryColor(string color)
     {

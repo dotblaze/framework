@@ -124,3 +124,15 @@ a.fi-dropdown-header-label:hover { text-decoration: underline; }
 :where(.dark) .fi-theme-switcher-btn.fi-active { background: rgb(255 255 255 / 0.05); color: var(--primary-400); }
 :where(.dark) .fi-theme-switcher-btn { color: var(--gray-500); }
 [data-fi-dark-mode="false"] .fi-theme-switcher { display: none; }
+.fi-simple-layout { display: grid; place-items: center; padding: 2rem 1rem; }
+.fi-simple-main { width: min(100%, 32rem); padding: 2rem; border-radius: .75rem; background: var(--fi-surface); box-shadow: var(--fi-shadow-sm), 0 0 0 1px var(--fi-ring); }
+.fi-simple-header { display: grid; justify-items: center; gap: 1rem; margin-bottom: 2rem; }
+.fi-simple-header h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -.025em; }
+.fi-login-form { display: grid; gap: 1.5rem; }
+.fi-account-switch, .fi-account-feedback { margin-bottom: 1.5rem; }
+.fi-account-switch { text-align: center; }
+.fi-account-link { color: var(--fi-primary-600); font-weight: 600; font-size: .875rem; }
+.fi-account-link:hover { text-decoration: underline; }
+:where(.dark) .fi-account-link { color: var(--fi-primary-400); }
+.fi-login-remember { display: inline-flex; align-items: center; gap: .75rem; font-size: .875rem; }
+@media (min-width: 640px) { .fi-simple-main { padding: 3rem; } }

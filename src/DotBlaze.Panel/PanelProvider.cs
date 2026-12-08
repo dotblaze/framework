@@ -30,6 +30,8 @@ public static class PanelServices
         foreach (var existing in services.Where(s => s.ServiceType == typeof(PanelOptions)).Select(s => (PanelOptions)s.ImplementationInstance!))
             if (existing.IdValue == options.IdValue || existing.PathValue == options.PathValue || existing.PathValue.StartsWith(options.PathValue + "/") || options.PathValue.StartsWith(existing.PathValue + "/"))
                 throw new InvalidOperationException("Panel IDs and non-overlapping paths must be unique.");
+        if (options.HasMultiFactorAuthentication && (!options.HasLogin || !options.HasProfile))
+            throw new InvalidOperationException("Panel MFA requires Login() and Profile().");
         services.AddSingleton(options);
         foreach (var type in options.ResourceTypes.Distinct())
         {
@@ -55,14 +57,34 @@ public sealed class PanelPackageProvider : Provider
     public override void Boot(WebApplication app)
     {
         using var scope = app.Services.CreateScope();
+        Route.AliasMiddleware<AuthenticatePanel>("panel-auth");
+        Route.AliasMiddleware<RequirePanelMfa>("panel-mfa");
+        Route.AliasMiddleware<VerifiedPanelEmail>("panel-verified");
         foreach (var options in app.Services.GetServices<PanelOptions>())
         {
             var slugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             options.Routes.Clear();
-            Route.Prefix(options.Root).Name("panel." + options.IdValue + ".").Middleware(["auth", .. options.MiddlewareNames]).Group(() =>
+            var auth = "auth";
+            if (options.HasLogin)
+            {
+                auth = "panel-auth:" + options.IdValue;
+                slugs.UnionWith([options.LoginSlug, "logout"]);
+                Route.Prefix(options.Root).Name("panel." + options.IdValue + ".").Group(() =>
+                {
+                    Route.Get<PanelLoginController>("/" + options.LoginSlug, c => c.Show).Name("auth.login");
+                    Route.Post<PanelLoginController>("/" + options.LoginSlug, c => c.SubmitCredentials).Name("auth.submit");
+                });
+            }
+            if (options.HasAccountPages)
+                PanelAccountRoutes.Map(options, auth, slugs);
+            var protectedMiddleware = new List<string> { auth };
+            if (options.RequiresEmailVerification) protectedMiddleware.Add("panel-verified:" + options.IdValue);
+            if (options.HasMultiFactorAuthentication) protectedMiddleware.Add("panel-mfa:" + options.IdValue);
+            protectedMiddleware.AddRange(options.MiddlewareNames);
+            Route.Prefix(options.Root).Name("panel." + options.IdValue + ".").Middleware(protectedMiddleware.ToArray()).Group(() =>
             {
                 Route.Get<PanelController>("", c => c.Index).Name("index");
-                Route.Get<PanelController>("/assets/{asset}", c => c.Asset).Name("asset");
+                if (!options.HasAccountPages) Route.Get<PanelController>("/assets/{asset}", c => c.Asset).Name("asset");
                 if (options.HasTenancy) Route.Get<PanelController>("/{tenant}", c => c.Index).Name("tenant-index");
                 var tenantPrefix = options.HasTenancy ? "/{tenant}" : "";
                 foreach (var type in options.ResourceTypes.Distinct())

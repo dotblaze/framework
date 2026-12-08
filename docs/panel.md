@@ -55,7 +55,7 @@ app/
       ViewProduct.cs
 ```
 
-The provider initially denies access. Configure the application's existing login, choose the users who may enter, and define model policies before granting access. The generator does not create accounts, demo data, migrations, or an authentication system.
+Generated providers enable the panel login page and initially deny access. Configure the application's user model, choose the users who may enter, and define model policies before granting access.
 
 An alternative item template is available:
 
@@ -78,6 +78,7 @@ public sealed class AdminPanelProvider : PanelProvider
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
         .Id("admin")
         .Path("admin")
+        .Login()
         .BrandName("Shop administration")
         .Access(_ => DotBlaze.Gate.Allows("viewPanel"))
         .DiscoverResources(typeof(AdminPanelProvider).Assembly, "Shop.Panel.Resources");
@@ -86,7 +87,31 @@ public sealed class AdminPanelProvider : PanelProvider
 
 Define `viewPanel` in the application. Resource discovery is limited to the supplied assembly and namespace; it does not turn every model into a resource. Explicit registration is also available with `.Resources(typeof(ProductResource))`.
 
-Register another provider with a unique `.Id()` and non-overlapping `.Path()` for a second panel. Each panel has its own access callback, resources, widgets and `.Middleware(...)`. Both currently use the application's authentication system; separate guards/login experiences are not implemented.
+Register another provider with a unique `.Id()` and non-overlapping `.Path()` for a second panel. Each panel has its own access callback, resources, widgets and `.Middleware(...)`.
+
+### Panel login
+
+`.Login()` enables a branded sign-in page at the panel's path, such as `/admin/login`. Set `.LoginRouteSlug("sign-in")` to use `/admin/sign-in`. Panels without `.Login()` use the application's configured login URL. All panels share the application's user accounts and session.
+
+The form supports email, password and remember me. The panel checks its access rule before signing in the user. Accounts with confirmed two-factor authentication complete a second step on the same page using an authenticator or recovery code. Successful sign-in returns to the requested panel URL, or the panel dashboard for direct visits. The default sign-out action posts to `/admin/logout` and returns to the panel login page.
+
+For a custom Razor form, pass its view path to `.Login("/Views/Admin/SignIn.cshtml")`. The view receives a `PanelLoginView` with the panel, email, remember selection, error message and challenge state. Post to `Panel.LoginPath` with an antiforgery token. Use `email`, `password` and `remember` for sign-in, or `code` for the second factor.
+
+### Multi-factor authentication
+
+Enable both enrollment methods on the built-in profile page:
+
+```csharp
+panel.Login().Profile().MultiFactorAuthentication();
+```
+
+Use `MultiFactorAuthentication(required: true)` to require enrollment before accessing panel resources. Users who already have an application session must still satisfy the panel challenge. The setting applies to this panel; the application controls its own sign-in routes.
+
+- For an authenticator app, implement `ITwoFactorAuthenticatable` on the user model and add the [two-factor columns](two-factor.md). Under **Profile ? Manage multi-factor authentication**, enter the current password, add the setup key to the authenticator and confirm a code. Save the eight recovery codes shown after confirmation. Regenerating them replaces the previous set.
+- For email, implement `DotBlaze.Panel.IPanelEmailMfa` with an `Email` address and a persisted `bool PanelEmailMfaEnabled` property. Add a boolean `panel_email_mfa_enabled` column defaulting to false, and keep the property out of mass assignment. Confirm a code sent to the account address to enable it. During sign-in, select **Email me a code**. Email codes expire after five minutes and are bound to the panel, session and purpose.
+
+Apply the migration before enabling MFA. Configure a working mail transport for email codes. Multi-instance deployments need shared session and cache storage with atomic add and lock support. The sample migration is `AddPanelEmailMfa`.
+
 
 ### Appearance
 

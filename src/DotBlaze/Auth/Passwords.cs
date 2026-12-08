@@ -48,14 +48,17 @@ public static class Password
     static int ThrottleSeconds => Config.GetValue("auth:passwords:throttle", 60);
 
     /// <summary>Find the user (e.g. <c>new { request.Email }</c>), create a token, and send the reset link.</summary>
-    public static async Task<PasswordStatus> SendResetLink(object credentials)
+    public static Task<PasswordStatus> SendResetLink(object credentials) =>
+        SendResetLink(credentials, (user, token) => user.SendPasswordResetNotification(token));
+
+    internal static async Task<PasswordStatus> SendResetLink(object credentials, Func<ICanResetPassword, string, Task> notify)
     {
         if (await FindUser(credentials) is not { } user) return PasswordStatus.InvalidUser;
         var email = user.GetEmailForPasswordReset();
         if (await DB.Table(Table).Where("email", email).First() is { } row && Age(row) < TimeSpan.FromSeconds(ThrottleSeconds))
             return PasswordStatus.Throttled;
 
-        await user.SendPasswordResetNotification(await CreateToken(user));
+        await notify(user, await CreateToken(user));
         return PasswordStatus.ResetLinkSent;
     }
 
@@ -74,8 +77,13 @@ public static class Password
         if (!await TokenExists(user, token)) return PasswordStatus.InvalidToken;
 
         var authUser = (IAuthenticatable)user;
-        await reset(authUser, password);
-        await DeleteToken(user);
+        var claimed = false;
+        await DB.Transaction(async () =>
+        {
+            claimed = await DB.Table(Table).Where("email", user.GetEmailForPasswordReset()).Where("token", Digest(token)).Delete() == 1;
+            if (claimed) await reset(authUser, password);
+        });
+        if (!claimed) return PasswordStatus.InvalidToken;
         await Event.Dispatch(new PasswordReset(authUser));
         return PasswordStatus.PasswordReset;
     }

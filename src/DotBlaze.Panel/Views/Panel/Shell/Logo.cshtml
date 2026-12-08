@@ -1,5 +1,5 @@
-@model ShellView
-@{ var options = Model.Page.Options; }
+@model (PanelOptions Options, string Home)
+@{ var options = Model.Options; }
 <a class="fi-logo-link" href="@Model.Home">
     @if (options.BrandLogoUrl is { } logo)
     {

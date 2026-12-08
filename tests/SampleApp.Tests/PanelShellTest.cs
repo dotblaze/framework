@@ -71,7 +71,7 @@ public class PanelShellTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("fi-sidebar-group fi-collapsible fi-collapsed", home);   // Help starts collapsed
         Assert.Contains("href=\"/notifications\"", home);
         Assert.Contains("href=\"/settings\"", home);                             // profile and user menu item
-        Assert.Contains("action=\"/logout\"", home);
+        Assert.Contains("action=\"/admin/logout\"", home);
         Assert.Contains("aria-label=\"Enable dark theme\"", home);
         Assert.Contains("Welcome", home);                                         // account widget
         Assert.Contains("Your posts", home);                                      // stats overview

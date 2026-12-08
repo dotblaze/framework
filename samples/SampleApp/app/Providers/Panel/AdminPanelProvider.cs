@@ -12,9 +12,17 @@ public sealed class AdminPanelProvider : PanelProvider
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
         .Id("admin")
         .Path("admin")
+        .Login()
+        .Registration()
+        .PasswordReset()
+        .EmailVerification()
+        .EmailChangeVerification()
         .BrandName("Sample workspace")
         .Colors(new { primary = Color.Indigo, gray = Color.Zinc })
-        .Access(_ => Task.FromResult(Auth.User<User>()?.EmailVerifiedAt is not null))
+        // Newly registered users can start verification. Resources and queued jobs require verified email.
+        .Access(_ => Task.FromResult(Auth.User<User>() is { } user &&
+            (user.EmailVerifiedAt is not null || Route.CurrentRouteName() == "panel.admin.auth.register.store")))
+        .MultiFactorAuthentication()
         .DiscoverResources(typeof(AdminPanelProvider).Assembly, "SampleApp.Panel.Resources")
         .DiscoverPages(typeof(AdminPanelProvider).Assembly, "SampleApp.Panel.Pages")
         .Widgets(typeof(AccountWidget), typeof(PanelInfoWidget), typeof(PostStats), typeof(PostsChart), typeof(PostCoversChart), typeof(LatestPosts))
@@ -23,7 +31,7 @@ public sealed class AdminPanelProvider : PanelProvider
             NavigationItem.Make("Notifications").Url("/notifications").Icon("heroicon-o-envelope").Group("Help").Sort(1),
             NavigationItem.Make("Back to the site").Url("/").Icon("heroicon-o-arrow-uturn-left").Group("Help").Sort(2))
         .UserMenuItems(MenuItem.Make().Label("Settings").Icon("heroicon-m-cog-6-tooth").Url("/settings"))
-        .Profile("/settings")
+        .Profile()
         .SidebarCollapsibleOnDesktop()
         .DatabaseNotifications()
         .DatabaseNotificationsPolling("30s")
