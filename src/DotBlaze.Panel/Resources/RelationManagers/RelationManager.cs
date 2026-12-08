@@ -7,6 +7,9 @@ namespace DotBlaze.Panel.Resources.RelationManagers;
 public interface IRelationManager
 {
     void SetOwner(object owner);
+    Type? RelatedResource { get; }
+    string Relationship { get; }
+    void SetRelatedResource(global::DotBlaze.Panel.Resource? resource);
     Task<IReadOnlyDictionary<string, string>> AttachOptions(string search);
     Task Attach(string id);
     Task Detach(string id);
@@ -18,6 +21,18 @@ public abstract class RelationManager<TOwner, TRelated> : Resource<TRelated>, IR
     where TOwner : Model<TOwner>, new() where TRelated : Model<TRelated>, new()
 {
     public abstract string Relationship { get; }
+    public virtual Type? RelatedResource => null;
+    Resource<TRelated>? related;
+    internal override Resource<TRelated>? RelatedDefinition => related;
+    public void SetRelatedResource(global::DotBlaze.Panel.Resource? resource) => related = resource is null ? null
+        : resource as Resource<TRelated> ?? throw new InvalidOperationException("Related resource model does not match.");
+    public override string Label => related?.Label ?? base.Label;
+    public override string ModelLabel => related?.ModelLabel ?? base.ModelLabel;
+    public override DotBlaze.Schemas.Schema Form(DotBlaze.Schemas.Schema schema) => related?.Form(schema) ?? base.Form(schema);
+    public override DotBlaze.Schemas.Schema Infolist(DotBlaze.Schemas.Schema schema) => related?.Infolist(schema) ?? base.Infolist(schema);
+    public override DotBlaze.Tables.Table<TRelated> Table(DotBlaze.Tables.Table<TRelated> table) => related?.Table(table) ?? base.Table(table);
+    public override Task<bool> CanView() => related?.CanView() ?? base.CanView();
+    public override Task<bool> CanCreate() => related?.CanCreate() ?? base.CanCreate();
     public TOwner OwnerRecord { get; private set; } = null!;
     public override bool IsScopedToTenant => false; // Ownership is inherited from the authorized, tenant-scoped parent.
     public virtual bool CanAttachRecords => false;

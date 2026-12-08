@@ -76,7 +76,13 @@ def main():
         (template_app / "TemplateConsumer.csproj").write_text((app / "Consumer.csproj").read_text(encoding="utf-8").replace('Sdk="Microsoft.NET.Sdk.Web"', 'Sdk="Microsoft.NET.Sdk"'), encoding="utf-8")
         run("new", "dotblaze-panel", "-n", "TemplateConsumer", "-o", "app/Providers/Panel", "--debug:custom-hive", hive, cwd=template_app, env=env)
         run("build", "-v", "quiet", cwd=template_app, env=env)
-        print("PASS: NuGet-only generator, compiled views, assets, Live validation/CRUD, Guid keys, typed fields, generation conflicts and packed provider template.")
+        run("run", "--no-build", "--no-launch-profile", "--", "make:panel-resource", "User", "--nested", "--parent=ProductResource", cwd=app, env=env)
+        nested = (app / "app/Panel/Resources/Users/UserResource.cs").read_text(encoding="utf-8")
+        assert "ParentResource => typeof(global::Consumer.Panel.Resources.Products.ProductResource)" in nested
+        assert '["index"]' not in nested
+        assert not (app / "app/Panel/Resources/Users/Pages/ListUsers.cs").exists()
+        run("build", "-v", "quiet", cwd=app, env=env)
+        print("PASS: NuGet-only generator including nested resources, compiled views, assets, Live validation/CRUD, Guid keys, typed fields, generation conflicts and packed provider template.")
 
 
 if __name__ == "__main__":

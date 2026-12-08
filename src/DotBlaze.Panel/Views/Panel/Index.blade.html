@@ -40,21 +40,38 @@
             @if (Model.CustomPage is not null)
 
                 {{ await Html.PartialAsync("/Views/Panel/Pages/CustomPage.blade.html", Model.PageModel) }}
+            @elseif (Model.Mode == "relation")
+                {{ await Html.PartialAsync("/Views/Panel/Pages/_PageHeader.blade.html", Model) }}
+                {{ await DotBlaze.Live.Render<DotBlaze.Panel.Live.RelationManagerComponent>(new {
+                    PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, ParentRecords = new Dictionary<string, string>(PanelContext.Current.ParentRecords), Model.PageKey,
+                    OwnerId = Model.RecordId, Relation = options.Routes[Model.PageKey].PageType!.Name
+                }) }}
             @elseif (Context.Response.StatusCode == 422)
 
                 {{ await Html.PartialAsync("/Views/Panel/Content.blade.html", Model) }}
             @else
                 {{ await DotBlaze.Live.Render<DotBlaze.Panel.Live.ResourcePageComponent>(new {
-                    PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey, Model.RecordId, Model.Search, Model.Sort, Model.Descending,
+                    PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, ParentRecords = new Dictionary<string, string>(PanelContext.Current.ParentRecords), Model.PageKey, Model.RecordId, Model.Search, Model.Sort, Model.Descending,
                     PageNumber = Model.Page?.Page ?? 1, FilterValues = new Dictionary<string, string>(Model.FilterValues)
                 }) }}
                 @if (Model.Mode is "edit" or "view")
 
-                    @foreach (var relation in Model.Resource!.GetRelations())
+                    @csharp
+                        var managers = Model.Resource!.GetRelationManagers();
+                        var selectedRelation = Context.Request.Query["relation"].ToString();
+                    @endcsharp
+                    @if (managers.Count > 1)
+                        <nav aria-label="Related records" class="fi-tabs">
+                            @foreach (var item in managers)
+                                <a class="fi-btn" href="{{ Url.PageUrl(Model, Model.Mode, Model.RecordId) + "?relation=" + Uri.EscapeDataString(item.Key) }}" aria-current="{{ selectedRelation == item.Key ? "page" : null }}">{{ item.Key }}</a>
+                            @endforeach
+                        </nav>
+                    @endif
+                    @foreach (var relation in managers.Where(r => !managers.ContainsKey(selectedRelation) || r.Key == selectedRelation))
 
                         {{ await DotBlaze.Live.Render<DotBlaze.Panel.Live.RelationManagerComponent>(new {
-                            PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, Model.PageKey,
-                            OwnerId = Model.RecordId, Relation = relation.Name
+                            PanelId = options.IdValue, TenantKey = PanelContext.Current.TenantKey, ParentRecords = new Dictionary<string, string>(PanelContext.Current.ParentRecords), Model.PageKey,
+                            OwnerId = Model.RecordId, Relation = relation.Key
                         }) }}
                     @endforeach
                 @endif

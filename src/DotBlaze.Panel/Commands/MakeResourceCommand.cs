@@ -5,12 +5,14 @@ namespace DotBlaze.Panel.Commands;
 
 public sealed class MakeResourceCommand(AppAssembly app, DatabaseManager database) : GeneratorCommand
 {
-    public override string Signature => "make:panel-resource {name} {--generate} {--view} {--f|force}";
+    public override string Signature => "make:panel-resource {name} {--generate} {--view} {--nested} {--parent= : Parent resource class for --nested} {--f|force}";
     public override string Description => "Create a resource, schemas, table and pages from an existing model.";
     public override Task<int> Handle() => GenerateFiles((root, name) =>
     {
         var model = app.Types(typeof(Model<>)).SingleOrDefault(t => t.Name == name && !t.ContainsGenericParameters)
             ?? throw new InvalidOperationException($"Model {name} was not found. Create and build the model first.");
+        var parent = Flag("nested") ? app.Types(typeof(Resource)).SingleOrDefault(t => t.Name == Option("parent") || t.FullName == Option("parent"))
+            ?? throw new InvalidOperationException("Use --nested --parent=ParentResource with an existing, built resource.") : null;
         var plural = name.EndsWith('s') ? name + "es" : name + "s";
         var ns = root + ".Panel.Resources." + plural;
         var directory = "app/Panel/Resources/" + plural;
@@ -35,6 +37,7 @@ public sealed class MakeResourceCommand(AppAssembly app, DatabaseManager databas
 
                 public sealed class {{name}}Resource : global::DotBlaze.Panel.Resources.Resource<{{name}}>
                 {
+                    {{(parent is not null ? $"public override Type? ParentResource => typeof(global::{parent.FullName});" : "")}}
                     public override Schema Form(Schema schema) => {{name}}Form.Configure(schema);
                     public override Table<{{name}}> Table(Table<{{name}}> table) => {{plural}}Table.Configure(table);
                     {{(Flag("view") ? $"public override Schema Infolist(Schema schema) => {name}Infolist.Configure(schema);" : "")}}
@@ -42,7 +45,7 @@ public sealed class MakeResourceCommand(AppAssembly app, DatabaseManager databas
                     public override DotBlaze.Query<{{name}}> GetQuery() => {{name}}.Query();
                     public override IReadOnlyDictionary<string, PageRegistration> GetPages() => new Dictionary<string, PageRegistration>
                     {
-                        ["index"] = Page.Route<List{{plural}}>("/"),
+                        {{(parent is null ? $"[\"index\"] = Page.Route<List{plural}>(\"/\")," : "")}}
                         ["create"] = Page.Route<Create{{name}}>("/create"),
                         ["edit"] = Page.Route<Edit{{name}}>("/{record}/edit"),
                         {{(Flag("view") ? $"[\"view\"] = Page.Route<View{name}>(\"/{{record}}\")," : "")}}
@@ -81,7 +84,7 @@ public sealed class MakeResourceCommand(AppAssembly app, DatabaseManager databas
         };
         foreach (var (prefix, baseClass) in new[] { ("List", "ListRecords"), ("Create", "CreateRecord"), ("Edit", "EditRecord"), ("View", "ViewRecord") })
         {
-            if (prefix == "View" && !Flag("view")) continue;
+            if (prefix == "View" && !Flag("view") || prefix == "List" && parent is not null) continue;
             var className = prefix + (prefix == "List" ? plural : name);
             files[$"{directory}/Pages/{className}.cs"] = $$"""
                 using DotBlaze.Panel.Resources.Pages;

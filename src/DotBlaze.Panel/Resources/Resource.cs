@@ -37,14 +37,14 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     protected virtual Expression<Func<T, long>>? Key => null;
     protected virtual Query<T> Query() => Model<T>.Query();
     public virtual Query<T> GetQuery() => Query();
-    public virtual bool IsScopedToTenant => true;
+    public virtual bool IsScopedToTenant => GetParentResourceRegistration() is null;
     public virtual string? TenantOwnershipRelationshipName => null;
     protected virtual Query<T> ConstrainQuery(Query<T> query) => query;
     protected virtual Task PrepareRecord(T record, bool creating) => Task.CompletedTask;
     protected virtual Task AfterRecordSaved(T record, bool creating) => Task.CompletedTask;
     internal Query<T> ScopedQuery()
     {
-        var query = ConstrainQuery(GetQuery());
+        var query = ScopeToParent(ConstrainQuery(GetQuery()));
         var ownership = TenantOwnership();
         return ownership is null ? query : PropertyPath.WhereEquals(query, ownership.Value.Property.Name, ownership.Value.Value);
     }
@@ -65,9 +65,9 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     protected virtual T NewModel() => new();
     public override Task<bool> CanView() => Gate.Allows("viewAny", typeof(T));
     public override Task<bool> CanCreate() => Gate.Allows("create", typeof(T));
-    protected virtual Task<bool> CanViewRecord(T record) => Gate.Allows("view", record);
-    protected virtual Task<bool> CanEdit(T record) => Gate.Allows("update", record);
-    protected virtual Task<bool> CanDelete(T record) => Gate.Allows("delete", record);
+    protected virtual Task<bool> CanViewRecord(T record) => RelatedDefinition?.CanViewRecord(record) ?? Gate.Allows("view", record);
+    protected virtual Task<bool> CanEdit(T record) => RelatedDefinition?.CanEdit(record) ?? Gate.Allows("update", record);
+    protected virtual Task<bool> CanDelete(T record) => RelatedDefinition?.CanDelete(record) ?? Gate.Allows("delete", record);
 
     public override IReadOnlyDictionary<string, PageRegistration> GetPages() => new Dictionary<string, PageRegistration>
     {
@@ -220,7 +220,9 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
                 foreach (var (property, value) in assignments) property.SetValue(record, value);
                 if (TenantOwnership() is { } ownership) ownership.Property.SetValue(record, ownership.Value);
                 await PrepareRecord(record, id is null);
+                AssignParent(record);
                 await record.Save();
+                if (id is null) await AttachToParent(record);
                 foreach (var related in FormSchema.Visible(values).OfType<Repeater>().Where(f => f.RelationshipName is not null && !f.IsDisabled))
                     await RelationshipRepeater.Save(record, related, values[related.Name], Connection);
                 await AfterRecordSaved(record, id is null);

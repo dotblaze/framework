@@ -36,11 +36,12 @@ public partial class PanelOptions
     public string LoginView { get; internal set; } = "/Views/Panel/Auth/Login.blade.html";
     public string LoginSlug { get; internal set; } = "login";
     public string LoginPath => Root + "/" + LoginSlug;
-    public string ResourceUrl(Resource resource, string operation = "list", string? id = null)
+    public string ResourceUrl(Resource resource, string operation = "list", string? id = null, IReadOnlyDictionary<string, string>? parents = null)
     {
+        if (operation == "list" && resource.GetParentResourceRegistration() is not null) return NestedIndexUrl(resource, parents);
         var route = Routes.Values.FirstOrDefault(r => r.ResourceType == resource.GetType() && r.Operation == operation);
-        if (route is null) return ContentRoot + "/" + resource.Slug;
-        return ContentRoot + route.Path.Replace("{record}", Uri.EscapeDataString(id ?? ""));
+        var path = route?.Path ?? ResourcePath(resource);
+        return ContentRoot + ExpandParents(path, parents).Replace("{record}", Uri.EscapeDataString(id ?? ""));
     }
 }
 

@@ -19,6 +19,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     public async Task<IActionResult> Show(string? record = null, string search = "", string sort = "", string direction = "asc", int page = 1)
     {
         if (direction is not ("asc" or "desc")) return BadRequest();
+        runtime.SetParents(runtime.RequestParents());
         var current = Current();
         var filters = Request.Query.Where(q => q.Key.StartsWith("filter.", StringComparison.Ordinal)).ToDictionary(q => q.Key[7..], q => q.Value.ToString());
         try { return Render(await runtime.Build(current.Panel, current.Page, record, search, sort, direction == "desc", page, filters)); }
@@ -26,6 +27,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     }
     public async Task<IActionResult> Submit(string? record = null)
     {
+        runtime.SetParents(runtime.RequestParents());
         var current = Current();
         var (options, resource, route, page) = await runtime.Resolve(current.Panel, current.Page);
         if (route.Operation == "delete")

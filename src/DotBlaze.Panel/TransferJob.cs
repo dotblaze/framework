@@ -7,7 +7,10 @@ namespace DotBlaze.Panel;
 
 internal sealed record TransferRequest(string User, string Panel, string Page, string? Tenant, string Action,
     CsvData? Csv, Dictionary<string, string> Mapping, List<string> Columns, ExportFormat Format,
-    string Search, string Sort, bool Descending, Dictionary<string, string> Filters);
+    string Search, string Sort, bool Descending, Dictionary<string, string> Filters)
+{
+    public Dictionary<string, string> Parents { get; init; } = [];
+}
 internal sealed record TransferResult(string Status, ExportFile? File = null);
 
 /// <summary>Payload contains only a random reference; input and results stay in private application storage.</summary>
@@ -27,7 +30,9 @@ public sealed class TransferJob : Job, IShouldQueue
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
     internal static async Task<T> Read<T>(string id, string suffix) => JsonSerializer.Deserialize<T>(await File.ReadAllTextAsync(PathFor(id, suffix)))!;
-    internal static async Task<List<string>> ForCurrentUser(string panel, string page, string? tenant)
+    internal static bool SameParents(IReadOnlyDictionary<string, string> left, IReadOnlyDictionary<string, string> right) =>
+        left.Count == right.Count && left.All(p => right.TryGetValue(p.Key, out var value) && value == p.Value);
+    internal static async Task<List<string>> ForCurrentUser(string panel, string page, string? tenant, IReadOnlyDictionary<string, string> parents)
     {
         var directory = Path.GetDirectoryName(PathFor(Guid.Empty.ToString("N"), ".request"))!;
         if (!Directory.Exists(directory)) return [];
@@ -36,7 +41,7 @@ public sealed class TransferJob : Job, IShouldQueue
         {
             var id = Path.GetFileNameWithoutExtension(path);
             var request = await Read<TransferRequest>(id, ".request");
-            if (request.User == Auth.Id()?.ToString() && request.Panel == panel && request.Page == page && request.Tenant == tenant) result.Add(id);
+            if (request.User == Auth.Id()?.ToString() && request.Panel == panel && request.Page == page && request.Tenant == tenant && SameParents(request.Parents, parents)) result.Add(id);
             if (result.Count == 20) break;
         }
         return result;
@@ -45,6 +50,7 @@ public sealed class TransferJob : Job, IShouldQueue
     {
         if (Auth.Id()?.ToString() != request.User) throw new AuthorizationException();
         var runtime = Facade.Resolve<PanelRuntime>();
+        runtime.SetParents(request.Parents);
         await runtime.Initialize(request.Panel, request.Tenant);
         var (_, resource, route, page) = await runtime.Resolve(request.Panel, request.Page);
         if (route.Operation != "list") throw new AuthorizationException();

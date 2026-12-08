@@ -10,7 +10,10 @@
 <section class="fi-ta panel-relation">
     <header class="fi-ta-header"><h2>{{ Model.Manager.Label }}</h2><div class="header-actions">
         @if (Model.CanAttach)  <button class="fi-btn" type="button" live:click="AttachRecord">{{ PanelIcons.Svg("o-paper-clip") }} Attach record</button> @endif
-        @if (Model.CanCreate)  <button class="fi-btn fi-btn-primary" type="button" live:click="CreateRecord">{{ PanelIcons.Svg("m-plus") }} Create related record</button> @endif
+        @if (Model.CanCreate)
+            @if (Model.RelatedUrl("create") is { } createUrl) <a class="fi-btn fi-btn-primary" href="{{ createUrl }}">{{ PanelIcons.Svg("m-plus") }} Create {{ Model.Manager.ModelLabel }}</a>
+            @else <button class="fi-btn fi-btn-primary" type="button" live:click="CreateRecord">{{ PanelIcons.Svg("m-plus") }} Create related record</button> @endif
+        @endif
     </div></header>
     <form class="toolbar" role="search" live:submit="ApplySearch"><div class="toolbar-end">
         <div class="fi-search"><label for="relation-search-{{ Model.Id }}" class="sr-only">Search related records</label>{{ PanelIcons.Svg("m-magnifying-glass") }}<input id="relation-search-{{ Model.Id }}" class="ui-control" placeholder="Search" live:model="Search" maxlength="200" /></div>
@@ -25,9 +28,10 @@
         <tbody>@foreach (var row in records.Rows)
 
             <tr live:key="related-{{ row.Id }}">@if (row.Record is not null && Model.Manager.TableDefinition is not null)  @foreach (var column in columns)  {{ PanelTableViews.CellStart(column) }}{{ await PanelViews.Cell(Html, new CellView(column, row.Record, row.Id, true, Model.Manager.Slug)) }}{{ Html.Raw("</td>") }} @endforeach  @else  @foreach (var cell in row.Cells)  <td>{{ cell }}</td> @endforeach  @endif <td class="row-actions"><div class="row-actions-inner">
-            @foreach (var action in row.Actions.Where(a => a.Kind is "edit" or "delete"))
+            @foreach (var action in row.Actions.Where(a => a.Kind is "edit" or "delete" || a.Kind == "view" && Model.RelatedUrl("view", row.Id) is not null))
 
-                @if (action.Kind == "edit")  <button class="fi-link fi-link-primary" type="button" live:click="{{ Call("EditRecord", row.Id) }}">{{ PanelIcons.Svg("m-pencil-square") }} {{ action.LabelText }}</button> @else  <button class="fi-link fi-link-danger" type="button" live:click="{{ Call("DeleteRecord", row.Id) }}">{{ PanelIcons.Svg("m-trash") }} {{ action.LabelText }}</button> @endif
+                @if (action.Kind is "edit" or "view" && Model.RelatedUrl(action.Kind, row.Id) is { } relatedUrl) <a class="fi-link fi-link-primary" href="{{ relatedUrl }}">{{ action.LabelText }}</a>
+                @elseif (action.Kind == "edit")  <button class="fi-link fi-link-primary" type="button" live:click="{{ Call("EditRecord", row.Id) }}">{{ PanelIcons.Svg("m-pencil-square") }} {{ action.LabelText }}</button> @else  <button class="fi-link fi-link-danger" type="button" live:click="{{ Call("DeleteRecord", row.Id) }}">{{ PanelIcons.Svg("m-trash") }} {{ action.LabelText }}</button> @endif
             @endforeach
             @if (Model.CanAttach)  <button class="fi-link fi-link-danger" type="button" live:click="{{ Call("DetachRecord", row.Id) }}">{{ PanelIcons.Svg("m-link-slash") }} Detach</button> @endif
             </div></td></tr>

@@ -10,6 +10,7 @@ public sealed class PanelContext
     public PanelOptions? Panel { get; internal set; }
     public object? Tenant { get; internal set; }
     public string? TenantKey { get; internal set; }
+    public IReadOnlyDictionary<string, string> ParentRecords { get; internal set; } = new Dictionary<string, string>();
     internal HashSet<string> Booted { get; } = [];
     public static PanelContext Current => Facade.Resolve<PanelContext>();
     /// <summary>The request's panel context, or null outside a request scope.</summary>

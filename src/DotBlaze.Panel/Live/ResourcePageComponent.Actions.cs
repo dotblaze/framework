@@ -194,7 +194,7 @@ public sealed partial class ResourcePageComponent
     {
         var id = Guid.NewGuid().ToString("N");
         await TransferJob.Write(id, ".request", new TransferRequest(Auth.Id()!.ToString()!, PanelId, PageKey, TenantKey, action.Name,
-            csv, new(ColumnMapping), new(ExportColumnNames), format, Search, Sort, Descending, new(FilterValues)));
+            csv, new(ColumnMapping), new(ExportColumnNames), format, Search, Sort, Descending, new(FilterValues)) { Parents = new(ParentRecords) });
         var dispatch = new TransferJob { TransferId = id }.Dispatch();
         var queue = action is Actions.ImportAction import ? import.QueueName : ((Actions.ExportAction)action).QueueName;
         var connection = action is Actions.ImportAction input ? input.QueueConnection : ((Actions.ExportAction)action).QueueConnection;
@@ -206,7 +206,7 @@ public sealed partial class ResourcePageComponent
     {
         if (!Transfers.Contains(id)) throw new AuthorizationException();
         var request = await TransferJob.Read<TransferRequest>(id, ".request");
-        if (request.Panel != PanelId || request.Page != PageKey || request.Tenant != TenantKey) throw new AuthorizationException();
+        if (request.Panel != PanelId || request.Page != PageKey || request.Tenant != TenantKey || !TransferJob.SameParents(request.Parents, ParentRecords)) throw new AuthorizationException();
         await TransferJob.Authorize(request);
         if (!File.Exists(TransferJob.PathFor(id, ".result"))) { Status = "Transfer waiting or running. If the worker stopped, inspect its log before retrying."; return; }
         var result = await TransferJob.Read<TransferResult>(id, ".result");

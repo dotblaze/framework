@@ -54,6 +54,7 @@ public abstract partial class Resource<T>
             catch (Exception e) when (e is FormatException or InvalidCastException or OverflowException or ArgumentException) { return "The value is invalid."; }
             if (column.BeforeStateUpdatedCallback is not null) await column.BeforeStateUpdatedCallback(record, state);
             path[0].SetValue(record, state);
+            AssignParent(record);
             await record.Save();
         }
         else

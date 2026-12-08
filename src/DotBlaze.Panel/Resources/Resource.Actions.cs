@@ -120,7 +120,9 @@ public abstract partial class Resource<T>
                     if (replicate.BeforeSaving is { } before) await before(replica, data);
                     else Fill(replica, action, data);
                     if (TenantOwnership() is { } ownership) ownership.Property.SetValue(replica, ownership.Value);
+                    AssignParent(replica);
                     await replica.Save();
+                    await AttachToParent(replica);
                     if (replicate.AfterSaving is { } after) await after(replica, record);
                     redirectId = Id(replica);
                     if (action.SuccessRedirectResolver is { } resolve) { redirectUrl = resolve(replica); redirectId = null; }

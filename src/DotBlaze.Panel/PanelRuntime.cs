@@ -112,13 +112,18 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
     internal PanelOptions Options(string id) => panels.SingleOrDefault(p => p.IdValue == id) ?? throw new AuthorizationException();
     internal async Task<Resource> Relation(string panelId, string pageKey, string ownerId, string relation, bool write = false)
     {
-        var (_, resource, route, _) = await Resolve(panelId, pageKey);
-        if (route.Operation is not ("edit" or "view")) throw new AuthorizationException();
-        var owner = await resource.Owner(ownerId, write || route.Operation == "edit");
-        var type = resource.GetRelations().SingleOrDefault(t => t.Name == relation) ?? throw new AuthorizationException();
-        if (type.IsAbstract || !typeof(Resources.RelationManagers.IRelationManager).IsAssignableFrom(type) || !typeof(Resource).IsAssignableFrom(type)) throw new InvalidOperationException("Register concrete relation managers.");
+        var (options, resource, route, page) = await Resolve(panelId, pageKey);
+        if (route.Operation is not ("edit" or "view" or "relation")) throw new AuthorizationException();
+        var type = route.Operation == "relation" ? page?.RelationManagerType
+            : resource.GetRelationManagers().GetValueOrDefault(relation);
+        if (type is null || type.IsAbstract || !typeof(Resources.RelationManagers.IRelationManager).IsAssignableFrom(type) || !typeof(Resource).IsAssignableFrom(type)) throw new AuthorizationException();
         var manager = (Resource)ActivatorUtilities.CreateInstance(services, type);
-        ((Resources.RelationManagers.IRelationManager)manager).SetOwner(owner);
+        var definition = (Resources.RelationManagers.IRelationManager)manager;
+        var owner = definition.RelatedResource is not null ? await resource.FindParentRecord(ownerId)
+            : await resource.Owner(ownerId, write || route.Operation == "edit");
+        definition.SetOwner(owner);
+        var related = await RelatedResource(options, resource, owner, manager);
+        definition.SetRelatedResource(related == manager ? null : related);
         if (!await manager.CanView()) throw new AuthorizationException();
         return manager;
     }
@@ -130,16 +135,18 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
         foreach (var type in options.ResourceTypes.Distinct())
         {
             var resource = (Resource)services.GetRequiredService(type);
-            if (await resource.CanView()) resources.Add(resource);
+            if (resource.GetParentResourceRegistration() is null && await resource.CanView()) resources.Add(resource);
         }
         return resources.OrderBy(r => r.NavigationSort).ThenBy(r => r.Label).ToArray();
     }
     internal async Task<(PanelOptions Options, Resource Resource, PanelRoute Route, Page? Page)> Resolve(string panelId, string pageKey)
     {
         var options = Options(panelId);
-        var navigation = await Navigation(options);
+        await Navigation(options);
         if (!options.Routes.TryGetValue(pageKey, out var route)) throw new AuthorizationException();
-        var resource = navigation.SingleOrDefault(r => r.GetType() == route.ResourceType) ?? throw new AuthorizationException();
+        var resource = options.ResourceDefinition(route.ResourceType);
+        await ScopeParents(options, resource);
+        if (!await resource.CanView()) throw new AuthorizationException();
         var page = route.PageType is null ? null : (Page)ActivatorUtilities.CreateInstance(services, route.PageType);
         return (options, resource, route, page);
     }
@@ -168,8 +175,9 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
             sort.Length > 0 && !resource.Columns.Any(c => c.Name == sort && c.IsSortable)) throw new ArgumentException("Invalid table parameters.");
         if (filters.Any(f => !resource.Filters.Any(d => d.StateKeys.Contains(f.Key))) || resource.Filters.Any(d => d.Validate(filters) is not null)) throw new ArgumentException("Invalid filter.");
         var mode = route.Operation;
-        if (mode is "edit" or "view" or "delete" && string.IsNullOrEmpty(id)) throw new ArgumentException("A record is required.");
+        if (mode is "edit" or "view" or "delete" or "relation" && string.IsNullOrEmpty(id)) throw new ArgumentException("A record is required.");
         if (mode == "create" && !await resource.CanCreate()) throw new AuthorizationException();
+        if (mode == "relation") await Relation(panelId, pageKey, id!, pageDefinition!.RelationManagerType!.Name);
         var headerActions = new List<Actions.Action>();
         foreach (var action in pageDefinition?.GetHeaderActions() ?? [])
         {

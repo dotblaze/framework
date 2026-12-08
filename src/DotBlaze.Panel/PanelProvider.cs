@@ -99,17 +99,17 @@ public sealed class PanelPackageProvider : Provider
                         if (!Regex.IsMatch(key, "^[a-z][a-z0-9-]*$") || !Regex.IsMatch(registration.Path, "^/(?:[a-z][a-z0-9-]*|\\{record\\})?(?:/(?:[a-z][a-z0-9-]*|\\{record\\}))*$"))
                             throw new InvalidOperationException("Use safe page names and paths containing only literals and {record}.");
                         var page = (Page)ActivatorUtilities.CreateInstance(scope.ServiceProvider, registration.PageType);
-                        if (page.Operation is not ("list" or "create" or "edit" or "view")) throw new InvalidOperationException("Unsupported resource page operation.");
+                        if (page.Operation is not ("list" or "create" or "edit" or "view" or "relation")) throw new InvalidOperationException("Unsupported resource page operation.");
                         if (!page.ResourceType.IsAssignableFrom(type)) throw new InvalidOperationException("A page must belong to its resource.");
-                        if ((page.Operation is "edit" or "view") != registration.Path.Contains("{record}")) throw new InvalidOperationException("Record pages require {record}; list/create pages cannot contain it.");
-                        var path = "/" + resource.Slug + registration.Path.TrimEnd('/');
+                        if ((page.Operation is "edit" or "view" or "relation") != registration.Path.Contains("{record}")) throw new InvalidOperationException("Record pages require {record}; list/create pages cannot contain it.");
+                        var path = options.ResourcePath(resource) + registration.Path.TrimEnd('/');
                         if (!patterns.Add(path)) throw new InvalidOperationException("Page paths must be unique.");
                         var name = resource.Slug + "." + key;
                         options.Routes.Add(name, new(type, registration.PageType, page.Operation, path));
                         Route.Get<PanelController>(tenantPrefix + path, c => c.Show).Name(name);
                         if (page.Operation is "create" or "edit") Route.Post<PanelController>(tenantPrefix + path, c => c.Submit).Name(name + ".save");
                     }
-                    var delete = "/" + resource.Slug + "/{record}/delete";
+                    var delete = options.ResourcePath(resource) + "/{record}/delete";
                     if (!patterns.Add(delete)) throw new InvalidOperationException("The delete path is reserved.");
                     options.Routes.Add(resource.Slug + ".delete", new(type, null, "delete", delete));
                     Route.Get<PanelController>(tenantPrefix + delete, c => c.Show).Name(resource.Slug + ".delete");

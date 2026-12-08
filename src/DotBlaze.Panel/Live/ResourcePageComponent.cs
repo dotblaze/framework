@@ -13,6 +13,7 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
     [Locked] public string PageKey { get; set; } = "";
     [Locked] public string? RecordId { get; set; }
     [Locked] public string? TenantKey { get; set; }
+    [Locked] public Dictionary<string, string> ParentRecords { get; set; } = [];
     [Locked] public List<string> Transfers { get; set; } = [];
     public string Search { get; set; } = "";
     public string Sort { get; set; } = "";
@@ -39,13 +40,14 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
 
     public override async Task Mount()
     {
+        runtime.SetParents(ParentRecords);
         await runtime.Initialize(PanelId, TenantKey);
         Model = await runtime.Build(PanelId, PageKey, RecordId, Search, Sort, Descending, PageNumber, FilterValues);
         if (Model.Form is { } form) Fill(form, Model.Resource!);
-        if (Model.Mode == "list") Transfers = await TransferJob.ForCurrentUser(PanelId, PageKey, TenantKey);
+        if (Model.Mode == "list") Transfers = await TransferJob.ForCurrentUser(PanelId, PageKey, TenantKey, ParentRecords);
         foreach (var filter in Model.Resource!.Filters) FilterValues.TryAdd(filter.Name, "");
     }
-    public override async Task Hydrate() { await runtime.Initialize(PanelId, TenantKey); await runtime.Resolve(PanelId, PageKey); }
+    public override async Task Hydrate() { runtime.SetParents(ParentRecords); await runtime.Initialize(PanelId, TenantKey); await runtime.Resolve(PanelId, PageKey); }
     protected override async Task<Resource> FormResource()
     {
         var (_, resource, route, _) = await runtime.Resolve(PanelId, PageKey);

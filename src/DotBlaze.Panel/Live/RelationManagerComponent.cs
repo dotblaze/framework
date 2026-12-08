@@ -10,6 +10,7 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
     [Locked] public string OwnerId { get; set; } = "";
     [Locked] public string Relation { get; set; } = "";
     [Locked] public string? TenantKey { get; set; }
+    [Locked] public Dictionary<string, string> ParentRecords { get; set; } = [];
     [Locked] public string? EditingId { get; set; }
     [Locked] public string? Operation { get; set; }
     public string Search { get; set; } = "";
@@ -25,8 +26,20 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
     public bool CanCreate { get; private set; }
     public bool CanAttach { get; private set; }
     public override string View => "/Views/Panel/RelationManager.blade.html";
+    public string? RelatedUrl(string operation, string? id = null)
+    {
+        if (((IRelationManager)Manager).RelatedResource is not { } type) return null;
+        var options = runtime.Options(PanelId);
+        var related = options.ResourceDefinition(type);
+        if (!options.Routes.Values.Any(r => r.ResourceType == type && r.Operation == operation)) return null;
+        var parent = options.ResourceDefinition(related.GetParentResourceRegistration()!.ResourceType);
+        var parents = new Dictionary<string, string>(ParentRecords) { [PanelOptions.ParentParameter(parent)] = OwnerId };
+        return (Facade.Resolve<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext?.Request.PathBase.Value ?? "")
+            + options.ResourceUrl(related, operation, id, parents);
+    }
     async Task<Resource> Resolve(bool write = false)
     {
+        runtime.SetParents(ParentRecords);
         await runtime.Initialize(PanelId, TenantKey);
         return await runtime.Relation(PanelId, PageKey, OwnerId, Relation, write);
     }
@@ -47,12 +60,15 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
     {
         Manager = await Resolve(true);
         if (!await Manager.CanCreate()) throw new AuthorizationException();
+        if (RelatedUrl("create") is { } url) { Redirect(url); return; }
         EditingId = null; Operation = "create"; Fill(await Manager.NewForm(), Manager); ResetErrors();
     }
     public async Task EditRecord(string id)
     {
         Manager = await Resolve(true);
-        Fill(await Manager.Edit(id), Manager); EditingId = id; Operation = "edit"; ResetErrors();
+        var form = await Manager.Edit(id);
+        if (RelatedUrl("edit", id) is { } url) { Redirect(url); return; }
+        Fill(form, Manager); EditingId = id; Operation = "edit"; ResetErrors();
     }
     public async Task DeleteRecord(string id)
     {

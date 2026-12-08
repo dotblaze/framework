@@ -12,6 +12,14 @@
 <header class="page-header fi-header">
     <div>
         <nav class="breadcrumbs" aria-label="Breadcrumbs"><ol>
+            @foreach (var ancestor in Model.Options.Ancestors(resource))
+                @csharp var ancestorId = PanelContext.Current.ParentRecords[PanelOptions.ParentParameter(ancestor)];
+                    var ancestorRecord = await ancestor.FindParentRecord(ancestorId);
+                    var ancestorOperation = Model.Options.Routes.Values.Any(r => r.ResourceType == ancestor.GetType() && r.Operation == "view") ? "view"
+                        : Model.Options.Routes.Values.Any(r => r.ResourceType == ancestor.GetType() && r.Operation == "edit") ? "edit" : "list";
+                @endcsharp
+                <li><a href="{{ Url.Content("~" + Model.Options.ResourceUrl(ancestor, ancestorOperation, ancestorId)) }}">{{ ancestor.RecordTitle(ancestorRecord) }}</a></li>
+            @endforeach
             <li><a href="{{ listUrl }}">{{ resource.Label }}</a></li>
             <li>{{ PanelIcons.Svg("m-chevron-right") }}<span>{{ crumb }}</span></li>
         </ol></nav>
