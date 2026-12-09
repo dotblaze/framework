@@ -39,6 +39,9 @@ public class StandaloneComponents : LiveComponent<StandaloneComponents>, IHasCom
             .Authorize(_ => Auth.Check()).Handle((_, _) => { Components.Forms["note"]["Note"] = ""; Status = "Note cleared."; return Task.CompletedTask; }));
         host.Widget("stats", new SampleApp.Panel.Widgets.PostStats());
         host.Widget("chart", new SampleApp.Panel.Widgets.PostsChart());
+        host.Widget("media", new SampleApp.Panel.Widgets.SampleMedia());
+        host.Infolist("media", Schema.Make().Components(MediaEntry.Make("Files").Label("Media infolist")),
+            () => Task.FromResult<object?>(new { Files = SampleApp.Panel.Widgets.SampleMedia.Files }));
     }
 
     public async Task Save()

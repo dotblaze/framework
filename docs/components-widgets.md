@@ -27,3 +27,5 @@ Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-sp
 [StandaloneClockWidget](../samples/SampleApp/app/Live/StandaloneClockWidget.cs) and [its custom view](../samples/SampleApp/resources/views/components/clock.blade.html) demonstrate widget-level lazy loading, authorization and a 10-second polling interval on the advanced example.
 
 `CalendarWidget` currently requires the Panel Live widget host; it is not supported by the standalone widget host. See [Calendar widgets](panel-widgets-calendar-widgets.md).
+
+`MediaWidget` works in the standalone host as well as Panel. Register it with `host.Widget("media", new YourMediaWidget())`. Its gallery shares the viewer with `MediaEntry`; the dialog stays inside `.db-components` so scoped styles and dark mode apply. See [Media widgets](panel-widgets-media-widgets.md).

@@ -1,0 +1,10 @@
+@model DotBlaze.Widgets.MediaWidget
+<section class="fi-section fi-wi-media">
+    @if (Model.Heading is not null || Model.Description is not null)
+        <header class="fi-section-header"><div class="fi-section-header-text">
+            @if (Model.Heading is not null) <h3 class="fi-section-header-heading">{{ Model.Heading }}</h3> @endif
+            @if (Model.Description is not null) <p class="fi-section-header-description">{{ Model.Description }}</p> @endif
+        </div></header>
+    @endif
+    <div class="fi-section-content">{{ MediaViews.Gallery(Model.Items, Model.DiskName, Model.Heading ?? "Files") }}</div>
+</section>

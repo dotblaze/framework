@@ -60,7 +60,7 @@ for (const format of ["iife", "esm"]) {
         build.onResolve({ filter: /^standalone-components\.css$/ }, () => ({ path: "standalone-components.css", namespace: "components" }));
         build.onLoad({ filter: /.*/, namespace: "components" }, () => {
           const directory = path.resolve(root, "../DotBlaze.Panel/assets/css");
-          const files = ["20-page.css", "30-forms.css", "35-schemas.css", "40-tables.css", "50-infolists.css", "60-widgets.css", "80-actions.css"].map(name => path.join(directory, name));
+          const files = ["20-page.css", "30-forms.css", "35-schemas.css", "40-tables.css", "50-infolists.css", "media.css", "60-widgets.css", "80-actions.css"].map(name => path.join(directory, name));
           const defaults = path.join(directory, "components.css");
           return { contents: uploadStyles + '\n' + readFileSync(defaults, "utf8") + "\n@scope (.db-components) {\n" + files.map(file => readFileSync(file, "utf8")).join("\n") + "\n}", loader: "css", watchFiles: [defaults, ...files] };
         });

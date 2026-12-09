@@ -1,0 +1,4 @@
+@model DotBlaze.Panel.Pages.PageView
+<section class="fi-section"><div class="fi-section-content">
+    {{ await DotBlaze.Panel.PanelViews.Schema(Html, ((SampleApp.Panel.Pages.MediaGallery)Model.Page).Infolist) }}
+</div></section>

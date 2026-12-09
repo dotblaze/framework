@@ -1,4 +1,5 @@
 import "./dialogs.js";
+import "./media.js";
 import "./30-forms.js";
 import "./maps-loader.js";
 import "./35-schemas.js";

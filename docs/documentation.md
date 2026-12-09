@@ -276,6 +276,7 @@
         - [Stats overview widgets](/docs/{{version}}/panel-widgets-stats-overview-widgets)
         - [Chart widgets](/docs/{{version}}/panel-widgets-chart-widgets)
         - [Calendar widgets](/docs/{{version}}/panel-widgets-calendar-widgets)
+        - [Media widgets](/docs/{{version}}/panel-widgets-media-widgets)
         - [Custom widgets](/docs/{{version}}/panel-widgets-custom-widgets)
     - ### Configuration
         - [Panel configuration](/docs/{{version}}/panel-configuration-panel-configuration)

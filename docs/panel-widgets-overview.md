@@ -1,6 +1,6 @@
 # Widgets
 
-Use widgets for dashboard summaries, charts, [calendars](panel-widgets-calendar-widgets.md) or application-specific views. Register them in your panel provider.
+Use widgets for dashboard summaries, charts, [calendars](panel-widgets-calendar-widgets.md), [media galleries](panel-widgets-media-widgets.md) or application-specific views. Register them in your panel provider.
 
 Register widgets on the panel. The default dashboard shows them, ordered by `Sort`:
 

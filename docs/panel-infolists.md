@@ -45,6 +45,28 @@ Map a boolean or state to an icon so readers can distinguish values at a glance.
 
 Display a stored image on the record’s view page. Choose the disk for relative paths or use a URL. [Read the image entry guide](panel-infolists-image-entry.md).
 
+## Media entry
+
+`MediaEntry` displays a read-only gallery of mixed attachments. Clicking an item opens the shared lightbox used by [media widgets](panel-widgets-media-widgets.md). It also works with standalone infolists.
+
+```csharp
+using DotBlaze.Infolists.Components;
+using DotBlaze.Support.Media;
+
+MediaEntry.Make("Attachments").Label("Files").Disk("public");
+// Or map an authorized relation/query to items rather than storing JSON:
+MediaEntry.Make("Files").State(record => new MediaItem[] {
+    new() { Url = "/media/photo.png", Name = "Photo", MimeType = "image/png", Caption = "Front view" },
+    new() { Path = "documents/guide.pdf", Name = "Guide.pdf", MimeType = "application/pdf" }
+}).Disk("public");
+```
+
+State accepts `IEnumerable<MediaItem>`, a JSON array string, `JsonElement`, or a serializable array of item objects. A JSON-cast property can use `List<MediaItem>`. Each item needs exactly one `Url` or `Path`; optional fields are `Name`, `MimeType`, `ThumbnailUrl`, `Caption`, and `Size` (bytes). JSON property names are case-insensitive. Empty state uses the usual `.Placeholder(...)`.
+
+Use root-relative or absolute HTTP(S) URLs. `Path` is a relative storage key, resolved using `.Disk(...)` (or the default disk). Private attachments should use authorized endpoints or temporary URLs supplied by application code, **not a public disk URL**. Gallery visibility does not authorize access to the file itself.
+
+The gallery supports up to 200 items and 1 MB of JSON. MIME type controls preview selection; missing/unsupported types use the download fallback. HTML and SVG are not embedded as documents. See [viewer support and limits](panel-widgets-media-widgets.md#viewer-support-and-limits) for PDF/text limits, browser formats and cross-origin requirements.
+
 ## Color entry
 
 Show a color swatch for a saved color and optionally let the reader copy its value. [Read the color entry guide](panel-infolists-color-entry.md).
