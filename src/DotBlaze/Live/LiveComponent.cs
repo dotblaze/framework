@@ -18,7 +18,9 @@ public sealed class LiveNameAttribute : Attribute
 
 /// <summary>
 /// A Livewire-style component: public properties are its state, public methods are actions the browser can call.
-/// The view is resources/views/live/{name}.blade.html (name = kebab-case class name) with the component as its model.
+/// The view is resources/views/live/{name}.blade.html (name = kebab-case class name) with the component as its model;
+/// override <see cref="Render"/> to choose another view or an inline template. A .blade.html file directly in
+/// resources/views/live that starts with an <c>@code { ... }</c> block is a single file component: the build generates its class.
 /// State travels with each request in a signed snapshot; nothing is kept on the server between requests.
 /// </summary>
 public abstract class LiveComponent
@@ -40,6 +42,22 @@ public abstract class LiveComponent
 
     /// <summary>The Razor view to render (default "live/{name}").</summary>
     public virtual string View => "live/" + Name;
+
+    /// <summary>
+    /// What to render: by default the view named by <see cref="View"/>. Return <see cref="ViewFile"/> for another view
+    /// or <see cref="Html"/> for an inline template.
+    /// </summary>
+    public virtual LiveView Render() => LiveView.File(View);
+
+    /// <summary>A view file, in Blade's dot notation (<c>"live.counter"</c>) or as a path (<c>"/Views/Panel/Live.blade.html"</c>).</summary>
+    protected static LiveView ViewFile(string name) => LiveView.File(name);
+
+    /// <summary>
+    /// An inline template, rendered with the <see cref="BladeTemplate"/> sandbox with the component as its data:
+    /// <c>{{ Count }}</c>, <c>@if</c>, <c>@foreach</c> and filters work, and live:* attributes are plain markup. Method
+    /// calls, child components and Razor helpers do not; use <see cref="ViewFile"/> or a single file component for those.
+    /// </summary>
+    protected static LiveView Html(string template) => LiveView.Inline(template);
 
     /// <summary>CSS scoped to this component instance using native @scope; use :scope to select the root.</summary>
     public virtual string Styles => "";
