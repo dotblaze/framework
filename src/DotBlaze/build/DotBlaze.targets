@@ -24,12 +24,15 @@
           AfterTargets="ResolveRazorGenerateInputs"
           BeforeTargets="AssignRazorGenerateTargetPaths"
           Condition="'$(DotBlazeBlade)' == 'true'">
-    <DotBlazeCompileBlade Sources="@(BladeView)" ProjectDirectory="$(MSBuildProjectDirectory)" OutputDirectory="$(IntermediateOutputPath)blade">
+    <DotBlazeCompileBlade Sources="@(BladeView)" ProjectDirectory="$(MSBuildProjectDirectory)" OutputDirectory="$(IntermediateOutputPath)blade" RootNamespace="$(RootNamespace)">
       <Output TaskParameter="Generated" ItemName="_BladeGenerated" />
+      <Output TaskParameter="GeneratedCode" ItemName="_BladeGeneratedCode" />
     </DotBlazeCompileBlade>
     <ItemGroup>
       <RazorGenerate Include="@(_BladeGenerated)" />
-      <FileWrites Include="@(_BladeGenerated)" />
+      <!-- Single file live components: the class from each @code block. -->
+      <Compile Include="@(_BladeGeneratedCode)" />
+      <FileWrites Include="@(_BladeGenerated);@(_BladeGeneratedCode)" />
     </ItemGroup>
   </Target>
 </Project>

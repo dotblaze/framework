@@ -22,9 +22,11 @@ namespace DotBlaze.Build
 #endif
     sealed class BladeException : Exception
     {
-        public BladeException(string message, int line, int column) : base(message) { Line = line; Column = column; }
+        public BladeException(string message, int line, int column, string code = "BLADE001") : base(message) { Line = line; Column = column; Code = code; }
         public int Line { get; }
         public int Column { get; }
+        /// <summary>The build error code: BLADE001 for syntax, BLADE003 for a misplaced or misnamed single file component.</summary>
+        public string Code { get; }
     }
 
     /// <summary>
@@ -101,6 +103,135 @@ namespace DotBlaze.Build
                 return (start, start < source.Length ? 1 : 0, error.Message);
             }
         }
+
+        /// <summary>The folder whose views may be single file components (a top-level <c>@code { ... }</c> block).</summary>
+        public const string LiveFolder = "resources/views/live/";
+
+        static readonly Regex LiveFileName = new Regex("^[a-z][a-z0-9-]*$");
+
+        /// <summary>
+        /// Split a single file live component into its C# class and its Blade view. A view is one when <c>@code { ... }</c>
+        /// comes before any markup, after optional <c>@using</c> and <c>@inherits</c> lines and Blade comments; otherwise <c>CSharp</c> is null
+        /// and the view is returned unchanged. The class is <c>{rootNamespace}.LiveComponents.{PascalName}</c>; @inherits
+        /// names its base class (default LiveComponent). The view keeps its line numbers and gets the class as @model, and
+        /// <c>#line</c> directives point C# errors at the .blade.html file (<paramref name="sourcePath"/>).
+        /// </summary>
+        public static (string? CSharp, string Blade) SplitLiveComponent(string source, string viewPath, string rootNamespace, string? sourcePath = null)
+        {
+            var src = source.Replace("\r\n", "\n");
+            var usings = new List<(string Text, int Line)>();
+            string? baseClass = null;
+            int inheritsStart = -1, inheritsEnd = -1;
+            var i = 0;
+            while (true)
+            {
+                while (i < src.Length && char.IsWhiteSpace(src[i])) i++;
+                if (string.CompareOrdinal(src, i, "{{--", 0, 4) == 0)
+                {
+                    var end = src.IndexOf("--}}", i + 4, StringComparison.Ordinal);
+                    if (end < 0) return (null, source);
+                    i = end + 4;
+                    continue;
+                }
+                if (StartsDirective(src, i, "using") || StartsDirective(src, i, "inherits"))
+                {
+                    var end = src.IndexOf('\n', i);
+                    if (end < 0) end = src.Length;
+                    var inherits = StartsDirective(src, i, "inherits");
+                    var text = src.Substring(i + (inherits ? 9 : 6), end - i - (inherits ? 9 : 6)).Trim().TrimEnd(';').Trim();
+                    if (inherits) { baseClass = text; inheritsStart = i; inheritsEnd = end; }
+                    else usings.Add((text, LineAt(src, i)));
+                    i = end;
+                    continue;
+                }
+                break;
+            }
+            if (!StartsDirective(src, i, "code")) return (null, source);
+
+            var codeAt = i;
+            var open = i + 5;
+            while (open < src.Length && char.IsWhiteSpace(src[open])) open++;
+            if (open >= src.Length || src[open] != '{')
+                return (null, source);
+
+            var normalized = viewPath.Replace('\\', '/');
+            var folder = normalized.LastIndexOf('/') + 1;
+            var file = normalized.Substring(folder);
+            if (!string.Equals(normalized.Substring(0, folder), LiveFolder, StringComparison.Ordinal))
+                throw new BladeException($"A single file component (@code) must be directly in {LiveFolder.TrimEnd('/')}.", LineAt(src, codeAt), ColumnAt(src, codeAt), "BLADE003");
+            var name = file.EndsWith(".blade.html", StringComparison.Ordinal) ? file.Substring(0, file.Length - ".blade.html".Length) : file;
+            if (!LiveFileName.IsMatch(name))
+                throw new BladeException($"A single file component needs a kebab-case file name (e.g. user-card.blade.html), not '{file}'.", LineAt(src, codeAt), ColumnAt(src, codeAt), "BLADE003");
+            if (string.IsNullOrWhiteSpace(rootNamespace))
+                throw new BladeException("A single file component needs the project's RootNamespace.", LineAt(src, codeAt), ColumnAt(src, codeAt), "BLADE003");
+
+            var close = CodeBlockEnd(src, open + 1);
+            if (close < 0) throw new BladeException("@code is never closed (expected a matching }).", LineAt(src, codeAt), ColumnAt(src, codeAt));
+
+            var className = new StringBuilder();
+            foreach (var part in name.Split('-'))
+                if (part.Length > 0) className.Append(char.ToUpperInvariant(part[0])).Append(part.Substring(1));
+            var ns = rootNamespace.Trim() + ".LiveComponents";
+            var path = (sourcePath ?? viewPath).Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+            var cs = new StringBuilder();
+            cs.Append("// <auto-generated/>\n// Generated by DotBlaze from ").Append(normalized).Append(". Edit that file instead.\n#nullable restore\n");
+            // Usings inside the namespace, so they never duplicate the project's global usings.
+            cs.Append("\nnamespace ").Append(ns).Append("\n{\n");
+            if (!usings.Exists(u => u.Text == "DotBlaze")) cs.Append("    using DotBlaze;\n");
+            foreach (var u in usings)
+                cs.Append("#line ").Append(u.Line).Append(" \"").Append(path).Append("\"\n    using ").Append(u.Text).Append(";\n#line default\n");
+            cs.Append("    [global::DotBlaze.LiveName(\"").Append(name).Append("\")]\n");
+            cs.Append("    public partial class ").Append(className).Append(" : ");
+            if (baseClass != null) cs.Append("\n#line ").Append(LineAt(src, inheritsStart)).Append(" \"").Append(path).Append("\"\n").Append(baseClass).Append("\n#line default\n");
+            else cs.Append("global::DotBlaze.LiveComponent\n");
+            cs.Append("    {\n#line ").Append(LineAt(src, open + 1)).Append(" \"").Append(path).Append("\"\n");
+            cs.Append(src.Substring(open + 1, close - open - 1)).Append("\n#line default\n    }\n}\n");
+
+            // The view: @inherits and @code become blank lines (the first one @model), so line numbers stay the same.
+            var view = new StringBuilder(src);
+            Blank(view, codeAt, close + 1);
+            view.Insert(codeAt, "@model " + ns + "." + className);
+            if (inheritsStart >= 0) Blank(view, inheritsStart, inheritsEnd);
+            return (cs.ToString(), view.ToString());
+        }
+
+        static bool StartsDirective(string s, int i, string name) =>
+            i < s.Length && s[i] == '@' && string.CompareOrdinal(s, i + 1, name, 0, name.Length) == 0
+            && (i + 1 + name.Length >= s.Length || !IsWord(s[i + 1 + name.Length]));
+
+        /// <summary>Replace a range with only its line breaks.</summary>
+        static void Blank(StringBuilder s, int start, int end)
+        {
+            var lines = 0;
+            for (var i = start; i < end; i++) if (s[i] == '\n') lines++;
+            s.Remove(start, end - start).Insert(start, new string('\n', lines));
+        }
+
+        /// <summary>The index of the } that closes a C# block whose body starts at <paramref name="from"/>, or -1.</summary>
+        static int CodeBlockEnd(string s, int from)
+        {
+            var depth = 0;
+            for (var i = from; i < s.Length; i++)
+            {
+                var c = s[i];
+                if (c == '/' && i + 1 < s.Length && s[i + 1] == '/') { var nl = s.IndexOf('\n', i); if (nl < 0) return -1; i = nl; continue; }
+                if (c == '/' && i + 1 < s.Length && s[i + 1] == '*') { var end = s.IndexOf("*/", i + 2, StringComparison.Ordinal); if (end < 0) return -1; i = end + 1; continue; }
+                if (c == '"' || c == '\'') { i = SkipString(s, i) - 1; continue; }
+                if (c == '{') depth++;
+                else if (c == '}') { if (depth == 0) return i; depth--; }
+            }
+            return -1;
+        }
+
+        static int LineAt(string s, int at)
+        {
+            var line = 1;
+            for (var i = 0; i < at && i < s.Length; i++) if (s[i] == '\n') line++;
+            return line;
+        }
+
+        static int ColumnAt(string s, int at) => at - (at <= 0 ? 0 : s.LastIndexOf('\n', Math.Min(at, s.Length) - 1) + 1) + 1;
 
         string Run()
         {
@@ -798,12 +929,17 @@ namespace DotBlaze.Build
         [Microsoft.Build.Framework.Required] public Microsoft.Build.Framework.ITaskItem[] Sources { get; set; } = new Microsoft.Build.Framework.ITaskItem[0];
         [Microsoft.Build.Framework.Required] public string ProjectDirectory { get; set; } = "";
         [Microsoft.Build.Framework.Required] public string OutputDirectory { get; set; } = "";
+        /// <summary>The project's root namespace; single file live components go in {RootNamespace}.LiveComponents.</summary>
+        public string RootNamespace { get; set; } = "";
         [Microsoft.Build.Framework.Output] public Microsoft.Build.Framework.ITaskItem[] Generated { get; set; } = new Microsoft.Build.Framework.ITaskItem[0];
+        /// <summary>The C# classes of single file live components, to compile with the project.</summary>
+        [Microsoft.Build.Framework.Output] public Microsoft.Build.Framework.ITaskItem[] GeneratedCode { get; set; } = new Microsoft.Build.Framework.ITaskItem[0];
 
         public override bool Execute()
         {
             var output = Path.GetFullPath(Path.Combine(ProjectDirectory, OutputDirectory));
             var generated = new List<Microsoft.Build.Framework.ITaskItem>();
+            var code = new List<Microsoft.Build.Framework.ITaskItem>();
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var source in Sources)
@@ -818,21 +954,30 @@ namespace DotBlaze.Build
                 }
 
                 string razor;
+                string? csharp;
                 try
                 {
-                    razor = BladeCompiler.Compile(File.ReadAllText(full), relative);
+                    var split = BladeCompiler.SplitLiveComponent(File.ReadAllText(full), relative, RootNamespace, full);
+                    csharp = split.CSharp;
+                    razor = BladeCompiler.Compile(split.Blade, relative);
                 }
                 catch (BladeException e)
                 {
-                    Log.LogError(null, "BLADE001", null, full, e.Line, e.Column, 0, 0, e.Message);
+                    Log.LogError(null, e.Code, null, full, e.Line, e.Column, 0, 0, e.Message);
                     continue;
                 }
 
                 var path = Path.Combine(output, target.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                // Only rewrite changed files, so incremental builds stay incremental.
-                if (!File.Exists(path) || File.ReadAllText(path) != razor) File.WriteAllText(path, razor);
+                Write(path, razor);
                 written.Add(path);
+                if (csharp != null)
+                {
+                    var classPath = path.Substring(0, path.Length - ".cshtml".Length) + ".blade.g.cs";
+                    Write(classPath, csharp);
+                    written.Add(classPath);
+                    code.Add(new Microsoft.Build.Utilities.TaskItem(classPath));
+                }
 
                 var item = new Microsoft.Build.Utilities.TaskItem(path);
                 item.SetMetadata("Link", (Path.GetFileName(relative) == "_ViewImports.blade.html" ? target : relative).Replace('/', Path.DirectorySeparatorChar));
@@ -841,11 +986,19 @@ namespace DotBlaze.Build
 
             // Remove views whose .blade.html file was deleted.
             if (Directory.Exists(output))
-                foreach (var stale in Directory.GetFiles(output, "*.cshtml", SearchOption.AllDirectories))
-                    if (!written.Contains(stale)) File.Delete(stale);
+                foreach (var pattern in new[] { "*.cshtml", "*.blade.g.cs" })
+                    foreach (var stale in Directory.GetFiles(output, pattern, SearchOption.AllDirectories))
+                        if (!written.Contains(stale)) File.Delete(stale);
 
             Generated = generated.ToArray();
+            GeneratedCode = code.ToArray();
             return !Log.HasLoggedErrors;
+        }
+
+        // Only rewrite changed files, so incremental builds stay incremental.
+        static void Write(string path, string content)
+        {
+            if (!File.Exists(path) || File.ReadAllText(path) != content) File.WriteAllText(path, content);
         }
 
         string Relative(string full)

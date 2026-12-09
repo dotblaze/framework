@@ -1,0 +1,22 @@
+@using System.Globalization
+
+{{-- A single file live component: the @code block is the class (SampleApp.LiveComponents.SfcCounter). --}}
+@code {
+    public int Count { get; set; }
+    [Locked] public int Step { get; set; } = 1;
+
+    // Braces in strings and comments do not end the block: "}" '}' /* } */
+    public string Label => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", Count, Step);
+
+    public void Increment() => Count = checked(Count + Step);
+    public void Reset() => Count = 0;
+}
+
+<div id="sfc-counter" class="flex items-center gap-3">
+    <span data-count>{{ Model.Count }}</span>
+    <button type="button" live:click="Increment">Add {{ Model.Step }}</button>
+    @if (Model.Count > 0)
+        <button type="button" live:click="Reset">Reset</button>
+    @endif
+    <span data-label>{{ Model.Label }}</span>
+</div>
