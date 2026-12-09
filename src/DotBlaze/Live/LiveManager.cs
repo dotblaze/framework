@@ -67,7 +67,7 @@ internal sealed class LiveType
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, LiveType> cache = new();
     public static LiveType Of(Type type) => cache.GetOrAdd(type, t => new LiveType(t));
 
-    static readonly HashSet<string> Reserved = ["Mount", "Boot", "Hydrate", "Dehydrate", "Updating", "Updated", "Rendering", "Placeholder", "Rules", "Validate", "ValidateOnly",
+    static readonly HashSet<string> Reserved = ["Mount", "Boot", "Hydrate", "Dehydrate", "Updating", "Updated", "Rendering", "Render", "Placeholder", "Rules", "Validate", "ValidateOnly",
         "Error", "HasError", "HasErrors", "AddError", "ResetErrors", "Dispatch", "DispatchTo", "DispatchSelf", "Redirect", "RedirectRoute", "Flash", "SkipRender", "Computed", "ForgetComputed", "Download", "Stream"];
 
     public PropertyInfo[] Properties { get; }
@@ -585,7 +585,10 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
                 current.Children.Remove(key);
         try
         {
-            var html = await views.Render(component.View, component);
+            var view = component.Render() ?? throw new InvalidOperationException($"Render() of live component '{component.Name}' returned null.");
+            var html = view.Template is { } template
+                ? BladeTemplate.Compile(template).Render(component)
+                : await views.Render(view.Name!, component);
             component.State.Children = current.Children;
             return html;
         }

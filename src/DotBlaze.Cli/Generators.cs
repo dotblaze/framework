@@ -98,7 +98,7 @@ internal static partial class Generators
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
         ["make:event"] = new("Create an event", "make:event <Name>", [], true, Event),
         ["make:job"] = new("Create a job (queued unless --sync)", "make:job <Name> [--sync]", ["sync"], true, Job),
-        ["make:live"] = new("Create a live component and its view", "make:live <Name>", [], true, Live),
+        ["make:live"] = new("Create a live component and its view (one file with --inline or --sfc)", "make:live <Name> [--inline|--sfc]", ["inline", "sfc"], true, Live),
         ["make:mail"] = new("Create a mailable (queued with --queued)", "make:mail <Name> [--queued]", ["queued"], true, Mail),
         ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
         ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
@@ -277,8 +277,51 @@ internal static partial class Generators
             c.Error.WriteLine("Live components are found by class name: create them directly in app/Live (no subfolders).");
             return false;
         }
+        if (c.Flag("inline") && c.Flag("sfc"))
+        {
+            c.Error.WriteLine("Choose one of --inline (a class with an inline template) and --sfc (a single file component).");
+            return false;
+        }
         var ns = c.Root + ".LiveComponents";
         var view = Naming.Snake(name).Replace('_', '-');
+        if (c.Flag("sfc"))
+            // One .blade.html file: the build turns the @code block into the class {ns}.{name}.
+            return c.Write(Path.Combine("resources", "views", "live", view + ".blade.html"), $$$"""
+                {{-- Render it with <live:{{{view}}} />; the layout needs {{ Live.Scripts() }}. The @code block is the class. --}}
+                @code {
+                    public int Count { get; set; }
+
+                    public void Increment() => Count++;
+                }
+
+                <div>
+                    <span>{{ Model.Count }}</span>
+                    <button type="button" live:click="Increment">+</button>
+                </div>
+
+                """);
+        if (c.Flag("inline"))
+            return c.Write(path, $$$""""
+                namespace {{{ns}}};
+
+                // Render it in a view with {{ await Live.Render<{{{name}}}>() }} or <live:{{{view}}} />; the layout needs {{ Live.Scripts() }}.
+                // Public properties are its state, public methods are actions (live:click="Increment").
+                public class {{{name}}} : LiveComponent
+                {
+                    public int Count { get; set; }
+
+                    public void Increment() => Count++;
+
+                    // An inline template: properties without Model., @if, @foreach and filters. Return ViewFile("live.{{{view}}}") for a view file.
+                    public override LiveView Render() => Html("""
+                        <div>
+                            <span>{{ Count }}</span>
+                            <button type="button" live:click="Increment">+</button>
+                        </div>
+                        """);
+                }
+
+                """");
         if (!c.Write(path, $$$"""
             namespace {{{ns}}};
 

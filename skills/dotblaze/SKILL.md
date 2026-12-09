@@ -101,6 +101,7 @@ For interactive UI:
 
 - Extend `LiveComponent` under `app/Live/`, using the namespace `<App>.LiveComponents`, not `<App>.Live` (which hides the `Live` facade).
 - Put the view at `resources/views/live/<kebab-case-name>.blade.html` or `.blade.html`, with one root element. Use `live:*` directives, not Livewire's `wire:*` syntax.
+- For a one-file component, either override `Render()` with `Html("""...""")` (sandboxed template: properties without `Model.`, no method calls or child components) or write a single file component: a `resources/views/live/<kebab-case-name>.blade.html` starting with `@code { ... }`, from which the build generates `<App>.LiveComponents.<PascalName>`. `ViewFile("live.name")` selects another view in dot notation. See `live-essentials-components.md`.
 - The layout needs `Live.Scripts()` once; it already includes Alpine. Do not add a second Alpine runtime.
 - Public get/set properties travel to the browser as state. Do not store secrets in them. Treat client state and action arguments as untrusted, validate them, and authorize each sensitive action. Use `[Locked]` for server-owned state where appropriate, but not as a substitute for authorization.
 - Preserve stable component/list keys, loading/error feedback, labels, keyboard behavior, and the project's UI components.

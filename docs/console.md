@@ -289,7 +289,7 @@ Core generators run in the CLI. Package-specific generators are discovered from 
 | `make:job Name` | `app/Jobs` | `--sync`: not queued (no `IShouldQueue`). |
 | `make:event Name` | `app/Events` | |
 | `make:listener Name` | `app/Listeners` | `--event=Name` (required), `--queued`. |
-| `make:live Name` | `app/Live` + `resources/views/live` | The class and its view; adds `@using <App>.LiveComponents` to `_ViewImports.blade.html`. See [Live Components](live.md). |
+| `make:live Name [--inline\|--sfc]` | `app/Live` + `resources/views/live` | The class and its view; adds `@using <App>.LiveComponents` to `_ViewImports.blade.html`. `--inline` writes only a class with an inline template; `--sfc` writes only a [single file component](live-essentials-components.md#single-file). See [Live Components](live.md). |
 | `make:mail Name` | `app/Mail` | `--queued`: implements `IShouldQueue`. See [Mail](mail.md). |
 | `make:notification Name` | `app/Notifications` | `--sync`: not queued. See [Notifications](notifications.md). |
 | `make:policy Name` | `app/Policies` | `--model=Post`: the model (inferred from `PostPolicy`). See [Authorization](authorization.md). |

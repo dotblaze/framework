@@ -230,6 +230,8 @@ public class GeneratorTest
             ["make:policy", "Admin/PhotoPolicy", "--model=Post"],
             ["make:live", "Counter"],
             ["make:live", "SearchUsers"],
+            ["make:live", "Clock", "--inline"],
+            ["make:live", "Ticker", "--sfc"],
             ["make:auth"],
         ];
         foreach (var command in commands)
@@ -254,9 +256,18 @@ public class GeneratorTest
         Assert.Contains("Policy<Post>", app.Read("app/Policies/Admin/PhotoPolicy.cs"));
         Assert.Contains("@model SearchUsers", app.Read("resources/views/live/search-users.blade.html"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(app.Read("resources/views/_ViewImports.blade.html"), "@using Blog.LiveComponents"));
+        Assert.Contains("public override LiveView Render() => Html(\"\"\"", app.Read("app/Live/Clock.cs"));
+        Assert.False(File.Exists(Path.Combine(app.Dir, "resources", "views", "live", "clock.blade.html")));
+        Assert.StartsWith("{{-- Render it with <live:ticker />", app.Read("resources/views/live/ticker.blade.html"));
+        Assert.Contains("@code {", app.Read("resources/views/live/ticker.blade.html"));
+        Assert.False(File.Exists(Path.Combine(app.Dir, "app", "Live", "Ticker.cs")));
+        Assert.Equal(1, (await app.Cli("make:live", "Both", "--inline", "--sfc")).Code);
 
         var build = await Dotnet(app.Dir, "build");
         Assert.True(build.Code == 0, build.Output);
+        // The single file component's @code block became a class.
+        var ticker = Assert.Single(Directory.GetFiles(Path.Combine(app.Dir, "obj"), "ticker.blade.g.cs", SearchOption.AllDirectories));
+        Assert.Contains("public partial class Ticker : global::DotBlaze.LiveComponent", File.ReadAllText(ticker));
 
         // Forwarded to `dotnet run -- ...`: built-in commands, the generated app:send-emails command, and the template's
         // closure command in routes/console.cs.

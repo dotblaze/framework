@@ -362,3 +362,33 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Contains("data-unread=\"0\"", bell.Html);
     }
 }
+
+[Collection("app")]
+public class LiveSingleFileComponentTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    [Fact]
+    public async Task A_single_file_component_renders_and_handles_actions()
+    {
+        var counter = await LiveDriver.Find(app.Browser(), "/_testing/live-features", "sfc-counter");
+        Assert.Equal(0, (int)counter.Data["Count"]!);
+        Assert.Equal(2, (int)counter.Data["Step"]!);
+
+        (await counter.Call("Increment")).EnsureSuccessStatusCode();
+        Assert.Contains("<span data-count>2</span>", counter.Html);
+        Assert.Contains("<span data-label>2 x 2</span>", counter.Html);
+        Assert.Contains("live:click=\"Reset\"", counter.Html);
+
+        (await counter.Call("Reset")).EnsureSuccessStatusCode();
+        Assert.Contains("<span data-count>0</span>", counter.Html);
+        Assert.DoesNotContain("live:click=\"Reset\"", counter.Html);
+    }
+
+    [Fact]
+    public void The_class_comes_from_the_code_block()
+    {
+        var type = typeof(SampleApp.LiveComponents.SfcCounter);
+        Assert.True(type.IsSubclassOf(typeof(LiveComponent)));
+        Assert.Equal("sfc-counter", type.GetCustomAttributes(typeof(LiveNameAttribute), false).Cast<LiveNameAttribute>().Single().Name);
+        Assert.True(type.GetProperty("Step")!.IsDefined(typeof(LockedAttribute), false));
+    }
+}
