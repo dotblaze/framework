@@ -15,6 +15,19 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
         const page = await context.newPage(), errors = [];
         page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
         page.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
+        const assertResizeContainment = async () => {
+            assert.ok(await page.locator('[data-chart-host]').first().evaluate(host => {
+                const originalStyle = host.getAttribute('style');
+                try {
+                    // Force a shrink at the viewport edge and measure before ResizeObserver can run.
+                    host.style.position = 'fixed';
+                    host.style.right = '10px';
+                    host.style.width = '100px';
+                    return DotBlazeCharts.get(host).getWidth() > host.clientWidth
+                        && document.documentElement.scrollWidth <= innerWidth;
+                } finally { host.setAttribute('style', originalStyle ?? ''); }
+            }), 'Pixel-sized chart children stay contained before the resize callback');
+        };
         await page.goto(base + '/admin/charts');
         await page.waitForFunction(() => window.DotBlazeCharts?.get(document.querySelector('[data-chart-host]')));
         assert.equal(await page.evaluate(() => typeof window.Chart), 'undefined', 'Default charts do not load Chart.js');
@@ -49,6 +62,7 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
                 return color === (dark ? '#338ced' : '#257de0');
             }, dark);
         }
+        await assertResizeContainment();
         const width = await page.evaluate(() => DotBlazeCharts.get(document.querySelector('[data-chart-host]')).getWidth());
         await page.setViewportSize({ width: 700, height: 950 });
         await page.waitForFunction(width => DotBlazeCharts.get(document.querySelector('[data-chart-host]')).getWidth() < width, width);
@@ -60,6 +74,11 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
         await page.waitForFunction(() => DotBlazeCharts.get(document.querySelector('[data-chart-host]'))?.getOption().xAxis[0].data.length === 30);
         await page.goto(base + '/components');
         await page.waitForFunction(() => DotBlazeCharts.get(document.querySelector('[data-chart-host]')));
+        await assertResizeContainment();
+        await page.setViewportSize({ width: 1500, height: 1050 });
+        await page.goto(base + '/ui');
+        await page.waitForFunction(() => DotBlazeCharts.get(document.querySelector('[data-chart-host]')));
+        await assertResizeContainment();
         await page.goto(base + '/admin/chartjs-example');
         await page.waitForFunction(() => document.querySelector('sample-chartjs')?.chart?.data.datasets[0].data.length === 3);
         assert.equal(await page.evaluate(() => typeof window.Chart), 'undefined', 'Chart.js stays module-local');

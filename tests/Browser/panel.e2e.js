@@ -82,6 +82,7 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     await live(() => page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click());
     await page.getByText('No records found', { exact: true }).waitFor();
     await page.getByRole('link', { name: 'Create record' }).click();
+    await page.getByLabel('Title').waitFor({ state: 'visible' });
     if (process.env.PANEL_SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(process.env.PANEL_SCREENSHOT_DIR, 'panel-form.png'), fullPage: true });
     }

@@ -209,9 +209,12 @@ export function chartOptions(config, root, identity = new Map()) {
 }
 
 export function mountChart(host) {
+    // ECharts keeps pixel-sized children until ResizeObserver runs; contain them during a shrink.
+    const overflow = host.style.overflow;
+    host.style.overflow = 'hidden';
     const instance = echarts.init(host, null, { renderer: 'canvas' });
     const observer = new ResizeObserver(() => { if (host.isConnected && !instance.isDisposed()) instance.resize(); });
     observer.observe(host);
-    return { instance, cleanup() { observer.disconnect(); instance.dispose(); } };
+    return { instance, cleanup() { observer.disconnect(); instance.dispose(); host.style.overflow = overflow; } };
 }
 window.DotBlazeCharts = { get: root => echarts.getInstanceByDom(typeof root === 'string' ? document.querySelector(root) : root) };
