@@ -89,7 +89,13 @@ export function mountCalendar(root) {
         },
     });
     // Preserve the Panel's button typography, focus styles and active theme.
-    const buttons = () => { for (const button of host.querySelectorAll('.ec-button')) button.classList.add('fi-btn'); };
+    const buttons = () => {
+        for (const button of host.querySelectorAll('.ec-button')) {
+            button.classList.add('fi-btn');
+            if (button.classList.contains('ec-prev')) button.setAttribute('aria-label', 'Previous period');
+            if (button.classList.contains('ec-next')) button.setAttribute('aria-label', 'Next period');
+        }
+    };
     buttons();
     const observer = new MutationObserver(buttons); observer.observe(host, { childList: true, subtree: true });
     retry.addEventListener('click', fetchEvents, { signal: controller.signal });
