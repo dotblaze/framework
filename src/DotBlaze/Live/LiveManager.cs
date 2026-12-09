@@ -120,7 +120,7 @@ internal sealed record LiveCall(string Method, List<JsonElement>? Params);
 internal sealed record LiveParentUpdate(string Id, Dictionary<string, JsonElement> Values);
 internal sealed record LiveBatchRequest(LiveRequest[] Components);
 
-internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
+internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor, LiveRouteMatcher? matcher = null)
 {
     public LiveRegistry Registry => registry;
     readonly IDataProtector signer = protection.CreateProtector("DotBlaze.Live.Snapshot");
@@ -364,7 +364,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         RouteValueDictionary? matchedValues = null;
         if (storedRoute is not null)
         {
-            var match = services.GetRequiredService<LiveRouteMatcher>().Match(http, path, route["method"]?.GetValue<string>() ?? HttpMethods.Get);
+            var match = (matcher ?? services.GetRequiredService<LiveRouteMatcher>()).Match(http, path, route["method"]?.GetValue<string>() ?? HttpMethods.Get);
             if (match is not { } found || LiveRouteMatcher.Identity(found.Endpoint) != storedRoute) return RouteChanged();
             matchedValues = found.Values;
             current = found.Endpoint.Metadata.GetMetadata<RouteMiddlewareMetadata>()?.Middleware
