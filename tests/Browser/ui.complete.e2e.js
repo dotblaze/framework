@@ -92,7 +92,7 @@ const assert = require('node:assert/strict');
     assert.deepEqual(await page.locator('[data-ui-kanban-state]').evaluate(el => JSON.parse(el.value)), { todo: [], done: ['research', 'draft'] });
     await page.getByRole('button', { name: 'Move up: Write draft', exact: true }).click();
     assert.deepEqual(await page.locator('[data-ui-kanban-state]').evaluate(el => JSON.parse(el.value)), { todo: [], done: ['draft', 'research'] });
-    assert.equal(await page.locator('[data-ui-chart]').evaluate(el => DotBlazeWidgets.get(el).instance.data.datasets.length), 2);
+    assert.equal(await page.locator('[data-ui-chart]').evaluate(el => DotBlazeWidgets.get(el).instance.getOption().series.length), 2);
     assert.equal(await page.locator('[data-ui-chart] tbody tr').count(), 3);
     assert.equal(await page.locator('[data-ui-preview=pagination] a[rel=next]').getAttribute('href'), '?page=3');
     assert.equal(await page.locator('[data-ui-preview=icon] svg').count(), 6);
