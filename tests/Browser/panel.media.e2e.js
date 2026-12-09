@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.BASE_URL || 'http://localhost:5080';
 (async () => {
-    const browser = await chromium.launch();
+    // Full Chromium includes the native PDF viewer; headless shell cannot prove PDF rendering.
+    const browser = await chromium.launch({ channel: 'chromium' });
     try {
         const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
         const register = await context.request.get(base + '/register');
@@ -22,6 +23,15 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         assert.equal(await page.locator('[data-media-item]').count(), 14);
         const gallery = page.locator('[data-db-media]').first();
         const card = gallery.locator('[data-media-item]').first();
+        const assertFillsPreview = async selector => {
+            const dimensions = await page.locator('.db-media-body ' + selector).evaluate(el => {
+                const media = el.getBoundingClientRect(), host = el.parentElement.getBoundingClientRect();
+                return { width: media.width, height: media.height, hostWidth: host.width, hostHeight: host.height, fit: getComputedStyle(el).objectFit };
+            });
+            assert.ok(Math.abs(dimensions.width - dimensions.hostWidth) < 2, selector + ' fills preview width');
+            assert.ok(Math.abs(dimensions.height - dimensions.hostHeight) < 2, selector + ' fills preview height');
+            assert.equal(dimensions.fit, 'contain', 'Preserve aspect ratio without cropping');
+        };
         await card.click();
         const dialog = page.locator('dialog.db-media-dialog');
         await dialog.waitFor();
@@ -33,6 +43,7 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         }
         assert.equal(await dialog.getByRole('button', { name: 'Previous', exact: true }).isDisabled(), true);
         await page.waitForFunction(() => document.querySelector('.db-media-body img')?.naturalWidth > 0);
+        await assertFillsPreview('img');
         assert.equal(await dialog.getByRole('button', { name: 'Close', exact: true }).evaluate(el => el === document.activeElement), true);
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => !!document.activeElement.closest('dialog')), true);
@@ -44,6 +55,7 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         assert.equal(await page.locator('.db-media-body').evaluate(el => el.scrollLeft > 0 || el.scrollTop > 0), true);
         assert.equal(await dialog.getByRole('button', { name: 'Reset zoom', exact: true }).locator('svg').count(), 1);
         await dialog.getByRole('button', { name: 'Reset zoom', exact: true }).click();
+        await assertFillsPreview('img');
         await page.keyboard.press('ArrowRight');
         await dialog.getByRole('heading', { name: 'Pattern.png', exact: true }).waitFor();
         await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
@@ -51,6 +63,7 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         for (const [file, selector] of [['Clip.mp4', 'video'], ['Tone.wav', 'audio']]) {
             await gallery.getByRole('link', { name: `View ${file}`, exact: true }).click();
             await page.waitForFunction(selector => document.querySelector('.db-media-body ' + selector)?.readyState >= 1, selector);
+            if (selector === 'video') await assertFillsPreview('video');
             await page.evaluate(selector => { window.testPlayer = document.querySelector('.db-media-body ' + selector); return window.testPlayer.play(); }, selector);
             await dialog.getByRole('button', { name: 'Next', exact: true }).click();
             assert.equal(await page.evaluate(() => window.testPlayer.paused && !window.testPlayer.hasAttribute('src')), true);
@@ -60,7 +73,18 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         await dialog.locator('iframe').waitFor();
         assert.match(await dialog.locator('iframe').getAttribute('src'), /^blob:/);
         await dialog.getByText('PDF not displayed? Use Open file or Download.').waitFor();
-        await page.keyboard.press('Escape');
+        const pdfUrl = await dialog.locator('iframe').getAttribute('src');
+        const nativeViewer = page.frames().find(frame => frame.url().startsWith('chrome-extension://'))
+            ?? await page.waitForEvent('framenavigated', { predicate: frame => frame.url().startsWith('chrome-extension://') });
+        await nativeViewer.waitForFunction(() => {
+            const viewer = document.querySelector('pdf-viewer');
+            return viewer?.loadState_ === 'success' && viewer.documentDimensions?.pageDimensions?.length === 1;
+        });
+        assert.equal(page.frames().some(frame => frame.url() === 'chrome-error://chromewebdata/'), false);
+        assert.equal(await dialog.locator('iframe').getAttribute('sandbox'), null);
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+        await page.waitForFunction(url => ![...document.querySelectorAll('iframe')].some(frame => frame.src === url), pdfUrl);
+        assert.equal(await page.evaluate(async url => { try { await fetch(url); return false; } catch { return true; } }, pdfUrl), true, 'PDF blob is revoked on close');
         await gallery.getByRole('link', { name: 'View Readme.txt', exact: true }).click();
         await dialog.locator('pre').filter({ hasText: '<img src=x onerror=alert(1)>' }).waitFor();
         assert.equal(await dialog.locator('pre img').count(), 0);

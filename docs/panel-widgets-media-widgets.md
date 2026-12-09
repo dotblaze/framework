@@ -34,7 +34,7 @@ No media database model, upload service or additional npm dependency is required
 - **Images:** JPEG, PNG, GIF, WebP, AVIF and BMP. Zoom/reset and pointer-drag panning. A custom `ThumbnailUrl` can avoid loading large originals in the grid.
 - **Video:** MP4, WebM and Ogg; native controls, no autoplay. Actual codec support depends on the browser.
 - **Audio:** MP3, MP4 audio, Ogg, WAV, WebM and FLAC; native controls subject to browser codec support.
-- **PDF:** fetches at most 20 MiB, requires `application/pdf` and a PDF signature, then embeds a PDF blob in a sandboxed frame. Browser PDF support and CSP determine whether it renders. Open/download links remain available if the browser cannot display it.
+- **PDF:** fetches at most 20 MiB, requires `application/pdf` and a PDF signature, then embeds an explicitly PDF-typed blob in the browser's native viewer. The frame is not sandboxed because that blocks native PDF plugins; arbitrary URLs and HTML responses are never embedded. Browser PDF support and CSP determine whether it renders. Open/download links remain available if the browser cannot display it.
 - **Text:** `text/plain`, `text/csv`, and `application/json`, fetched up to 256 KiB and displayed as UTF-8 text, never HTML. Both response headers and streamed bytes enforce the limit; the response content type must also be supported.
 - **Other files:** download/open fallback. No Office conversion, archives preview, HTML execution, or SVG document embedding. MIME types come from application metadata; file extensions do not enable previews.
 

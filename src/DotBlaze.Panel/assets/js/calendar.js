@@ -89,22 +89,26 @@ export function mountCalendar(root) {
         },
     });
     // CSS icons leave the library-owned button contents intact across view changes.
-    const outline = 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M3 9h18 M8 2v4 M16 2v4';
+    // Simple 24px outline symbols keep each view legible at toolbar size.
+    const frame = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2';
+    const list = 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01';
+    const resources = 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75';
+    const timeline = 'M4 6h10 M10 12h10 M4 18h7';
     const icons = {
         prev: ['Previous period', 'm15 18-6-6 6-6'],
         next: ['Next period', 'm9 6 6 6-6 6'],
-        today: ['Today', outline + ' M10 13h4v4h-4z'],
-        dayGridMonth: ['Month', outline + ' M7 13h2 M11 13h2 M15 13h2 M7 17h2 M11 17h2 M15 17h2'],
-        timeGridWeek: ['Week', outline + ' M9 9v13 M15 9v13'],
-        timeGridDay: ['Day', outline + ' M7 13h10 M7 17h10'],
-        listWeek: ['List', 'M8 5h13 M8 12h13 M8 19h13 M3 5h.01 M3 12h.01 M3 19h.01'],
-        listDay: ['Day list', outline + ' M7 13h.01 M10 13h7 M7 17h.01 M10 17h7'],
-        listMonth: ['Month list', outline + ' M7 12h10 M7 15h10 M7 18h10'],
-        resourceTimeGridDay: ['Resources', 'M3 3h18v18H3z M3 9h18 M9 3v18 M13 13h4 M13 17h4'],
-        resourceTimeGridWeek: ['Resource week', 'M3 3h18v18H3z M3 9h18 M9 3v18 M15 9v12'],
-        resourceTimelineDay: ['Timeline day', 'M4 3v18h17 M8 7h8 M11 12h10 M8 17h5'],
-        resourceTimelineWeek: ['Timeline week', 'M4 3v18h17 M10 3v18 M16 3v18 M7 7h12 M7 13h7'],
-        resourceTimelineMonth: ['Timeline month', 'M4 3v18h17 M8 3v18 M12 3v18 M16 3v18 M7 7h14 M7 13h10'],
+        today: ['Today', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M8 2v4 M16 2v4 M3 10h18 M13.5 16a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0'],
+        dayGridMonth: ['Month', 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
+        timeGridWeek: ['Week', frame + ' M9 3v18 M15 3v18'],
+        timeGridDay: ['Day', frame + ' M3 9h18'],
+        listWeek: ['List', list],
+        listDay: ['Day list', list],
+        listMonth: ['Month list', list],
+        resourceTimeGridDay: ['Resources', resources],
+        resourceTimeGridWeek: ['Resource week', resources],
+        resourceTimelineDay: ['Timeline day', timeline],
+        resourceTimelineWeek: ['Timeline week', timeline],
+        resourceTimelineMonth: ['Timeline month', timeline],
     };
     const buttons = () => {
         for (const button of host.querySelectorAll('.ec-button')) {

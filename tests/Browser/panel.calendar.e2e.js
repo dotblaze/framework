@@ -65,6 +65,24 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
             assert.equal(await button.evaluate(el => getComputedStyle(el).fontSize), '0px');
             assert.notEqual(await button.evaluate(el => getComputedStyle(el, '::before').maskImage), 'none');
         }
+        const layout = await page.evaluate(() => {
+            const toolbar = document.querySelector('.ec-toolbar').getBoundingClientRect();
+            const title = document.querySelector('.ec-title').getBoundingClientRect();
+            return {
+                titleOffset: Math.abs(title.x + title.width / 2 - toolbar.x - toolbar.width / 2),
+                gaps: [...document.querySelectorAll('.ec-button-group')].flatMap(group => {
+                    const buttons = [...group.querySelectorAll('button')].map(el => el.getBoundingClientRect());
+                    return buttons.slice(1).filter((rect, i) => rect.y === buttons[i].y).map((rect, i) => rect.x - buttons[i].right);
+                }),
+                icons: [...document.querySelectorAll('.db-calendar-icon-button')].map(el => {
+                    const style = getComputedStyle(el, '::before');
+                    return { position: style.position, left: style.left, right: style.right, top: style.top, bottom: style.bottom, gap: getComputedStyle(el).gap };
+                })
+            };
+        });
+        assert.ok(layout.titleOffset < 2, 'Toolbar title is centered independently of button groups');
+        assert.ok(layout.gaps.length && layout.gaps.every(gap => gap >= 7), 'Grouped controls have breathing room');
+        assert.ok(layout.icons.every(icon => icon.position === 'absolute' && icon.left === icon.right && icon.top === icon.bottom && icon.gap === '0px'), 'Icons are centered without text-node flex gaps');
         // A real pointer drag, not calling the handler directly.
         const event = page.locator('.ec-event').filter({ hasText: title }).first();
         const start = await event.boundingBox();

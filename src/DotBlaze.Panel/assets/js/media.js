@@ -143,7 +143,9 @@ if (!window.DotBlazeMedia) {
                         if (!(await file.slice(0, 5).text()).startsWith('%PDF-')) throw new Error('Invalid PDF.');
                         if (signal.aborted) return;
                         objectUrl = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
-                        const frame = node('iframe'); frame.title = item.name || 'PDF preview'; frame.setAttribute('sandbox', ''); frame.src = objectUrl;
+                        // A sandboxed frame blocks native PDF viewers. Embed only the validated,
+                        // explicitly PDF-typed blob above, never the original URL or an HTML response.
+                        const frame = node('iframe'); frame.title = item.name || 'PDF preview'; frame.src = objectUrl;
                         body.append(frame); status.textContent = 'PDF not displayed? Use Open file or Download.';
                     } else {
                         const text = await file.text();
