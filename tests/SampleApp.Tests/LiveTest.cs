@@ -87,6 +87,18 @@ public sealed class LiveDriver
         return response.IsSuccessStatusCode ? json.GetProperty("tokens")[0].GetString()! : "error:" + (int)response.StatusCode;
     }
 
+    /// <summary>A copy whose snapshot is changed by <paramref name="edit"/> and signed with the app's keys, as the server would.</summary>
+    public LiveDriver Resigned(IServiceProvider services, Action<JsonNode> edit)
+    {
+        var root = JsonNode.Parse(Snapshot)!;
+        edit(root);
+        var snapshot = root.ToJsonString();
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(snapshot)));
+        var provider = (Microsoft.AspNetCore.DataProtection.IDataProtectionProvider)services.GetService(typeof(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider))!;
+        var signer = provider.CreateProtector("DotBlaze.Live.Snapshot");
+        return new LiveDriver(browser, token, snapshot, Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(signer, digest));
+    }
+
     public LiveDriver Tampered()
     {
         var copy = new LiveDriver(browser, token, Snapshot.Replace("\"Count\":", "\"Count\":10"), Checksum);
@@ -184,7 +196,9 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
     {
         var author = await app.SignUp("live-persistent@example.com");
         var form = await LiveDriver.Find(author, "/posts/create", "post-form");
-        Assert.Equal(["locale", "auth", "verified"], form.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));   // "locale" comes from the web group
+        Assert.Equal("posts.create|/posts/create", (string?)form.Memo["route"]!["route"]);
+        Assert.Equal("/posts/create", (string?)form.Memo["route"]!["path"]);
+        Assert.Null(form.Memo["route"]!["middleware"]);   // taken from the route on every update, not from the snapshot
 
         await form.Set(new { Title = "Still verified" });
         Assert.Contains("Still verified", form.Html);
@@ -212,9 +226,9 @@ public class LiveComponentTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(HttpStatusCode.OK, refusedUpload.StatusCode);
         Assert.Contains("\"redirect\":\"/verify-email\"", await refusedUpload.Content.ReadAsStringAsync());
 
-        // The home page only has the web group: of it, only the sample's "locale" middleware is checked again.
+        // A page without middleware of its own still records its route, so it is matched again on updates.
         var counter = await LiveDriver.Find(author, "/", "counter-group");
-        Assert.Equal(["locale"], counter.Memo["route"]!["middleware"]!.AsArray().Select(n => (string)n!));
+        Assert.Equal("home|/", (string?)counter.Memo["route"]!["route"]);
 
         // After logging out, the CSRF token (bound to the user) is refused before anything else.
         var guestCounter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
@@ -390,5 +404,69 @@ public class LiveSingleFileComponentTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.True(type.IsSubclassOf(typeof(LiveComponent)));
         Assert.Equal("sfc-counter", type.GetCustomAttributes(typeof(LiveNameAttribute), false).Cast<LiveNameAttribute>().Single().Name);
         Assert.True(type.GetProperty("Step")!.IsDefined(typeof(LockedAttribute), false));
+    }
+}
+
+[Collection("app")]
+public class LiveRouteMatchTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    static void SetRoute(JsonNode root, Action<JsonObject> edit) => edit(root["memo"]!["route"]!.AsObject());
+
+    [Fact]
+    public async Task A_path_that_resolves_to_another_route_is_refused_as_expired()
+    {
+        var counter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
+        Assert.Equal(HttpStatusCode.OK, (await counter.Call("$refresh")).StatusCode);
+
+        // The home page's route identity, with another page's path: the router now resolves it to /ui.
+        var moved = counter.Resigned(app.Services, root => SetRoute(root, r => r["path"] = "/ui"));
+        var refused = await moved.Call("$refresh");
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        Assert.True((await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("expired").GetBoolean());
+
+        // A path no route matches any more.
+        var gone = counter.Resigned(app.Services, root => SetRoute(root, r => r["path"] = "/no-such-page"));
+        Assert.Equal(HttpStatusCode.NotFound, (await gone.Call("$refresh")).StatusCode);
+
+        // A route that was renamed or redefined since the page was rendered.
+        var renamed = counter.Resigned(app.Services, root => SetRoute(root, r => r["route"] = "old-home|/"));
+        Assert.Equal(HttpStatusCode.NotFound, (await renamed.Call("$refresh")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_middleware_comes_from_the_route_as_it_is_defined_now()
+    {
+        // A snapshot that recorded the settings page without any middleware: the route's auth middleware still runs.
+        var counter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
+        var settings = counter.Resigned(app.Services, root => SetRoute(root, r => { r["path"] = "/settings"; r["route"] = "settings|/settings"; }));
+        var refused = await settings.Call("$refresh");
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal("/login", settings.Effects.GetProperty("redirect").GetString());
+    }
+
+    [Fact]
+    public async Task Literal_segments_and_parameters_resolve_like_the_router()
+    {
+        var author = await app.SignUp("live-route-match@example.com");
+        var form = await LiveDriver.Find(author, "/posts/create", "post-form");
+        Assert.Equal(HttpStatusCode.OK, (await form.Call("$refresh")).StatusCode);
+
+        // /posts/create is the create route, not /posts/{post}; /posts/7 is the show route.
+        var show = form.Resigned(app.Services, root => SetRoute(root, r => r["path"] = "/posts/7"));
+        Assert.Equal(HttpStatusCode.NotFound, (await show.Call("$refresh")).StatusCode);
+        var asShow = form.Resigned(app.Services, root => SetRoute(root, r => { r["path"] = "/posts/7"; r["route"] = "posts.show|/posts/{post}"; }));
+        Assert.Equal(HttpStatusCode.OK, (await asShow.Call("$refresh")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Snapshots_from_before_route_identities_keep_their_stored_middleware()
+    {
+        var counter = await LiveDriver.Find(app.Browser(), "/", "counter-group");
+        var legacy = counter.Resigned(app.Services, root => SetRoute(root, r => { r.Remove("route"); r.Remove("method"); r["middleware"] = new JsonArray("auth"); }));
+        Assert.Equal(HttpStatusCode.OK, (await legacy.Call("$refresh")).StatusCode);
+        Assert.Equal("/login", legacy.Effects.GetProperty("redirect").GetString());
+
+        var noRoute = counter.Resigned(app.Services, root => root["memo"]!.AsObject().Remove("route"));
+        Assert.Equal(HttpStatusCode.OK, (await noRoute.Call("$refresh")).StatusCode);
     }
 }

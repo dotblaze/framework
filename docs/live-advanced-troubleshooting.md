@@ -31,6 +31,7 @@ Install these listeners once from the page’s script, not from a repeated compo
 | Alpine starts twice | Remove the separately loaded Alpine runtime; Live already includes it. |
 | `419` update | Session/CSRF changed; reload the page. Do not exempt the endpoint from CSRF. |
 | `403` update | Check authorization, persistent middleware, locked writes, and snapshot/Data Protection keys. |
+| `404` update with `expired` | The page's path no longer resolves to the route the component was rendered on, usually after a deploy changed routes. Reloading the page fixes it. |
 | `404` during hydration | The component identity or referenced model may no longer exist. |
 | Field validation error | Inspect `Model.Errors`, type conversion, initialized nested objects, and server rules. |
 | Child shows the wrong record | Check stable unique component keys, not loop positions. |

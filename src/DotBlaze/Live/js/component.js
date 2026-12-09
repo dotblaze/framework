@@ -102,6 +102,8 @@ export class Component {
         this.pending = { ...updates, ...this.pending };
         if (response.status === 419) { if (confirm("This page has expired. Refresh the page?")) location.reload(); return; }
         const body = await response.text();
+        // 404 with expired: the page's path no longer resolves to the route the component was rendered on.
+        if (response.status === 404 && expired(body)) { if (confirm("This page has expired. Refresh the page?")) location.reload(); return; }
         window.dispatchEvent(new CustomEvent("live:error", { detail: { status: response.status, body, component: this } }));
         console.error(`[live] ${response.status}`, body);
         return;
@@ -183,4 +185,8 @@ export function init(root) {
   for (const el of [root, ...root.querySelectorAll("[live\\:id]")])
     if (el.hasAttribute?.("live:snapshot") && !components.has(el.getAttribute("live:id"))) new Component(el);
   currentLinks();
+}
+
+function expired(body) {
+  try { return JSON.parse(body)?.expired === true; } catch { return false; }
 }
