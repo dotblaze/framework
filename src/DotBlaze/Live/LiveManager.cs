@@ -120,7 +120,7 @@ internal sealed record LiveCall(string Method, List<JsonElement>? Params);
 internal sealed record LiveParentUpdate(string Id, Dictionary<string, JsonElement> Values);
 internal sealed record LiveBatchRequest(LiveRequest[] Components);
 
-internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor)
+internal sealed partial class LiveManager(IServiceProvider services, LiveRegistry registry, RouteRegistry routes, IDataProtectionProvider protection, IViewRenderer views, IHttpContextAccessor accessor, LiveRouteMatcher? matcher = null)
 {
     public LiveRegistry Registry => registry;
     readonly IDataProtector signer = protection.CreateProtector("DotBlaze.Live.Snapshot");
@@ -234,11 +234,10 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         if (string.IsNullOrEmpty(request.Snapshot) || string.IsNullOrEmpty(request.Checksum))
             throw new LiveException("Missing component snapshot.");
         var root = Verify(request.Snapshot, request.Checksum);
-        if (root["memo"]?["route"] is JsonObject route)
-        {
-            if (await CheckRoute(route) is { } refused) return refused;
-            accessor.HttpContext!.Items[RouteKey] = route;   // children rendered by this update keep it
-        }
+        var route = root["memo"]?["route"] as JsonObject;
+        if (route is not null && await CheckRoute(route) is { } refused) return refused;
+        // Children rendered by this update keep the page's route, never /_live/update's.
+        accessor.HttpContext!.Items[RouteKey] = route;
 
         var (component, type) = Restore(root);
         if (request.Island is { } island) LiveIslandRenderer.Validate(component.State, island);
@@ -303,8 +302,8 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
     const string RouteKey = "dotblaze.live.route";
 
     /// <summary>
-    /// What a component must check again on updates: the page route's middleware (except <see cref="LiveRegistry.NonPersistent"/>)
-    /// and its passed <c>.Can(...)</c> checks, with the page's path and route values. Null when there is nothing to check.
+    /// The page a component is rendered on, which every update checks again: its path, method and route, and the
+    /// route's passed <c>.Can(...)</c> checks. Null outside a routed request (mail, queue jobs).
     /// </summary>
     internal JsonObject? RouteInfo()
     {
@@ -312,18 +311,16 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         if (http is null) return null;
         if (http.Items.TryGetValue(RouteKey, out var cached)) return (JsonObject?)cached;
 
-        var middleware = http.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>()?.Middleware
-            .Where(m => !registry.NonPersistent.Contains(m.Alias)).Select(m => m.Name).ToArray() ?? [];
-        var can = http.Items[PassedCan.ItemsKey] as List<PassedCan> ?? [];
         JsonObject? info = null;
-        if (middleware.Length > 0 || can.Count > 0)
+        if (http.GetEndpoint() is RouteEndpoint endpoint)
         {
+            var can = http.Items[PassedCan.ItemsKey] as List<PassedCan> ?? [];
             info = new JsonObject
             {
                 ["path"] = http.Request.Path.Value,
+                ["method"] = http.Request.Method,
                 ["query"] = http.Request.QueryString.Value,
-                ["values"] = JsonSerializer.SerializeToNode(http.Request.RouteValues.ToDictionary(v => v.Key, v => v.Value?.ToString())),
-                ["middleware"] = JsonSerializer.SerializeToNode(middleware),
+                ["route"] = LiveRouteMatcher.Identity(endpoint),
                 ["can"] = new JsonArray([.. can.Select(c => (JsonNode)new JsonObject
                 {
                     ["ability"] = c.Ability,
@@ -334,6 +331,13 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
         http.Items[RouteKey] = info;
         return info;
     }
+
+    /// <summary>
+    /// Refused because the page's path no longer resolves to the route the component was rendered on (the routes
+    /// changed, or the snapshot comes from elsewhere). Like a stale page: the browser offers to reload.
+    /// </summary>
+    static IResult RouteChanged() =>
+        Results.Json(new { message = "This page has expired.", expired = true }, statusCode: StatusCodes.Status404NotFound);
 
     /// <summary>Runs the stored middleware as if the page were requested again, then the Can checks. Null when allowed.</summary>
     /// <summary>Uploads belong to a component: verify its snapshot and run its page's checks. Null when allowed.</summary>
@@ -351,10 +355,25 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
     {
         var http = accessor.HttpContext!;
         var path = route["path"]?.GetValue<string>() ?? "/";
-        var names = route["middleware"].Deserialize<string[]>() ?? [];
-        if (names.Length > 0)
+
+        // Match the page's path again, like the router would: it must still resolve to the same route, and that
+        // route's middleware as defined now is what runs. Snapshots from before route identities were stored
+        // (no "route") skip the match, but still run the middleware they stored.
+        var storedRoute = route["route"]?.GetValue<string>();
+        RouteMiddlewareEntry[] current = [];
+        RouteValueDictionary? matchedValues = null;
+        if (storedRoute is not null)
         {
-            var entries = routes.ResolveMiddleware(names, path);
+            var match = (matcher ?? services.GetRequiredService<LiveRouteMatcher>()).Match(http, path, route["method"]?.GetValue<string>() ?? HttpMethods.Get);
+            if (match is not { } found || LiveRouteMatcher.Identity(found.Endpoint) != storedRoute) return RouteChanged();
+            matchedValues = found.Values;
+            current = found.Endpoint.Metadata.GetMetadata<RouteMiddlewareMetadata>()?.Middleware
+                .Where(m => !registry.NonPersistent.Contains(m.Alias)).ToArray() ?? [];
+        }
+        var stored = route["middleware"].Deserialize<string[]>() ?? [];
+        var entries = (stored.Length > 0 ? routes.ResolveMiddleware(stored, path) : []).Concat(current).DistinctBy(e => e.Name).ToArray();
+        if (entries.Length > 0)
+        {
             var request = http.Request;
             var (method, requestPath, query, accept, requestedWith, values) =
                 (request.Method, request.Path, request.QueryString, request.Headers.Accept, request.Headers.XRequestedWith, request.RouteValues);
@@ -370,7 +389,7 @@ internal sealed partial class LiveManager(IServiceProvider services, LiveRegistr
                 request.QueryString = new QueryString(route["query"]?.GetValue<string>() is { Length: > 0 } q ? q : null);
                 request.Headers.Accept = "text/html";
                 request.Headers.Remove("X-Requested-With");
-                request.RouteValues = new Microsoft.AspNetCore.Routing.RouteValueDictionary(route["values"].Deserialize<Dictionary<string, string?>>() ?? []);
+                request.RouteValues = matchedValues ?? new RouteValueDictionary(route["values"].Deserialize<Dictionary<string, string?>>() ?? []);
                 http.Response.Body = buffer;
                 await RouteMiddlewarePipeline.Run(http, entries, () => { reached = true; return Task.CompletedTask; });
             }

@@ -29,7 +29,7 @@ public Post Post { get; set; } = null!;   // locked automatically
 
 ## Replay page access checks
 
-Updates are sent to `/_live/update`, not to the page's route, yet they still pass the page's checks: when a component is rendered, the route's [middleware](middleware.md) (with its [parameters](middleware.md#middleware-parameters)) and its passed [`.Can(...)`](authorization.md#via-middleware) checks are stored in the signed snapshot, and every update runs them again before the component is restored. Like Livewire's persistent middleware, but every alias is persistent by default.
+Updates are sent to `/_live/update`, not to the page's route, yet they still pass the page's checks. When a component is rendered, the page's path, method and route, and the route's passed [`.Can(...)`](authorization.md#via-middleware) checks, are stored in the signed snapshot. Every update matches that path against the routes again, as the router would, and runs the matched route's [middleware](middleware.md) (with its [parameters](middleware.md#middleware-parameters)) and the `.Can` checks before the component is restored. Like Livewire's persistent middleware, but every alias is persistent by default.
 
 ```csharp
 Route.Get<ReportController>("/reports", c => c.Index).Middleware("auth", "verified", "role:admin");
@@ -41,6 +41,7 @@ A component on these pages stops working as soon as the user's email is no longe
 - The middleware runs as if the page itself were requested again: a `GET` of the page's path, with its query string and route values, asking for HTML. A middleware that **redirects** (as `verified` does, or `auth` for a guest) makes the browser go there, the same as [`Redirect`](live.md#redirecting) from an action.
 - Any other refusal (a `403` from `role`) is answered with that status, and the browser fires a `live:error` event; the component keeps its state.
 - `.Can` checks fetch their models again by key and ask the [Gate](authorization.md) again; a refusal answers `403`.
+- If the path no longer resolves to the route the component was rendered on (the route was removed, renamed or redefined, or now loses to another route), the update is refused with `404` and `{"expired": true}`, and the browser offers to reload the page. The middleware always comes from the route as it is defined now, so adding `auth` to a route also protects components on pages that were opened before the change.
 
 `guest`, `signed` (a signed link may already have expired), `csrf` (updates check the token themselves), and `trim-strings` are not run again. `throttle` is, so live updates count toward the page's limit. To skip another middleware, for example one that counts requests, call this in a provider's `Boot` method:
 

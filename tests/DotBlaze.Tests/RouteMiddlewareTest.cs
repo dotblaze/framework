@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace DotBlaze.Tests;
 
@@ -115,17 +116,22 @@ public sealed class NullViews : IViewRenderer
 [Collection("database")]
 public class LivePersistentMiddlewareTest
 {
+    // The page /reports/{report}, the only route; the router matches it again on updates.
     static (LiveManager Live, HttpContext Http) Setup(params RouteMiddlewareEntry[] middleware)
     {
         var services = ServiceScope.Current;
+        var page = new RouteEndpoint(_ => Task.CompletedTask, Microsoft.AspNetCore.Routing.Patterns.RoutePatternFactory.Parse("reports/{report}"), 0,
+            new EndpointMetadataCollection(new RouteMiddlewareMetadata(middleware), new HttpMethodMetadata(["GET"]), new RouteNameIs("reports.show")), "page");
+        var routing = new ServiceCollection().AddRouting().BuildServiceProvider();
+        var matcher = new LiveRouteMatcher(new DefaultEndpointDataSource(page), routing.GetRequiredService<ParameterPolicyFactory>());
         var http = new DefaultHttpContext { RequestServices = services };
         http.Request.Method = "GET";
         http.Request.Path = "/reports/7";
         http.Request.QueryString = new QueryString("?tab=2");
         http.Request.RouteValues["report"] = "7";
-        http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new RouteMiddlewareMetadata(middleware)), "page"));
+        http.SetEndpoint(page);
         var accessor = new HttpContextAccessor { HttpContext = http };
-        var live = ActivatorUtilities.CreateInstance<LiveManager>(services, accessor, new NullViews());
+        var live = ActivatorUtilities.CreateInstance<LiveManager>(services, accessor, new NullViews(), matcher);
         return (live, http);
     }
 
@@ -158,21 +164,43 @@ public class LivePersistentMiddlewareTest
     }
 
     [Fact]
-    public async Task Stores_persistent_middleware_with_parameters_and_skips_guest_and_signed()
+    public async Task Stores_the_page_and_runs_its_route_middleware_except_guest_and_signed()
     {
         var app = await TestApp.Create();
-        await app.Run(() =>
+        await app.Run(async () =>
         {
-            var (live, _) = Setup(Resolve("auth", "role:admin,editor", "guest", "signed"));
+            var (live, http) = Setup(Resolve("role:admin,editor", "guest", "signed"));
             var info = live.RouteInfo()!;
-            Assert.Equal(["auth", "role:admin,editor"], info["middleware"].Deserialize<string[]>()!);
             Assert.Equal("/reports/7", (string?)info["path"]);
+            Assert.Equal("GET", (string?)info["method"]);
             Assert.Equal("?tab=2", (string?)info["query"]);
-            Assert.Equal("7", (string?)info["values"]!["report"]);
+            Assert.Equal("reports.show|/reports/{report}", (string?)info["route"]);
+            Assert.Null(info["middleware"]);   // read from the route on every update
+
+            // "signed" would refuse (no signature) and "guest" redirect a signed-in user: neither runs again.
+            EnsureRole.Seen.Clear();
+            BecomeUpdate(http, "admin");
+            Assert.Null(await live.CheckRoute(info));
+            Assert.Equal(["admin", "editor"], Assert.Single(EnsureRole.Seen));
 
             var (plain, _) = Setup(Resolve("guest"));
-            Assert.Null(plain.RouteInfo());   // nothing to check again
-            return Task.CompletedTask;
+            Assert.NotNull(plain.RouteInfo());   // the route is matched again even without middleware to run
+        });
+    }
+
+    [Fact]
+    public async Task A_page_whose_path_now_resolves_elsewhere_is_refused_as_expired()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            var (live, http) = Setup();
+            var info = live.RouteInfo()!;
+            info["path"] = "/elsewhere";
+            BecomeUpdate(http, "");
+            var (status, body) = await Execute((await live.CheckRoute(info))!, http);
+            Assert.Equal(404, status);
+            Assert.Contains("\"expired\":true", body);
         });
     }
 

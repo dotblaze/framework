@@ -221,6 +221,7 @@ public sealed class Application
         services.AddSingleton<IViewRenderer, ViewRenderer>();
         services.AddSingleton<ViteAssets>();
         services.AddScoped<LiveManager>();
+        services.AddSingleton<LiveRouteMatcher>();
 
         if (config.GetValue("queue:worker", false)) services.AddHostedService<QueueWorkerService>();
     }
