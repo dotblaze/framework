@@ -11,6 +11,21 @@ const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8
 for (const key of Object.keys(lock.packages)) if (/^node_modules\/(?:@codemirror\/|@lezer\/|codemirror$|crelt$|style-mod$|w3c-keyname$)/.test(key)) licenses.push(key.slice('node_modules/'.length) + '/LICENSE');
 const notices = licenses.map(file => file + "\n" + readFileSync(path.join(root, "node_modules", file), "utf8")).join("\n\n");
 const sample = path.resolve(root, "../../samples/SampleApp/wwwroot");
+// Keep Leaflet and drawing code out of the regular panel/component bundles.
+const mapsOptions = {
+  absWorkingDir: root, entryPoints: ['../DotBlaze.Panel/assets/js/maps.js'],
+  outdir: '../DotBlaze.Panel/assets', bundle: true, minify: true, format: 'esm', platform: 'browser',
+  nodePaths: [path.join(root, 'node_modules')], loader: { '.png': 'dataurl', '.svg': 'dataurl' },
+  banner: { js: '/*!\n' + readFileSync(path.join(root, 'node_modules/leaflet/LICENSE'), 'utf8') + '\n' + readFileSync(path.resolve(root, '../DotBlaze.Panel/assets/js/leaflet-draw.LICENSE'), 'utf8') + '\n*/' },
+  plugins: [{ name: 'leaflet-draw-local', setup(build) {
+    // Leaflet.draw expects a free L variable; bind it locally rather than changing window.L.
+    build.onLoad({ filter: /leaflet-draw[/\\\\]dist[/\\\\]leaflet\.draw\.js$/ }, args => ({
+      contents: 'import L from ' + JSON.stringify(path.resolve(root, '../DotBlaze.Panel/assets/js/leaflet.js').replaceAll('\\', '/')) + ';\n' + readFileSync(args.path, 'utf8'), loader: 'js', resolveDir: path.dirname(args.path),
+    }));
+  } }],
+};
+if (process.argv.includes('--watch')) await (await context(mapsOptions)).watch();
+else await build(mapsOptions);
 for (const format of ["iife", "esm"]) {
   const suffix = format === "esm" ? "esm" : "bundle";
   const ui = "DotBlaze.UI/assets/ui." + suffix;

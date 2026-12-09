@@ -92,6 +92,7 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
         if (field is null || field.IsDisabled) throw new AuthorizationException();
         var state = Strings(Data);
         field.AfterUpdate?.Invoke(state, state.GetValueOrDefault(name, ""));
+        MapFormState.Apply(resource.FormSchema, state);
         Data = ToState(state, resource.Fields);
         ResetErrors("Data." + name);
         if (field.Validate(state.GetValueOrDefault(name, ""), state) is { } error) AddError("Data." + name, error);

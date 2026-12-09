@@ -2,7 +2,7 @@
   <!-- Shared settings and NuGet metadata for every package in src/. One version for all packages. -->
 
   <PropertyGroup>
-    <VersionPrefix>1.4.8</VersionPrefix>
+    <VersionPrefix>1.4.9</VersionPrefix>
     <Authors>Moh Ali</Authors>
     <Copyright>Copyright © Moh Ali</Copyright>
     <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>

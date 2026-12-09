@@ -36,6 +36,8 @@
     "filepond-plugin-image-resize": "2.0.10",
     "filepond-plugin-image-transform": "3.8.8",
     "flatpickr": "4.6.13",
+    "leaflet": "1.9.4",
+    "leaflet-draw": "1.0.4",
     "marked": "18.3.0",
     "quill": "2.0.2",
     "sortablejs": "1.15.7",

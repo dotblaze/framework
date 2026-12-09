@@ -2,6 +2,7 @@ export { DotBlazeUI, DotBlazeWidgets, DotBlazeCombobox } from "../../../DotBlaze
 import "./dialogs.js";
 import "./00-panel.js";
 import "./30-forms.js";
+import "./maps-loader.js";
 import "./35-schemas.js";
 import "./40-tables.js";
 import "./60-widgets.js";

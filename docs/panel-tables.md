@@ -59,6 +59,19 @@ Use a boolean icon for a two-state value, or map each status to an icon and colo
 
 Display an avatar, cover or stack of photos. Use a storage disk for paths saved by a file upload field. [Read the image column guide](panel-tables-columns-image-column.md).
 
+<a name="map-column"></a>
+### Map column
+
+Use `MapColumn` from `DotBlaze.Tables.Columns` to show a read-only point preview:
+
+```csharp
+MapColumn.Make("Location").MapWidth(200).MapHeight(120).DefaultZoom(13);
+```
+
+The state is a JSON point (`{"lat":-6.1754,"lng":106.8272}`) or `null`. Empty points show the configured default center without a marker. Use `DefaultCenter(latitude, longitude)` to choose that center and `Tiles(url, attribution, maxZoom)` to change the tile provider. Previews support map navigation, not inline coordinate editing, and load their assets only when visible.
+
+See [map fields](panel-forms.md#maps) for editing, [map entries](panel-infolists.md#map-entries) for detail pages, and [assets, privacy and provider configuration](panel-forms.md#map-providers). The sample app's **Showcase → Maps** resource demonstrates this column.
+
 ### Color column
 
 Render a stored color value as a swatch. Enable copying when readers need the exact value. [Read the color column guide](panel-tables-columns-color-column.md).

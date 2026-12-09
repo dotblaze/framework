@@ -23,6 +23,9 @@
     <ProjectReference Include="..\..\src\DotBlaze.Mcp\DotBlaze.Mcp.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze\DotBlaze.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.UI\DotBlaze.UI.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Forms\DotBlaze.Forms.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Tables\DotBlaze.Tables.csproj" />
+    <ProjectReference Include="..\..\src\DotBlaze.Infolists\DotBlaze.Infolists.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Icon\DotBlaze.Icon.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Image\DotBlaze.Image.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Database.Oracle\DotBlaze.Database.Oracle.csproj" />

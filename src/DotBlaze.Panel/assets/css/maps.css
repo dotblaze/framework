@@ -1,0 +1,45 @@
+.db-map { min-width: 0; width: 100%; }
+.db-map [data-map-host] {
+    position: relative; isolation: isolate; width: 100%;
+    border-radius: var(--fi-theme-control-radius, .5rem);
+    border: 1px solid var(--fi-surface-border, var(--fi-divider));
+}
+.db-map .db-map-tools, .db-map .db-map-coordinates { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-bottom: .5rem; }
+.db-map .db-map-coordinates { margin-top: .5rem; }
+.db-map [data-map-search] { flex: 1 1 12rem; min-width: 0; }
+.db-map .db-map-coordinates label { display: grid; gap: .25rem; flex: 1 1 12rem; min-width: 0; }
+.db-map [data-map-results] { display: grid; gap: .25rem; margin-bottom: .5rem; }
+.db-map [data-map-results] button { justify-content: start; text-align: start; white-space: normal; }
+.db-map [data-map-status] { color: var(--fi-text-muted); font-size: .875rem; margin-block: .375rem; }
+.db-map [data-map-status]:empty, .db-map [data-map-results]:empty { display: none; }
+.db-map :focus-visible { outline: 2px solid var(--fi-primary-600); outline-offset: 2px; }
+.db-map .leaflet-container { background: var(--fi-surface); color: var(--fi-text); font-family: inherit; }
+.db-map .leaflet-bar {
+    border: 0; border-radius: var(--fi-theme-control-radius, .5rem); overflow: hidden;
+    box-shadow: var(--fi-shadow-sm), 0 0 0 1px var(--fi-surface-border, var(--fi-ring-input));
+}
+.db-map .leaflet-bar a, .db-map .leaflet-draw-actions a {
+    background-color: var(--fi-surface); color: var(--fi-text); border-color: var(--fi-divider);
+}
+.db-map .leaflet-bar a:first-child, .db-map .leaflet-bar a:last-child { border-radius: 0; }
+.db-map .leaflet-bar a:hover, .db-map .leaflet-bar a:focus-visible,
+.db-map .leaflet-draw-actions a:hover, .db-map .leaflet-draw-actions a:focus-visible { background-color: var(--fi-surface-hover); }
+.db-map .leaflet-bar a.leaflet-disabled { background-color: var(--fi-surface); color: var(--fi-text-muted); cursor: not-allowed; }
+.db-map .leaflet-draw-toolbar a.leaflet-disabled { opacity: .5; }
+/* Draw's fixed dark sprite needs inversion, but its surface must keep the theme color. */
+.db-map .leaflet-draw-toolbar a { background-image: none; }
+.db-map .leaflet-draw-toolbar a::before {
+    content: ''; display: block; width: 100%; height: 100%; background-image: url('../../../DotBlaze.UI/node_modules/leaflet-draw/dist/images/spritesheet.svg');
+    background-repeat: inherit; background-position: inherit; background-size: inherit;
+}
+:where(.dark) .db-map .leaflet-draw-toolbar a::before { filter: invert(1); }
+.db-map .leaflet-draw-actions a { border-radius: var(--fi-theme-control-radius, .5rem); box-shadow: inset 0 0 0 1px var(--fi-divider); }
+.db-map .leaflet-control-attribution { background: var(--fi-surface); color: var(--fi-text-muted); font-size: 10px; }
+.db-map .leaflet-control-attribution a { color: var(--fi-primary-600); }
+.db-map .leaflet-draw-tooltip, .db-map .leaflet-tooltip {
+    background: var(--fi-surface); color: var(--fi-text); border: 1px solid var(--fi-divider);
+    border-radius: var(--fi-theme-control-radius, .5rem); box-shadow: var(--fi-shadow-sm);
+}
+.db-map .leaflet-draw-tooltip-subtext { color: var(--fi-text-muted); }
+.db-map .leaflet-draw-tooltip:before { border-right-color: var(--fi-divider); }
+.db-map .leaflet-draw-tooltip-error { color: var(--fi-danger-600); border-color: var(--fi-danger-600); }

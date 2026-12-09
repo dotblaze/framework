@@ -181,6 +181,7 @@ public sealed partial class ResourcePageComponent
     async Task<Dictionary<string, string>?> ValidatedActionData(PanelAction action)
     {
         var data = Strings(ActionData);
+        MapFormState.Apply(action.FormSchema, data);
         var declared = new Dictionary<string, string>();
         foreach (var field in action.FormSchema.Visible(data).OfType<Field>().Where(f => !f.IsDisabled))
         {

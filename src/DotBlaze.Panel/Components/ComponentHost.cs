@@ -66,6 +66,7 @@ public sealed partial class ComponentHost
         var fields = form.Schema.Flatten().OfType<Field>().ToArray();
         foreach (var key in State.Items.Keys.Where(k => k.StartsWith(ItemKey(FormPath(name) + "."), StringComparison.Ordinal)).ToArray()) State.Items.Remove(key);
         State.Forms[name] = fields.ToDictionary(f => f.Name, f => values.GetValueOrDefault(f.Name, f.DefaultValue));
+        Panel.MapFormState.Hydrate(fields, State.Forms[name]);
         State.Original[name] = new(State.Forms[name]);
         PrepareItems(FormPath(name), form.Schema.Items, State.Forms[name]);
         State.Uploads[name] = fields.OfType<FileUpload>().Where(f => !f.IsMultiple).ToDictionary(f => f.Name, _ => (LiveFile?)null);
@@ -85,6 +86,7 @@ public sealed partial class ComponentHost
 
     internal async Task<IReadOnlyDictionary<string, string>> Validate(Schema schema, Dictionary<string, string> values, string path)
     {
+        Panel.MapFormState.Apply(schema, values);
         var result = new Dictionary<string, string>();
         var invalid = false;
         foreach (var field in schema.Visible(values).OfType<Field>().Where(f => !f.IsDisabled))
@@ -134,6 +136,7 @@ public sealed partial class ComponentHost
                 var values = host.State.Forms[form];
                 var field = definition.Schema.Visible(values).OfType<Field>().SingleOrDefault(f => f.Name == fieldName);
                 field?.AfterUpdate?.Invoke(values, values.GetValueOrDefault(fieldName, ""));
+                Panel.MapFormState.Apply(definition.Schema, values);
             }
             foreach (var (name, declaredForm) in host.Forms) host.AssembleItems(FormPath(name), declaredForm.Schema.Items, host.State.Forms[name]);
             return Task.CompletedTask;

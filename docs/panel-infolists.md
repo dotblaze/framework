@@ -61,6 +61,28 @@ Show the keys and values of a dictionary together. [Read the key-value entry gui
 
 Render one set of child entries per item in a list. The state path of each child is relative to that item. [Read the repeatable entry guide](panel-infolists-repeatable-entry.md).
 
+<a name="map-entries"></a>
+## Map entries
+
+Use `MapEntry` and `GeoJsonEntry` from `DotBlaze.Infolists.Components` to display saved points and shapes:
+
+```csharp
+MapEntry.Make("Location").MapHeight(300).DefaultZoom(14);
+GeoJsonEntry.Make("ServiceArea");
+MapEntry.Make("Position").State(record => new {
+    lat = ((Place)record).Latitude,
+    lng = ((Place)record).Longitude
+});
+```
+
+The last example is a schema excerpt: replace `Place` with your model containing `Latitude` and `Longitude`. Point state is a JSON object with `lat` and `lng`, or `null`; geometry state is a GeoJSON `FeatureCollection` of 2D Point, LineString and Polygon geometries.
+
+Previews allow navigation but not editing. Empty points show the configured default center without a marker. Set `DefaultCenter(latitude, longitude)`, `DefaultZoom(zoom)` and `MapHeight(pixels)` to configure the initial view. `Tiles(url, attribution, maxZoom)` selects another tile provider.
+
+Map assets load only when visible. Maps resize after tab, section or dialog changes and release resources when removed. Scroll-wheel zoom starts after a map click, rather than intercepting page scrolling. Leaflet does not replace `window.L`.
+
+See [map fields](panel-forms.md#maps) for editing, [GeoJSON validation and limits](panel-forms.md#map-geojson), and [assets, privacy and provider configuration](panel-forms.md#map-providers). The sample app's **Showcase → Maps** resource demonstrates both entries.
+
 ## Custom entries
 
 Supply a Blade view to control how a value appears on the record page. [Read the custom entries guide](panel-infolists-custom-entries.md).

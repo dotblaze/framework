@@ -118,7 +118,8 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         foreach (var field in Fields)
             values[field.Name] = field is Repeater { RelationshipName: not null } repeater
                 ? await RelationshipRepeater.Read(record, repeater, Connection)
-                : !field.IsDehydrated ? field.DefaultValue : field.InputType == "password" ? "" : field.ReadValue(PropertyPath.Read(record, field.Name));
+                : !field.IsDehydrated || MapFormState.IsSplit(field) ? field.DefaultValue : field.InputType == "password" ? "" : field.ReadValue(PropertyPath.Read(record, field.Name));
+        MapFormState.Hydrate(Fields, values);
         return new(id, values, new Dictionary<string, string>());
     }
     internal sealed override Task<ResourceForm> NewForm() => Task.FromResult(new ResourceForm(null,
@@ -140,13 +141,14 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
             values[field.Name] = original.Values[field.Name];
         foreach (var field in Fields.Where(f => f.IsDisabled)) values[field.Name] = original.Values[field.Name];
         if (page is not null) await page.BeforeSave(values);
+        MapFormState.Apply(FormSchema, values);
         var errors = new Dictionary<string, string>();
         var assignments = new Dictionary<PropertyInfo, object?>();
         var pendingFiles = new List<(FileUpload Field, PropertyInfo Property, LiveFile File)>();
         var postedFiles = new List<(FileUpload Field, PropertyInfo Property, IFormFile File)>();
         foreach (var field in FormSchema.Visible(values).OfType<Field>().Where(f => !f.IsDisabled))
         {
-            if (!field.IsDehydrated)
+            if (!field.IsDehydrated || MapFormState.IsSplit(field))
             {
                 if (await field.ValidateAsync(values[field.Name], values) is { } skipped) errors[field.Name] = skipped;
                 continue;

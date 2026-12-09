@@ -111,7 +111,7 @@ To create the project manually, create a class library that references DotBlaze 
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="DotBlaze" Version="1.4.8" />
+    <PackageReference Include="DotBlaze" Version="1.4.9" />
   </ItemGroup>
 
 </Project>

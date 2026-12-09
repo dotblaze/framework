@@ -1,6 +1,6 @@
 # Panel forms
 
-Panel forms are built from fields in `DotBlaze.Forms.Components`. Each field has a fluent API in the Filament style: `TextInput.Make("Name").Required().MaxLength(100)`. A field works the same way on create and edit pages, in action modals, and inside repeater and builder items. The **Form showcase** resource in the sample app (`samples/SampleApp/app/Panel/Resources/Showcase/Forms/FormShowcaseResource.cs`) uses every field on this page.
+Panel forms are built from fields in `DotBlaze.Forms.Components`. Each field has a fluent API in the Filament style: `TextInput.Make("Name").Required().MaxLength(100)`. A field works the same way on create and edit pages, in action modals, and inside repeater and builder items. The **Form showcase** resource in the sample app (`samples/SampleApp/app/Panel/Resources/Showcase/Forms/FormShowcaseResource.cs`) demonstrates the form fields; map fields have their own **Showcase → Maps** resource.
 
 ```csharp
 public override Schema Form(Schema schema) => schema.Columns(2).Components(
@@ -10,6 +10,85 @@ public override Schema Form(Schema schema) => schema.Columns(2).Components(
 ```
 
 Form state is a set of strings, so each field converts its value. Lists and objects such as tags, key-value pairs, multiple selects, repeaters and builders are stored as JSON. Dates are stored in ISO format. Rich editor HTML is sanitized when it is read and again when it is saved.
+
+<a name="maps"></a>
+## Maps
+
+Map components use Leaflet and OpenStreetMap, with a fluent API inspired by [FilamentMaps](https://github.com/certles/FilamentMaps). They work in Panel forms and standalone components. Assets are bundled locally and loaded only when a map becomes visible; no CDN scripts or API key are needed.
+
+See also [map entries](panel-infolists.md#map-entries) and [map columns](panel-tables.md#map-column).
+
+<a name="map-pickers"></a>
+### Point and location pickers
+
+```csharp
+using DotBlaze.Forms.Components;
+
+MapPicker.Make("MeetingPoint")
+    .DefaultCenter(-6.1754, 106.8272).DefaultZoom(12)
+    .MapHeight(400).CoordinateInputs();
+
+LocationPicker.Make("Location")
+    .AddressField("Address").CoordinateInputs().Required();
+TextInput.Make("Address");
+```
+
+Point state is `{"lat":-6.1754,"lng":106.8272}` or `null`. String properties store JSON; JSON-compatible model properties and repeater values are supported too. Click the map or drag its marker. `CoordinateInputs()` adds keyboard-accessible coordinate controls. `Draggable(false)` and `ClickToPlace(false)` turn off individual interactions. Standard `Disabled()`, `ReadOnly()`, `Required()` and Live bindings apply.
+
+`LocationPicker` adds an address search and **Use my location**. Search runs on Search/Enter, not on every keystroke. A result writes the point and optionally the declared address input; returned addresses are plain text. `Searchable(false)` and `LocateUser(false)` hide those controls. Geolocation requires browser permission and a secure context (HTTPS or localhost). Denial leaves manual selection available.
+
+<a name="map-coordinates"></a>
+### Separate coordinate fields
+
+```csharp
+MapPicker.Make("Position")
+    .LatitudeField("Latitude").LongitudeField("Longitude")
+    .CoordinateInputs();
+TextInput.Make("Latitude").Numeric();
+TextInput.Make("Longitude").Numeric();
+```
+
+Configure both targets. In a resource form the picker is virtual: no `Position` model property is needed. On edit it reads the coordinate fields; on save valid picker state writes declared, visible, editable targets before their validation. Disabled, read-only and hidden targets are not overwritten. Keep the coordinate fields and map in the same form/item scope. Nested repeaters can use JSON point state directly; split-coordinate persistence within repeater items is not yet supported.
+
+<a name="map-geojson"></a>
+### GeoJSON
+
+```csharp
+GeoJsonPicker.Make("ServiceArea")
+    .Shapes("polygon", "rectangle", "polyline", "marker")
+    .MaxShapes(10).Searchable()
+    .DefaultCenter(-6.1754, 106.8272).DefaultZoom(12);
+```
+
+Draw, edit and remove shapes using Leaflet.draw. State is a GeoJSON `FeatureCollection`; rectangles are axis-aligned Polygon rings. `Required()` rejects an empty collection. Only 2D Point, LineString and Polygon geometries are supported. Unsupported geometries are rejected, not silently removed. Polygon rings must close and coordinates must be finite and within longitude/latitude bounds.
+
+Server limits: 1,000,000 JSON characters, depth 24, 1,000 features and 10,000 positions. `MaxShapes` can lower the feature limit. Duplicate JSON members, wrong value types and unsupported geometries fail validation. No GeoJSON properties are rendered as popup HTML.
+
+<a name="map-providers"></a>
+### Assets, privacy and providers
+
+The default tile endpoint is `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`. Search uses `https://photon.komoot.io/api/`. These providers receive the browser's IP and the requested map area/search text. Do not send sensitive addresses to public services. Public services have usage policies and no application-specific availability guarantee; use a suitable hosted or self-hosted provider for production traffic.
+
+```csharp
+LocationPicker.Make("Location")
+    .Tiles("https://tiles.example.com/{z}/{x}/{y}.png", "© Example", 18)
+    .PhotonUrl("https://geocoder.example.com/api/");
+```
+
+`PhotonUrl` must return Photon-compatible GeoJSON and allow browser CORS. Attribution is rendered as text, not HTML. Custom provider URLs must be absolute HTTP(S) without credentials. There is no server geocoder service/provider interface in this version. Tests intercept search and tile requests, avoiding external network calls.
+
+Map CSS/JS are served at `/_components/maps.css` and `/_components/maps.js`; use the existing Panel assets or `ComponentAssets.Scripts()` for standalone usage. CSP must allow your tile host under `img-src`, `data:` marker icons, and your geocoder under `connect-src`. Build bundled assets with `npm ci && npm run build` in `src/DotBlaze.UI`.
+
+<a name="map-sample"></a>
+### Sample and tests
+
+Run migrations for SampleApp, then open `/admin/maps` (**Showcase → Maps**) as a verified user. The resource demonstrates all six components and stores records scoped to their owner.
+
+```shell
+dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~MapsTest
+dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~PanelMapsTest
+npm --prefix tests/Browser run test:maps
+```
 
 ## Common field API
 
