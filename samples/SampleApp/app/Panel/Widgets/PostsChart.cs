@@ -8,7 +8,7 @@ public sealed class PostsChart : ChartWidget
 {
     public override string? Heading => "Posts created";
     public override string? Description => "Your posts per day";
-    public override string Type => ChartType.Line;
+    public override string Type => ChartType.Area;
     public override string Color => "primary";
     public override string? MaxHeight => "260px";
     public override int Sort => 2;
@@ -27,7 +27,7 @@ public sealed class PostsChart : ChartWidget
         var created = (await Post.Where(p => p.UserId == userId && p.CreatedAt >= since).Get()).Select(p => p.CreatedAt!.Value.Date).ToList();
         var range = Enumerable.Range(0, days).Select(d => since.AddDays(d)).ToArray();
         return ChartData.Make(range.Select(d => d.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)),
-            ChartDataset.Make("Posts", range.Select(d => (double)created.Count(c => c == d)).ToArray()).Set("fill", true).Set("tension", 0.35));
+            ChartDataset.Make("Posts", range.Select(d => (double)created.Count(c => c == d)).ToArray()).Set("smooth", 0.35));
     }
 }
 

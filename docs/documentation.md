@@ -275,6 +275,7 @@
         - [Overview](/docs/{{version}}/panel-widgets-overview)
         - [Stats overview widgets](/docs/{{version}}/panel-widgets-stats-overview-widgets)
         - [Chart widgets](/docs/{{version}}/panel-widgets-chart-widgets)
+        - [Custom Chart.js page](/docs/{{version}}/panel-custom-chartjs)
         - [Calendar widgets](/docs/{{version}}/panel-widgets-calendar-widgets)
         - [Media widgets](/docs/{{version}}/panel-widgets-media-widgets)
         - [Custom widgets](/docs/{{version}}/panel-widgets-custom-widgets)

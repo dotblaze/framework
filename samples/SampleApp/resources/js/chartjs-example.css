@@ -1,0 +1,24 @@
+.sample-chartjs {
+    --sample-surface: #ffffff;
+    --sample-ink: #191919;
+    --sample-grid: #e5e5e5;
+    --sample-series: #257de0;
+    display: block;
+    min-width: 0;
+    margin-top: 1rem;
+    background: var(--sample-surface);
+    color: var(--sample-ink);
+}
+.dark .sample-chartjs {
+    --sample-surface: #191919;
+    --sample-ink: #efefef;
+    --sample-grid: #333333;
+    --sample-series: #338ced;
+}
+.sample-chartjs-plot { position: relative; height: 20rem; }
+.sample-chartjs table { width: 100%; margin-top: 1rem; border-collapse: collapse; }
+.sample-chartjs caption { text-align: left; margin-bottom: .5rem; }
+.sample-chartjs th, .sample-chartjs td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--sample-grid); }
+@media print, (forced-colors: active) {
+    .sample-chartjs-plot { display: none; }
+}

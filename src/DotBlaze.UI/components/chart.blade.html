@@ -6,7 +6,7 @@
 @endcsharp
 <figure attributes="{{ Model.Attributes.Except("label", "type", "stacked").Merge(new { @class = "ui-chart" }) }}" data-ui-chart data-chart-type="{{ type }}" data-stacked="{{ Model.Attributes.Has("stacked") }}">
     <figcaption>{{ label }}</figcaption>
-    <div class="ui-chart-canvas" live:ignore><canvas role="img" aria-label="{{ label }}">Chart data is available in the table below.</canvas></div>
+    <div class="ui-chart-canvas" data-chart-host live:ignore role="img" aria-label="{{ label }}"></div>
     <p data-ui-chart-error role="status"></p>
     <details><summary>View data table</summary><table class="ui-table">{{ Model.Slot }}</table></details>
 </figure>

@@ -1,0 +1,28 @@
+// Test the production option builder without a server; use actual ECharts in the browser suite.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+let source = fs.readFileSync(path.resolve(__dirname, '../../src/DotBlaze.UI/js/charts.js'), 'utf8').replace("import * as echarts from 'echarts';", '').replaceAll('export function ', 'function ');
+const context = { window: {}, echarts: {}, matchMedia: () => ({matches:false}), getComputedStyle: () => ({ getPropertyValue: () => '' }) };
+vm.createContext(context); vm.runInContext(source + '\nthis.build = chartOptions; this.merge = mergeOptions;', context);
+const root = { closest: () => null };
+const build = (type, data, options) => context.build({ type, data: { labels: ['A','B','C'], datasets: [{label:'Series',data}] }, options }, root);
+assert.equal(build('bar',[1,2,3]).yAxis.type, 'category');
+assert.equal(build('column',[1,2,3]).xAxis.type, 'category');
+assert.equal(build('doughnut',[1,2,3]).series[0].type, 'pie');
+assert.equal(build('area',[1,2,3]).series[0].areaStyle.opacity, .1);
+assert.equal(build('radialbar',[10,50,90]).angleAxis.max,100);
+assert.equal(build('rangeArea',[[0,-5,2],[1,-2,4]]).series[0].type,'custom');
+assert.equal(build('timelineRangeBars',[[0,10,20]]).series[0].encode.x.length,2);
+assert.equal(build('bubble',[[1,2,10]]).series[0].symbolSize([1,2,10]),20);
+for (const [type,data] of [['line',[NaN]],['pie',[-1]],['boxplot',[[1,3,2,4,5]]],['candlestick',[[10,12,11,13]]],['rangeArea',[[0,3,2]]],['rangeArea',[[1,2,3],[0,2,3]]],['bubble',[[1,2,-1]]],['heatmap',[[0,1,'bad']]],['radialbar',[101]],['sunburst',[{name:'A',value:-1}]]]) assert.throws(()=>build(type,data),undefined,type);
+assert.throws(()=>build('line',[1],{plugins:{}}),/must migrate/);
+const target = {}; context.merge(target, JSON.parse('{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}'));
+assert.equal(target.polluted, undefined); assert.equal({}.polluted, undefined);
+assert.equal(build('line',[1],{tooltip:{renderMode:'html'}}).tooltip.renderMode,'richText');
+const identity = new Map();
+const config = names => ({type:'line',data:{labels:['A'],datasets:names.map(label=>({label,data:[1]}))}});
+const first = context.build(config(['One','Two']),root,identity).series[1].itemStyle.color;
+assert.equal(context.build(config(['Two']),root,identity).series[0].itemStyle.color,first,'Stable identity after filtering');
+console.log('Chart options: orientations, aliases, native/custom series, invalid data, safe merging and stable colors passed.');

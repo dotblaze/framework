@@ -1,5 +1,5 @@
 @model DotBlaze.Widgets.ChartWidget
-{{-- chart.js draws into the canvas (60-widgets.js); the JSON config is re-read whenever the live widget renders again. --}}
+{{-- ECharts draws into the chart host (60-widgets.js); the JSON config is re-read whenever the live widget renders again. --}}
 @csharp var filters = Model.GetFilters(); @endcsharp
 <section class="fi-section fi-wi-chart fi-color-{{ Model.Color }}">
     @if (Model.Heading is not null || Model.Description is not null || filters is { Count: > 0 })
@@ -13,16 +13,26 @@
 
                 <label class="fi-wi-chart-filter"><span class="sr-only">Filter {{ Model.Heading ?? "chart" }}</span>
                     <select class="fi-select-input" live:model.change="{{ ViewData["ComponentWidgetFilter"] as string ?? "Filter" }}">
-                    @foreach (var (key, label) in filters)  <option value="{{ key }}" selected="{{ key == Model.Filter ? "selected" : null }}">{{ label }}</option> @endforeach
+                    @foreach (var (key, label) in filters)  <option value="{{ key }}" selected="{{ key == Model.Filter ? "selected" : "height:20rem" }}">{{ label }}</option> @endforeach
                     </select>
                 </label>
             @endif
         </header>
     @endif
     <div class="fi-section-content fi-wi-chart-content">
-        <div class="fi-wi-chart-canvas-ctn" style="{{ Model.MaxHeight is { } h && System.Text.RegularExpressions.Regex.IsMatch(h, @"^\d+(\.\d+)?(px|rem|vh)$") ? "max-height:" + h + ";height:" + h : null }}">
-            <div class="fi-wi-chart-canvas" live:ignore><canvas role="img" aria-label="{{ Model.Heading ?? "Chart" }}"></canvas></div>
+        <div class="fi-wi-chart-canvas-ctn" style="{{ Model.MaxHeight is { } h && System.Text.RegularExpressions.Regex.IsMatch(h, @"^\d+(\.\d+)?(px|rem|vh)$") ? "max-height:" + h + ";height:" + h : "height:20rem" }}">
+            <div class="fi-wi-chart-canvas" data-chart-host live:ignore role="img" aria-label="{{ Model.Heading ?? "Chart" }}"></div>
             <script type="application/json" data-fi-chart>{{ Html.Raw(Model.ConfigJson().Replace("</", "<\\/")) }}</script>
         </div>
+        <p data-chart-error role="status"></p>
+        <details><summary>View data table</summary>
+            <table class="fi-chart-data"><thead><tr><th>Series</th><th>Category / point</th><th>Value</th></tr></thead><tbody>
+                @foreach (var dataset in Model.Data.Datasets)
+                    @for (var i = 0; i < dataset.Data.Count; i++)
+                        <tr><th>{{ dataset.Label }}</th><td>{{ i < Model.Data.Labels.Count ? Model.Data.Labels[i] : (i + 1).ToString() }}</td><td>{{ System.Text.Json.JsonSerializer.Serialize(dataset.Data[i]) }}</td></tr>
+                    @endfor
+                @endforeach
+            </tbody></table>
+        </details>
     </div>
 </section>

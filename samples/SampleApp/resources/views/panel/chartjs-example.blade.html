@@ -1,0 +1,32 @@
+@model DotBlaze.Panel.Pages.PageView
+<link rel="stylesheet" href="/build/chartjs-example.css" />
+<section class="card">
+    <h2>Bring your own Chart.js configuration</h2>
+    <p>Built-in panel charts use ECharts. A custom page can independently import Chart.js and pass its own <code>type</code>, <code>data</code>, and <code>options</code> to <code>new Chart(canvas, config)</code>.</p>
+    <p>This page alone loads a local bundle from <code>/build/chartjs-example.js</code>. It does not use a CDN, <code>window.Chart</code>, or the built-in chart components.</p>
+    <pre><code>new Chart(canvas, {
+    type: 'bar',
+    data: { labels: ['Draft', 'Review', 'Published'],
+            datasets: [{ label: 'Posts', data: [8, 5, 12] }] },
+    options: { responsive: true, maintainAspectRatio: false,
+               scales: { y: { beginAtZero: true } } }
+});</code></pre>
+</section>
+<sample-chartjs class="card sample-chartjs" aria-labelledby="chartjs-heading">
+    <h2 id="chartjs-heading">Posts by workflow stage</h2>
+    <p id="chartjs-description">Illustrative data, not live post counts. Published has the most posts (12). All values are available in the table below.</p>
+    <div class="sample-chartjs-plot">
+        <canvas role="img" aria-label="Bar chart of posts by workflow stage" aria-describedby="chartjs-description chartjs-table">Read the posts by workflow stage in the table below.</canvas>
+    </div>
+    <p data-chartjs-status role="status">If the chart is unavailable, the data table remains usable.</p>
+    <table id="chartjs-table">
+        <caption>Posts by workflow stage (example data)</caption>
+        <thead><tr><th scope="col">Stage</th><th scope="col">Posts</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Draft</th><td>8</td></tr>
+            <tr><th scope="row">Review</th><td>5</td></tr>
+            <tr><th scope="row">Published</th><td>12</td></tr>
+        </tbody>
+    </table>
+</sample-chartjs>
+<script type="module" src="/build/chartjs-example.js"></script>

@@ -202,7 +202,7 @@ async function availablePort() {
       await page.getByRole('button', { name: 'Create record' }).click(); await page.waitForURL('**/admin/posts');
     }
     await go('/admin');
-    await page.waitForFunction(() => window.Chart && document.querySelector('.fi-wi-chart canvas') && Chart.getChart(document.querySelector('.fi-wi-chart canvas')));
+    await page.waitForFunction(() => window.DotBlazeCharts?.get(document.querySelector('.fi-wi-chart [data-chart-host]')));
     await shot('dashboard');
     await go('/admin/posts');
     await shot('list');
@@ -237,7 +237,7 @@ async function availablePort() {
     await shot('sidebar-collapsed', { full: false });
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     await go('/admin/reports');
-    await page.waitForFunction(() => window.Chart && document.querySelector('.fi-wi-chart canvas') && Chart.getChart(document.querySelector('.fi-wi-chart canvas')));
+    await page.waitForFunction(() => window.DotBlazeCharts?.get(document.querySelector('.fi-wi-chart [data-chart-host]')));
     await shot('custom-page');
     await page.getByRole('button', { name: 'Send report notification' }).click();
     await page.getByRole('button', { name: 'Notifications (1 unread)' }).waitFor();

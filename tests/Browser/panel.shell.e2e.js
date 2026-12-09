@@ -56,9 +56,9 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     await nav.getByRole('link', { name: 'Reports' }).click();
     await page.waitForURL('**/admin/reports');
     assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Reports');
-    await page.waitForFunction(() => window.Chart && document.querySelector('.fi-wi-chart canvas') && Chart.getChart(document.querySelector('.fi-wi-chart canvas')));
+    await page.waitForFunction(() => window.DotBlazeCharts?.get(document.querySelector('.fi-wi-chart [data-chart-host]')));
     await page.getByLabel('Filter Posts created').selectOption('month');
-    await page.waitForFunction(() => Chart.getChart(document.querySelector('.fi-wi-chart canvas'))?.data.labels.length === 30);
+    await page.waitForFunction(() => DotBlazeCharts.get(document.querySelector('.fi-wi-chart [data-chart-host]'))?.getOption().xAxis[0].data.length === 30);
 
     // A database notification: toast at once, bell badge, slide-over, mark all as read.
     await page.getByRole('button', { name: 'Send report notification' }).click();

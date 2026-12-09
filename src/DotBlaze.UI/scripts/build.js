@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const licenses = ['marked/LICENSE', 'turndown/LICENSE', 'quill/LICENSE', 'dompurify/LICENSE', 'dompurify/LICENSE-MPL', 'chart.js/LICENSE.md', '@kurkle/color/LICENSE', 'flatpickr/LICENSE.md', 'sortablejs/LICENSE', 'parchment/LICENSE', 'quill-delta/LICENSE', 'eventemitter3/LICENSE', 'lodash-es/LICENSE', 'lodash.clonedeep/LICENSE', 'lodash.isequal/LICENSE', 'fast-diff/LICENSE'];
+const licenses = ['marked/LICENSE', 'turndown/LICENSE', 'quill/LICENSE', 'dompurify/LICENSE', 'dompurify/LICENSE-MPL', 'echarts/LICENSE', 'echarts/NOTICE', 'zrender/LICENSE', 'tslib/LICENSE.txt', 'flatpickr/LICENSE.md', 'sortablejs/LICENSE', 'parchment/LICENSE', 'quill-delta/LICENSE', 'eventemitter3/LICENSE', 'lodash-es/LICENSE', 'lodash.clonedeep/LICENSE', 'lodash.isequal/LICENSE', 'fast-diff/LICENSE'];
 licenses.push(...['filepond', 'filepond-plugin-file-validate-type', 'filepond-plugin-file-validate-size', 'filepond-plugin-image-preview', 'filepond-plugin-image-exif-orientation', 'filepond-plugin-image-crop', 'filepond-plugin-image-resize', 'filepond-plugin-image-transform', 'cropperjs'].map(name => name + '/LICENSE'));
 const uploadStyles = ['filepond/dist/filepond.min.css', 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.min.css', 'cropperjs/dist/cropper.min.css'].map(file => readFileSync(path.join(root, 'node_modules', file), 'utf8')).join('\n');
 const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));

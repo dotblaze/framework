@@ -20,7 +20,7 @@ Reuse existing `StatsOverviewWidget`, `ChartWidget` or custom `Widget` classes. 
 - `IsLazy` initially renders a placeholder. Visibility triggers an authorized server load using the registered widget name, never a browser-supplied CLR type.
 - Alternatively render a whole ordinary Live component lazily with `Live.Render<T>(lazy: true)`.
 
-Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-specific column layout and panel account/info widgets requiring panel identity are not automatically supplied outside Panel. Chart rendering reuses the existing UI/Chart.js runtime and colors scoped to `.db-components`.
+Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-specific column layout and panel account/info widgets requiring panel identity are not automatically supplied outside Panel. Chart rendering reuses the existing shared ECharts runtime and colors scoped to `.db-components`.
 
 [Sample widgets](../samples/SampleApp/app/Live/StandaloneComponents.cs) reuse existing PostStats and PostsChart; [sample host](../samples/SampleApp/resources/views/home/Components.blade.html) also embeds an independent lazy component.
 
