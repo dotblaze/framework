@@ -88,12 +88,34 @@ export function mountCalendar(root) {
             return { domNodes: [text] };
         },
     });
-    // Preserve the Panel's button typography, focus styles and active theme.
+    // CSS icons leave the library-owned button contents intact across view changes.
+    const outline = 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M3 9h18 M8 2v4 M16 2v4';
+    const icons = {
+        prev: ['Previous period', 'm15 18-6-6 6-6'],
+        next: ['Next period', 'm9 6 6 6-6 6'],
+        today: ['Today', outline + ' M10 13h4v4h-4z'],
+        dayGridMonth: ['Month', outline + ' M7 13h2 M11 13h2 M15 13h2 M7 17h2 M11 17h2 M15 17h2'],
+        timeGridWeek: ['Week', outline + ' M9 9v13 M15 9v13'],
+        timeGridDay: ['Day', outline + ' M7 13h10 M7 17h10'],
+        listWeek: ['List', 'M8 5h13 M8 12h13 M8 19h13 M3 5h.01 M3 12h.01 M3 19h.01'],
+        listDay: ['Day list', outline + ' M7 13h.01 M10 13h7 M7 17h.01 M10 17h7'],
+        listMonth: ['Month list', outline + ' M7 12h10 M7 15h10 M7 18h10'],
+        resourceTimeGridDay: ['Resources', 'M3 3h18v18H3z M3 9h18 M9 3v18 M13 13h4 M13 17h4'],
+        resourceTimeGridWeek: ['Resource week', 'M3 3h18v18H3z M3 9h18 M9 3v18 M15 9v12'],
+        resourceTimelineDay: ['Timeline day', 'M4 3v18h17 M8 7h8 M11 12h10 M8 17h5'],
+        resourceTimelineWeek: ['Timeline week', 'M4 3v18h17 M10 3v18 M16 3v18 M7 7h12 M7 13h7'],
+        resourceTimelineMonth: ['Timeline month', 'M4 3v18h17 M8 3v18 M12 3v18 M16 3v18 M7 7h14 M7 13h10'],
+    };
     const buttons = () => {
         for (const button of host.querySelectorAll('.ec-button')) {
             button.classList.add('fi-btn');
-            if (button.classList.contains('ec-prev')) button.setAttribute('aria-label', 'Previous period');
-            if (button.classList.contains('ec-next')) button.setAttribute('aria-label', 'Next period');
+            const key = Object.keys(icons).find(key => button.classList.contains('ec-' + key));
+            if (!key) continue;
+            const [label, path] = icons[key];
+            button.setAttribute('aria-label', label); button.title = label;
+            button.classList.add('db-calendar-icon-button');
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+            button.style.setProperty('--db-calendar-icon', `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
         }
     };
     buttons();

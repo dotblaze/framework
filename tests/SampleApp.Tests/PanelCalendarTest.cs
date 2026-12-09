@@ -13,6 +13,36 @@ public class PanelCalendarTest(BlogApp app) : IClassFixture<BlogApp>
     static JsonElement Reply(LiveDriver live) => live.Effects.GetProperty("dispatches").EnumerateArray()
         .Single(e => e.GetProperty("name").GetString() == "panel-calendar-response").GetProperty("data");
 
+    [Theory]
+    [InlineData(DateTimeKind.Unspecified)]
+    [InlineData(DateTimeKind.Local)]
+    [InlineData(DateTimeKind.Utc)]
+    public void Wall_clock_cast_preserves_ticks_without_timezone_conversion(DateTimeKind kind)
+    {
+        var cast = new AppointmentWallClockCast();
+        var input = new DateTime(2026, 12, 9, 9, 30, 0, kind);
+        var stored = (DateTime)cast.ConvertToProvider(input)!;
+        Assert.Equal(DateTimeKind.Utc, stored.Kind);
+        Assert.Equal(input.Ticks, stored.Ticks);
+        var loaded = (DateTime)cast.ConvertFromProvider(stored)!;
+        Assert.Equal(DateTimeKind.Unspecified, loaded.Kind);
+        Assert.Equal(input.Ticks, loaded.Ticks);
+    }
+
+    [Fact]
+    public async Task Timed_form_and_range_query_preserve_wall_clock_values()
+    {
+        var browser = await app.SignUp("calendar-wall-clock@example.test");
+        var data = new Dictionary<string, string> { ["Title"] = "Wall-clock form", ["StartsAt"] = "2026-12-09T09:30", ["EndsAt"] = "2026-12-09T10:30", ["Room"] = "room-a" };
+        Assert.Equal("/admin/appointments", (await browser.Submit("/admin/appointments/create", "/admin/appointments/create", data)).Location());
+        var saved = await app.Run(() => Appointment.Where(a => a.Title == "Wall-clock form").FirstOrFail());
+        Assert.Equal(new DateTime(2026, 12, 9, 9, 30, 0), saved.StartsAt);
+        Assert.Equal(DateTimeKind.Unspecified, saved.StartsAt.Kind);
+        var live = await LiveDriver.Find(browser, "/admin/calendar", "panel::widget");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarFetch", Range, "wall-clock-fetch")).StatusCode);
+        Assert.Equal("2026-12-09T09:30:00", Reply(live).GetProperty("events")[0].GetProperty("start").GetString());
+    }
+
     [Fact]
     public async Task All_day_form_requires_midnight_boundaries()
     {
@@ -58,6 +88,7 @@ public class PanelCalendarTest(BlogApp app) : IClassFixture<BlogApp>
         {
             var saved = await Appointment.Find(id);
             Assert.Equal(new DateTime(2026, 12, 10, 11, 0, 0), saved!.StartsAt);
+            Assert.Equal(DateTimeKind.Unspecified, saved.StartsAt.Kind);
             Assert.Equal("room-b", saved.Room);
         });
         var denied = await live.Call("CalendarInteract", "change", change with { Id = otherId.ToString() }, "move-forged");

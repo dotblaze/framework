@@ -59,6 +59,12 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
             await page.waitForFunction(() => !document.querySelector('[data-calendar-host]').hasAttribute('aria-busy'));
             await page.locator('.ec-event').filter({ hasText: title }).first().waitFor();
         }
+        for (const button of await page.locator('.ec-toolbar button.ec-button').all()) {
+            assert.ok(await button.getAttribute('aria-label'));
+            assert.equal(await button.getAttribute('title'), await button.getAttribute('aria-label'));
+            assert.equal(await button.evaluate(el => getComputedStyle(el).fontSize), '0px');
+            assert.notEqual(await button.evaluate(el => getComputedStyle(el, '::before').maskImage), 'none');
+        }
         // A real pointer drag, not calling the handler directly.
         const event = page.locator('.ec-event').filter({ hasText: title }).first();
         const start = await event.boundingBox();

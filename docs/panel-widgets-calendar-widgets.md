@@ -98,7 +98,7 @@ Event and resource titles are text, not HTML. Custom HTML renderers, automatic r
 
 - End dates are **exclusive**. A one-day all-day event uses `2026-12-25` → `2026-12-26`.
 - The calendar uses the **browser's local time zone**. Offset-bearing event date-times are displayed there. Interaction payloads use offset-free local wall-clock strings; all-day interactions use date-only strings. There is no configurable named calendar time zone in this API. For cross-time-zone bookings, explicitly convert using your application's user/venue time-zone policy before persistence; do not interpret offset-free callbacks as UTC.
-- The sample stores local wall-clock appointments, not cross-time-zone instants. For all-day appointments, enter midnight boundaries in its CRUD form.
+- The sample stores local wall-clock appointments, not cross-time-zone instants. Its model cast encodes the same clock ticks with UTC Kind for database storage (including PostgreSQL), and restores Unspecified Kind when reading; it does not convert time zones. For all-day appointments, enter midnight boundaries in its CRUD form.
 - Fetch ranges must have increasing ISO dates and span at most 370 days. One response is limited to 5,000 events / 500 resources. IDs are limited to 256 characters, titles to 2,000, and event resource lists to 100.
 - Serve `/_components/calendar.js` and `/_components/calendar.css` alongside the normal Panel assets. These are embedded in the Panel package; no application npm installation is needed.
 - Generated CRUD resource pages do not have widget slots. Use a custom page or dashboard.
