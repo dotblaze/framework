@@ -22,6 +22,7 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
+    "@event-calendar/core": "5.22.0",
     "chart.js": "4.6.2",
     "codemirror": "6.0.2",
     "cropperjs": "1.6.2",

@@ -26,6 +26,14 @@ const mapsOptions = {
 };
 if (process.argv.includes('--watch')) await (await context(mapsOptions)).watch();
 else await build(mapsOptions);
+const calendarOptions = {
+  absWorkingDir: root, entryPoints: ['../DotBlaze.Panel/assets/js/calendar.js'],
+  outdir: '../DotBlaze.Panel/assets', bundle: true, minify: true, format: 'esm', platform: 'browser',
+  nodePaths: [path.join(root, 'node_modules')],
+  banner: { js: '/*!\n' + readFileSync(path.resolve(root, '../DotBlaze.Panel/assets/js/calendar.LICENSE'), 'utf8') + '\n' + readFileSync(path.join(root, 'node_modules/svelte/LICENSE.md'), 'utf8') + '\n*/' },
+};
+if (process.argv.includes('--watch')) await (await context(calendarOptions)).watch();
+else await build(calendarOptions);
 for (const format of ["iife", "esm"]) {
   const suffix = format === "esm" ? "esm" : "bundle";
   const ui = "DotBlaze.UI/assets/ui." + suffix;

@@ -1,0 +1,16 @@
+@model DotBlaze.Widgets.CalendarWidget
+<section class="fi-section fi-wi-calendar" data-db-calendar data-calendar-options="{{ Model.ConfigJson() }}" data-calendar-revision="{{ Guid.NewGuid().ToString("N") }}" data-calendar-assets="/_components">
+    @if (Model.Heading is not null || Model.Description is not null)
+        <header class="fi-section-header">
+            <div class="fi-section-header-text">
+                @if (Model.Heading is not null) <h3 class="fi-section-header-heading">{{ Model.Heading }}</h3> @endif
+                @if (Model.Description is not null) <p class="fi-section-header-description">{{ Model.Description }}</p> @endif
+            </div>
+        </header>
+    @endif
+    <div class="fi-section-content" live:ignore>
+        <div data-calendar-host role="region" aria-label="{{ Model.Heading ?? "Calendar" }}"></div>
+        <p data-calendar-status role="status" aria-live="polite">Loading calendar…</p>
+        <button type="button" class="fi-btn" data-calendar-retry hidden>Retry loading events</button>
+    </div>
+</section>

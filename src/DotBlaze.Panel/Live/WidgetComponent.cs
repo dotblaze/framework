@@ -7,7 +7,7 @@ namespace DotBlaze.Panel.Live;
 /// (dashboard and page widgets) can be rendered, and CanView() is checked on every request.
 /// </summary>
 [LiveName("panel::widget")]
-public sealed class WidgetComponent(PanelRuntime runtime) : LiveComponent
+public sealed partial class WidgetComponent(PanelRuntime runtime) : LiveComponent
 {
     [Locked] public string PanelId { get; set; } = "";
     [Locked] public string? TenantKey { get; set; }

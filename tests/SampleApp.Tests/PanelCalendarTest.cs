@@ -1,0 +1,73 @@
+using System.Net;
+using System.Text.Json;
+using DotBlaze;
+using DotBlaze.Widgets;
+using SampleApp.Models;
+
+namespace SampleApp.Tests;
+
+[Collection("app")]
+public class PanelCalendarTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    static readonly CalendarFetchInfo Range = new("2026-12-01", "2027-01-01", CalendarView.DayGridMonth);
+    static JsonElement Reply(LiveDriver live) => live.Effects.GetProperty("dispatches").EnumerateArray()
+        .Single(e => e.GetProperty("name").GetString() == "panel-calendar-response").GetProperty("data");
+
+    [Fact]
+    public async Task Calendar_fetch_change_and_authorization_round_trip()
+    {
+        var email = "calendar-owner@example.test";
+        var browser = await app.SignUp(email);
+        var other = await app.SignUp("calendar-other@example.test");
+        long id = 0, otherId = 0;
+        await app.Run(async () =>
+        {
+            var user = await User.Where(u => u.Email == email).First();
+            var stranger = await User.Where(u => u.Email == "calendar-other@example.test").First();
+            var appointment = new Appointment { UserId = user!.Id, Title = "<img src=x onerror=alert(1)>", StartsAt = new(2026, 12, 9, 9, 0, 0), EndsAt = new(2026, 12, 9, 10, 0, 0) };
+            await appointment.Save(); id = appointment.Id;
+            var hidden = new Appointment { UserId = stranger!.Id, Title = "Private", StartsAt = appointment.StartsAt, EndsAt = appointment.EndsAt };
+            await hidden.Save(); otherId = hidden.Id;
+        });
+        var html = await browser.GetStringAsync("/admin/calendar");
+        Assert.Contains("data-db-calendar", html);
+        Assert.Contains("data-calendar-options", html);
+        foreach (var asset in new[] { "calendar.js", "calendar.css" })
+            Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/_components/" + asset)).StatusCode);
+        var live = await LiveDriver.Find(browser, "/admin/calendar", "panel::widget");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarFetch", Range, "fetch-1")).StatusCode);
+        var events = Reply(live).GetProperty("events");
+        Assert.Single(events.EnumerateArray());
+        Assert.Equal(id.ToString(), events[0].GetProperty("id").GetString());
+        Assert.Equal(2, Reply(live).GetProperty("resources").GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarInteract", "eventClick", id.ToString(), "click-1")).StatusCode);
+        var change = new CalendarEventChange(id.ToString(), "2026-12-10T11:00:00", "2026-12-10T12:00:00", false, ["room-b"], "drop");
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarInteract", "change", change, "move-1")).StatusCode);
+        Assert.True(Reply(live).GetProperty("accepted").GetBoolean());
+        await app.Run(async () =>
+        {
+            var saved = await Appointment.Find(id);
+            Assert.Equal(new DateTime(2026, 12, 10, 11, 0, 0), saved!.StartsAt);
+            Assert.Equal("room-b", saved.Room);
+        });
+        var denied = await live.Call("CalendarInteract", "change", change with { Id = otherId.ToString() }, "move-forged");
+        Assert.False(denied.IsSuccessStatusCode);
+        Assert.False((await live.Call("CalendarFetch", Range with { End = "2030-01-01" }, "bad-range")).IsSuccessStatusCode);
+        Assert.False((await live.Call("CalendarFetch", Range with { View = CalendarView.ListMonth }, "disabled-view")).IsSuccessStatusCode);
+        Assert.False((await live.Call("CalendarInteract", "change", change with { ResourceIds = ["unknown"] }, "bad-room")).IsSuccessStatusCode);
+        Assert.False((await live.Set(new { CalendarRange = Range })).IsSuccessStatusCode);
+        Assert.False((await live.Call("CalendarInteract", "change", (object?)null, "bad-null")).IsSuccessStatusCode);
+        var rejected = change with { End = "2027-03-01T12:00:00" };
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarInteract", "change", rejected, "reject")).StatusCode);
+        Assert.False(Reply(live).GetProperty("accepted").GetBoolean());
+        var otherLive = await LiveDriver.Find(other, "/admin/calendar", "panel::widget");
+        await otherLive.Call("CalendarFetch", Range, "other-fetch");
+        Assert.Equal(otherId.ToString(), Reply(otherLive).GetProperty("events")[0].GetProperty("id").GetString());
+        await app.Run(async () =>
+        {
+            var user = await User.Where(u => u.Email == email).First();
+            user!.EmailVerifiedAt = null; await user.Save();
+        });
+        Assert.False((await live.Call("CalendarFetch", Range, "revoked")).IsSuccessStatusCode);
+    }
+}

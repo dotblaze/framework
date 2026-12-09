@@ -31,7 +31,7 @@ public sealed class ComponentAssetsController : Controller
 {
     public IActionResult Show(string asset)
     {
-        if (asset is not ("components.css" or "components.js" or "maps.css" or "maps.js")) return NotFound();
+        if (asset is not ("components.css" or "components.js" or "maps.css" or "maps.js" or "calendar.css" or "calendar.js")) return NotFound();
         var stream = typeof(ComponentAssets).Assembly.GetManifestResourceStream("DotBlaze.Panel.assets." + asset);
         return stream is null ? NotFound() : File(stream, asset.EndsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
     }

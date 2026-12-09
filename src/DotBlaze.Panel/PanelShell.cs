@@ -100,7 +100,7 @@ public static class PanelShell
 
     /// <summary>Whether a widget renders through the live widget component (polling, lazy loading or chart filters).</summary>
     public static bool IsLive(Widget widget) =>
-        Widget.IsValidInterval(widget.PollingInterval) || widget.IsLazy || widget is ChartWidget { } chart && chart.GetFilters() is { Count: > 0 };
+        widget is CalendarWidget || Widget.IsValidInterval(widget.PollingInterval) || widget.IsLazy || widget is ChartWidget { } chart && chart.GetFilters() is { Count: > 0 };
 
     /// <summary>The live:poll attribute name for an interval ("live:poll.10s"), or null.</summary>
     public static string? PollAttribute(string? interval) => Widget.IsValidInterval(interval) ? "live:poll." + interval : null;
