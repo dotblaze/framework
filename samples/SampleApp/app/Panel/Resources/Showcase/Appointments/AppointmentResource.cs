@@ -28,11 +28,15 @@ public sealed class AppointmentResource : DotBlaze.Panel.Resources.Resource<Appo
     };
     public override Schema Form(Schema schema) => schema.Components(
         TextInput.Make("Title").Required().MaxLength(255),
-        DateTimePicker.Make("StartsAt").Required(),
-        DateTimePicker.Make("EndsAt").Required().After("StartsAt").HelperText("End is exclusive. For an all-day event, use midnight of the following day."),
+        DateTimePicker.Make("StartsAt").Required().Rule(AllDayBoundary),
+        DateTimePicker.Make("EndsAt").Required().After("StartsAt").Rule(AllDayBoundary).HelperText("End is exclusive. For an all-day event, use midnight of the following day."),
         Toggle.Make("AllDay"),
         Select.Make("Room").Options(new Dictionary<string, string> { ["room-a"] = "Room A", ["room-b"] = "Room B" }).Required()
     );
+    static string? AllDayBoundary(string value, IReadOnlyDictionary<string, string> state) =>
+        state.GetValueOrDefault("AllDay") is "true" or "1" or "on" && DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) && date.TimeOfDay != TimeSpan.Zero
+            ? "All-day appointments must start and end at midnight." : null;
+
     public override Table<Appointment> Table(Table<Appointment> table) => table.Columns(
         TextColumn.Make("Title").Searchable(), TextColumn.Make("StartsAt").Sortable(), TextColumn.Make("EndsAt"), TextColumn.Make("Room")
     ).RecordActions(EditAction.Make(), DeleteAction.Make());

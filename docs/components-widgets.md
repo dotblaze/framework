@@ -25,3 +25,5 @@ Place widgets in the layout/grid appropriate to your ordinary page. Dashboard-sp
 [Sample widgets](../samples/SampleApp/app/Live/StandaloneComponents.cs) reuse existing PostStats and PostsChart; [sample host](../samples/SampleApp/resources/views/home/Components.blade.html) also embeds an independent lazy component.
 
 [StandaloneClockWidget](../samples/SampleApp/app/Live/StandaloneClockWidget.cs) and [its custom view](../samples/SampleApp/resources/views/components/clock.blade.html) demonstrate widget-level lazy loading, authorization and a 10-second polling interval on the advanced example.
+
+`CalendarWidget` currently requires the Panel Live widget host; it is not supported by the standalone widget host. See [Calendar widgets](panel-widgets-calendar-widgets.md).

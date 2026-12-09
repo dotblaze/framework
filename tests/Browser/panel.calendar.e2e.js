@@ -99,6 +99,19 @@ const base = process.env.BASE_URL || 'http://localhost:5080';
         const resizeChange = resized.request().postDataJSON().calls.find(c => c.method === 'CalendarInteract').params[1];
         assert.ok(resizeChange.end > proposed.end, 'Resize extends the event');
         await page.waitForFunction(() => !document.querySelector('[data-calendar-host]').hasAttribute('aria-busy'));
+        // A server-rejected resize must revert rather than retaining an unsaved duration.
+        const beforeReject = await page.locator('.ec-event').filter({ hasText: title }).first().boundingBox();
+        await page.route('**/_live/update', async route => {
+            const call = route.request().postDataJSON().calls?.find(c => c.method === 'CalendarInteract' && c.params[0] === 'change');
+            if (!call) return route.continue();
+            await route.fulfill({ json: { html: null, effects: { dispatches: [{ name: 'panel-calendar-response', data: { requestId: call.params[2], accepted: false } }] } } });
+        }, { times: 1 });
+        const rejectHandle = await page.locator('.ec-event').filter({ hasText: title }).locator('.ec-resizer').last().boundingBox();
+        await page.mouse.move(rejectHandle.x + rejectHandle.width / 2, rejectHandle.y + rejectHandle.height / 2); await page.mouse.down();
+        await page.mouse.move(rejectHandle.x + rejectHandle.width / 2, rejectHandle.y + rejectHandle.height / 2 + 48, { steps: 15 }); await page.mouse.up();
+        await page.getByText('This change was not saved. Your previous event is unchanged.').waitFor();
+        const afterReject = await page.locator('.ec-event').filter({ hasText: title }).first().boundingBox();
+        assert.ok(Math.abs(beforeReject.height - afterReject.height) < 2, 'Rejected resize reverts');
         // A failed fetch shows a recoverable error, not stale events in the new range.
         await page.route('**/_live/update', route => route.fulfill({ status: 503, body: 'Test unavailable' }), { times: 1 });
         await page.locator('button.ec-next').click();

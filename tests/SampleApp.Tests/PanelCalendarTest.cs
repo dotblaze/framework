@@ -14,6 +14,16 @@ public class PanelCalendarTest(BlogApp app) : IClassFixture<BlogApp>
         .Single(e => e.GetProperty("name").GetString() == "panel-calendar-response").GetProperty("data");
 
     [Fact]
+    public async Task All_day_form_requires_midnight_boundaries()
+    {
+        var browser = await app.SignUp("calendar-all-day@example.test");
+        var data = new Dictionary<string, string> { ["Title"] = "All-day test", ["StartsAt"] = "2026-12-09T09:00", ["EndsAt"] = "2026-12-10T10:00", ["AllDay"] = "true", ["Room"] = "room-a" };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.Submit("/admin/appointments/create", "/admin/appointments/create", data)).StatusCode);
+        data["StartsAt"] = "2026-12-09T00:00"; data["EndsAt"] = "2026-12-10T00:00";
+        Assert.Equal("/admin/appointments", (await browser.Submit("/admin/appointments/create", "/admin/appointments/create", data)).Location());
+    }
+
+    [Fact]
     public async Task Calendar_fetch_change_and_authorization_round_trip()
     {
         var email = "calendar-owner@example.test";
@@ -55,6 +65,9 @@ public class PanelCalendarTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.False((await live.Call("CalendarFetch", Range with { End = "2030-01-01" }, "bad-range")).IsSuccessStatusCode);
         Assert.False((await live.Call("CalendarFetch", Range with { View = CalendarView.ListMonth }, "disabled-view")).IsSuccessStatusCode);
         Assert.False((await live.Call("CalendarInteract", "change", change with { ResourceIds = ["unknown"] }, "bad-room")).IsSuccessStatusCode);
+        Assert.False((await live.Call("CalendarInteract", "select", new CalendarSelection("2026-12-09", "2026-12-10", true, null), "disabled-select")).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await live.Call("CalendarInteract", "dateClick", new CalendarSelection("2026-12-09", null, true, null), "date-click")).StatusCode);
+        Assert.False((await live.Call("CalendarInteract", "change", change with { End = "2026-12-01" }, "bad-end")).IsSuccessStatusCode);
         Assert.False((await live.Set(new { CalendarRange = Range })).IsSuccessStatusCode);
         Assert.False((await live.Call("CalendarInteract", "change", (object?)null, "bad-null")).IsSuccessStatusCode);
         var rejected = change with { End = "2027-03-01T12:00:00" };
