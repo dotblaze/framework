@@ -31,7 +31,7 @@ public sealed class OrdersChart : ChartWidget
 | `Bubble` | `[x,y,r]` or `{x,y,r}`; radius is displayed in pixels, capped at 50. |
 | `Candlestick` | `[open, close, low, high]`. Hollow/filled candles distinguish direction without color alone. |
 | `Donut` | Nonnegative numbers; `Doughnut` remains an alias. |
-| `Heatmap` | `[xIndex,yIndex,value]`; `labels` provides X categories, `GetOptions().yAxis.data` provides Y categories. |
+| `Heatmap` | `[xIndex,yIndex,value]`; `labels` provides X categories, `GetOptions().yAxis.data` provides Y categories. Indices must be nonnegative integers inside those categories. This is a grid heatmap, not a geographic map. |
 | `MixedLineAndColumn` | Numeric datasets; `.Set("type", "bar")` or `.Set("type", "line")`, on one shared value axis. |
 | `Pie` | Nonnegative numbers, category labels identify slices. |
 | `PolarArea` | Nonnegative numbers rendered as equal-angle rose sectors, radius encodes magnitude. |
@@ -41,9 +41,27 @@ public sealed class OrdersChart : ChartWidget
 | `Scatter` | `[x,y]` or `{x,y}`. |
 | `Sunburst`, `Treemap` | Hierarchy nodes `{name,value?,children?}` with nonnegative values. |
 | `TimelineRangeBars` | `[categoryIndex,start,end]` or `{x,start,end}`, increasing numeric endpoints. Use hours/offsets or Unix milliseconds with `xAxis.type = "time"`. |
+| `Gauge` | One finite numeric value per dataset, within `.Set("min", 0)` / `.Set("max", 100)` (defaults). Each dataset has its own dial. |
+| `Sankey` | Nodes `{name,value?}` plus `.Set("links", new[] { new { source = "A", target = "B", value = 10 } })`. Unique nonempty names, existing endpoints, finite nonnegative link values, no cycles. |
+| `Tree` | Exactly one hierarchy root `{name,children?}`. Expand/collapse enabled; all levels initially visible. |
+| `Graph` | Nodes `{name,value?}` and `.Set("links", ...)` as above; link values optional and cycles allowed. Circular layout by default; `.Set("layout", "force")` enables a force layout. |
 | `Funnel` | Nonnegative stage values; label order is preserved, not sorted by value. |
 
-See **Showcase → Charts** at `/admin/charts` for all 20 families and their table data. `RangeArea` and `TimelineRangeBars` use custom ECharts marks; `PolarArea` and `Radialbar` use native rose/polar configuration rather than external plugins.
+See **Showcase → Charts** at `/admin/charts` for all 24 families and their table data. `RangeArea` and `TimelineRangeBars` use custom ECharts marks; `PolarArea` and `Radialbar` use native rose/polar configuration rather than external plugins.
+
+### Network example
+
+```csharp
+public override string Type => ChartType.Sankey;
+protected override ChartData GetData() => ChartData.Make([], ChartDataset.Make("Visits",
+    new object?[] { new { name = "Search" }, new { name = "Products" }, new { name = "Checkout" } }.AsEnumerable())
+    .Set("links", new[] {
+        new { source = "Search", target = "Products", value = 100 },
+        new { source = "Products", target = "Checkout", value = 75 }
+    }));
+```
+
+Node names are stable identifiers for network endpoints. Links (including their weights) appear in the accessible data table. Network charts allow at most 10,000 links per dataset. Nodes and links share a single series color; labels and adjacency highlighting convey identity without cycling node colors. Graph zoom/pan is enabled. Gauge, Sankey, Tree, and Graph use native ECharts series; Heatmap retains its sequential magnitude palette. `Map`/geographic heatmaps are not added by these types.
 
 ## Options, colors and accessibility
 

@@ -23,6 +23,16 @@ public sealed class ChartCatalog : ChartWidget
         .ToDictionary(t => t, t => t switch { ChartType.MixedLineAndColumn => "Mixed — Line and Column", ChartType.TimelineRangeBars => "Timeline range bars", ChartType.RangeArea => "Range area", _ => char.ToUpperInvariant(t[0]) + t[1..] });
     protected override ChartData GetData() => Type switch
     {
+        ChartType.Gauge => ChartData.Make([], ChartDataset.Make("Capacity (%)", 72)),
+        ChartType.Tree => Points([], "Organization", new { name = "Company", children = new object[] {
+            new { name = "Engineering", children = new[] { new { name = "Platform" }, new { name = "Applications" } } },
+            new { name = "Operations", children = new[] { new { name = "Support" }, new { name = "Finance" } } } } }),
+        ChartType.Sankey => ChartData.Make([], ChartDataset.Make("Visits", new object?[] {
+            new { name = "Search" }, new { name = "Direct" }, new { name = "Products" }, new { name = "Checkout" } }.AsEnumerable())
+            .Set("links", new[] { new { source = "Search", target = "Products", value = 60 }, new { source = "Direct", target = "Products", value = 40 }, new { source = "Products", target = "Checkout", value = 75 } })),
+        ChartType.Graph => ChartData.Make([], ChartDataset.Make("Services", new object?[] {
+            new { name = "Web" }, new { name = "API" }, new { name = "Database" }, new { name = "Worker" } }.AsEnumerable())
+            .Set("links", new[] { new { source = "Web", target = "API" }, new { source = "API", target = "Database" }, new { source = "API", target = "Worker" }, new { source = "Worker", target = "API" } })),
         ChartType.Boxplot => Points(["Team A", "Team B", "Team C"], "Distribution", new[] { 2, 4, 6, 8, 12 }, new[] { 3, 5, 7, 9, 14 }, new[] { 1, 3, 5, 7, 10 }),
         ChartType.Candlestick => Points(["Mon", "Tue", "Wed"], "Price (open, close, low, high)", new[] { 20, 24, 18, 26 }, new[] { 24, 22, 21, 27 }, new[] { 22, 28, 20, 30 }),
         ChartType.Scatter => Points([], "Observations", new[] { 2, 4 }, new[] { 4, 7 }, new[] { 6, 5 }),

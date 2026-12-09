@@ -74,9 +74,10 @@ public static class ChartType
     public const string Line = "line", Bar = "bar", Pie = "pie", Doughnut = "doughnut", PolarArea = "polarArea", Radar = "radar", Scatter = "scatter", Bubble = "bubble";
     public const string Area = "area", Column = "column", Boxplot = "boxplot", Candlestick = "candlestick", Donut = "donut",
         Heatmap = "heatmap", MixedLineAndColumn = "mixedLineAndColumn", Radialbar = "radialbar", RangeArea = "rangeArea",
-        Sunburst = "sunburst", TimelineRangeBars = "timelineRangeBars", Treemap = "treemap", Funnel = "funnel";
+        Sunburst = "sunburst", TimelineRangeBars = "timelineRangeBars", Treemap = "treemap", Funnel = "funnel",
+        Gauge = "gauge", Sankey = "sankey", Tree = "tree", Graph = "graph";
     public static readonly IReadOnlyList<string> All = [Area, Bar, Boxplot, Bubble, Candlestick, Column, Donut, Heatmap, Line,
-        MixedLineAndColumn, Pie, PolarArea, Radar, Radialbar, RangeArea, Scatter, Sunburst, TimelineRangeBars, Treemap, Funnel, Doughnut];
+        MixedLineAndColumn, Pie, PolarArea, Radar, Radialbar, RangeArea, Scatter, Sunburst, TimelineRangeBars, Treemap, Funnel, Gauge, Sankey, Tree, Graph, Doughnut];
 }
 
 /// <summary>The labels and datasets of a chart (ECharts <c>data</c>).</summary>

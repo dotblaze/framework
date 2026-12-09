@@ -18,8 +18,10 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
         await page.goto(base + '/admin/charts');
         await page.waitForFunction(() => window.DotBlazeCharts?.get(document.querySelector('[data-chart-host]')));
         assert.equal(await page.evaluate(() => typeof window.Chart), 'undefined', 'Default charts do not load Chart.js');
+        assert.equal(await page.locator('.fi-wi-chart-filter select').inputValue(), 'area');
+        assert.equal(await page.locator('.fi-wi-chart-filter option[selected]').count(), 1);
         const choices = await page.locator('.fi-wi-chart-filter option').evaluateAll(items => items.map(item => item.value));
-        assert.equal(choices.length, 20);
+        assert.equal(choices.length, 24);
         for (const type of choices) {
             if (await page.locator('.fi-wi-chart-filter select').inputValue() !== type) {
                 const response = page.waitForResponse(r => r.url().includes('/_live/update') && r.request().method() === 'POST');
@@ -27,10 +29,13 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
             }
             await page.waitForFunction(type => JSON.parse(document.querySelector('[data-fi-chart]').textContent).type === type, type);
             await page.waitForFunction(() => { const el = document.querySelector('[data-chart-host]'); return DotBlazeCharts.get(el)?.getOption().series?.length && document.querySelector('[data-chart-error]').textContent === ''; }).catch(async e => { console.error(await page.locator('[data-chart-error]').textContent()); throw e; });
+            if (['gauge','sankey','tree','graph','heatmap'].includes(type)) await page.waitForFunction(type => DotBlazeCharts.get(document.querySelector('[data-chart-host]'))?.getOption().series[0]?.type === type, type);
             const state = await page.evaluate(() => {
                 const chart = DotBlazeCharts.get(document.querySelector('[data-chart-host]'));
                 return { series: chart.getOption().series.map(s => ({ type: s.type, count: s.data.length })), marks: chart.getZr().storage.getDisplayList().length, height: chart.getHeight() };
             });
+            if (['gauge','sankey','tree','graph','heatmap'].includes(type)) assert.equal(state.series[0].type, type);
+            if (['sankey','graph'].includes(type)) assert.ok((await page.locator('.fi-chart-data').textContent()).includes('Links (source, target, value)'));
             assert.ok(state.series.every(series => series.count > 0), type + ': data');
             assert.ok(state.marks > 3, type + ': rendered marks');
             assert.ok(state.height > 100, type + ': visible size');
@@ -62,6 +67,6 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5077';
         await page.evaluate(() => { window.customChart = document.querySelector('sample-chartjs').chart; document.querySelector('sample-chartjs').remove(); });
         assert.equal(await page.evaluate(() => window.customChart.canvas === null), true, 'Custom Chart.js is disposed');
         assert.deepEqual(errors, []);
-        console.log('ECharts: all 20 types, Live filters, tables, themes, responsive resize, standalone and disposal passed.');
+        console.log('ECharts: all 24 types, Live filters, tables, themes, responsive resize, standalone and disposal passed.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,7 +10,7 @@ public class ChartWidgetTest
     public async Task Every_catalog_family_serializes_with_explicit_renderer_and_data_table_values()
     {
         var catalog = new ChartCatalog();
-        Assert.Equal(20, catalog.GetFilters().Count);
+        Assert.Equal(24, catalog.GetFilters().Count);
         foreach (var type in catalog.GetFilters().Keys)
         {
             catalog.Filter = type; await catalog.Load();

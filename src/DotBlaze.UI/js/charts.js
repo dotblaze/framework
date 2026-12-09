@@ -37,6 +37,32 @@ function tree(nodes, depth = 0) {
         return { name: node.name, ...(node.value != null ? { value: node.value } : {}), ...(node.children ? { children: tree(node.children, depth + 1) } : {}) };
     });
 }
+// Network endpoints use unique node names. Sankey must be a DAG; Graph may contain cycles.
+function network(nodes, links, acyclic) {
+    if (!Array.isArray(links) || links.length > 10000) throw new Error('Network charts need at most 10,000 links.');
+    const names = new Set();
+    const data = nodes.map(node => {
+        if (!node || typeof node.name !== 'string' || !node.name.trim() || names.has(node.name)) throw new Error('Network nodes need unique nonempty names.');
+        if (node.value != null && (!number(node.value) || node.value < 0)) throw new Error('Node values must be nonnegative.');
+        names.add(node.name);
+        return { name: node.name, id: node.name, ...(node.value != null ? { value: node.value } : {}) };
+    });
+    const edges = links.map(link => {
+        if (!link || !names.has(link.source) || !names.has(link.target)) throw new Error('Links must reference existing node names.');
+        if ((acyclic || link.value != null) && (!number(link.value) || link.value < 0)) throw new Error('Link values must be finite and nonnegative.');
+        return { source: link.source, target: link.target, ...(link.value != null ? { value: link.value } : {}) };
+    });
+    if (acyclic) {
+        const degree = new Map(data.map(n => [n.name, 0])), next = new Map(data.map(n => [n.name, []]));
+        for (const edge of edges) { degree.set(edge.target, degree.get(edge.target) + 1); next.get(edge.source).push(edge.target); }
+        const queue = [...names].filter(name => degree.get(name) === 0);
+        for (let i = 0; i < queue.length; i++) for (const target of next.get(queue[i])) {
+            degree.set(target, degree.get(target) - 1); if (!degree.get(target)) queue.push(target);
+        }
+        if (queue.length !== data.length) throw new Error('Sankey links must not contain cycles.');
+    }
+    return { data, links: edges };
+}
 // Custom range marks support negative bounds without pretending low values are stacked totals.
 function rangeRenderer(horizontal) {
     return (params, api) => {
@@ -125,8 +151,33 @@ export function chartOptions(config, root, identity = new Map()) {
         else if (kind === 'radialbar') {
             if (dataset.data.some(v => v == null || v < 0 || v > 100)) throw new Error('Radialbar values must be percentages from 0 to 100.');
             result = { ...common, type: 'bar', coordinateSystem: 'polar', roundCap: true, barMaxWidth: 20 };
+        } else if (kind === 'gauge') {
+            const min = extra.min ?? 0, max = extra.max ?? 100;
+            if (!number(min) || !number(max) || max <= min || dataset.data.length !== 1 || !number(dataset.data[0]) || dataset.data[0] < min || dataset.data[0] > max)
+                throw new Error('Each gauge needs one finite value inside its min/max bounds (default 0–100).');
+            result = { ...common, type: 'gauge', min, max, data: [{ name: dataset.label, value: dataset.data[0] }],
+                center: [`${(index + .5) * 100 / datasets.length}%`, '55%'], radius: `${Math.min(80, 85 / datasets.length)}%`,
+                progress: { show: true, width: 10 }, axisLine: { lineStyle: { width: 10, color: [[1, t.grid]] } },
+                axisTick: { show: false }, splitLine: { length: 8, lineStyle: { color: t.muted } }, axisLabel: { color: t.muted, distance: 15 },
+                pointer: { itemStyle: { color: c } }, title: { color: t.text, offsetCenter: [0, '75%'] }, detail: { color: t.text, fontSize: 24, offsetCenter: [0, '40%'], valueAnimation: false } };
+        } else if (kind === 'sankey' || kind === 'graph') {
+            const validated = network(dataset.data, extra.links ?? [], kind === 'sankey');
+            delete extra.links;
+            result = { ...common, ...validated, type: kind, label: { show: true, color: t.text },
+                ...(kind === 'sankey' ? { left: '8%', right: '18%', top: 24, bottom: 36, nodeWidth: 18, nodeGap: 20,
+                    lineStyle: { color: c, opacity: .25, curveness: .5 }, emphasis: { focus: 'adjacency' } }
+                : { layout: 'circular', roam: true, symbolSize: 32, edgeSymbol: ['none','arrow'], edgeSymbolSize: 8,
+                    lineStyle: { color: t.muted, width: 2, curveness: .15 }, label: { show: true, position: 'right', color: t.text },
+                    force: { repulsion: 180, edgeLength: 100 }, emphasis: { focus: 'adjacency' } }) };
+        } else if (kind === 'tree') {
+            if (dataset.data.length !== 1) throw new Error('Tree needs exactly one root node.');
+            result = { ...common, type: 'tree', data: tree(dataset.data), left: '12%', right: '22%', top: 24, bottom: 36,
+                initialTreeDepth: -1, expandAndCollapse: true, symbolSize: 10, lineStyle: { color: t.muted, width: 2 },
+                label: { position: 'left', align: 'right', color: t.text }, leaves: { label: { position: 'right', align: 'left', color: t.text } } };
         } else if (kind === 'heatmap') {
             if (dataset.data.some(p => !Array.isArray(p) || p.length !== 3 || p.some(v => !number(v)))) throw new Error('Heatmap needs [xIndex,yIndex,value].');
+            const ys = config.options?.yAxis?.data ?? labels;
+            if (!Array.isArray(ys) || dataset.data.some(p => !Number.isInteger(p[0]) || !Number.isInteger(p[1]) || p[0] < 0 || p[0] >= labels.length || p[1] < 0 || p[1] >= ys.length)) throw new Error('Heatmap indices must reference X/Y categories.');
             result = { ...common, type: 'heatmap', itemStyle: { borderColor: t.surface, borderWidth: 2 }, label: { show: true, color: t.text } };
         } else if (kind === 'treemap' || kind === 'sunburst') result = { ...common, type: kind, data: tree(dataset.data), label: { color: t.text }, ...(kind === 'treemap' ? { roam: false, breadcrumb: { show: false } } : { radius: ['10%','85%'] }) };
         else if (kind === 'timelineRangeBars' || kind === 'rangeArea') {
@@ -147,7 +198,7 @@ export function chartOptions(config, root, identity = new Map()) {
             inRange: { color: t.dark ? ['#1757ac','#84b9f3'] : ['#cce3fd','#1757ac'] }, textStyle: { color: t.text } };
         option.grid.bottom = 60;
     }
-    if (['pie','donut','polarArea','radar','radialbar','treemap','sunburst','funnel'].includes(kind)) { delete option.xAxis; delete option.yAxis; delete option.grid; }
+    if (['pie','donut','polarArea','radar','radialbar','treemap','sunburst','funnel','gauge','sankey','tree','graph'].includes(kind)) { delete option.xAxis; delete option.yAxis; delete option.grid; }
     if (['pie','donut','polarArea'].includes(kind)) option.legend.show = labels.length > 1;
     if (kind === 'radar') option.radar = { indicator: labels.map((name, i) => ({ name, max: Math.max(1,...datasets.map(d => d.data[i] ?? 0)) * 1.2 })), axisName: { color: t.text }, splitLine: { lineStyle: { color: t.grid } }, splitArea: { show: false } };
     if (kind === 'radialbar') { option.polar = { radius: ['15%','80%'] }; option.angleAxis = { ...value, min: 0, max: 100, startAngle: 90 }; option.radiusAxis = { ...category }; }
