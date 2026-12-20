@@ -44,6 +44,8 @@ A curated documentation directory, not another registry. Install packages throug
 
 ## Local previews
 
+See [business libraries](business.md) for Money, Invoice, Recurring, Geography, Barcode, Revision, Comments and Notice.
+
 The following projects are experimental. See [setup and limits](operations.md) before using them. They were packed locally together on .NET 10.
 
 - [DotBlaze.Scout](../src/DotBlaze.Scout)

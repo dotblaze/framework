@@ -53,6 +53,16 @@ public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpCl
 {
     static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(10) };
+    public async Task<List<Delivery>> Recent(string destination, int limit = 25, bool failuresOnly = false)
+    {
+        Resolve(destination);
+        if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
+        var rows = DB.Table("webhook_outbox").Where("destination", destination)
+            .Select("id", "destination", "attempts", "result", "retry_at");
+        if (failuresOnly) rows.Where("result", "<>", "sent").Where("result", "<>", "pending").Where("result", "<>", "sending");
+        return await rows.OrderByDesc("id").Limit(limit).Get<Delivery>();
+    }
+
     public async Task<int> Drain(int limit = 50)
     {
         if (limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));

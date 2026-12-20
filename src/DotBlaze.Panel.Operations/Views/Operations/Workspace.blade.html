@@ -18,6 +18,12 @@
         @if (Model.Reviewer)
             <label>Decision reason <input class="fi-input" live:model="Reason" maxlength="1000" /></label>
         @endif
+        @if (Model.Offset > 0)
+            <button live:click="Newer">Newer documents</button>
+        @endif
+        @if (Model.More)
+            <button live:click="Older">Older documents</button>
+        @endif
         @foreach (var item in Model.Items)
             <article style="margin-block:1rem">
                 <strong>{{ item.DocumentKey }} #{{ item.Id }}</strong>
@@ -58,10 +64,32 @@
                 @endif
             @endif
         @endif
+        @if (Model.Deliveries != null)
+            <h2>Webhook deliveries</h2>
+            <table><thead><tr><th>Delivery</th><th>Attempts</th><th>Result</th><th>Action</th></tr></thead>
+            <tbody>
+                @foreach (var delivery in Model.Deliveries)
+                    <tr><td>#{{ delivery.Id }}</td><td>{{ delivery.Attempts }}</td><td>{{ delivery.Result }}</td><td>
+                        @if (delivery.Result != "sent" && delivery.Result != "sending" && delivery.Result != "pending" && delivery.RetryAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                            <button live:click="{{ Call("RetryWebhook", delivery.Id) }}">Retry</button>
+                        @endif
+                    </td></tr>
+                @endforeach
+            </tbody></table>
+        @endif
         <h2>Document reports</h2>
+        @if (Model.Step > 1)
+            <button live:click="PreviousStep">Previous step</button>
+        @endif
+        @if (Model.Step < 3)
+            <button live:click="NextStep">Next step</button>
+        @endif
+        @if (Model.Step == 1)
         <fieldset><legend>1. Choose data</legend>
             <label>Dataset <select live:model.live="Source"><option>published</option><option>review</option><option>history</option></select></label>
         </fieldset>
+        @endif
+        @if (Model.Step == 2)
         <h3>2. Group and preview</h3>
         <form live:submit="SaveReport" style="display:flex;gap:.75rem;flex-wrap:wrap">
             <label>Rows <select live:model.live="Group"><option>category</option><option>document</option><option>stage</option></select></label>
@@ -92,11 +120,16 @@
             @endforeach
             <td>{{ Model.Preview.Sum(c => c.Value) }}</td></tr></tfoot></table>
         </div>
+        @endif
+        @if (Model.Step == 3)
         <h3>3. Export</h3>
+        @endif
         <p>Total {{ Model.Preview.Sum(cell => cell.Value) }}</p>
+        @if (Model.Step == 3)
         <label>Export format <select live:model="Format"><option>xlsx</option><option>html</option><option>pdf</option></select></label>
         <button class="fi-btn" live:click="Export">Download report</button>
         <button class="fi-btn" live:click="QueueReport">Queue report</button>
+        @endif
         @if (Model.ReportTicket != null)
             <button class="fi-btn" live:click="CollectReport">Download queued report</button>
         @endif
@@ -106,7 +139,9 @@
         <button class="fi-btn" type="button" live:click="TogglePlanner">{{ Model.PlannerEnabled ? "Disable planner" : "Enable planner" }}</button>
         @if (Model.PlannerEnabled)
         <form live:submit="SaveLayout">
-            <label>Palette <select live:model.live="Palette"><option>indigo</option><option>teal</option></select></label>
+            <label>Palette <input live:model.live="Palette" list="ops-colors" maxlength="7" placeholder="#4338ca" /></label>
+            <datalist id="ops-colors"><option value="indigo"></option><option value="teal"></option></datalist>
+            <label><input type="checkbox" live:model.live="Dark" /> Dark mode</label>
             <label>Font <select live:model.live="Font"><option>system-ui</option><option>serif</option></select></label>
             <label>Density <select live:model.live="Density"><option>normal</option><option>compact</option></select></label>
             <label>Width <select live:model.live="Width"><option>260</option><option>320</option><option>420</option></select></label>
@@ -140,8 +175,12 @@
         @endforeach
         <div style="{{ Model.ThemeStyle }}">
             @foreach (var widget in Model.Widgets)
-                <section>
-                    <h3>{{ widget }}</h3>
+                <section data-widget="{{ Array.IndexOf(Model.Widgets, widget) }}" style="{{ Model.Wide.Contains(widget) ? "grid-column:1 / -1" : "" }}">
+                    <h3 draggable="true" data-widget-handle>{{ widget }}</h3>
+                    <button live:click="{{ Call("Resize", widget) }}">{{ Model.Wide.Contains(widget) ? "Normal width" : "Full width" }}</button>
+                    @foreach (var index in Enumerable.Range(0, Model.Widgets.Length))
+                        <button hidden data-place="{{ index }}" live:click="{{ Call("Position", widget, index) }}"></button>
+                    @endforeach
                     <button live:click="{{ Call("Promote", widget) }}">Move first</button>
                     <button live:click="{{ Call("Position", widget, Array.IndexOf(Model.Widgets, widget) + 1) }}">Move later</button>
                     <button live:click="{{ Call("Position", widget, -1) }}">Hide</button>
@@ -186,6 +225,9 @@
                                 <div draggable="true" data-bar style="background:currentColor;height:16px;cursor:grab;margin-left:{{ offset }}%;width:{{ duration }}%"></div>
                                 <button data-shift live:click="{{ Call("Shift", task.Id) }}">Shift</button>
                             </div>
+                            @if (task.After != null)
+                                <small>Depends on {{ Model.Tasks.First(t => t.Id == task.After).Name }}</small>
+                            @endif
                             @if (task.Start == task.End)
                                 <span>◆ Milestone</span>
                             @endif

@@ -41,7 +41,17 @@ public sealed partial class OperationsTest
             var id = await media.Attach("post", "cover", "photo", new MemoryStream([1]), enqueue: key => media.Convert(key, Resize));
             await media.Convert(id, Resize);
             Assert.Equal(1, calls);
+            var denied = new Library("two", disk, _ => Task.FromResult(false));
+            await Assert.ThrowsAsync<AuthorizationException>(() => denied.Open(id));
+            await Assert.ThrowsAsync<AuthorizationException>(() => denied.OpenThumbnail(id));
+            var original = Assert.Single(await media.List("post", "cover"));
+            await DB.Table("private_media").Insert(new { tenant = "two", subject = "other", collection = "cover",
+                filename = "photo", location = original.Location, position = 0, thumbnail = "ready" });
             await media.Detach("post");
+            await media.Purge(DateTimeOffset.UtcNow.AddDays(1));
+            Assert.True(await disk.Exists(original.Location));
+            Assert.True(await disk.Exists(original.Location + ".thumb"));
+            await media.Detach("other");
             await media.Purge(DateTimeOffset.UtcNow.AddDays(1));
             Assert.Empty(await disk.Files("media"));
         });
@@ -55,8 +65,12 @@ public sealed partial class OperationsTest
             var flag = new Flag("demo", "tenant", _ => Task.CompletedTask);
             await flag.Configure(new(true, 100), 0);
             Assert.True(await flag.Active("one"));
-            await flag.Configure(new(false, 100), 1);
-            Assert.False(await flag.Active("one"));
+            var worker = new Flag("demo", "tenant", _ => Task.CompletedTask);
+            await flag.Configure(new(true, 50), 1);
+            foreach (var user in new[] { "one", "two", "three" })
+                Assert.Equal(await flag.Active(user), await worker.Active(user));
+            await flag.Configure(new(false, 100), 2);
+            Assert.False(await worker.Active("one"));
             var catalog = new Catalog("id", new Dictionary<string, string> { ["hello"] = "Hello :name" }, new Dictionary<string, string>());
             var entry = catalog.Entry("hello");
             Assert.Throws<ArgumentException>(() => { _ = entry.Set("Halo", 0); });
@@ -150,6 +164,16 @@ public sealed partial class OperationsTest
         await Generator.Generate(directory.Path, root, Pages(), 1);
         var xml = XDocument.Load(Assert.Single(Directory.GetFiles(directory.Path, "pages-*.xml")));
         Assert.Equal("https://example.test/one?a=b&c=d", xml.Root!.Value);
+        var index = Path.Combine(directory.Path, "sitemap.xml");
+        var published = File.ReadAllBytes(index);
+        async IAsyncEnumerable<Page> Interrupted()
+        {
+            await Task.Yield();
+            yield return new(new(root, "replacement"), true, true);
+            throw new IOException("Source unavailable");
+        }
+        await Assert.ThrowsAsync<IOException>(() => Generator.Generate(directory.Path, root, Interrupted(), 1));
+        Assert.Equal(published, File.ReadAllBytes(index));
     }
 
     [Fact]

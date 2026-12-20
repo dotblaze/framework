@@ -1,6 +1,6 @@
 # Fitur DotBlaze.Panel
 
-[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi) · [Rincian fase pertama](05-fase-pertama.md)
+[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi)
 
 **Status usulan.** Semua nama, API, batas versi awal dan skenario uji di bawah merupakan target pengembangan.
 
@@ -33,7 +33,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 **F1 · M** — Bertumpu pada Query resource, render hook topbar, Gate.
 
-- **Versi awal.** Tambahkan pencarian dengan Ctrl/Cmd+K, navigasi keyboard, daftar resource yang ikut serta, batas hasil per resource dan tautan ke record. Mulai dengan query database. P06 bisa menjadi adapter berikutnya.
+- **Versi awal.** Tambahkan pencarian dengan Ctrl/Cmd+K, navigasi keyboard, daftar resource yang ikut serta, batas hasil per resource dan tautan ke record. Mulai dengan query database. [Scout](../src/DotBlaze.Scout) bisa menjadi adapter berikutnya.
 - **Uji penerimaan.** Pencarian saat dua tenant punya judul sama hanya mengembalikan record yang boleh dibuka. Hasil lama dibuang ketika respons datang tidak berurutan. Esc mengembalikan fokus.
 - **Ditunda.** Indeks eksternal, riwayat pencarian dan perintah cepat.
 
@@ -41,7 +41,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A02 · Role & Permission Manager
 
-**F1 · L** — Bertumpu pada [P01](01-package.md#p01) dan [P02](01-package.md#p02).
+**F1 · L** — Bertumpu pada [Permission](../docs/permissions-and-activity.md#permissions) dan [ActivityLog](../docs/permissions-and-activity.md#activity).
 
 - **Versi awal.** Buat plugin untuk mengelola role, matriks izin dan assignment. Tampilkan perubahan sebelum simpan, lindungi administrator terakhir dan catat perubahan sebagai satu aksi audit.
 - **Uji penerimaan.** Operator terbatas tidak bisa memberikan izin di luar kewenangannya, termasuk lewat aksi Live langsung. Dua edit bersamaan tidak menghapus admin terakhir. Pembatalan tidak mengubah data.
@@ -51,7 +51,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A03 · Activity Timeline
 
-**F1 · M** — Bertumpu pada [P02](01-package.md#p02), Infolists, Policy.
+**F1 · M** — Bertumpu pada [ActivityLog](../docs/permissions-and-activity.md#activity), Infolists, Policy.
 
 - **Versi awal.** Tambahkan panel riwayat pada halaman record. Kelompokkan per tanggal, tampilkan perbedaan kolom, filter pelaku dan jenis aksi, serta paginasi.
 - **Uji penerimaan.** Pembaca perlu izin atas record dan riwayat. Kolom terbatas disaring juga pada respons Live. Riwayat tetap berurutan bila waktu sama.
@@ -61,7 +61,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A04 · Team Management
 
-**F2 · L** — Bertumpu pada [P04](01-package.md#p04) dan [P01](01-package.md#p01), notifikasi, tenant picker.
+**F2 · L** — Bertumpu pada [Tenancy](../docs/workspaces.md#tenancy) dan [Permission](../docs/permissions-and-activity.md#permissions), notifikasi, tenant picker.
 
 - **Versi awal.** Tambahkan tim, undangan sekali pakai, keanggotaan, pergantian pemilik dan keluar tim. Pertahankan mode workspace personal. Validasi ulang keanggotaan pada setiap mutasi.
 - **Uji penerimaan.** Uji undangan salah penerima, kedaluwarsa dan dipakai ulang. Mantan anggota tidak bisa memakai tab lama. Pemilik terakhir harus memindahkan kepemilikan dahulu.
@@ -81,7 +81,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A06 · Approval Workflow
 
-**F3 · L** — Bertumpu pada [D01](04-pembeda.md#d01), [P02](01-package.md#p02), notifikasi.
+**F3 · L** — Bertumpu pada [D01](04-pembeda.md#d01), [ActivityLog](../docs/permissions-and-activity.md#activity), notifikasi.
 
 - **Versi awal.** Tampilkan antrean persetujuan, detail perubahan, setujui, tolak dan kembalikan beserta alasan. Gunakan aturan transisi dari D01 untuk setiap aksi.
 - **Uji penerimaan.** Dua pemeriksa membuka versi sama. Hanya keputusan pertama berlaku dan pemeriksa kedua mendapat status terbaru. Pemohon tidak dapat menyetujui permintaan sendiri bila aturan melarang.
@@ -111,7 +111,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A09 · Dashboard Builder
 
-**F4 · L** — Bertumpu pada Widget terdaftar, [P03](01-package.md#p03) dan preferensi pengguna.
+**F4 · L** — Bertumpu pada Widget terdaftar, [Settings](../docs/workspaces.md#settings) dan preferensi pengguna.
 
 - **Versi awal.** Buat katalog widget yang diizinkan, tata letak grid responsif, pindah dan ubah ukuran, simpan per pengguna serta pulihkan default panel.
 - **Uji penerimaan.** Layout desktop dan ponsel dapat dibuka ulang. Widget yang tak lagi diizinkan tidak menjalankan query. Layout rusak kembali ke default.
@@ -151,7 +151,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A13 · Theme Builder
 
-**F5 · M** — Bertumpu pada [P03](01-package.md#p03), [C09](03-core.md#c09), token warna Panel.
+**F5 · M** — Bertumpu pada [Settings](../docs/workspaces.md#settings), [C09](03-core.md#c09), token warna Panel.
 
 - **Versi awal.** Pilih palet, tipografi dan kepadatan dari token terdaftar. Tambahkan pratinjau terang/gelap, validasi kontras, publikasi dan pemulihan versi.
 - **Uji penerimaan.** Tema draft hanya terlihat bagi penyunting. Reset mengembalikan tampilan bawaan dan konfigurasi berisi CSS arbitrer ditolak.
@@ -161,7 +161,7 @@ Tambahkan uji keyboard, fokus setelah modal, layar kecil, tema terang/gelap dan 
 
 ## A14 · Plugin Manager
 
-**F5 · M** — Bertumpu pada IPlugin dan registrasi Panel, [P03](01-package.md#p03).
+**F5 · M** — Bertumpu pada IPlugin dan registrasi Panel, [Settings](../docs/workspaces.md#settings).
 
 - **Versi awal.** Inventarisasi plugin yang terpasang, ID, versi, dependensi dan status. Izinkan perubahan konfigurasi untuk plugin yang mendukungnya. Tandai perubahan registrasi yang butuh restart.
 - **Uji penerimaan.** ID ganda dan dependensi hilang ditampilkan jelas. Menonaktifkan fitur juga mencegah akses langsung ke aksi terkait setelah konfigurasi berlaku.

@@ -40,6 +40,37 @@ public sealed class StripeGateway
         return current;
     }
 
+    public async Task<Refund> RefundPayment(string customer, string paymentIntent, long amount, string key,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (!customer.StartsWith("cus_", StringComparison.Ordinal) || !paymentIntent.StartsWith("pi_", StringComparison.Ordinal) || amount <= 0)
+            throw new ArgumentException("Invalid refund.");
+        var payment = await new PaymentIntentService(client).GetAsync(paymentIntent, cancellationToken: token);
+        if (payment.Livemode || payment.CustomerId != customer || payment.Id != paymentIntent)
+            throw new AuthorizationException();
+        if (payment.Status != "succeeded" || payment.AmountReceived < amount)
+            throw new ArgumentException("Payment is not eligible for this refund.");
+        return await new RefundService(client).CreateAsync(new RefundCreateOptions
+        {
+            PaymentIntent = paymentIntent, Amount = amount
+        }, new RequestOptions { IdempotencyKey = key }, token);
+    }
+
+    public async Task ChangePrice(string customer, string subscription, string item, string price,
+        bool prorate, string key, CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (!price.StartsWith("price_", StringComparison.Ordinal)) throw new ArgumentException("Invalid price.");
+        var current = await Load(customer, subscription, token);
+        var line = current.Items?.Data?.SingleOrDefault(x => x.Id == item) ?? throw new AuthorizationException();
+        await new SubscriptionService(client).UpdateAsync(subscription, new SubscriptionUpdateOptions
+        {
+            Items = [new SubscriptionItemOptions { Id = item, Price = price, Quantity = line.Quantity }],
+            ProrationBehavior = prorate ? "create_prorations" : "none"
+        }, new RequestOptions { IdempotencyKey = key }, token);
+    }
+
     public async Task CancelAtPeriodEnd(string customer, string subscription, string key, CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -60,13 +91,14 @@ public sealed class StripeGateway
             "unpaid" or "past_due" => "failed",
             _ => "pending"
         };
-        return new(customer, invoice.Id, invoice.AmountPaid, sequence, status);
+        return new(customer, invoice.Id, invoice.AmountPaid, sequence, status) { Subscription = subscription };
     }
 
     public async Task Reconcile(string customer, string subscription, CancellationToken token = default) =>
         await Accounts.Reconcile(await Snapshot(customer, subscription, token));
 
     static Billing Accounts => new(Provider, (_, _) => null);
+    public Task<bool> Active(string customer, string subscription) => Accounts.Active(customer, subscription);
     public Task<bool> Active(string customer) => Accounts.Active(customer);
 
     public async Task<bool> Receive(byte[] raw, string signature, Func<string, string, Task<bool>> linked, CancellationToken token = default)

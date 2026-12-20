@@ -32,6 +32,22 @@
         input.dispatchEvent(new Event('input', { bubbles: true }));
         handle.closest('[data-schedule]').querySelector('[data-shift]').click();
     });
+    let widget;
+    document.addEventListener('dragstart', event => {
+        widget = event.target.closest('[data-widget-handle]')?.closest('[data-widget]');
+        if (widget) event.dataTransfer.setData('text/plain', widget.dataset.widget);
+    });
+    document.addEventListener('dragover', event => {
+        if (widget && event.target.closest('[data-widget]')) event.preventDefault();
+    });
+    document.addEventListener('drop', event => {
+        const target = event.target.closest('[data-widget]');
+        if (!target || !widget || target.parentElement !== widget.parentElement) return;
+        event.preventDefault();
+        widget.querySelector('[data-place="' + target.dataset.widget + '"]')?.click();
+        widget = null;
+    });
+    document.addEventListener('dragend', () => { widget = null; });
     let card;
     document.addEventListener('dragstart', event => {
         card = event.target.closest('[data-operations] [data-card]');

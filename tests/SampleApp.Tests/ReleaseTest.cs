@@ -21,7 +21,15 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.True(request.Headers.Contains("Idempotency-Key"));
-            return Task.FromResult(new HttpResponseMessage(++calls == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK));
+            Assert.Equal("https://example.test/", request.RequestUri!.AbsoluteUri);
+            return ++calls switch
+            {
+                1 => throw new TaskCanceledException("Delivery timed out"),
+                2 => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)),
+                3 => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Redirect)
+                    { Headers = { Location = new Uri("https://unapproved.example/") } }),
+                _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))
+            };
         }
     }
 
@@ -31,6 +39,9 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         {
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             Assert.Equal("api.stripe.com", request.RequestUri?.Host);
+            if (request.RequestUri!.AbsolutePath == "/v1/payment_intents/pi_demo")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "pi_demo", @object = "payment_intent",
+                    customer = "cus_demo", amount_received = 123, status = "succeeded" }) };
             if (request.Method == HttpMethod.Post)
             {
                 var payload = await request.Content!.ReadAsStringAsync(token);
@@ -41,11 +52,22 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
                     Assert.Contains("mode=subscription", payload);
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "cs_test", @object = "checkout.session" }) };
                 }
-                Assert.Contains("cancel_at_period_end=true", payload);
+                if (request.RequestUri.AbsolutePath == "/v1/refunds")
+                {
+                    Assert.Contains("payment_intent=pi_demo", payload);
+                    Assert.Contains("amount=50", payload);
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "re_demo", @object = "refund" }) };
+                }
+                if (payload.Contains("price_new"))
+                {
+                    Assert.Contains("proration_behavior=create_prorations", payload);
+                    Assert.Contains("si_demo", payload);
+                }
+                else Assert.Contains("cancel_at_period_end=true", payload);
             }
             Assert.Equal("/v1/subscriptions/sub_test", request.RequestUri!.AbsolutePath);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "sub_test", @object = "subscription",
-                status = "active", customer = "cus_demo", latest_invoice = new { id = "in_demo", @object = "invoice", status = "paid", amount_paid = 123 } }) };
+                status = "active", customer = "cus_demo", items = new { data = new[] { new { id = "si_demo", quantity = 2 } } }, latest_invoice = new { id = "in_demo", @object = "invoice", status = "paid", amount_paid = 123 } }) };
         }
     }
 
@@ -60,10 +82,13 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(123, (await gateway.Snapshot("cus_demo", "sub_test")).Amount);
         await gateway.Reconcile("cus_demo", "sub_test");
         Assert.True(await gateway.Active("cus_demo"));
+        Assert.Equal("re_demo", (await gateway.RefundPayment("cus_demo", "pi_demo", 50, "refund")).Id);
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.RefundPayment("cus_other", "pi_demo", 50, "invalid"));
+        await gateway.ChangePrice("cus_demo", "sub_test", "si_demo", "price_new", true, "change");
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.ChangePrice("cus_demo", "sub_test", "other", "price_new", true, "invalid"));
         await gateway.CancelAtPeriodEnd("cus_demo", "sub_test", "cancel");
         await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Reconcile("cus_other", "sub_test"));
         await Assert.ThrowsAnyAsync<Stripe.StripeException>(() => gateway.Receive([], "t=1,v1=invalid", (_, _) => Task.FromResult(true)));
-        using var http = new HttpClient(new DeliveryFixture());
         var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var json = System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -79,15 +104,30 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Receive(raw, signature, (_, _) => Task.FromResult(false)));
         Assert.True(await gateway.Receive(raw, signature, Linked));
         Assert.False(await gateway.Receive(raw, signature, Linked));
+    });
+
+    [Fact]
+    public Task Webhook_records_failures_and_replays_only_on_request() => app.Run(async () =>
+    {
+        using var http = new HttpClient(new DeliveryFixture());
         var outbox = new Outbox(new Dictionary<string, Uri> { ["ops"] = new("https://example.test") }, http);
         var id = await outbox.Enqueue("ops", "{}");
         Assert.Empty(await outbox.History(id));
-        await outbox.Drain();
-        Assert.Equal("503", Assert.Single(await outbox.History(id)).Result);
-        await DB.Table("webhook_outbox").Where("id", id).Update(new { retry_at = 0L });
+        foreach (var expected in new[] { "unavailable", "500", "302" })
+        {
+            Assert.Equal(1, await outbox.Drain());
+            var failure = Assert.Single(await outbox.Recent("ops", failuresOnly: true));
+            Assert.Empty(failure.Payload);
+            Assert.Equal(expected, failure.Result);
+            Assert.Equal(0, await outbox.Drain());
+            await DB.Table("webhook_outbox").Where("id", id).Update(new { retry_at = 0L });
+        }
+        await Assert.ThrowsAsync<AuthorizationException>(() => outbox.Recent("unknown"));
         await outbox.Drain();
         await outbox.Send(id);
-        Assert.Equal(["sent", "503"], (await outbox.History(id)).Select(a => a.Result));
+        Assert.Equal(["sent", "302", "500", "unavailable"], (await outbox.History(id)).Select(a => a.Result));
+        await outbox.Send(id, replay: true);
+        Assert.Equal(["sent", "sent", "302", "500", "unavailable"], (await outbox.History(id)).Select(a => a.Result));
         await Assert.ThrowsAsync<AuthorizationException>(() => outbox.Enqueue("unknown", "{}"));
     });
 
@@ -104,9 +144,20 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Empty(await disk.Files("media"));
         using var png = new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
         var id = await library.AttachImage("p", "pictures", "cover.png", png);
+        Assert.Equal(id, Assert.Single(await library.List("p", "pictures")).Id);
+        await library.Thumbnail(id);
+        await Assert.ThrowsAsync<AuthorizationException>(() => new Library("sample", disk, _ => Task.FromResult(false)).List("p", "pictures"));
         await using var thumbnail = await library.OpenThumbnail(id);
         using var image = Image.Read(thumbnail);
         Assert.True(image.Width <= 320);
+        var workers = Storage.Fake("workers");
+        png.Position = 0;
+        var queued = await Library.QueueImage("sample", "workers", "p", "pictures", "queued.png", png);
+        var job = new ThumbnailJob { Tenant = "sample", Disk = "workers", MediaId = queued };
+        await job.Handle();
+        await job.Handle();
+        await using var converted = await new Library("sample", workers, _ => Task.FromResult(true)).OpenThumbnail(queued);
+        Assert.True(converted.Length > 0);
         var stray = "media/" + Guid.NewGuid().ToString("N");
         await disk.Put(stray, "orphan");
         await disk.Put("media/keep", "unmanaged");
@@ -122,6 +173,9 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
             db.Open();
             var snapshot = Snapshot.Create(db, root.CreateSubdirectory("source").FullName, Path.Combine(root.FullName, "archive"));
             var receipt = await Replica.Upload(snapshot, disk);
+            var broken = root.CreateSubdirectory("broken");
+            File.WriteAllText(Path.Combine(broken.FullName, "backups"), "blocked");
+            await Assert.ThrowsAsync<IOException>(() => Replica.Upload(snapshot, new LocalFilesystem(broken.FullName)));
             var target = Path.Combine(root.FullName, "restore");
             await Assert.ThrowsAsync<InvalidDataException>(() => Replica.Restore(receipt with { Sha256 = "" }, disk, target));
             await Replica.Restore(receipt, disk, target);
@@ -159,13 +213,38 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
-    public async Task Optional_local_render_and_index()
+    public async Task Invoice_has_two_pages_and_blocks_external_assets()
     {
-        if (Environment.GetEnvironmentVariable("DBZ_PLAYWRIGHT_DIR") is { } dir)
+        var dir = Environment.GetEnvironmentVariable("DBZ_PLAYWRIGHT_DIR");
+        if (dir == null) return;
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var file = Path.GetTempFileName();
+        try
         {
-            var pdf = await new DotBlaze.Pdf.HtmlPdf(dir).Render("<h1>Tagihan 日本語</h1><p>Rp 100.000</p>");
-            Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+            await File.WriteAllTextAsync(file, "PRIVATE-FILE");
+            var html = $"""
+                <h1>Tagihan Indonesia</h1><p>Jumlah Rp 100.000</p>
+                <iframe src="{new Uri(file).AbsoluteUri}"></iframe>
+                <img src="http://{listener.LocalEndpoint}/asset.png">
+                <h1 style="break-before:page">Rincian pembayaran</h1><p>Sisa Rp 25.000</p>
+                """;
+            var pdf = await new DotBlaze.Pdf.HtmlPdf(dir!, new("A5", 12, true, "Arial")).Render(html);
+            using var invoice = UglyToad.PdfPig.PdfDocument.Open(pdf);
+            Assert.Equal(2, invoice.NumberOfPages);
+            Assert.Contains("Tagihan Indonesia", invoice.GetPage(1).Text);
+            Assert.Contains("Rp 100.000", invoice.GetPage(1).Text);
+            Assert.Contains("Rincian pembayaran", invoice.GetPage(2).Text);
+            Assert.Contains("Rp 25.000", invoice.GetPage(2).Text);
+            Assert.DoesNotContain("PRIVATE-FILE", invoice.GetPage(1).Text);
+            Assert.False(listener.Pending());
         }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Optional_local_index()
+    {
         if (Environment.GetEnvironmentVariable("DBZ_MEILI_URL") is not { } url) return;
         var root = new Uri(url);
         Assert.True(root.IsLoopback);
@@ -188,9 +267,11 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
             await Wait();
             (await http.PutAsJsonAsync("settings/filterable-attributes", new[] { "tenant" })).EnsureSuccessStatusCode();
             await Wait();
+            await index.SaveBatch(Enumerable.Range(10, 500).Select(i => new Entry(i, 1, "Catalog")).ToArray(), default);
             await index.Save(new(5, 1, "Invoice"));
             await index.Save(new(6, 2, "Invoice"));
             await Wait();
+            Assert.NotEmpty(await index.Match(1, "Catalog"));
             Assert.Equal(5, Assert.Single(await index.Match(1, "Invoice")));
             await index.Remove(1, 5);
             await Wait();

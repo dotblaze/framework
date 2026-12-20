@@ -104,6 +104,10 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build
       - working-directory: tests/Browser
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Verify invoice pages and blocked external assets
+        env:
+          DBZ_PLAYWRIGHT_DIR: ${{ github.workspace }}/tests/Browser
+        run: dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~Invoice_has_two_pages_and_blocks_external_assets
       - working-directory: samples/SampleApp
         env:
           APP_ENV: Testing

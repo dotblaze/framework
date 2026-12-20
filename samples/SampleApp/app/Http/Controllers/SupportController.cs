@@ -1,5 +1,6 @@
 using DotBlaze.ActivityLog;
 using DotBlaze.Impersonate;
+using DotBlaze.Panel.Permission;
 using Microsoft.AspNetCore.Mvc;
 using SampleApp.Editorial;
 using SampleApp.Models;
@@ -17,9 +18,12 @@ public class SupportController : BaseController
         var team = await EditorialTeam.Query().AsNoTracking().Find(id) ?? throw new AuthorizationException();
         if (team.AdminId != user.Id) throw new AuthorizationException();
         var scope = EditorialTeam.Scope(id);
+        var roles = team.Store();
         return (team, new SupportSession(scope,
-            claim => Task.FromResult(claim.Target == team.EditorId.ToString() && claim.Operator == team.AdminId.ToString()),
-            (claim, action) => DB.Transaction(() => new Activity(claim.Tenant, EditorialTeam.Subject(user.Id))
+            async claim => claim.Target == team.EditorId.ToString() && claim.Operator == team.AdminId.ToString() &&
+                await roles.HasPermission(EditorialTeam.Subject(user.Id), RoleManager.Manage) &&
+                !await roles.HasPermission(EditorialTeam.Subject(team.EditorId), RoleManager.Manage),
+            (claim, action) => DB.Transaction(() => new Activity(claim.Tenant, EditorialTeam.Subject(long.Parse(claim.Operator)))
                 .Record("support", claim.Target, "support." + action, new Dictionary<string, Change>
                 { ["reason"] = new(null, claim.Reason) }))));
     }
@@ -31,8 +35,11 @@ public class SupportController : BaseController
         string[] titles = [];
         if (active != null)
         {
-            var editor = await Models.User.FindOrFail(team.EditorId);
-            titles = (await Api.DocumentsController.For(team, editor).List()).Select(x => x.DocumentKey).ToArray();
+            titles = await access.ReadAsTarget(async claim =>
+            {
+                var editor = await Models.User.FindOrFail(long.Parse(claim.Target));
+                return (await Api.DocumentsController.For(team, editor).List()).Select(x => x.DocumentKey).ToArray();
+            });
         }
         return View("support", new SupportView(teamId, active, titles));
     }

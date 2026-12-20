@@ -7,9 +7,9 @@ public sealed class SupportSession(string tenant, Func<Delegation, Task<bool>> p
     const string Key = "support.delegation";
     public async Task Start(string target, string reason, Func<Task<bool>> reauthenticate)
     {
-        if (Auth.Id()?.ToString() is not { } actor || target == actor || string.IsNullOrWhiteSpace(reason) ||
+        if (Auth.Id()?.ToString() is not { } actor || string.IsNullOrWhiteSpace(target) || target == actor || string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ||
             await Session.Has(Key) || !await reauthenticate()) throw new AuthorizationException();
-        var entry = new Delegation(tenant, actor, target, reason, DateTimeOffset.UtcNow.AddMinutes(10));
+        var entry = new Delegation(tenant, actor, target, reason, Date.UtcNow.AddMinutes(10));
         if (!await permitted(entry)) throw new AuthorizationException();
         await audit(entry, "start");
         await Session.Regenerate();
@@ -21,10 +21,16 @@ public sealed class SupportSession(string tenant, Func<Delegation, Task<bool>> p
         var entry = await Session.Get<Delegation>(Key);
         if (entry == null) return null;
         if (entry.Tenant != tenant || entry.Operator != Auth.Id()?.ToString() ||
-            entry.Expires <= DateTimeOffset.UtcNow || !await permitted(entry))
+            entry.Expires <= Date.UtcNow || !await permitted(entry))
         { await Stop(); throw new AuthorizationException(); }
         if (sensitive) throw new AuthorizationException();
         return entry;
+    }
+
+    public async Task<T> ReadAsTarget<T>(Func<Delegation, Task<T>> authorizedRead)
+    {
+        var claim = await Current() ?? throw new AuthorizationException();
+        return await authorizedRead(claim);
     }
 
     public async Task Stop()

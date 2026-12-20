@@ -13,6 +13,7 @@
     <ProjectReference Include="../DotBlaze.Report/DotBlaze.Report.csproj" />
     <ProjectReference Include="../DotBlaze.Document/DotBlaze.Document.csproj" />
     <ProjectReference Include="../DotBlaze.Settings/DotBlaze.Settings.csproj" />
+    <ProjectReference Include="../DotBlaze.Webhook/DotBlaze.Webhook.csproj" />
   </ItemGroup>
   <Import Project="../DotBlaze/build/DotBlaze.targets" />
 </Project>

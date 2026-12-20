@@ -23,9 +23,9 @@ public sealed class Dataset<T>(Func<Task<IEnumerable<T>>> authorizedRows, Dictio
         foreach (var item in await authorizedRows())
         {
             token.ThrowIfCancellationRequested();
-            if (++count > limit) throw new InvalidOperationException("Narrow the report.");
             var key = group(item) ?? "";
             if (!string.IsNullOrEmpty(definition.Filter) && key != definition.Filter) continue;
+            if (++count > limit) throw new InvalidOperationException("Narrow the report.");
             var col = column == null ? "" : dimensions[column](item) ?? "";
             rows.Add(key); columns.Add(col);
             if ((long)rows.Count * columns.Count > maxCells) throw new InvalidOperationException("Narrow the pivot.");

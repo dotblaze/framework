@@ -25,6 +25,8 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
         await page.locator('li').waitFor({ state: 'detached' });
     }
     await page.goto(team + '/operations');
+    await page.getByText('Full width', { exact: true }).first().click();
+    await page.getByText('Normal width', { exact: true }).first().waitFor();
     await page.getByLabel('Task', { exact: true }).fill('Check invoice');
     await page.getByLabel('Task', { exact: true }).press('Enter');
     await page.getByText('Check invoice', { exact: true }).first().waitFor({ state: 'attached' });
@@ -41,6 +43,9 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
     await page.mouse.move(rect.x + 29, rect.y + 4, { steps: 5 });
     await page.mouse.up();
     await page.waitForFunction(before => document.querySelector('[data-schedule]').previousElementSibling.textContent !== before, initialDate);
+    await page.getByText('Next step').click();
+    await page.getByText('2. Group and preview').waitFor();
+    await page.getByText('Next step').click();
     await page.getByText('Queue report', { exact: true }).click();
     await page.getByText('Download queued report', { exact: true }).waitFor();
     if (process.env.TEST_DATABASE_WORKER === '1') {
@@ -48,6 +53,7 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
             ['bin/Debug/net10.0/SampleApp.dll', 'queue:work', '--stop-when-empty'],
             { cwd: require('node:path').resolve(__dirname, '../../samples/SampleApp'), timeout: 30000, stdio: 'inherit' });
     }
+    await page.reload();
     const download = page.waitForEvent('download');
     await page.getByText('Download queued report', { exact: true }).click();
     assert.equal((await download).suggestedFilename(), 'report.xlsx');

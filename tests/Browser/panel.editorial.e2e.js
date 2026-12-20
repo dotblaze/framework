@@ -21,7 +21,9 @@ async function register(browser, name) {
     for (let retry = 0; retry < 20 && !link; retry++) {
         const bytes = fs.readFileSync(process.env.SERVER_LOG);
         const log = bytes.toString(bytes[0] === 0xff ? 'utf16le' : 'utf8');
-        link = [...log.matchAll(/Verify Email Address: https?:\/\/[^/\s]+(\/verify-email\/(\d+)\/\S+)\s/g)].at(-1);
+        const recipient = log.lastIndexOf('To: ' + email);
+        if (recipient >= 0)
+            link = log.slice(recipient).match(/Verify Email Address: https?:\/\/[^/\s]+(\/verify-email\/(\d+)\/\S+)\s/);
         if (!link) await new Promise(done => setTimeout(done, 100));
     }
     assert.ok(link);

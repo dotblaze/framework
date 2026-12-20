@@ -1,6 +1,6 @@
 # Core framework dan tooling
 
-[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi) · [Rincian fase pertama](05-fase-pertama.md)
+[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi)
 
 **Status usulan.** Semua nama, API, batas versi awal dan skenario uji di bawah merupakan target pengembangan.
 

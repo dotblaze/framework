@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Scoped discussions with authorized mentions.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DotBlaze.Settings/DotBlaze.Settings.csproj" />
+  </ItemGroup>
+</Project>

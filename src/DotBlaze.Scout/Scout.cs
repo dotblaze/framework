@@ -11,6 +11,14 @@ public sealed record Entry(long Id, long Tenant, string Text)
 public interface IIndex
 {
     Task Save(Entry entry);
+    async Task SaveBatch(IReadOnlyList<Entry> batch, CancellationToken token)
+    {
+        foreach (var entry in batch)
+        {
+            token.ThrowIfCancellationRequested();
+            await Save(entry);
+        }
+    }
     Task Remove(long tenant, long id);
     Task<long[]> Match(long tenant, string text);
 }
@@ -28,9 +36,10 @@ public sealed class MemoryIndex : IIndex
 public sealed class MeiliIndex(HttpClient http) : IIndex
 {
     sealed record Results(Entry[] Hits);
-    public async Task Save(Entry entry)
+    public Task Save(Entry entry) => SaveBatch([entry], default);
+    public async Task SaveBatch(IReadOnlyList<Entry> batch, CancellationToken token)
     {
-        using var response = await http.PostAsJsonAsync("documents?primaryKey=key", new[] { entry });
+        using var response = await http.PostAsJsonAsync("documents?primaryKey=key", batch, token);
         response.EnsureSuccessStatusCode();
     }
     public async Task Remove(long tenant, long id)
@@ -50,10 +59,25 @@ public sealed class Search<T>(IIndex index, long tenant, Func<long, long[], Task
 {
     public Task Sync(long id, string? text) => DB.AfterCommit(() =>
         text == null ? index.Remove(tenant, id) : index.Save(new(id, tenant, text)));
-    public async Task Import(IAsyncEnumerable<Entry> entries)
+    public Task Import(IAsyncEnumerable<Entry> entries) => Import(entries, 500);
+    public async Task Import(IAsyncEnumerable<Entry> entries, int batchSize, CancellationToken token = default)
     {
-        await foreach (var entry in entries)
-            if (entry.Tenant == tenant) await Sync(entry.Id, entry.Text);
+        if (batchSize is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        var batch = new List<Entry>(batchSize);
+        async Task Flush()
+        {
+            var snapshot = batch.ToArray();
+            batch.Clear();
+            await DB.AfterCommit(() => index.SaveBatch(snapshot, token));
+        }
+        await foreach (var entry in entries.WithCancellation(token))
+        {
+            token.ThrowIfCancellationRequested();
+            if (entry.Tenant != tenant) continue;
+            batch.Add(entry);
+            if (batch.Count == batchSize) await Flush();
+        }
+        if (batch.Count > 0) await Flush();
     }
     public async Task<IReadOnlyList<T>> Find(string query) => await reload(tenant, await index.Match(tenant, query));
 }

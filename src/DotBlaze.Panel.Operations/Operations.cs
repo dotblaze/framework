@@ -18,6 +18,8 @@ public sealed record Workspace(string Scope, string Actor, Documents Documents, 
 {
     public Func<Task<bool>>? MayConfigure { get; init; }
     public Setting<string>? Heading { get; init; }
+    // Bind one destination unique to this workspace. Do not share destination keys across tenants.
+    public (string Name, Uri Endpoint)? Webhook { get; init; }
     public Assistant? Assistant { get; init; }
     public string? SupportPath { get; init; }
 }
@@ -65,6 +67,7 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
     {
         await Hydrate();
         await MountTools();
+        await LoadTicket();
         var saved = await Saved.Read();
         var definition = saved.Value.Definition;
         (Group, Filter, Measure, ReportVersion) = (definition.Group, definition.Filter ?? "", definition.Measure, saved.Revision);
@@ -86,10 +89,26 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
 
     public override async Task Rendering()
     {
-        Items = await Current.Documents.List();
-        try { Preview = await Report(Items); }
+        Items = await Current.Documents.Page(Offset, 51);
+        More = Items.Count > 50;
+        if (More) Items.RemoveAt(50);
+        try { Preview = await Selection.Evaluate(Current.Documents); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Preview = []; Message = e.Message; }
+        if (CanConfigure && Current.Webhook is { } target)
+            Deliveries = await Outbox(target).Recent(target.Name);
         await RenderLayout();
+    }
+
+    public List<Webhook.Delivery>? Deliveries { get; private set; }
+    static Webhook.Outbox Outbox((string Name, Uri Endpoint) target) =>
+        new(new Dictionary<string, Uri> { [target.Name] = target.Endpoint });
+
+    public async Task RetryWebhook(long id)
+    {
+        if (!CanConfigure || Current.Webhook is not { } target) throw new AuthorizationException();
+        var box = Outbox(target);
+        if (!(await box.Recent(target.Name, failuresOnly: true)).Any(d => d.Id == id)) throw new AuthorizationException();
+        await box.Send(id, replay: true);
     }
 
     public async Task Decide(string subject, long version, string action)
@@ -107,11 +126,14 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
         Download(output.ToArray(), "attachment.bin");
     }
 
-    Task<Cell[]> Report(IEnumerable<Revision> items) => Selection.Evaluate(items);
+    [Locked] public int Offset { get; set; }
+    public bool More { get; private set; }
+    public void Older() => Offset = checked(Offset + 50);
+    public void Newer() => Offset = Math.Max(0, Offset - 50);
 
     public async Task SaveReport()
     {
-        await Report(await Current.Documents.List());
+        await Selection.Evaluate(Current.Documents);
         await Saved.Set(Selection, ReportVersion);
         ReportVersion++;
         Message = "Report saved.";
@@ -119,7 +141,7 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
 
     public async Task Export()
     {
-        var result = Renderer.Export(await Report(await Current.Documents.List()), Format);
+        var result = Renderer.Export(await Selection.Evaluate(Current.Documents), Format);
         Download(result.Content, result.Name, result.ContentType);
     }
 }

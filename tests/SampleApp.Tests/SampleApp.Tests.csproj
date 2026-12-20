@@ -8,6 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
+    <PackageReference Include="Microsoft.OpenApi.Readers" Version="1.6.31" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
@@ -22,9 +25,18 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/DotBlaze.AI.Panel/DotBlaze.AI.Panel.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Money/DotBlaze.Money.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Invoice/DotBlaze.Invoice.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Recurring/DotBlaze.Recurring.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Geography/DotBlaze.Geography.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Barcode/DotBlaze.Barcode.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Revision/DotBlaze.Revision.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Comments/DotBlaze.Comments.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Notice/DotBlaze.Notice.csproj" />
     <ProjectReference Include="../../src/DotBlaze.DataGrid/DotBlaze.DataGrid.csproj" />
     <ProjectReference Include="../../src/DotBlaze.FormBuilder/DotBlaze.FormBuilder.csproj" />
     <ProjectReference Include="../../src/DotBlaze.LocalizationManager/DotBlaze.LocalizationManager.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Backup/DotBlaze.Backup.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />

@@ -10,6 +10,14 @@
     <Project Path="src/DotBlaze.Pdf/DotBlaze.Pdf.csproj" />
     <Project Path="src/DotBlaze.Workflow/DotBlaze.Workflow.csproj" />
     <Project Path="src/DotBlaze.Document/DotBlaze.Document.csproj" />
+    <Project Path="src/DotBlaze.Money/DotBlaze.Money.csproj" />
+    <Project Path="src/DotBlaze.Invoice/DotBlaze.Invoice.csproj" />
+    <Project Path="src/DotBlaze.Recurring/DotBlaze.Recurring.csproj" />
+    <Project Path="src/DotBlaze.Geography/DotBlaze.Geography.csproj" />
+    <Project Path="src/DotBlaze.Barcode/DotBlaze.Barcode.csproj" />
+    <Project Path="src/DotBlaze.Revision/DotBlaze.Revision.csproj" />
+    <Project Path="src/DotBlaze.Comments/DotBlaze.Comments.csproj" />
+    <Project Path="src/DotBlaze.Notice/DotBlaze.Notice.csproj" />
     <Project Path="src/DotBlaze.Report/DotBlaze.Report.csproj" />
     <Project Path="src/DotBlaze.Webhook/DotBlaze.Webhook.csproj" />
     <Project Path="src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />

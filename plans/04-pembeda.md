@@ -1,6 +1,6 @@
 # Package pembeda
 
-[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi) · [Rincian fase pertama](05-fase-pertama.md)
+[Kembali ke rencana utama](README.md) · [Arti fase dan ukuran](README.md#estimasi)
 
 **Status usulan.** Semua nama, API, batas versi awal dan skenario uji di bawah merupakan target pengembangan.
 
@@ -25,7 +25,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D01 · DotBlaze.Workflow
 
-**F3 · L** — Bertumpu pada Gate, transaksi, event dan [P02](01-package.md#p02) sebagai integrasi opsional.
+**F3 · L** — Bertumpu pada Gate, transaksi, event dan [ActivityLog](../docs/permissions-and-activity.md#activity) sebagai integrasi opsional.
 
 - **Versi awal.** Definisikan state, transisi, syarat, versi dan riwayat di C#. Gunakan pembaruan bersyarat terhadap versi saat ini. Jalankan notifikasi setelah commit. Sediakan daftar transisi yang tersedia untuk UI.
 - **Uji penerimaan.** Dokumen bergerak dari draft ke review lalu disetujui atau dikembalikan. Uji aksi terlarang, dua keputusan serentak dan rollback. Setiap keputusan sah memiliki satu riwayat.
@@ -35,7 +35,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D02 · DotBlaze.Document
 
-**F4 · L** — Bertumpu pada [P08](01-package.md#p08), [D01](04-pembeda.md#d01), Policy.
+**F4 · L** — Bertumpu pada [MediaLibrary](../src/DotBlaze.MediaLibrary), [D01](04-pembeda.md#d01), Policy.
 
 - **Versi awal.** Simpan dokumen logis, revisi file yang tidak diubah, metadata dan penunjuk versi terbit. Persetujuan berlaku untuk satu revisi tertentu. Pemulihan membuat revisi baru.
 - **Uji penerimaan.** Unggah revisi kedua saat versi pertama ditinjau. Persetujuan pertama tidak menerbitkan revisi kedua. Unduhan privat dan riwayat memeriksa izin tiap versi.
@@ -45,7 +45,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D03 · DotBlaze.Report
 
-**F4 · L** — Bertumpu pada Query terotorisasi, [C06](03-core.md#c06) bila memakai API, adapter [P09](01-package.md#p09) dan [P10](01-package.md#p10).
+**F4 · L** — Bertumpu pada Query terotorisasi, [C06](03-core.md#c06) bila memakai API, adapter [Excel](../src/DotBlaze.Excel) dan [Pdf](../src/DotBlaze.Pdf).
 
 - **Versi awal.** Daftarkan dataset bertipe, parameter, kolom, pengelompokan dan agregat. Simpan definisi berversi. Pisahkan eksekusi query dari renderer HTML, XLSX dan PDF. Jalankan laporan besar lewat queue.
 - **Uji penerimaan.** Fixture penjualan dua tenant memberi subtotal, pembulatan dan total yang sama di ketiga format. Uji pembatalan job, batas baris dan kedaluwarsa tautan unduh.
@@ -55,7 +55,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D04 · DotBlaze.Automation
 
-**F5 · XL** — Bertumpu pada Event, queue, [P02](01-package.md#p02), [P11](01-package.md#p11) untuk pengiriman eksternal.
+**F5 · XL** — Bertumpu pada Event, queue, [ActivityLog](../docs/permissions-and-activity.md#activity), [Webhook](../src/DotBlaze.Webhook) untuk pengiriman eksternal.
 
 - **Versi awal.** Bangun registry trigger, kondisi dan aksi bertipe. Mulai dari satu trigger dan rangkaian linear, lalu tambahkan editor visual, simulasi, versi terbit, batas pengulangan dan riwayat per langkah.
 - **Uji penerimaan.** Saat dokumen disetujui, satu notifikasi dibuat. Retry tidak mengulangi langkah sukses. Siklus dihentikan dan simulasi tidak mengirim apa pun.
@@ -85,7 +85,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D07 · DotBlaze.LocalizationManager
 
-**F4 · L** — Bertumpu pada Localization, cache dan [P02](01-package.md#p02).
+**F4 · L** — Bertumpu pada Localization, cache dan [ActivityLog](../docs/permissions-and-activity.md#activity).
 
 - **Versi awal.** Sinkronkan daftar kunci dari file bahasa, tandai terjemahan hilang dan sediakan override database melalui plugin Panel. Validasi placeholder, fallback locale dan publikasikan per revisi.
 - **Uji penerimaan.** Perubahan bahasa Indonesia tidak mengubah locale lain. Placeholder hilang menghalangi publikasi. Reset mengembalikan teks dari file dan worker melihat revisi baru.
@@ -95,7 +95,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D08 · DotBlaze.AI.Panel
 
-**F6 · XL** — Bertumpu pada AI SDK, [P01](01-package.md#p01), [P02](01-package.md#p02), [P04](01-package.md#p04) dan katalog aksi Panel.
+**F6 · XL** — Bertumpu pada AI SDK, [Permission](../docs/permissions-and-activity.md#permissions), [ActivityLog](../docs/permissions-and-activity.md#activity), [Tenancy](../docs/workspaces.md#tenancy) dan katalog aksi Panel.
 
 - **Versi awal.** Mulai hanya dengan membaca. Cari melalui resource yang diizinkan dan rangkum data terbatas dengan tautan sumber. Tambahkan satu aksi draft dengan pratinjau, konfirmasi manusia dan otorisasi ulang sebelum eksekusi.
 - **Uji penerimaan.** Dengan provider palsu, uji permintaan lintas tenant, instruksi yang tersisip dalam isi record, pencabutan izin setelah pratinjau dan kuota habis. Tidak ada mutasi tanpa konfirmasi atau kebocoran data ke log.

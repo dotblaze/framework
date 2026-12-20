@@ -30,6 +30,30 @@ public class BladeViewsApp : BlogApp
 [Collection("app")]
 public class BladeTest(BladeViewsApp app) : IClassFixture<BladeViewsApp>
 {
+    public record SeoPage(DotBlaze.SEO.Metadata Site, Uri Canonical, string? Title);
+
+    [Fact]
+    public async Task Seo_metadata_is_scoped_to_each_render()
+    {
+        var site = new DotBlaze.SEO.Metadata("Default", "Books & more");
+        const string title = "First \"quote\" </script><script>";
+        var first = await app.Render("blade-test/seo", new SeoPage(site, new("https://example.test/one"), title));
+        var second = await app.Render("blade-test/seo", new SeoPage(site, new("https://example.test/two"), null));
+        Assert.DoesNotContain("First", second);
+        Assert.DoesNotContain("/one", second);
+        foreach (var (html, slug, expected) in new[] { (first, "one", title), (second, "two", site.Site) })
+        {
+            Assert.Single(Regex.Matches(html, "rel=\"canonical\""));
+            Assert.Contains($"<link rel=\"canonical\" href=\"https://example.test/{slug}\">", html);
+            Assert.Contains($"<title>{System.Net.WebUtility.HtmlEncode(expected)}</title>", html);
+            Assert.Contains("content=\"Books &amp; more\"", html);
+            Assert.Single(Regex.Matches(html, "</script>"));
+            using var data = System.Text.Json.JsonDocument.Parse(Regex.Match(html, "<script[^>]*>(.*?)</script>").Groups[1].Value);
+            Assert.Equal(expected, data.RootElement.GetProperty("name").GetString());
+            Assert.Equal("Article", data.RootElement.GetProperty("@type").GetString());
+        }
+    }
+
     [Fact]
     public async Task Loops_have_a_loop_variable_and_blade_control_flow()
     {

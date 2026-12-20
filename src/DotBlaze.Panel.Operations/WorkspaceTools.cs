@@ -48,10 +48,10 @@ public sealed partial class OperationsComponent
     public async Task PublishTheme(int index)
     {
         if (!CanConfigure) throw new AuthorizationException();
-        var selected = index == -1 ? new Layout(Default.Widgets, Palette, Font, Density, Width)
+        var selected = index == -1 ? new Layout(Default.Widgets, Palette, Font, Density, Width, Dark)
             : index >= 0 && index < History.Length ? History[index] : throw new ArgumentException("Unknown theme.");
-        if (!ValidLayout(selected)) throw new ArgumentException("Invalid theme.");
-        // Only the curated palettes are published. Widget order stays personal.
+        if (!ValidLayout(selected)) { Message = "Check the theme settings and color contrast."; return; }
+        // Widget order stays personal.
         History = [selected, .. History.Take(9)];
         await Themes.Set(History, ThemeRevision);
         ThemeRevision++;

@@ -21,6 +21,21 @@ public sealed class Asset
     public string Thumbnail { get; set; } = "";
 }
 
+public sealed class ThumbnailJob : Job, IShouldQueue
+{
+    public string Tenant { get; set; } = "";
+    public string Disk { get; set; } = "";
+    public long MediaId { get; set; }
+
+    public override async Task Handle()
+    {
+        // A detached asset or a duplicate delivery is a successful no-op.
+        if (!await DB.Table("private_media").Where("tenant", Tenant).Where("id", MediaId)
+            .WhereNull("removed").Where("thumbnail", "pending").Exists()) return;
+        await new Library(Tenant, Storage.Disk(Disk), _ => Task.FromResult(true)).Thumbnail(MediaId);
+    }
+}
+
 public sealed class Library(string tenant, IFilesystem disk, Func<string, Task<bool>> canRead)
 {
     TableQuery Rows() => DB.Table("private_media").Where("tenant", tenant);
@@ -51,6 +66,23 @@ public sealed class Library(string tenant, IFilesystem disk, Func<string, Task<b
     {
         using var image = Image.Read(input);
         return Attach(subject, collection, filename, new MemoryStream(image.Optimize().Encode()), position, Thumbnail);
+    }
+
+    public static Task<long> QueueImage(string tenant, string diskName, string subject, string collection,
+        string filename, Stream input, int position = 0)
+    {
+        using var image = Image.Read(input);
+        return new Library(tenant, Storage.Disk(diskName), _ => Task.FromResult(false))
+            .Attach(subject, collection, filename, new MemoryStream(image.Optimize().Encode()), position,
+                async id => await new ThumbnailJob { Tenant = tenant, Disk = diskName, MediaId = id }.Dispatch());
+    }
+
+    public async Task<List<Asset>> List(string subject, string collection, int page = 1)
+    {
+        if (!await canRead(subject)) throw new AuthorizationException();
+        if (page is < 1 or > 1000000) throw new ArgumentOutOfRangeException(nameof(page));
+        return await Rows().Where("subject", subject).Where("collection", collection).WhereNull("removed")
+            .OrderBy("position").OrderBy("id").ForPage(page, 50).Get<Asset>();
     }
 
     public Task Thumbnail(long id) => Convert(id, stream =>
@@ -84,7 +116,7 @@ public sealed class Library(string tenant, IFilesystem disk, Func<string, Task<b
     {
         foreach (var asset in await Rows().Where("removed", "<", before.ToUnixTimeSeconds()).Get<Asset>())
         {
-            if (await Rows().Where("location", asset.Location).WhereNull("removed").Exists()) continue;
+            if (await DB.Table("private_media").Where("location", asset.Location).WhereNull("removed").Exists()) continue;
             await disk.Delete(asset.Location);
             await disk.Delete(asset.Location + ".thumb");
             await Rows().Where("id", asset.Id).Delete();

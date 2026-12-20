@@ -14,17 +14,52 @@ public sealed class BillingMigration : Migration
     public override void Down() => Schema.DropIfExists("billing_accounts");
 }
 
-public sealed record Payment(string Customer, string Invoice, long Amount, long Sequence, string Status);
+[Migration("2026_12_24_000001_billing_subscriptions")]
+public sealed class SubscriptionMigration : Migration
+{
+    public override void Up() => Schema.Create("billing_subscriptions", t =>
+    {
+        t.Id(); t.String("provider", 64); t.String("customer", 128); t.String("subscription", 128);
+        t.String("invoice"); t.String("status"); t.BigInteger("amount"); t.BigInteger("sequence");
+        t.Unique("provider", "customer", "subscription");
+    });
+    public override void Down() => Schema.DropIfExists("billing_subscriptions");
+}
+
+public sealed record Payment(string Customer, string Invoice, long Amount, long Sequence, string Status)
+{
+    public string? Subscription { get; init; }
+}
 public sealed class Billing(string provider, Func<byte[], string, Verified<Payment>?> verify)
 {
     TableQuery Account(string customer) => DB.Table("billing_accounts").Where("provider", provider).Where("customer", customer);
     public Task<bool> Receive(byte[] raw, string signature) => new Inbox<Payment>(provider, verify).Receive(raw, signature, Reconcile);
-    public Task<bool> Active(string customer) => Account(customer).Where("status", "paid").Exists();
+    TableQuery Subscriptions(string customer) => DB.Table("billing_subscriptions").Where("provider", provider).Where("customer", customer);
+    public Task<bool> Active(string customer, string subscription) =>
+        Subscriptions(customer).Where("subscription", subscription).Where("status", "paid").Exists();
+    public async Task<bool> Active(string customer) =>
+        await Subscriptions(customer).Where("status", "paid").Exists() ||
+        (!await Subscriptions(customer).Exists() && await Account(customer).Where("status", "paid").Exists());
 
     public Task Reconcile(Payment snapshot) => DB.Transaction(async () =>
     {
         if (snapshot.Amount < 0 || snapshot.Sequence <= 0 || snapshot.Status is not ("paid" or "failed" or "cancelled" or "pending"))
             throw new ArgumentException("Invalid provider snapshot.");
+        if (snapshot.Subscription is { } subscription)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(subscription);
+            TableQuery Row() => Subscriptions(snapshot.Customer).Where("subscription", subscription);
+            if (!await Row().Exists()) await DB.Table("billing_subscriptions").Insert(new
+            {
+                provider, customer = snapshot.Customer, subscription, invoice = snapshot.Invoice,
+                amount = snapshot.Amount, sequence = snapshot.Sequence, status = snapshot.Status
+            });
+            else await Row().Where("sequence", "<", snapshot.Sequence).Update(new
+            {
+                invoice = snapshot.Invoice, amount = snapshot.Amount, sequence = snapshot.Sequence, status = snapshot.Status
+            });
+            return;
+        }
         var values = new { provider, customer = snapshot.Customer, invoice = snapshot.Invoice, amount = snapshot.Amount,
             sequence = snapshot.Sequence, status = snapshot.Status };
         if (!await Account(snapshot.Customer).Exists()) await DB.Table("billing_accounts").Insert(values);

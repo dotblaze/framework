@@ -35,14 +35,28 @@ public static partial class TabularFile
     }
     public static ExportFile Write(string name, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, ExportFormat format)
     {
+        using var output = new MemoryStream();
+        WriteTo(output, headers, rows, format);
+        return format == ExportFormat.Csv
+            ? new(output.ToArray(), name + ".csv", "text/csv; charset=utf-8")
+            : new(output.ToArray(), name + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+
+    public static void WriteTo(Stream output, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows,
+        ExportFormat format, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
         if (format == ExportFormat.Csv)
         {
-            var text = new StringBuilder("\uFEFF");
-            foreach (var row in new[] { headers }.Concat(rows)) text.AppendLine(string.Join(",", row.Select(CsvCell)));
-            return new(Encoding.UTF8.GetBytes(text.ToString()), name + ".csv", "text/csv; charset=utf-8");
+            using var writer = new StreamWriter(output, new UTF8Encoding(true), 16384, leaveOpen: true);
+            foreach (var row in new[] { headers }.Concat(rows))
+            {
+                token.ThrowIfCancellationRequested();
+                writer.WriteLine(string.Join(",", row.Select(CsvCell)));
+            }
+            return;
         }
         if (format != ExportFormat.Xlsx) throw new ArgumentException("Choose CSV or XLSX.");
-        using var output = new MemoryStream();
         using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
         {
             Add(zip, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>");
@@ -55,6 +69,7 @@ public static partial class TabularFile
             xml.WriteStartElement("worksheet", ns); xml.WriteStartElement("sheetData", ns);
             foreach (var row in new[] { headers }.Concat(rows))
             {
+                token.ThrowIfCancellationRequested();
                 xml.WriteStartElement("row", ns);
                 foreach (var value in row)
                 {
@@ -68,7 +83,6 @@ public static partial class TabularFile
             }
             xml.WriteEndElement(); xml.WriteEndElement();
         }
-        return new(output.ToArray(), name + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
     static string CsvCell(string value)
     {

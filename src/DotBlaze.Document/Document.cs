@@ -60,15 +60,37 @@ public sealed class Documents(string tenant, string actor, Func<Task<bool>> revi
         return subject;
     }
 
-    public async Task<List<Revision>> List(string? stage = null)
+    async Task<TableQuery> VisibleRows(string? stage = null)
     {
         var query = DB.Table("document_versions").Join("workflow_items", "document_versions.subject", "=", "workflow_items.subject")
             .Where("document_versions.tenant", tenant).Where("workflow_items.tenant", tenant)
-            .Select("document_versions.id", "document_versions.subject", "document_key", "category", "amount", "published",
+            .Select("document_versions.id", "document_versions.subject", "document_key", "owner_key", "category", "amount", "published",
                 "media_id", "stage", "revision as revision_number", "applicant");
         if (!await reviewer()) query.Where("applicant", actor);
         if (stage != null) query.Where("stage", stage);
-        return await query.OrderByDesc("document_versions.id").Get<Revision>();
+        return query.OrderByDesc("document_versions.id");
+    }
+
+    public async Task<List<Revision>> List(string? stage = null) => await (await VisibleRows(stage)).Get<Revision>();
+
+    public async Task<List<Revision>> Page(int offset, int size)
+    {
+        if (offset < 0 || size is < 1 or > 101) throw new ArgumentOutOfRangeException();
+        return await (await VisibleRows()).Offset(offset).Limit(size).Get<Revision>();
+    }
+
+    public async Task<List<Revision>> ReportRows(string source, string group, string? filter)
+    {
+        var query = await VisibleRows(source == "review" ? "review" : null);
+        if (source == "published") query.Where("published", 1);
+        else if (source is not ("review" or "history")) throw new ArgumentException("Invalid source.");
+        var field = group switch
+        {
+            "document" => "document_key", "category" => "category", "stage" => "stage",
+            _ => throw new ArgumentException("Unknown group.")
+        };
+        if (!string.IsNullOrEmpty(filter)) query.Where(field, filter);
+        return await query.Limit(10001).Get<Revision>();
     }
 
     public Task Decide(string subject, long version, string action, string reason) => DB.Transaction(async () =>

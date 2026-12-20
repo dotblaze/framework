@@ -3,7 +3,7 @@ using DotBlaze.Settings;
 namespace DotBlaze.Panel.Operations;
 
 public sealed record Card(string Id, string Name, string Lane, string? Parent, DateOnly Start, DateOnly End, string? After);
-public sealed record Layout(string[] Widgets, string Palette, string Font, string Density, int Width);
+public sealed record Layout(string[] Widgets, string Palette, string Font, string Density, int Width, bool Dark = false);
 public sealed record PluginInfo(string Id, string Version, string Dependencies);
 
 public static class Planner
@@ -35,8 +35,22 @@ public sealed partial class OperationsComponent
 {
     static readonly Layout Default = new(["board", "tree", "schedule"], "indigo", "system-ui", "normal", 320);
     Setting<Layout> Layouts => new("operations.layout", Default, ValidLayout, Personal);
+    static bool Hex(string value) => value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit);
+    public static bool ValidAccent(string color, bool dark)
+    {
+        if (color is "indigo" or "teal") return true;
+        if (!Hex(color)) return false;
+        double Channel(int index)
+        {
+            var value = Convert.ToInt32(color.Substring(index, 2), 16) / 255d;
+            return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+        }
+        var light = .2126 * Channel(1) + .7152 * Channel(3) + .0722 * Channel(5);
+        return (dark ? (light + .05) / .05 : 1.05 / (light + .05)) >= 4.5;
+    }
+    public bool Dark { get; set; }
     static bool ValidLayout(Layout l) =>
-        l.Palette is "indigo" or "teal" && l.Font is "system-ui" or "serif" && l.Density is "normal" or "compact" &&
+        ValidAccent(l.Palette, l.Dark) && l.Font is "system-ui" or "serif" && l.Density is "normal" or "compact" &&
         l.Width is 260 or 320 or 420 && l.Widgets.Distinct().Count() == l.Widgets.Length && l.Widgets.All(Default.Widgets.Contains);
     Setting<Card[]> Cards => new("operations.cards", [], scope: Personal);
     [Locked] public long LayoutRevision { get; set; }
@@ -83,6 +97,15 @@ public sealed partial class OperationsComponent
         Expanded = Expanded.Contains(id) ? Expanded.Where(x => x != id).ToArray() : [.. Expanded, id];
     }
 
+    [Locked] public string[] Wide { get; set; } = [];
+    [Locked] public long SizeRevision { get; set; }
+    Setting<string[]> Sizes => new("operations.wide", [], scope: Personal);
+    public async Task Resize(string widget)
+    {
+        if (!Widgets.Contains(widget)) throw new AuthorizationException();
+        var next = Wide.Contains(widget) ? Wide.Where(w => w != widget).ToArray() : [.. Wide, widget];
+        await Sizes.Set(next, SizeRevision);
+    }
     public async Task Position(string widget, int index)
     {
         if (!Default.Widgets.Contains(widget)) throw new AuthorizationException();
@@ -112,11 +135,14 @@ public sealed partial class OperationsComponent
     {
         var saved = await Layouts.Read();
         var layout = saved.Overridden ? saved.Value : (await Themes.Read()).Value.FirstOrDefault() ?? Default;
+        Dark = layout.Dark;
         LayoutRevision = saved.Revision;
         (Palette, Font, Density, Width, Widgets) = (layout.Palette, layout.Font, layout.Density, layout.Width, layout.Widgets);
     }
     async Task RenderLayout()
     {
+        var sizes = await Sizes.Read();
+        (Wide, SizeRevision) = (sizes.Value, sizes.Revision);
         var preference = await PlannerPreference.Read();
         (PlannerEnabled, PreferenceRevision) = (preference.Value, preference.Revision);
         Tasks = [];
@@ -128,14 +154,17 @@ public sealed partial class OperationsComponent
         Plugins = PanelContext.Current.Panel!.InstalledPlugins.Select(p => new PluginInfo(p.GetId(),
             p.GetType().Assembly.GetName().Version?.ToString() ?? "", string.Join(", ", p.GetType().Assembly.GetReferencedAssemblies()
                 .Where(a => a.Name?.StartsWith("DotBlaze.") == true).Select(a => a.Name)))).ToArray();
+        var accent = ValidAccent(Palette, Dark) && Hex(Palette) ? Palette :
+            Palette == "teal" ? (Dark ? "#5eead4" : "#0f766e") : (Dark ? "#a5b4fc" : "#4338ca");
         ThemeStyle = $"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,{Math.Clamp(Width,260,420)}px),1fr));" +
             $"gap:{(Density == "compact" ? 4 : 16)}px;font-family:{(Font == "serif" ? "serif" : "system-ui")};" +
-            $"border-top:4px solid {(Palette == "teal" ? "#0d9488" : "#6366f1")}";
+            $"border-top:4px solid {accent};background:{(Dark ? "#000" : "#fff")};color:{accent};color-scheme:{(Dark ? "dark" : "light")}";
     }
 
     public async Task SaveLayout()
     {
-        await Layouts.Set(new(Widgets, Palette, Font, Density, Width), LayoutRevision);
+        if (!ValidAccent(Palette, Dark)) { Message = "Choose a hex color with contrast of at least 4.5 to 1."; return; }
+        await Layouts.Set(new(Widgets, Palette, Font, Density, Width, Dark), LayoutRevision);
         await LoadLayout();
     }
     public async Task ResetLayout() { await Layouts.Reset(LayoutRevision); await LoadLayout(); }

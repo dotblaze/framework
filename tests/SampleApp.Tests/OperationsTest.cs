@@ -1,3 +1,5 @@
+using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi.Readers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -34,10 +36,40 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
         author.DefaultRequestHeaders.Add("Idempotency-Key", "first");
         author.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         Task<HttpResponseMessage> Post(int amount) => author.PostAsJsonAsync(route, new { key = "PO-1", category = "Books", amount, attachment = "YWJj" });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(-1)).StatusCode);
+        var spec = await app.Run(async () =>
+        {
+            var output = new StringWriter();
+            Assert.Equal(0, await Artisan.Call("openapi:json", output));
+            var document = new OpenApiStringReader().Read(output.ToString(), out var diagnostic);
+            Assert.Empty(diagnostic.Errors);
+            Assert.Equal("3.0.3", JsonDocument.Parse(output.ToString()).RootElement.GetProperty("openapi").GetString());
+            return document;
+        });
+        var operations = spec.Paths["/api/v1/teams/{teamId}/documents"].Operations;
+        async Task CheckResponse(HttpResponseMessage result, HttpStatusCode expected)
+        {
+            Assert.Equal(expected, result.StatusCode);
+            var method = result.RequestMessage!.Method == HttpMethod.Post ? OperationType.Post : OperationType.Get;
+            var operation = operations[method];
+            Assert.Equal("bearer", Assert.Single(Assert.Single(operation.Security).Keys).Reference.Id);
+            var response = operation.Responses[((int)expected).ToString()];
+            var payload = await result.Content.ReadAsStringAsync();
+            Assert.Equal("application/json", result.Content.Headers.ContentType?.MediaType);
+            var schema = response.Content["application/json"].Schema;
+            Assert.Equal("object", schema.Type);
+            using var body = JsonDocument.Parse(payload);
+            foreach (var name in schema.Required) Assert.True(body.RootElement.TryGetProperty(name, out _));
+            foreach (var field in body.RootElement.EnumerateObject())
+            {
+                var type = schema.Properties[field.Name].Type;
+                Assert.Equal(type, field.Value.ValueKind.ToString().ToLowerInvariant());
+            }
+        }
+        await CheckResponse(await Post(-1), HttpStatusCode.UnprocessableEntity);
         var parallel = await Task.WhenAll(Post(123), Post(123));
         var created = parallel[0].EnsureSuccessStatusCode();
         parallel[1].EnsureSuccessStatusCode();
+        await CheckResponse(created, HttpStatusCode.OK);
         Assert.Equal(await created.Content.ReadAsStringAsync(), await parallel[1].Content.ReadAsStringAsync());
         var json = await created.Content.ReadAsStringAsync();
         Assert.Equal(json, await (await Post(123)).Content.ReadAsStringAsync());
@@ -45,11 +77,12 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
         var subject = JsonDocument.Parse(json).RootElement.GetProperty("subject").GetString()!;
         Assert.DoesNotContain("amount", await author.GetStringAsync(route));
         Assert.Contains("amount", await author.GetStringAsync(route.Replace("/v1/", "/v2/")));
-        Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync(route)).StatusCode);
+        outsider.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        await CheckResponse(await outsider.GetAsync(route), HttpStatusCode.Forbidden);
         Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync(route.Replace("/v1/", "/v3/"))).StatusCode);
         var guest = app.Browser();
         guest.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(route)).StatusCode);
+        await CheckResponse(await guest.GetAsync(route), HttpStatusCode.Unauthorized);
         var path = $"/editorial/{team}/operations";
         var page = await LiveDriver.Find(reviewer, path, "panel::operations");
         var stale = await LiveDriver.Find(admin, path, "panel::operations");
@@ -71,9 +104,6 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
             Assert.Single(await DotBlaze.ActivityLog.Activity.History(EditorialTeam.Scope(team), "document", subject));
             Assert.Equal(1L, await DB.Table("automation_steps").Where("event_id", subject).Count());
             Assert.Equal(1L, await DB.Table("document_versions").Where("tenant", EditorialTeam.Scope(team)).Count());
-            var output = new StringWriter();
-            Assert.Equal(0, await Artisan.Call("openapi:json", output));
-            Assert.Equal("3.0.3", JsonDocument.Parse(output.ToString()).RootElement.GetProperty("openapi").GetString());
         });
     }
 
@@ -100,6 +130,11 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
             await Assert.ThrowsAsync<StaleDecision>(() => reviewer.Decide(key, 2, "return", "late"));
             Assert.Equal(key, Assert.Single(await reviewer.List(), r => r.Published == 1).Subject);
             Assert.Equal(later, Assert.Single(await reviewer.List("review")).Subject);
+            var second = await For("second", false).Submit("A", "Books", 50, new MemoryStream([3]));
+            Assert.Equal("second", Assert.Single(await reviewer.Page(0, 1)).OwnerKey);
+            Assert.Equal("user", Assert.Single(await reviewer.Page(1, 1)).OwnerKey);
+            Assert.Equal(second, Assert.Single(await reviewer.ReportRows("review", "category", "Books")).Subject);
+            Assert.Empty(await For("other", false).ReportRows("history", "document", "A"));
             await using var input = await reviewer.Download(key);
             Assert.Equal(1, input.ReadByte());
         });
@@ -127,6 +162,12 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
             Assert.True(await billing.Active("customer"));
             await billing.Reconcile(payment with { Sequence = 3, Status = "cancelled" });
             await billing.Receive([2], "ok");
+            await billing.Reconcile(payment with { Customer = "multi", Subscription = "one" });
+            await billing.Reconcile(payment with { Customer = "multi", Subscription = "two" });
+            await billing.Reconcile(payment with { Customer = "multi", Subscription = "two", Status = "cancelled", Sequence = 3 });
+            Assert.True(await billing.Active("multi"));
+            Assert.True(await billing.Active("multi", "one"));
+            Assert.False(await billing.Active("multi", "two"));
             Assert.False(await billing.Active("customer"));
         });
     }
@@ -134,6 +175,9 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
     [Fact]
     public async Task Formats_preserve_the_same_total_and_literal_cells()
     {
+        var filtered = new Dataset<int>(() => Task.FromResult(Enumerable.Range(1, 10001)),
+            new() { ["id"] = x => x.ToString() }, x => x);
+        Assert.Equal(10001m, Assert.Single(await filtered.Pivot(new("id", "10001"))).Value);
         var report = new Dataset<decimal>(() => Task.FromResult<IEnumerable<decimal>>([1.005m, 2m]),
             new() { ["name"] = _ => "=1+1" }, n => n);
         var cells = await report.Pivot(new("name"));
@@ -144,6 +188,9 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal("3.01", rows.Last()[2]);
         Assert.Equal("=1+1", rows.First()[0]);
         Assert.Throws<FormatException>(() => TabularFile.ReadXlsx(file, maximumBytes: 10));
+        Assert.True(OperationsComponent.ValidAccent("#ffffff", true));
+        Assert.False(OperationsComponent.ValidAccent("#ffffff", false));
+        Assert.False(OperationsComponent.ValidAccent("#a;test", true));
         Assert.Throws<ArgumentException>(() => Planner.Change([], new("a", "Task", "Done", "a", default, default, null), 0));
     }
 }

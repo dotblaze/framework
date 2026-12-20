@@ -9,6 +9,7 @@ namespace DotBlaze.OpenApi;
 public sealed class ContractAttribute(string response, string? request = null) : Attribute
 {
     public string Response => response;
+    public string? ValidationError { get; set; }
     public string? Request => request;
 }
 
@@ -38,13 +39,14 @@ public sealed class OpenApiCommand : Command
             var responses = new Dictionary<string, object>
             {
                 ["200"] = new { description = "OK", content = Content(contract?.Response ?? "{}") },
-                ["422"] = new { description = "Validation failed", content = Content(
+                ["422"] = new { description = "Validation failed", content = Content(contract?.ValidationError ??
                     """{"type":"object","properties":{"message":{"type":"string"},"errors":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}}}}""") }
             };
             if (auth)
             {
-                responses["401"] = new { description = "Unauthenticated" };
-                responses["403"] = new { description = "Forbidden" };
+                var error = Content("""{"type":"object","required":["message"],"properties":{"message":{"type":"string"}}}""");
+                responses["401"] = new { description = "Unauthenticated", content = error };
+                responses["403"] = new { description = "Forbidden", content = error };
             }
             foreach (var method in route.Methods.Where(m => m != "HEAD"))
             {

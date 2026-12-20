@@ -26,7 +26,23 @@ public static class Snapshot
         }
     }
 
-    public static string Create(SqliteConnection source, string disk, string archive)
+    public static string Create(SqliteConnection source, string disk, string archive) =>
+        CreateSnapshot(disk, archive, path =>
+        {
+            using var copy = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+            copy.Open();
+            source.BackupDatabase(copy);
+        });
+
+    public static string FromDump(Stream dump, string disk, string archive) =>
+        CreateSnapshot(disk, archive, path =>
+        {
+            using var output = File.Create(path);
+            dump.CopyTo(output);
+            if (output.Length == 0) throw new InvalidDataException("Empty database dump.");
+        }, "database.dump");
+
+    static string CreateSnapshot(string disk, string archive, Action<string> export, string filename = "data.db")
     {
         Directory.CreateDirectory(archive);
         var dest = Path.Combine(archive, Guid.NewGuid().ToString("N"));
@@ -34,11 +50,7 @@ public static class Snapshot
             && Path.GetPathRoot(Path.GetFullPath(disk)) == Path.GetPathRoot(Path.GetFullPath(dest)))
             throw new ArgumentException("Choose a separate archive directory.");
         Directory.CreateDirectory(dest);
-        using (var copy = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(dest, "data.db"), Pooling = false }.ToString()))
-        {
-            copy.Open();
-            source.BackupDatabase(copy);
-        }
+        export(Path.Combine(dest, filename));
         Copy(disk, Path.Combine(dest, "files"));
         var hashes = Files(dest).ToDictionary(file => Path.GetRelativePath(dest, file), Digest);
         File.WriteAllText(Path.Combine(dest, "manifest.json"), JsonSerializer.Serialize(hashes));
@@ -55,7 +67,7 @@ public static class Snapshot
         var manifest = Path.Combine(snapshot, "manifest.json");
         var expected = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifest)) ?? throw new InvalidDataException("Missing manifest.");
         var files = Files(snapshot).Where(f => f != manifest).ToArray();
-        if (!expected.ContainsKey("data.db") || files.Length != expected.Count ||
+        if (expected.ContainsKey("data.db") == expected.ContainsKey("database.dump") || files.Length != expected.Count ||
             files.Any(f => expected.GetValueOrDefault(Path.GetRelativePath(snapshot, f)) != Digest(f)))
             throw new InvalidDataException("Snapshot integrity check failed.");
     }

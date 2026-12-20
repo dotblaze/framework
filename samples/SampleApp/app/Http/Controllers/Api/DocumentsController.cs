@@ -62,7 +62,8 @@ public class DocumentsController : BaseController
     }
 
     [Contract("""{"type":"object","required":["subject"],"properties":{"subject":{"type":"string"}}}""",
-        """{"type":"object","required":["key","category","amount","attachment"],"properties":{"key":{"type":"string"},"category":{"type":"string"},"amount":{"type":"integer","minimum":0},"attachment":{"type":"string","format":"byte"}}}""")]
+        """{"type":"object","required":["key","category","amount","attachment"],"properties":{"key":{"type":"string"},"category":{"type":"string"},"amount":{"type":"integer","minimum":0},"attachment":{"type":"string","format":"byte"}}}""",
+        ValidationError = """{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}""")]
     [RequestSizeLimit(1500000)]
     public async Task<IActionResult> Submit(long teamId, [FromBody] Submission? input)
     {

@@ -96,6 +96,42 @@ public sealed class EditorialTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Support_rechecks_privileges_and_audits_expiry_and_revocation()
+    {
+        using var clock = Date.Freeze(Date.UtcNow);
+        var (admin, cookies) = app.BrowserWithCookies();
+        await app.SignUp("support@editorial.test", admin);
+        var editor = await app.SignUp("target@editorial.test");
+        await app.SignUp("observer@editorial.test");
+        Task<long> Id(string name) => app.Run(async () => (await User.Where(u => u.Email == name + "@editorial.test").FirstOrFail()).Id);
+        var (a, e, r) = (await Id("support"), await Id("target"), await Id("observer"));
+        var team = (await app.Run(() => Seed("Support", a, e, r))).TeamId;
+        var path = $"/_support/{team}";
+        string Cookie() => cookies.GetCookies(admin.BaseAddress!)[".dotblaze.session"]!.Value;
+        Task<HttpResponseMessage> Start() => admin.Submit(path, path + "/start",
+            new() { ["reason"] = "Check titles", ["password"] = "password123" });
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync(path)).StatusCode);
+        var before = Cookie();
+        Assert.Equal(path, (await Start()).Location());
+        Assert.NotEqual(before, Cookie());
+        Assert.Contains("Read-only support", await admin.GetStringAsync(path));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Start()).StatusCode);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(path)).StatusCode);
+        Assert.Contains("Start support", await admin.GetStringAsync(path));
+        Assert.Equal(path, (await Start()).Location());
+        var roles = await app.Run(async () => (await EditorialTeam.FindOrFail(team)).Store());
+        await app.Run(() => roles.RevokeRole(Subject(a), "admin", 5));
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(path)).StatusCode);
+        await app.Run(() => roles.AssignRole(Subject(a), "admin", 6));
+        await app.Run(() => roles.AssignRole(Subject(e), "admin", 7));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Start()).StatusCode);
+        var events = await app.Run(() => Activity.History(Scope(team), "support", e.ToString()));
+        Assert.Equal(["support.stop", "support.start", "support.stop", "support.start"], events.Select(x => x.ActionName));
+        Assert.All(events, x => Assert.Equal(Subject(a), x.ActorKey));
+    }
+
+    [Fact]
     public async Task Manager_search_history_and_stale_editor_respect_team_boundaries()
     {
         var admin = await app.SignUp("manager@editorial.test");
