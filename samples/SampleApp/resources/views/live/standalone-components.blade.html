@@ -4,7 +4,7 @@
     {{ await ComponentViews.Schema(Html, Model, "intro") }}
     {{ await ComponentViews.Infolist(Html, Model, "account") }}
     @if (Model.Status.Length > 0)<p role="status">{{ Model.Status }}</p>@endif
-    <form live:submit="Save">
+    <form id="example-form" tabindex="-1" live:submit="Save">
         {{ await ComponentViews.Form(Html, Model, "post") }}
         <button class="fi-btn fi-btn-primary" type="submit">Save post</button>
     </form>
@@ -12,8 +12,8 @@
         {{ await ComponentViews.Form(Html, Model, "note") }}
         {{ await ComponentViews.Action(Model, "clear-note") }}
     </section>
-    {{ await ComponentViews.Table(Html, Model, "posts") }}
-    {{ await ComponentViews.Widget(Html, Model, "stats") }}
+    <section id="example-table" tabindex="-1">{{ await ComponentViews.Table(Html, Model, "posts") }}</section>
+    <section id="example-widget" tabindex="-1">{{ await ComponentViews.Widget(Html, Model, "stats") }}</section>
     {{ await ComponentViews.Widget(Html, Model, "chart") }}
     {{ await ComponentViews.Widget(Html, Model, "media") }}
     {{ await ComponentViews.Infolist(Html, Model, "media") }}

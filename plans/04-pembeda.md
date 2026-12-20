@@ -45,7 +45,7 @@ Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sedia
 
 ## D03 · DotBlaze.Report
 
-**F4 · L** — Bertumpu pada Query terotorisasi, [C06](03-core.md#c06) bila memakai API, adapter [Excel](../src/DotBlaze.Excel) dan [Pdf](../src/DotBlaze.Pdf).
+**F4 · L** — Bertumpu pada query terotorisasi, [ApiResource](../src/DotBlaze/Routing/Api.cs) bila memakai API, adapter [Excel](../src/DotBlaze.Excel) dan [Pdf](../src/DotBlaze.Pdf).
 
 - **Versi awal.** Daftarkan dataset bertipe, parameter, kolom, pengelompokan dan agregat. Simpan definisi berversi. Pisahkan eksekusi query dari renderer HTML, XLSX dan PDF. Jalankan laporan besar lewat queue.
 - **Uji penerimaan.** Fixture penjualan dua tenant memberi subtotal, pembulatan dan total yang sama di ketiga format. Uji pembatalan job, batas baris dan kedaluwarsa tautan unduh.

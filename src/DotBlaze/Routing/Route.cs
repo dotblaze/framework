@@ -143,7 +143,10 @@ public sealed partial class RouteDefinition
         $"{string.Join("|", Methods),-10} {Pattern,-30} {RouteName ?? "",-20} {Controller.Name}.{Action.Name}" +
         $"  [{string.Join(", ", EffectiveMiddlewareNames)}]" +
         (ExcludedMiddleware.Count > 0 ? $" without [{string.Join(", ", ExcludedMiddleware)}]" : "") +
-        string.Concat(Abilities.Select(a => $"  can:{a.Ability}"));
+        string.Concat(Abilities.Select(a => $"  can:{a.Ability}")) +
+        (Version == null ? "" : $"  v{Version.Number}") +
+        (Version?.Sunset is { } sunset ? $"  sunset={sunset:R}" : "") +
+        (Version?.Successor is { } successor ? $"  successor={successor}" : "");
 }
 
 public sealed class RouteGroupBuilder
@@ -329,7 +332,14 @@ internal static class RouteMiddlewarePipeline
 {
     public static Task Run(HttpContext context, Func<Task> next)
     {
-        var metadata = context.GetEndpoint()?.Metadata.GetMetadata<RouteMiddlewareMetadata>();
+        var endpoint = context.GetEndpoint();
+        if (endpoint?.Metadata.GetMetadata<RouteDefinition>()?.Version is { } version)
+        {
+            if (version.Sunset is { } sunset) context.Response.Headers["Sunset"] = sunset.ToString("R");
+            if (version.Successor is { } successor)
+                context.Response.Headers.Append("Link", $"<{successor}>; rel=\"successor-version\"");
+        }
+        var metadata = endpoint?.Metadata.GetMetadata<RouteMiddlewareMetadata>();
         return metadata is null ? next() : Run(context, metadata.Middleware, next);
     }
 

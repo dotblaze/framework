@@ -4,6 +4,7 @@ export function boot(update) {
         'X-DotBlaze-Visit': '1', 'X-DotBlaze-Version': state.page.version,
         'RequestVerificationToken': state.page.token, Accept: 'application/json'
     });
+    state.error = state.page.shared.flash || '';
     let revision = 0;
     const selected = () => {
         const id = new URL(location.href).searchParams.get('edit');
@@ -21,7 +22,7 @@ export function boot(update) {
             if (page.shared.email !== state.page.shared.email) return location.reload();
             state.page = page;
             state.edit = selected();
-            state.error = '';
+            state.error = page.shared.flash || '';
         } catch {
             if (request === revision) state.error = 'Connect to refresh posts.';
         }
@@ -51,7 +52,6 @@ export function boot(update) {
                 url.searchParams.delete('edit');
                 history.replaceState(null, '', url);
                 await visit();
-                if (!state.error) state.error = data.delete ? 'Post deleted.' : 'Post saved.';
             }
         } catch { state.error = 'Connect to the network to save changes.'; }
         finally { state.busy = false; update(); }

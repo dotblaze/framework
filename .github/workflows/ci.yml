@@ -56,6 +56,8 @@ jobs:
           # Use this checkout's packages even when another version is published or cached.
           VERSION="$(dotnet msbuild src/DotBlaze/DotBlaze.csproj -getProperty:Version)-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           dotnet pack src/DotBlaze -p:Version="$VERSION" -o "$RUNNER_TEMP/feed"
+          dotnet pack src/DotBlaze.UI -p:Version="$VERSION" -o "$RUNNER_TEMP/feed"
+          echo "SMOKE_VERSION=$VERSION" >> "$GITHUB_ENV"
           dotnet pack src/DotBlaze.Cli -p:Version="$VERSION" -o "$RUNNER_TEMP/feed"
           sed -i -E "s|(<PackageReference Include=\"DotBlaze\" Version=\")[^\"]+|\1${VERSION}|" templates/dotblaze-app/DotBlazeApp.csproj
           dotnet nuget add source "$RUNNER_TEMP/feed" --name dotblaze-local
@@ -77,6 +79,58 @@ jobs:
           npm install --no-audit --no-fund
           npm run build
           test -s wwwroot/build/app.css
+          dotnet add package DotBlaze.UI --version "$SMOKE_VERSION"
+          dotnet build
+          dotblaze ui layout add sidebar --dry-run
+          test ! -e resources/ui-layout.json
+          dotblaze ui layout add sidebar
+          dotblaze ui layout add shell --force
+          dotblaze ui layout add centered --force
+          dotblaze ui theme add slate
+          dotblaze ui theme add slate
+          test "$(grep -c 'slate.css' resources/css/app.css)" = 1
+          echo '/* local changes */' >> resources/css/slate.css
+          if dotblaze ui theme add slate; then exit 1; fi
+          grep -q 'local changes' resources/css/slate.css
+          dotblaze ui theme add slate --force
+          npm run build
+          dotnet build
+
+      - name: Verify fresh Vue and React starters
+        working-directory: tests/Browser
+        env:
+          APP_ENV: Testing
+          ASPNETCORE_ENVIRONMENT: Testing
+          APP_URL: http://127.0.0.1:5098
+          database__default: sqlite
+          queue__default: sync
+          mail__default: log
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          export BASE_URL="$APP_URL"
+          for client in vue react; do
+            (
+              cd "$RUNNER_TEMP"
+              app="Starter$client"
+              export SPA_CLIENT="$client" SERVER_LOG="$RUNNER_TEMP/$client.log"
+              export database__connections__sqlite__database="$RUNNER_TEMP/$client.sqlite"
+              dotblaze new "$app" --spa="$client"
+              cd "$app"
+              npm install --no-audit --no-fund
+              npm run build
+              npm --prefix client ci
+              npm --prefix client run build
+              dotnet build -c Release
+              dll="bin/Release/net10.0/$app.dll"
+              dotnet "$dll" migrate
+              dotnet "$dll" --urls "$APP_URL" > "$SERVER_LOG" 2>&1 &
+              server=$!
+              trap 'kill "$server" 2>/dev/null || true' EXIT
+              curl --retry 20 --retry-delay 1 --retry-connrefused -fsS "$APP_URL/register" -o /dev/null
+              node "$GITHUB_WORKSPACE/tests/Browser/spa.e2e.js"
+            )
+          done
 
   # Live components in a real browser: the sample app with Playwright (tests/Browser/live.e2e.js).
   browser:

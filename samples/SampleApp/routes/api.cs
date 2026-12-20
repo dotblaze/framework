@@ -13,6 +13,17 @@ public static class Api
             Route.Get<Controllers.Api.PostController>("/posts", c => c.Index).Name("posts.index");
             Route.Get<Controllers.Api.PostController>("/posts/{post}", c => c.Show).Name("posts.show").Middleware("cache.headers:public;max_age=60;etag");
 
+            if (Config.Get<string>("app.env") == "Testing")
+            {
+                Route.Middleware("auth").Group(() =>
+                {
+                    Route.Version(1, () => Route.Get<Controllers.Api.PostController>("/mine", c => c.Mine).Name("mine"),
+                        sunset: new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero), successor: "/api/v2/mine");
+                    Route.Version(2, () => Route.Get<Controllers.Api.PostController>("/mine", c => c.Mine).Name("mine"));
+                });
+                Route.Prefix("errors").Group(() => Route.Fallback());
+            }
+
             Route.AliasMiddleware<Controllers.Api.DocumentReplay>("document-replay");
             Route.Middleware("auth").Group(() =>
             {

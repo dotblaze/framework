@@ -45,7 +45,7 @@ public sealed class Idempotency(Func<HttpContext, Task<(string Tenant, string Us
         request.Body.Position = 0;
         var receipt = Hash(scope.Tenant, scope.User, request.Method, request.PathBase + request.Path, key[0]!);
         var fingerprint = Hash(request.QueryString.Value ?? "", request.ContentType ?? "", Convert.ToHexString(digest));
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var now = Date.UtcNow.ToUnixTimeSeconds();
         TableQuery Rows() => DB.Table("api_receipts").Where("receipt", receipt);
         using var buffer = new MemoryStream();
         var original = response.Body;

@@ -78,7 +78,7 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
         { Error($"Use dotblaze ui {group} list, dotblaze ui {group} add <name> [--dry-run] [--force] or dotblaze ui component list."); return 1; }
         var relative = layout ? $"resources/views/layouts/{name}.blade.html" : $"resources/css/{name}.css";
         var content = layout
-            ? "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><link rel=\"stylesheet\" href=\"/build/app.css\"></head><body><main>@yield('content')</main></body></html>\n"
+            ? "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><link rel=\"stylesheet\" href=\"/build/app.css\" /></head><body><main>@yield('content')</main></body></html>\n"
             : ":root { --ui-primary: #0f766e; --ui-font: system-ui; --ui-spacing: 1rem; }\n";
         content = name switch
         {

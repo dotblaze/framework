@@ -4,12 +4,12 @@
     {{ DotBlaze.Components.ComponentAssets.Styles() }}
     <h1>Component playground</h1>
     <form method="get">
-        <label>Width <select name="width"><option>wide</option><option>mobile</option></select></label>
-        <label>Theme <select name="theme"><option>light</option><option>dark</option></select></label>
-        <label>State <select name="state"><option>normal</option><option>loading</option><option>empty</option><option>error</option></select></label>
+        <label>Width <select name="width"><option selected="{{ Context.Request.Query["width"] == "wide" }}">wide</option><option selected="{{ Context.Request.Query["width"] == "mobile" }}">mobile</option></select></label>
+        <label>Theme <select name="theme"><option selected="{{ Context.Request.Query["theme"] == "light" }}">light</option><option selected="{{ Context.Request.Query["theme"] == "dark" }}">dark</option></select></label>
+        <label>State <select name="state"><option selected="{{ Context.Request.Query["state"] == "normal" }}">normal</option><option selected="{{ Context.Request.Query["state"] == "loading" }}">loading</option><option selected="{{ Context.Request.Query["state"] == "empty" }}">empty</option><option selected="{{ Context.Request.Query["state"] == "error" }}">error</option></select></label>
         <button type="submit">Preview</button>
     </form>
-    <section style="overflow:auto;max-width:{{ Context.Request.Query["width"] == "mobile" ? "360px" : "100%" }};{{ Context.Request.Query["theme"] == "dark" ? "color:white;background:#111827" : "" }}">
+    <section id="preview" class="{{ Context.Request.Query["theme"] == "dark" ? "dark" : "light" }}" style="overflow:auto;max-width:{{ Context.Request.Query["width"] == "mobile" ? "360px" : "100%" }};{{ Context.Request.Query["theme"] == "dark" ? "color:white;background:#111827" : "" }}">
         @if (Context.Request.Query["state"] == "empty")
             <p>No records</p>
         @elseif (Context.Request.Query["state"] == "error")
@@ -17,6 +17,11 @@
         @elseif (Context.Request.Query["state"] == "loading")
             <p role="status">Loading…</p>
         @else
+            <nav aria-label="Examples">
+                <a href="#example-form">Form</a>
+                <a href="#example-table">Table</a>
+                <a href="#example-widget">Widget</a>
+            </nav>
             {{ await Live.Render<StandaloneComponents>() }}
         @endif
     </section>

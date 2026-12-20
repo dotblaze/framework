@@ -7,6 +7,19 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
     page.setDefaultTimeout(6000);
     await page.goto(base + '/_playground?width=mobile&state=empty');
     await page.getByText('No records').waitFor();
+    assert.equal(await page.getByRole('combobox', { name: 'Width', exact: true }).inputValue(), 'mobile');
+    await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('dark');
+    for (const [state, message] of [['loading', 'Loading'], ['error', 'Could not load records'], ['normal', 'Write a post']]) {
+        await page.getByRole('combobox', { name: 'State', exact: true }).selectOption(state);
+        await page.getByRole('button', { name: 'Preview', exact: true }).press('Enter');
+        await page.locator('#preview').getByText(message).first().waitFor();
+        assert.equal(await page.locator('#preview').evaluate(el => el.style.maxWidth), '360px');
+        assert.equal(await page.locator('#preview').getAttribute('class'), 'dark');
+    }
+    for (const name of ['Form', 'Table', 'Widget']) {
+        await page.getByRole('link', { name, exact: true }).press('Enter');
+        await page.waitForFunction(id => document.activeElement.id === id, 'example-' + name.toLowerCase());
+    }
     for (const client of ['vue', 'react']) {
         await page.goto(base + '/_visit/' + client);
         await page.getByLabel('title').fill(client);
@@ -176,10 +189,39 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
     await page.goto(base + '/offline/index.html');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(async () => !(await caches.keys()).includes('dotblaze-public-old'));
+    const manifest = await page.evaluate(async () => (await fetch('/offline/manifest.webmanifest')).json());
+    assert.equal(manifest.start_url, '/offline/index.html');
+    assert.equal(manifest.display, 'standalone');
+    const session = await editor.context.newCDPSession(page);
+    const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+    assert.deepEqual(installabilityErrors, []);
+    await session.detach();
+    const cachePaths = () => page.evaluate(async () => {
+        const entries = await Promise.all((await caches.keys()).map(async key => (await caches.open(key)).keys()));
+        return entries.flat().map(r => new URL(r.url).pathname).sort();
+    });
+    const assets = ['/offline/icon.svg', '/offline/index.html', '/offline/install.v1.js', '/offline/manifest.webmanifest'];
+    assert.deepEqual(await cachePaths(), assets);
+    await page.goto(base + '/_visit/vue');
+    await page.getByText(editor.email).waitFor();
+    await page.getByText('Sign out').click();
+    await page.waitForURL(base + '/');
+    await page.goto(base + '/login');
+    await page.locator('[name="Email" i]').fill(reviewer.email);
+    await page.locator('[name="Password" i]').fill('preview-password-123');
+    await page.locator('[name="Password" i]').press('Enter');
+    await page.waitForURL(base + '/posts');
+    await page.goto(base + '/_visit/vue');
+    await page.getByText(reviewer.email).waitFor();
+    assert.equal(await page.getByText(editor.email).count(), 0);
+    await page.goto(base + '/offline/index.html');
     await editor.context.setOffline(true);
     await page.reload();
     await page.getByText('Offline. Connect before making changes.').waitFor();
     assert.equal(await page.evaluate(async () => Boolean(await caches.match('/_visit/vue'))), false);
+    for (const path of ['/_visit/vue', '/api/user', '/_live/update'])
+        assert.equal(await page.evaluate(path => fetch(path).then(() => true, () => false), path), false);
+    assert.deepEqual(await cachePaths(), assets);
     await editor.context.setOffline(false);
     assert.deepEqual(errors, []);
     await page.close();

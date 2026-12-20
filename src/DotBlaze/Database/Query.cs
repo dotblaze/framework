@@ -273,7 +273,7 @@ internal static class Pages
         query.Remove("page");
         query.Remove("cursor");
         query[name] = value;
-        return request.Path + QueryString.Create(query.SelectMany(kv => kv.Value.Select(v => KeyValuePair.Create(kv.Key, v))));
+        return request.PathBase + request.Path + QueryString.Create(query.SelectMany(kv => kv.Value.Select(v => KeyValuePair.Create(kv.Key, v))));
     }
 
     public static Microsoft.AspNetCore.Html.IHtmlContent Links(string? previous, string? next, IEnumerable<(string Label, string? Url, bool Active)> pages)

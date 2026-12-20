@@ -10,6 +10,11 @@ public static partial class Route
     public static void Version(int number, Action routes, DateTimeOffset? sunset = null, string? successor = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(number);
+        if (successor != null && (!Uri.IsWellFormedUriString(successor, UriKind.RelativeOrAbsolute) ||
+            successor.Any(c => char.IsControl(c) || c is '<' or '>' or '\\') ||
+            !(successor.StartsWith('/') && !successor.StartsWith("//") ||
+              Uri.TryCreate(successor, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")))
+            throw new ArgumentException("Use a local path or HTTP(S) URL.", nameof(successor));
         var start = Registry.All.Count;
         Prefix("v" + number).Name($"v{number}.").Group(routes);
         foreach (var route in Registry.All.Skip(start))
