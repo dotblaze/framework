@@ -34,7 +34,8 @@ const parent = (data, initial = true) => component('parent', data, initial
   : `<section live:id="child" live:props="${attr({ values: { Label: data.Label, Value: data.Selected }, token: 'signed-parent' })}"></section>`, {}, initial);
 const documentHtml = name => `<!doctype html><html><head><title>${name}</title><meta name="live-token" content="token-${name}">
   <script defer src="/_live/live.js?v=test"></script>
-  </head><body><a id="next" live:navigate href="/two">Next</a>${main()}
+  </head><body><a id="next" live:navigate href="/two">Next</a>
+  <a id="jump" href="#draft">Draft</a><input id="draft">${main()}
   ${component('other', { Count: 0 }, '<span>other</span>')}
   ${parent({ Label: 'first', Selected: 1 })}
   ${component('lazy', {}, 'placeholder', { lazy: true }, true, 'live:lazy style="margin-top:2500px;height:30px"')}
@@ -196,6 +197,24 @@ const documentHtml = name => `<!doctype html><html><head><title>${name}</title><
     await page.goForward();
     await page.waitForFunction(() => Live.find('main').data.Search === 'second');
     console.log('✔ URL query state and browser history');
+
+    await page.evaluate(() => {
+      window.fragmentVisits = 0;
+      document.addEventListener('live:navigating', () => window.fragmentVisits++);
+    });
+    await page.fill('#draft', 'unsaved');
+    await page.press('#jump', 'Enter');
+    await page.waitForURL('**#draft');
+    assert.equal(await page.evaluate(() => fragmentVisits), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'draft');
+    await page.goBack();
+    assert.equal(new URL(page.url()).hash, '');
+    await page.goForward();
+    assert.equal(new URL(page.url()).hash, '#draft');
+    assert.equal(await page.inputValue('#draft'), 'unsaved');
+    assert.equal(await page.evaluate(() => fragmentVisits), 0);
+    assert.equal(await page.evaluate(() => Live.find('main').data.Search), 'second');
+    console.log('✔ fragment links and history preserve the current document and draft');
 
     await page.evaluate(() => { window.navigationMarker = 42; window.oldComponent = Live.find('main'); window.oldLive = Live; window.oldAlpine = Alpine; });
     await page.click('#next');

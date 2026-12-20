@@ -17,6 +17,8 @@ DotBlaze renders HTML on the server with [Blade templates](blade.md) (see [Views
 
 The Tailwind CLI compiles your CSS into `wwwroot/build`. The Live runtime includes Alpine. Applications can opt into the [Vite facade](vite.md) for a development server and manifest-based production assets.
 
+For a Vue or React application with server-side routing and session authentication, follow the [Inertia starter guide](inertia.md). It includes a post editor, form validation and a multipart upload example.
+
 For interactive pages without writing JavaScript, use [live components](live.md) (Livewire-style components that update over HTTP). Their script is served by DotBlaze itself; add `{{ Live.Scripts() }}` to the layout.
 
 <a name="building-assets"></a>

@@ -21,6 +21,7 @@ Read [sample conventions](examples.md#sample-conventions) before copying snippet
 | Goal | Start with | Verify with |
 |---|---|---|
 | Build your first feature | [Complete application](examples.md) | Its [HTTP test](examples.md#automated-http-tests) |
+| Build a Vue or React post editor | [Inertia starter](inertia.md#complete-example), [file imports](inertia.md#uploads) | [HTTP tests](../tests/SampleApp.Tests/InertiaTest.cs) and [browser test](../tests/Browser/spa.e2e.js) |
 | Understand a request | [Lifecycle](lifecycle.md), [routing](routing.md), [controllers](controllers.md) | `dotblaze route:list` |
 | Store and validate data | [Models](models.md), [migrations](migrations.md), [validation](validation.md) | `dotblaze migrate`, `dotblaze db:check` |
 | Protect an endpoint | [Authentication](authentication.md), [authorization](authorization.md), [CSRF](csrf.md) | Guest, owner, other-user, and invalid-input tests |

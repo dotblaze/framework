@@ -1,5 +1,6 @@
 import { Live } from "../lifecycle.js";
 import { listenForNavigation } from "../directives/live-navigate.js";
+import { rememberUrl } from "./url.js";
 
 /*! DotBlaze same-origin page navigation | MIT License */
 const loaded = new Set([...document.scripts].filter(s => s.src).map(s => s.src));
@@ -28,6 +29,7 @@ async function navigate(href, pop = false) {
     destination.hash = url.hash;
     pageId = pop ? history.state?.livePage ?? identify() : identify();
     history[pop ? "replaceState" : "pushState"]({ ...history.state, livePage: pageId }, "", destination);
+    rememberUrl();
     const replace = () => {
       window.Alpine?.destroyTree(document.body);
       for (const attr of [...document.documentElement.attributes]) document.documentElement.removeAttributeNode(attr);
@@ -72,6 +74,13 @@ async function navigate(href, pop = false) {
 Live.navigate = href => navigate(href);
 listenForNavigation(navigate);
 window.addEventListener("popstate", event => {
+  // Native anchor entries have no Live page ID. Leave focus and scrolling to the browser.
+  const previous = rememberUrl();
+  if ((event.state === null || event.state?.livePage === pageId) &&
+      previous.pathname === location.pathname && previous.search === location.search && previous.href !== location.href) {
+    if (event.state === null) history.replaceState({ livePage: pageId }, "");
+    return;
+  }
   if (event.state?.livePage === pageId) {
     for (const component of Live.all()) component.restoreUrl();
   } else navigate(location.href, true);

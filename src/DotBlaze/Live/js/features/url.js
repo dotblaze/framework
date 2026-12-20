@@ -1,5 +1,14 @@
 import { equal } from "../utils/properties.js";
 
+let currentUrl = new URL(location.href);
+
+// pushState and replaceState do not emit popstate. Track Live's writes too.
+export function rememberUrl() {
+  const previous = currentUrl;
+  currentUrl = new URL(location.href);
+  return previous;
+}
+
 export function syncUrl(component) {
   const url = new URL(location.href);
   let push = false;
@@ -10,7 +19,10 @@ export function syncUrl(component) {
     if (next === null) url.searchParams.delete(config.name); else url.searchParams.set(config.name, next);
     push ||= config.history;
   }
-  if (url.href !== location.href) history[push ? "pushState" : "replaceState"](history.state, "", url);
+  if (url.href !== location.href) {
+    history[push ? "pushState" : "replaceState"](history.state, "", url);
+    rememberUrl();
+  }
 }
 
 export function restoreUrl(component) {

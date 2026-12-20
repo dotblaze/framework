@@ -86,7 +86,7 @@ The valid command prints 42 and exits with zero. The invalid input prints a vali
 
 | Goal | Command | Working directory and result |
 | --- | --- | --- |
-| Create a Vue or React app | `dotblaze new Catalog --spa=inertia-vue` | Choose one of `vue`, `react`, `inertia-vue` or `inertia-react` in a clean parent directory. See [client setup](operations.md#spa-starters). |
+| Create a Vue or React app | `dotblaze new Catalog --spa=inertia-vue` | Use an empty destination. Choose `inertia-vue` or `inertia-react` for [Inertia](inertia.md#installation), or `vue` or `react` for [DotBlaze Visit](operations.md#spa-starters). |
 | Inspect available commands | `dotblaze list` | Run in the app. Check the registered signature before generating or invoking a command. |
 | Collect diagnostics | `dotblaze doctor --json` | Run in the app. Inspect the reported checks. Add `--connect` only when the intended database is configured. |
 | Run the development server | `dotblaze serve --watch` | Run in the app. The process stays active and watches changes including Blade files. |

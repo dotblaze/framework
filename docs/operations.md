@@ -120,7 +120,6 @@ Register `Idempotency.CreateTable()` in one application migration. Place the rou
 - Start SampleApp with `APP_ENV=Development` or `Testing`. Sign in with a verified account. Try `/_playground` for compiled components. The [Blade editor extension](blade.md) is maintained separately.
 - [FormBuilder](../src/DotBlaze.FormBuilder) and [DataGrid](../src/DotBlaze.DataGrid) ship ES modules under the package's `assets` directory. Connect `editForm` to an authorized publish handler returning the next revision. Use `Store` and `Find` for revisioned answers or supply a `Submit` callback. Resolve the form scope on the server and check access before accepting a response ID. Connect `mountGrid` to scoped window reads and a transactional batch endpoint that checks permissions and row versions. See [browser fixtures](../tests/Browser/operations.e2e.js).
 - [Generate a Vue or React starter](#spa-starters) with DotBlaze Visit or Inertia.
-- The original [Visit](../src/DotBlaze/Http/Visit.cs) clients remain at `/_visit/vue` and `/_visit/react`. Each reloads on a stale asset version and consumes flash data after a successful write.
 - The public offline example at `/offline/index.html` registers a worker scoped to that directory. Unregister the worker and remove its cache when retiring the example.
 - [Passport](../src/DotBlaze.Passport/Passport.cs) integrates OpenIddict. Configure EF Core with `UseOpenIddict()`, apply its migrations, supply signing and encryption credentials, enable authentication and implement authenticated consent. The [protocol test](../tests/SampleApp.Tests/OperationsTest.Protocol.cs) uses ephemeral credentials and the [consent handler](../src/DotBlaze.Passport/Consent.cs). Resolve the subject from the authenticated session and authorize the client and scopes again on POST.
 - [AI.Panel](../src/DotBlaze.AI.Panel) accepts a quota check, permission-filtered search and a summarizer. `Reader.Ask` accepts a nonblank query up to 200 characters. It selects up to five same-tenant sources with local paths, passes up to 256 characters per title to the summarizer and returns up to 2,000 characters plus distinct source links. With no eligible sources it returns an empty result and skips the summarizer. Use `Reader.WithAgent` with a fresh agent per request and disable prompt logging. Render the summary as plain text. Draft confirmation requires the same session, actor and tenant plus a fresh permission check.
@@ -129,24 +128,9 @@ Register `Idempotency.CreateTable()` in one application migration. Place the rou
 
 ## Vue and React starters
 
-Use matching builds of the CLI, template and framework, Node.js and a configured SQLite connection. Choose one client per new application. The `vue` and `react` options use DotBlaze Visit. The `inertia-vue` and `inertia-react` options use the Inertia v2 adapters. Run the following in a clean parent directory.
+Select one client when creating a new application. The options `--spa=vue` and `--spa=react` use [DotBlaze Visit](../src/DotBlaze/Http/Visit.cs). In SampleApp, open `/_visit/vue` or `/_visit/react` after building [the clients](../samples/Visits). These clients reload on a stale asset version and consume flash data after a successful write.
 
-```shell
-dotblaze new Orders --spa=inertia-vue
-cd Orders
-npm install
-npm run build
-npm --prefix client ci
-npm --prefix client run build
-dotblaze migrate
-dotblaze serve
-```
-
-Register, verify the account and visit the root URL. Submit an empty post to see the validation error. Enter a title and body, create a post, then edit and delete it. To try React, use `--spa=inertia-react` with a different project name. The [starter test](../tests/Browser/spa.e2e.js) also checks history, sign-out, session expiry and asset updates.
-
-In SampleApp, build [the clients](../samples/Visits) with `npm ci` and `npm run build` in that directory. Sign in and open `/_visit/inertia-vue` or `/_visit/inertia-react`. For an existing app, compare the generated routes, model, policy and migration with your own. Keep account management on the Blade routes and check the client profile and save URLs.
-
-The [controller](../samples/SampleApp/app/Http/Controllers/VisitController.cs) calls [Inertia.Page](../src/DotBlaze/Http/Inertia.cs) with a component name, props factory, local script path and version. The initial HTML contains an encoded page object. Visits with `X-Inertia: true` receive JSON. A stale GET version returns 409 with `X-Inertia-Location` before consuming flash data. Partial reloads for the current component filter top-level props after evaluation. Every response includes errors and a CSRF token in the page props. The client sends the token as `RequestVerificationToken`. Use `Inertia.SeeOther` to return a local 303 redirect after a write or validation error. Keep authorization in the controller and policy. This example covers client-side rendering and partial reloads. It has no server-side JavaScript renderer or deferred prop scheduler.
+For `--spa=inertia-vue` or `--spa=inertia-react`, follow the [Inertia walkthrough](inertia.md#complete-example). It covers the generated routes, account pages, CRUD, partial reloads and an optional file importer. When adding a client to an existing application, generate a separate starter and compare its routes, model, policy and migration with your own before moving the client files.
 
 <a name="backend-integration"></a>
 

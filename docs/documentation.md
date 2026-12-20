@@ -8,6 +8,7 @@
     - [Configuration](/docs/{{version}}/configuration)
     - [Directory Structure](/docs/{{version}}/structure)
     - [Frontend](/docs/{{version}}/frontend)
+    - [Inertia with Vue and React](/docs/{{version}}/inertia)
     - [Vite](/docs/{{version}}/vite)
     - [Deployment](/docs/{{version}}/deployment)
 - ## Architecture Concepts
