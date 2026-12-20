@@ -65,7 +65,6 @@
                     const link = document.createElement('a');
                     link.href = hit.url;
                     link.textContent = hit.resource + ' · ' + hit.title;
-                    link.style.padding = '.65rem';
                     list.append(link);
                 }
             } catch {

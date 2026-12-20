@@ -19,7 +19,10 @@ public sealed class EditorialPanel : PanelProvider
     static string Actor => Auth.User<User>() is { } user ? Subject(user.Id) : "system";
 
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
-        .Id("editorial").Path("editorial").BrandName("Editorial")
+        .Id("editorial")
+        .Theme("~/css/studio.css")
+        .Colors(new { primary = DotBlaze.Support.Colors.Color.Indigo })
+        .Path("editorial").BrandName("Editorial")
         .Access(_ => Task.FromResult(Auth.User<User>()?.EmailVerifiedAt is not null))
         .Tenant<EditorialTeam>("Team").GlobalSearch().Resources(typeof(EditorialResource))
         .Plugin(new DotBlaze.Panel.Operations.OperationsPlugin(() =>

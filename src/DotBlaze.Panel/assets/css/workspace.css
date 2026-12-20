@@ -1,0 +1,100 @@
+/* Command palette */
+.fi-topbar [data-open-search] { gap:.65rem; color:var(--fi-text-muted); background:var(--fi-body-bg); font-weight:500; min-height:2.5rem; border-radius:.75rem }
+[data-open-search] span { text-align:start; min-width:7rem }
+[data-panel-search] { width:min(36rem,92vw); max-height:84dvh; padding:0; margin: min(16vh,9rem) auto auto; color:var(--fi-text); background:var(--fi-surface); border:1px solid var(--fi-divider); border-radius:1.1rem; box-shadow:0 22px 75px #0f172a38; overflow:auto }
+[data-panel-search]::backdrop { background:rgb(16 23 46 / .38); backdrop-filter:blur(4px) }
+.fi-search-field { padding:1.1rem 1.25rem; display:flex; align-items:center; gap:.875rem; border-bottom:1px solid var(--fi-divider) }
+.fi-search-field svg { color:var(--ui-accent-content) }
+.fi-search-field input { flex:1; min-width:0; font-size:1rem; border:0; background:transparent; padding:3px; color:var(--fi-text) }
+.fi-search-field input:focus { outline:0 }
+.fi-search-field:focus-within { box-shadow:inset 0 -2px var(--fi-primary-500) }
+[data-panel-search] :is(kbd,[data-close-search]),[data-open-search] kbd { font-family:inherit; font-size:.75rem; font-weight:550; background:var(--fi-surface); color:var(--fi-text-muted); border:1px solid var(--fi-divider); border-radius:6px; padding:2px 6px; box-shadow:var(--fi-shadow-sm) }
+[data-panel-search] [role=status] { padding:1.25rem; font-size:.875rem; color:var(--fi-text-muted) }
+[data-panel-search] footer { display:flex; align-items:center; gap:.35rem; font-size:.75rem; background:var(--fi-body-bg); color:var(--fi-text-muted); padding:.75rem 1.25rem; border-top:1px solid var(--fi-divider) }
+[data-panel-search] footer kbd:last-child { margin-left:1rem }
+[data-search-results] { max-height:44vh; overflow:auto }
+[data-search-results] a { display:block; padding:.75rem 1rem; margin:0 .5rem .5rem; border-radius:.65rem; font-size:.9rem; overflow-wrap:anywhere }
+[data-search-results] a:is(:hover,:focus-visible) { background:var(--workspace-tint); color:var(--ui-accent-content); outline-offset:-2px }
+@media(max-width:680px) {
+    [data-open-search] kbd { display:none }
+    [data-open-search] span { min-width:0 }
+    .fi-topbar [data-open-search] { padding-inline:.625rem; gap:.35rem }
+}
+
+/* Workspace extensions share the active panel palette and its dark mode. */
+:root { --workspace-tint:color-mix(in srgb,var(--ui-accent-content) 9%,var(--fi-surface)) }
+:is([data-operations],.fi-role-layout,[data-team-manager]) { display:grid; gap:1.35rem; grid-template-columns:minmax(0,1fr); font-size:.9rem }
+:is([data-operations],.fi-role-layout,[data-team-manager]) > [role=status] { grid-column:1/-1; padding:.875rem 1rem; border-radius:.8rem; color:var(--ui-accent-content); background:var(--workspace-tint) }
+:is([data-operations],.fi-role-layout,[data-team-manager]) [role=status]:empty { display:none }
+:is([data-operations],.fi-role-layout,[data-team-manager]) .fi-section { min-width:0; overflow-wrap:anywhere }
+:is([data-operations],.fi-role-layout,[data-team-manager]) h2 { font-size:1.15rem; line-height:1.35; letter-spacing:-.025em; font-weight:670 }
+:is([data-operations],.fi-role-layout,[data-team-manager]) form,[data-saved-views] .fi-section-content { display:flex; gap:.75rem; align-items:flex-end; flex-wrap:wrap }
+:is([data-operations],.fi-role-layout,[data-team-manager],[data-saved-views]) label { display:grid; gap:.4rem; min-width:0; font-size:.8125rem; font-weight:550; flex:1 1 8rem }
+:is([data-operations],.fi-role-layout,[data-team-manager],[data-saved-views]) :is(input:not([type=checkbox]),select) { width:100%; min-width:0; min-height:2.5rem; font-size:.875rem; font-weight:400; padding:.5rem .7rem; border:1px solid var(--fi-divider); background:var(--fi-surface); border-radius:.6rem; color:var(--fi-text); box-shadow:var(--fi-shadow-sm) }
+:is([data-operations],.fi-role-layout,[data-team-manager],[data-saved-views]) button,.fi-ops-links a { display:inline-flex; align-items:center; justify-content:center; gap:.35rem; height:auto; min-height:2.4rem; padding:.48rem .85rem; border-radius:.6rem; font-size:.8125rem; line-height:1.4; font-weight:580; color:var(--fi-text); background:var(--fi-surface); border:1px solid var(--fi-divider); box-shadow:var(--fi-shadow-sm); white-space:normal; overflow-wrap:anywhere }
+:is([data-operations],.fi-role-layout,[data-team-manager],[data-saved-views]) button:is(:hover,[aria-pressed=true]),.fi-ops-links a { color:var(--ui-accent-content); background:var(--workspace-tint); border-color:transparent }
+:is([data-operations],.fi-role-layout,[data-team-manager]) form button:not([type=button]),.fi-ops-reports button:first-of-type { background:var(--fi-primary-600); border-color:transparent; color:var(--fi-on-primary); min-height:2.5rem }
+:is([data-operations],.fi-role-layout,[data-team-manager]) form button:not([type=button]):hover,.fi-ops-links a:hover { color:var(--fi-on-primary); background:var(--fi-primary-700) }
+[data-saved-views] summary { font-size:.85rem; font-weight:600; color:var(--ui-accent-content); margin-inline:.5rem }
+[data-saved-views] small { flex-basis:100%; color:var(--fi-text-muted) }
+[data-team-manager] .fi-section-content { gap:1rem }
+[data-team-manager] .fi-section-content>div { padding:.75rem 0; border-block-end:1px solid var(--fi-divider); align-items:center }
+[data-team-manager] .fi-section-content form { margin-top:1rem }
+
+/* Access and membership */
+.fi-matrix header,.fi-members h2,.fi-role-editor { padding:1.35rem 1.5rem }
+.fi-matrix header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1.25rem }
+.fi-matrix header p { margin-top:.25rem; color:var(--fi-text-muted); font-size:.825rem }
+.fi-matrix form { flex:0 1 22rem }
+.fi-role-scroll { overflow:auto; border-radius:0 0 .8rem .8rem }
+:is(.fi-role-scroll,[data-operations]) table { width:100%; font-size:.85rem; border-collapse:collapse }
+:is(.fi-role-scroll,[data-operations]) :is(td,th) { border-top:1px solid var(--fi-divider); padding:.78rem 1.2rem; text-align:center; font-weight:530 }
+:is(.fi-role-scroll,[data-operations]) thead { background:var(--fi-body-bg); color:var(--fi-text-muted) }
+.fi-role-scroll th:first-child { text-align:start; position:sticky; left:0; background:var(--fi-surface); min-width:10rem; white-space:nowrap }
+.fi-role-scroll thead th:first-child { background:var(--fi-body-bg) }
+.fi-role-scroll th button,.fi-role-list span { color:var(--ui-accent-content); background:var(--workspace-tint); border-radius:2rem; font-size:.8rem; font-weight:610; min-height:0; padding:.32rem .85rem; box-shadow:none; border:0 }
+.fi-role-scroll th button:hover { text-decoration:underline }
+.fi-role-scroll td { color:var(--fi-text-muted) }
+.fi-allowed { display:inline-grid; place-items:center; width:1.6rem; height:1.6rem; border-radius:50%; background:#10b98121; color:#09835b; font-weight:750 }
+.dark .fi-allowed { color:#6ee7b7 }
+.fi-member,.fi-role-list,.fi-role-editor,.fi-ops-links { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem }
+.fi-member { padding:.9rem 1.5rem; border-top:1px solid var(--fi-divider) }
+.fi-member-initial { width:2.3rem; height:2.3rem; border-radius:50%; background:var(--workspace-tint); color:var(--ui-accent-content); display:grid; place-items:center; font-weight:700; text-transform:uppercase }
+.fi-member button { border:0; box-shadow:none; padding:.35rem; max-width:100% }
+.fi-role-list { margin-left:auto }
+.fi-role-editor :is(h2,p) { flex-basis:100%; margin-bottom:.75rem }
+
+/* Approvals, reports and planner */
+[data-operations] .fi-section-content>h2,.fi-ops-reports h2 { display:flex; align-items:center; gap:.7rem; margin-bottom:1.1rem }
+[data-operations] .fi-section-content>h2:before,.fi-ops-reports h2:before { content:""; width:5px; height:1.15rem; background:var(--fi-primary-500); border-radius:4px }
+[data-operations] form,.fi-ops-links,[data-operations] .fi-section-content>label { margin-bottom:1rem }
+[data-operations] .fi-ops-locales,[data-operations] fieldset,[data-operations] article:not([data-card]) { padding:1rem; border:1px solid var(--fi-divider); border-radius:.8rem; background:var(--fi-body-bg); margin:1rem 0; min-width:0 }
+.fi-ops-locales form { margin:1rem 0 0 }
+.fi-ops-locales button,.fi-ops-reports button,[data-operations] article button { margin:.15rem .15rem .15rem 0 }
+.fi-ops-empty { display:grid; justify-items:center; padding:1.75rem .75rem; gap:.65rem; text-align:center; border:1px dashed var(--fi-divider); border-radius:.8rem; color:var(--fi-text-muted) }
+.fi-ops-empty svg { color:var(--ui-accent-content) }
+.fi-ops-reports:not(:first-child),.fi-ops-plugins { border-top:1px solid var(--fi-divider); margin-top:1.4rem; padding-top:1.4rem }
+[data-operations] :is(h3,legend) { font-weight:630; font-size:.96rem; margin-block:.85rem }
+[data-operations] label:has(input[type=checkbox]) { display:flex; align-items:center; min-height:2.5rem }
+[data-operations] input { accent-color:var(--fi-primary-600) }
+[data-operations] .fi-work-grid { margin-top:1rem; border-radius:10px; overflow:hidden }
+[data-operations] [data-widget] { padding:.9rem; min-width:0; overflow:auto; border:1px solid var(--fi-divider); border-radius:10px }
+[data-operations] [data-widget-handle] { text-transform:capitalize; cursor:grab; margin-top:0 }
+[data-operations] [data-widget] button { min-height:2rem; font-size:.78rem; padding:.4rem .65rem; margin:.2rem 0 }
+[data-operations] [data-lane] { margin-top:1rem; padding:.85rem; border-radius:.7rem; background:color-mix(in srgb,currentColor 5%,transparent); min-height:6rem }
+[data-operations] [data-lane] h4 { margin:0 0 .5rem }
+[data-operations] [data-card] { padding:.75rem; border:1px solid var(--fi-divider); border-radius:.6rem; margin-top:.5rem; cursor:grab }
+.fi-ops-plugins p { color:var(--fi-text-muted); margin:.6rem 0 }
+@media(min-width:1280px) {
+    [data-operations] { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+    .fi-planner { grid-column:1/-1 }
+}
+@media(max-width:640px) {
+    [data-operations] .fi-ops-locales form label { flex-basis:100% }
+    .fi-matrix header,.fi-members h2,.fi-member,.fi-role-editor { padding:1rem }
+    .fi-matrix form { flex:1 1 100% }
+    .fi-role-scroll :is(td,th) { padding:.68rem .5rem }
+    .fi-role-scroll th:first-child { min-width:0; font-size:.78rem }
+    .fi-role-scroll th button { padding-inline:.6rem }
+    .fi-role-list { margin-left:0 }
+}

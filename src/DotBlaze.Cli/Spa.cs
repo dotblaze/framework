@@ -51,6 +51,7 @@ internal static partial class Generators
                 }
                 """,
             ["client/build.js"] = Read("build.js").Replace("['vue', 'react', 'inertia-vue', 'inertia-react']", $"['{client}']").Replace("../SampleApp/wwwroot/", "../wwwroot/"),
+            ["client/posts.css"] = Read("posts.css"),
             ["client/posts.js"] = Read("posts.js").Replace("href: '/settings'", "href: '/profile'"),
             ["client/" + client + ".js"] = Read(client + ".js"),
             ["client/package.json"] = Read("package.json"),

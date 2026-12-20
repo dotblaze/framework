@@ -1,0 +1,63 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f5f7fc; color:#192039; font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased }
+#desk { --accent:#5146d5; --edge:#dee4ef; --muted:#626f87 }
+#desk header { border-bottom:1px solid var(--edge); background:white }
+#desk header>div,#workspace { width:min(1170px,92%); margin:auto }
+#desk header>div,#controls,#desk aside { display:flex; align-items:center; gap:10px }
+#desk header>div { min-height:74px; gap:18px }
+#desk a { color:#505f78; text-decoration:none; font-size:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#desk a:hover { color:var(--accent) }
+#desk [data-brand] { display:flex; align-items:center; gap:10px; letter-spacing:-.05em; color:inherit; font-size:21px; font-weight:750; flex:none }
+#desk [data-brand]:before { content:""; width:35px; height:35px; border-radius:11px; background: center/20px 23px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 23'%3E%3Cpath d='M11 0H20L13 9H19L4 23L7 13H1Z' fill='white'/%3E%3C/svg%3E"),linear-gradient(135deg,#8376ff,#4133c6) }
+#desk [data-client] { margin-right:auto; text-transform:capitalize; background:#efefff; color:var(--accent); padding:4px 10px; border-radius:7px; font-size:13px; font-weight:600; white-space:nowrap }
+#workspace { padding:40px 0 70px }
+#desk h1 { margin:0 0 25px; letter-spacing:-.045em; font-size:36px; line-height:1.2 }
+#columns { display:grid; align-items:start; grid-template-columns:minmax(0,4fr) minmax(0,5fr); gap:26px }
+#columns>* { background:white; border:1px solid var(--edge); border-radius:18px; box-shadow:0 4px 18px #1b254007 }
+#composer { position:sticky; top:20px; padding:26px }
+#desk h2 { margin:0; display:flex; align-items:center; gap:11px; font-size:20px; letter-spacing:-.03em; font-weight:650 }
+#composer h2:before { content:""; width:33px; height:33px; border-radius:10px; background:#eeedff center/19px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235146d5' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-5L17 3l4 4L9 19zM14 6l4 4'/%3E%3C/svg%3E") }
+#composer label { display:block; margin-top:20px; text-transform:capitalize; font-weight:600; font-size:14px; color:#35415e }
+#composer input,#composer textarea { font-family:inherit; font-size:15px; font-weight:400; line-height:1.6; width:100%; border:1px solid #d3dbe9; background:#fcfdff; border-radius:10px; margin-top:7px; padding:12px 14px; color:#15213c; display:block }
+#composer textarea { min-height:210px; resize:vertical }
+#desk :focus-visible { outline:3px solid #8177ec55; outline-offset:2px; border-color:var(--accent) }
+#desk button { cursor:pointer; border:1px solid var(--edge); border-radius:9px; padding:9px 14px; font:inherit; font-size:13px; color:#485573; background:white; font-weight:600; white-space:nowrap }
+#desk button:disabled { cursor:wait; opacity:.6 }
+#desk button:hover { background:#f1f3fa }
+#controls { margin-top:18px }
+#controls small { margin-right:auto; color:var(--muted) }
+#controls button[type=submit] { color:white; border-color:transparent; background:var(--accent); padding:11px 23px; font-size:14px }
+#controls button[type=submit]:hover { background:#4338b5 }
+#composer [role=status] { margin:0 }
+#composer [role=status]:not(:empty) { font-size:14px; margin-top:16px; padding:10px 14px; background:#efefff; color:#4836ad; border-radius:8px }
+#library h2 { padding:24px }
+#library h2 span { color:var(--accent); background:#eeedff; font-size:13px; letter-spacing:0; padding:2px 9px; border-radius:20px }
+#library>p { text-align:center; padding:32px; color:var(--muted) }
+#library ul { margin:0; padding:0; list-style:none }
+#library li { display:flex; align-items:center; padding:20px 24px; gap:18px; border-top:1px solid #e9edf5 }
+#library li:last-child { border-radius:0 0 18px 18px }
+#library li[aria-current=true] { background:#f3f3ff; box-shadow:inset 3px 0 var(--accent) }
+#library li>div { min-width:0; flex:1; overflow-wrap:anywhere }
+#library strong { font-size:16px; line-height:1.35; letter-spacing:-.015em; font-weight:640 }
+#library li p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; color:var(--muted); margin:5px 0 0 }
+#library aside { gap:6px }
+#library button { padding:7px 11px; color:#5146cd; background:#f2f2ff; border:0 }
+#library button:hover { background:#e6e5ff }
+#library button[data-action=delete] { background:transparent; color:#b54459 }
+#library button[data-action=delete]:hover { background:#ffedf1 }
+@media(max-width:900px) {
+    #columns { grid-template-columns:minmax(0,1fr); gap:18px }
+    #composer { position:static; padding:20px }
+    #composer textarea { min-height:136px }
+    #workspace { max-width:660px; padding-top:24px }
+    #desk h1 { font-size:30px; margin-bottom:18px }
+}
+@media(max-width:600px) {
+    #desk header>div { flex-wrap:wrap; gap:10px; padding:12px 0 }
+    #desk [data-client] { margin-left:auto; margin-right:0 }
+    #desk header a:not([data-brand]) { width:calc(100% - 110px); margin-right:auto }
+    #library li { align-items:start; flex-direction:column; padding:18px; gap:10px }
+    #library li>div { max-width:100% }
+    #library h2 { padding:18px }
+    #composer input,#composer textarea { font-size:16px }
+}

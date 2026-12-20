@@ -1,4 +1,4 @@
-const cacheName = 'dotblaze-public-v1';
+const cacheName = 'dotblaze-public-v2';
 const urls = ['index.html', 'icon.svg', 'manifest.webmanifest', 'install.v1.js']
     .map(path => new URL(path, self.registration.scope).href);
 self.addEventListener('install', event => event.waitUntil((async () => {

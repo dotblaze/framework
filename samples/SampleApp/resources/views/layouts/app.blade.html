@@ -9,22 +9,27 @@
     {{ Live.Scripts() }}
     {{ UI.Scripts() }}
 </head>
-<body class="min-h-screen bg-gray-50 text-gray-900">
-    <nav class="border-b bg-white">
-        <div class="mx-auto flex max-w-3xl items-center justify-between p-4">
-            <a href="{{ Route("home") }}" class="font-bold">{{ Config.Get<string>("app.name") }}</a>
-            <div class="flex items-center gap-4 text-sm">
-                <a href="{{ Route("ui") }}">UI kit</a>
+<body class="sample" data-route="{{ Context.Request.Path }}">
+    <nav class="app-nav" aria-label="Main">
+        <div class="bar">
+            <a href="{{ Route("home") }}" class="wordmark"><i aria-hidden="true"></i>DotBlaze</a>
+            <div class="primary-links">
+                <a href="{{ Route("home") }}" @class(("current", RouteIs("home")))>@lang('Home')</a>
+                <a href="{{ Route("ui") }}" @class(("current", RouteIs("ui")))>UI kit</a>
                 @auth
-                    <a href="{{ Route("components") }}">Components</a>
+                    <a href="{{ Route("components") }}" @class(("current", RouteIs("components")))>@lang('Components')</a>
                     @if (Context.RequestServices.GetService(typeof(DotBlaze.Panel.PanelOptions)) is not null)
                         <a href="{{ Route("panel.admin.index") }}">Panel</a>
                     @endif
                     {{-- RouteIs marks the link of the current section; "posts.*" covers index, create, show and edit. --}}
                     <a href="{{ Route("posts.index") }}" @class(("font-semibold text-blue-700", RouteIs("posts.*")))>@lang('Posts')</a>
                     <a href="{{ Route("settings") }}" @class(("font-semibold text-blue-700", RouteIs("settings", "two-factor.*")))>@lang('Settings')</a>
+                @endauth
+            </div>
+            <div class="account-links">
+                @auth
                     {{ await Live.Render<NotificationBell>() }}
-                    <span class="text-gray-500">{{ Auth.User<User>()!.Name }}</span>
+                    <span class="user-name">{{ Auth.User<User>()!.Name }}</span>
                     {{-- Presence channel: who else is online right now. --}}
                     <span class="text-xs text-green-700" x-data="{ online: [] }"
                           x-init="Echo.join('online').here(u => online = u).joining(u => online.push(u)).leaving(u => online = online.filter(x => x.id !== u.id))"
@@ -37,11 +42,11 @@
                     <a href="{{ Route("login") }}">@lang('Log in')</a>
                     <a href="{{ Route("register") }}">@lang('Register')</a>
                 @endauth
-                <span class="text-gray-400"><a href="?lang=en" @class(("font-semibold text-gray-900", Lang.IsLocale("en")))>EN</a> · <a href="?lang=id" @class(("font-semibold text-gray-900", Lang.IsLocale("id")))>ID</a></span>
+                <span class="languages"><a href="?lang=en" @class(("font-semibold text-gray-900", Lang.IsLocale("en")))>EN</a> · <a href="?lang=id" @class(("font-semibold text-gray-900", Lang.IsLocale("id")))>ID</a></span>
             </div>
         </div>
     </nav>
-    <main class="mx-auto max-w-3xl p-6">
+    <main class="app-main">
         @if (TempData["status"] is string status)
             <x-alert type="success" dismissible>{{ status }}</x-alert>
         @endif

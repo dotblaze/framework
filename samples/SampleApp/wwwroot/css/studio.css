@@ -1,0 +1,39 @@
+/* Identity shared by the four SampleApp panels. */
+:root { --fi-sidebar-width:17.5rem }
+:root:not(.dark) { --fi-body-bg:#f6f8fc; --fi-text:#192039; --fi-text-muted:#61708a; --fi-divider:#e1e6ef; --fi-ring:#19265212 }
+.fi-logo-text { display:inline-flex; align-items:center; gap:.7rem; font-size:1.05rem; letter-spacing:-.03em }
+.fi-logo-text:before { content:""; width:35px; height:35px; border-radius:11px; background: center/20px 23px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 23'%3E%3Cpath d='M11 0H20L13 9H19L4 23L7 13H1Z' fill='white'/%3E%3C/svg%3E"),linear-gradient(135deg,#8376ff,#4133c6) }
+.fi-logo-text:before { flex-shrink:0 }
+.fi-sidebar-header { padding-inline:1.2rem }
+.fi-sidebar-item-btn { padding:.65rem .8rem; border-radius:.7rem }
+.fi-sidebar-item-icon { width:1.22rem; height:1.22rem }
+.fi-sidebar-item.fi-active .fi-sidebar-item-btn { background:color-mix(in srgb,var(--primary-500) 11%,transparent); font-weight:650 }
+.fi-header-heading { letter-spacing:-.04em }
+.fi-avatar { color:white; background:linear-gradient(130deg,#8777ef,#4334b7) }
+.fi-account-widget { min-height:7.5rem }
+.fi-account-widget .fi-avatar { width:3rem; height:3rem }
+.fi-account-widget h2 { font-size:1.15rem; letter-spacing:-.02em }
+.fi-account-widget.fi-wi-info { background:#21205b url("../ridge.svg") center 53% /cover; color:white }
+.fi-wi-info :is(h2,p,a) { color:white; text-shadow:0 1px 5px #10194b88 }
+.fi-wi-info p { opacity:.88 }
+.fi-stat .stat-value { letter-spacing:-.04em; font-weight:660 }
+.fi-body :is(.card,.fi-section,.fi-stat) { border-radius:1rem; box-shadow:0 1px 3px #14234906,0 0 0 1px var(--fi-ring) }
+@media(max-width:520px) {
+    .fi-account-widget { min-height:6.5rem }
+    .fi-account-widget .fi-avatar { width:2.35rem; height:2.35rem }
+}
+.fi-wi-latest-posts-list li { display:grid; gap:.3rem; padding-block:.9rem; overflow-wrap:anywhere }
+.fi-wi-latest-posts-list li+li { border-top:1px solid var(--fi-divider) }
+.fi-wi-latest-posts-list li:first-child { padding-top:0 }
+.fi-wi-latest-posts-list li:last-child { padding-bottom:0 }
+.fi-wi-latest-posts-list a { white-space:normal; justify-self:start }
+.fi-reports-summary .fi-send-notification { margin-top:1rem }
+.fi-ta-content-grid .fi-ta-record { container-type:inline-size }
+@container (max-width:285px) {
+    .fi-ta-record-content>.fi-ta-split:not([class*="fi-from-"]) { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.45rem .75rem }
+    .fi-ta-record-content>.fi-ta-split>.fi-ta-col:last-child { grid-column:2; justify-self:start }
+}
+@media(max-width:380px) {
+    .fi-role-scroll th button { white-space:nowrap; padding:.35rem; font-size:.73rem }
+    .fi-role-scroll :is(td,th) { padding:.7rem .25rem }
+}

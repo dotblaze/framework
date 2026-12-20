@@ -11,6 +11,7 @@ public sealed class AdminPanelProvider : PanelProvider
 {
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
         .Id("admin")
+        .Theme("~/css/studio.css")
         .Path("admin")
         .Plugin(Workspaces.TeamPanel.Manager())
         .GlobalSearch()

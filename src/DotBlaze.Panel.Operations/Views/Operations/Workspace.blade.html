@@ -2,17 +2,20 @@
 @csharp
     string Call(string action, params object[] args) => PanelPage.Call(action, args);
 @endcsharp
-<div data-operations style="display:grid;gap:1rem">
+<div data-operations>
     <p role="status">{{ Model.Message }}</p>
     <section class="fi-section"><div class="fi-section-content">
         <h2>{{ Model.Heading }}</h2>
+        <div class="fi-ops-links">
         @if (Model.ToolsPath != null)
             <a href="{{ Model.ToolsPath }}">Team requests</a>
         @endif
         @if (Model.SupportPath != null)
             <a href="{{ Model.SupportPath }}">Editor support</a>
         @endif
+        </div>
         @if (Model.CanConfigure && Model.HasTranslation)
+            <div class="fi-ops-locales">
             @foreach (var key in Model.LabelKeys)
                 <button type="button" live:click="{{ Call("EditLabel", key) }}">Edit {{ key }}</button>
             @endforeach
@@ -24,6 +27,7 @@
                 <button type="submit" class="fi-btn">Save translation</button>
                 <button type="button" live:click="ResetTranslation">Reset translation</button>
             </form>
+            </div>
         @endif
         @if (Model.Reviewer)
             <label>Decision reason <input class="fi-input" live:model="Reason" maxlength="1000" /></label>
@@ -35,7 +39,10 @@
             <button live:click="Older">Older documents</button>
         @endif
         @if (Model.Items.Count == 0)
-            <p>No documents available.</p>
+            <div class="fi-ops-empty">
+                <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"><path d="M3 13 7 4h10l4 9v7H3zM3 13h5l2 3h4l2-3h5"/></svg>
+                <p>No documents available.</p>
+            </div>
         @endif
         @foreach (var item in Model.Items)
             <article id="revision-{{ item.Subject }}" style="margin-block:1rem">
@@ -97,7 +104,7 @@
                 @endforeach
             </tbody></table>
         @endif
-        <h2>{{ Model.ReportsHeading }}</h2>
+        <div class="fi-ops-reports"><h2>{{ Model.ReportsHeading }}</h2>
         @if (Model.Step > 1)
             <button live:click="PreviousStep">Previous step</button>
         @endif
@@ -154,8 +161,9 @@
             <button class="fi-btn" live:click="CollectReport">Download queued report</button>
             <button class="fi-btn" live:click="CancelReport">Cancel report</button>
         @endif
+        </div>
     </div></section>
-    <section class="fi-section"><div class="fi-section-content">
+    <section class="fi-section fi-planner"><div class="fi-section-content">
         <h2>Personal dashboard</h2>
         @if (Model.Available)
         <button class="fi-btn" type="button" live:click="TogglePlanner">{{ Model.PlannerEnabled ? "Disable planner" : "Enable planner" }}</button>
@@ -196,7 +204,7 @@
         @foreach (var missing in Model.Catalog)
             <button type="button" live:click="{{ Call("Promote", missing) }}">Add {{ missing }}</button>
         @endforeach
-        <div style="{{ Model.ThemeStyle }}">
+        <div class="fi-work-grid" style="{{ Model.ThemeStyle }}">
             @foreach (var widget in Model.Widgets)
                 <section data-widget="{{ Array.IndexOf(Model.Widgets, widget) }}" style="{{ Model.Wide.Contains(widget) ? "grid-column:1 / -1" : "" }}">
                     <h3 draggable="true" data-widget-handle>{{ widget }}</h3>
@@ -215,7 +223,7 @@
                             <button live:click="{{ Call("PageBoard", 1) }}">Next cards</button>
                         @endif
                         @foreach (var lane in Model.Lanes)
-                            <section data-lane="{{ lane }}" style="min-height:5rem;padding:.75rem;border:1px dashed currentColor">
+                            <section data-lane="{{ lane }}">
                             <h4>{{ lane }}</h4>
                             @if (!Model.BoardItems.Any(c => c.Lane == lane))
                                 <p>No cards on this page.</p>
@@ -281,7 +289,7 @@
             @endforeach
         </div>
         @endif
-        <section><h3>Installed plugins</h3>
+        <section class="fi-ops-plugins"><h3>Installed plugins</h3>
             <p>Registration changes require a restart. Team switches apply on the next request.</p>
             @foreach (var plugin in Model.Plugins)
                 <p>{{ plugin.Id }} · {{ plugin.Version }} · {{ plugin.Missing ? "Missing dependency" : plugin.Enabled ? "Active" : "Disabled" }} {{ plugin.Dependencies }}</p>

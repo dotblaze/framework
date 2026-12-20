@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
             await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
             const { scope, paths, agent } = await page.evaluate(async () => {
                 const registration = await navigator.serviceWorker.ready;
-                const cache = await caches.open('dotblaze-public-v1');
+                const cache = await caches.open('dotblaze-public-v2');
                 return {
                     scope: registration.scope,
                     paths: (await cache.keys()).map(r => r.url).sort(),

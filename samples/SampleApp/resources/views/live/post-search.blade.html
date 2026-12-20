@@ -1,12 +1,15 @@
 @model PostSearch
-<div data-live-example>
+<div data-live-example class="feed">
     <div class="mb-4 flex items-center gap-3">
-        <input type="search" live:model.live.debounce.300ms="Search" placeholder="Search posts&hellip;" class="w-full rounded border p-2" />
+        <input type="search" live:model.live.debounce.300ms="Search" aria-label="Search posts" placeholder="Search posts&hellip;" class="w-full rounded border p-2" />
         <span live:loading class="text-sm text-gray-500">Searching&hellip;</span>
     </div>
     <div live:loading.class="opacity-50" live:target="Search,GoToPage">
         @forelse (var post in Model.Results.Items)
-            <article live:key="post-{{ post.Id }}" class="mb-4 rounded bg-white p-4 shadow-sm">
+            <article live:key="post-{{ post.Id }}" class="story">
+                @if (post.CoverPath != null)
+                    <img class="story-cover" alt="" src="{{ Storage.Disk('public').Url(post.CoverPath) }}" />
+                @endif
                 <div class="flex items-start justify-between">
                     <a href="{{ Route('posts.show', new { post = post.Id }) }}" class="text-lg font-semibold">{{ post.Title }}</a>
                     @can('delete', post)
@@ -14,7 +17,7 @@
                                 class="text-sm text-red-600">Delete</button>
                     @endcan
                 </div>
-                <p class="text-sm text-gray-500">by {{ post.User?.Name }}</p>
+                <p class="byline"><b aria-hidden="true">{{ post.User?.Name.FirstOrDefault() }}</b> by {{ post.User?.Name }} <time>{{ post.CreatedAt?.ToString("MMM d, yyyy") }}</time></p>
                 <p class="mt-2">{{ post.Excerpt }}</p>
             </article>
         @empty

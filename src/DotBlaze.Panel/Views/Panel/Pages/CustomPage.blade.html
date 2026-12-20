@@ -34,7 +34,12 @@
     </header>
     @if (dashboard is not null && options.HasTenancy && PanelContext.Current.Tenant is null)
 
-        <section class="card fi-tenant-chooser"><h2>Choose a tenant</h2><p class="muted">Pick the workspace you want to manage.</p>
+        <section class="card fi-tenant-chooser"><h2>Choose a tenant</h2>
+            @if (Model.Panel.Tenants.Any())
+                <p class="muted">Pick the workspace you want to manage.</p>
+            @else
+                <p class="muted">No workspaces are available for this account.</p>
+            @endif
             <div class="tenant-list">
             @foreach (var tenant in Model.Panel.Tenants)  <a class="resource-link" href="{{ Url.Content("~" + options.Root) + "/" + Uri.EscapeDataString(tenant.Key) }}"><span class="resource-link-icon">{{ PanelIcons.Svg("o-home") }}</span><strong>{{ tenant.Value }}</strong>{{ PanelIcons.Svg("m-chevron-right") }}</a> @endforeach
             </div>

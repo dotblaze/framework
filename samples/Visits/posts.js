@@ -1,3 +1,10 @@
+import styles from './posts.css';
+
+// Keep each starter self-contained in its versioned entry bundle.
+const sheet = document.createElement('style');
+sheet.textContent = styles;
+document.head.append(sheet);
+
 export function boot(update) {
     const state = { page: JSON.parse(document.querySelector('#page').textContent), error: '', edit: {}, busy: false };
     const headers = () => ({
@@ -37,10 +44,13 @@ export function boot(update) {
         history.pushState(null, '', url);
         state.error = '';
         state.change(post || {});
+        // The editor sits above the post list on narrow screens.
+        requestAnimationFrame(() => document.querySelector('#composer input')?.focus());
     };
     state.save = async data => {
         if (state.busy) return;
         state.busy = true;
+        update();
         try {
             const response = await fetch('/_visit/save', {
                 method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(data)
@@ -63,23 +73,43 @@ export function boot(update) {
 }
 
 export function render(h, client) {
-    const { page, edit } = client;
-    const button = (label, action) => h('button', { type: 'button', onClick: action }, label);
-    const field = (tag, name) => h('label', null, name, h(tag, {
-        name, value: edit[name] || '', onInput: e => client.change({ ...edit, [name]: e.target.value })
+    const { page, edit, busy } = client;
+    const posts = page.props.posts;
+    const engine = location.pathname.split('/').at(-1);
+    const button = (label, action, kind) =>
+        h('button', { type: 'button', onClick: action, disabled: busy, 'data-action': kind }, label);
+    const field = (tag, name, placeholder, maxLength) => h('label', null, name, h(tag, {
+        name, placeholder, maxLength, value: edit[name] || '',
+        onInput: e => client.change({ ...edit, [name]: e.target.value })
     }));
-    return h('section', null,
-        h('h1', null, 'Posts'),
-        h('a', { href: '/settings' }, page.shared.email),
-        h('form', { action: '/logout', method: 'post' },
-            h('input', { type: 'hidden', name: '__RequestVerificationToken', value: page.token }),
-            h('button', { type: 'submit' }, 'Sign out')),
-        h('form', { onSubmit: e => { e.preventDefault(); client.save(edit); } },
-            field('input', 'title'), field('textarea', 'body'),
-            h('button', { type: 'submit', disabled: client.busy }, edit.id ? 'Update' : 'Create'),
-            edit.id ? button('Cancel', () => client.select(null)) : null),
-        h('p', { role: 'status' }, client.error),
-        h('ul', null, page.props.posts.map(post => h('li', { key: post.id }, post.title,
-            button('Edit', () => client.select(post)), button('Delete', () => client.save({ ...post, delete: true })))))
-    );
+    const wordCount = (edit.body || '').match(/\S+/g)?.length || 0;
+    const row = post => h('li', { key: post.id, 'aria-current': edit.id === post.id ? 'true' : 'false' },
+        h('div', null, h('strong', null, post.title), h('p', null, post.body?.slice(0, 120))),
+        h('aside', null,
+            button('Edit', () => client.select(post), 'edit'),
+            button('Delete', () => client.save({ ...post, delete: true }), 'delete')));
+    return h('div', { id: 'desk' },
+        h('header', null, h('div', null,
+            h('a', { href: '/', 'data-brand': '' }, 'DotBlaze'),
+            h('span', { 'data-client': '' }, engine.replace('-', ' · ')),
+            h('a', { href: '/settings' }, page.shared.email),
+            h('form', { action: '/logout', method: 'post' },
+                h('input', { type: 'hidden', name: '__RequestVerificationToken', value: page.token }),
+                h('button', { type: 'submit' }, 'Sign out')))),
+        h('div', { id: 'workspace' },
+            h('h1', null, 'Posts'),
+            h('div', { id: 'columns' },
+                h('form', { id: 'composer', onSubmit: e => { e.preventDefault(); if (!busy) client.save(edit); } },
+                    h('h2', null, edit.id ? 'Edit post' : 'New post'),
+                    field('input', 'title', 'Give your post a title', 150),
+                    field('textarea', 'body', 'Start writing…', 5000),
+                    h('div', { id: 'controls' },
+                        h('small', null, wordCount + (wordCount === 1 ? ' word' : ' words')),
+                        edit.id ? button('Cancel', () => client.select(null), 'cancel') : null,
+                        h('button', { type: 'submit', disabled: busy }, edit.id ? 'Update' : 'Create')),
+                    h('p', { role: 'status' }, client.error)),
+                h('section', { id: 'library' },
+                    h('h2', null, 'Your posts', h('span', null, posts.length)),
+                    posts.length === 0 ? h('p', null, 'Your first post will appear here.') : null,
+                    h('ul', null, posts.map(row))))));
 }

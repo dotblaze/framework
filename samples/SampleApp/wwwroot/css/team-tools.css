@@ -1,28 +1,29 @@
-#tools { color: #183547; overflow-wrap: anywhere; }
+#tools { color: var(--ink); overflow-wrap: anywhere; }
 #tools :is(section, #request) {
     background: white;
     padding: clamp(.8rem, 3vw, 1.5rem);
-    border: 1px solid #d6e0e6;
-    border-radius: .75rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
 }
+#tools h2:not(:first-child) { margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid var(--line) }
 #tools h2 { font-weight: 650; font-size: 1.15rem; margin-bottom: .5rem; }
-#tools p { color: #475e6c; font-size: .95rem; }
-#tools a { color: #075985; text-decoration: underline; }
+#tools p { color: var(--muted); font-size: .95rem; }
+#tools a { color: var(--accent); font-size:.875rem; font-weight:600; display:inline-block; margin-bottom:.75rem; }
 #tools :is(button, input, select) {
     max-width: 100%;
     padding: .45rem .65rem;
-    border-radius: .35rem;
-    border: 1px solid #8ca4b4;
+    border-radius: .6rem;
+    border: 1px solid #ced5e5;
     background: #fff;
 }
-#tools :is(button, input, select):focus-visible { outline: 3px solid #0369a1; outline-offset: 1px; }
-#tools button { color: #15516a; background: #edf6fa; margin: .3rem .2rem .3rem 0; cursor: pointer; }
-#tools button:hover { background: #dbeef6; }
+#tools :is(button, input, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+#tools button { color: var(--accent); background: #efeeff; border-color:transparent; font-weight:600; font-size:.86rem; min-height:2.5rem; margin: .3rem .2rem .3rem 0; cursor: pointer; }
+#tools button:hover { background: #e2dfff; }
 #tools button:disabled { opacity: .55; cursor: default; }
-#tools form > button { background: #145873; color: white; }
+#tools form > button { background: var(--accent); color: white; }
 #tools label:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-block: .7rem; }
 #tools :is(#builder, #rules) li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .8rem; }
-#builder fieldset { border-left: 3px solid #b9d9e5; padding-inline: 1rem; margin-block: 1rem; }
+#builder fieldset { border-left: 3px solid #dcd9fc; padding-inline: 1rem; margin-block: 1rem; }
 #builder input[type="checkbox"] { appearance: auto; }
 #rules strong { margin-right: auto; }
 #tools :is(#feedback, [role="status"]):not(:empty) { background: #e2f4ef; color: #155647; padding: .65rem; }

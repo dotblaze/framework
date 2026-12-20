@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="../../samples/Visits/*.js;../../samples/Visits/package*.json" LogicalName="spa/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/Visits/*.js;../../samples/Visits/posts.css;../../samples/Visits/package*.json" LogicalName="spa/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/VisitController.cs" LogicalName="spa/VisitController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Policies/PostPolicy.cs" LogicalName="spa/PostPolicy.cs" />
   </ItemGroup>

@@ -1,6 +1,6 @@
 @model NotificationBell
-<a href="{{ Route('notifications.index') }}" live:poll.15s data-unread="{{ Model.Unread }}">
-    Notifications
+<a title="Notifications" href="{{ Route('notifications.index') }}" live:poll.15s data-unread="{{ Model.Unread }}">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM9 20q3 3 6 0"/></svg><span class="sr-only">Notifications</span>
     @if (Model.Unread > 0)
         <span class="rounded-full bg-indigo-600 px-2 text-xs text-white">{{ Model.Unread }}</span>
     @endif

@@ -27,7 +27,10 @@ public sealed class TeamPanel : PanelProvider
     }
 
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
-        .Id("teams").Path("teams").BrandName("Teams").GlobalSearch()
+        .Id("teams")
+        .Theme("~/css/studio.css")
+        .Colors(new { primary = DotBlaze.Support.Colors.Color.Indigo })
+        .Path("teams").BrandName("Teams").GlobalSearch()
         .Access(_ => Task.FromResult(Auth.User<User>()?.EmailVerifiedAt != null))
         .Plugin(new TeamTenant())
         .Plugin(new DotBlaze.Panel.SavedFilters.SavedFiltersPlugin())

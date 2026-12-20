@@ -4,21 +4,24 @@
     var manage = rights.Contains(RoleManager.Manage) && rights.Contains(RoleManager.Grant);
     string Call(string action, params object[] args) => PanelPage.Call(action, args);
 @endcsharp
-<div class="fi-section" data-role-manager>
-    <div class="fi-section-content" style="display:grid;gap:1rem">
+<div data-role-manager>
+    <div class="fi-role-layout">
         <p role="status">{{ Model.Message }}</p>
         @if (Model.Kind == "")
+            <section class="fi-section fi-matrix">
+            <header><div><h2>Permission matrix</h2><p>{{ Model.Directory.Roles.Length }} roles</p></div>
             @if (manage)
-                <form live:submit="Create" style="display:flex;flex-wrap:wrap;gap:.75rem">
-                    <label>New role <input class="fi-input" live:model="NewRole" maxlength="64" required /></label>
+                <form live:submit="Create">
+                    <label><span>New role</span><input placeholder="Role name" class="fi-input" live:model="NewRole" maxlength="64" required /></label>
                     <button class="fi-btn">Create role</button>
                 </form>
             @endif
-            <div style="overflow:auto">
-                <table style="width:100%;text-align:start">
+            </header>
+            <div class="fi-role-scroll">
+                <table>
                     <thead><tr><th>Permission</th>
                     @foreach (var role in Model.Directory.Roles)
-                        <th style="padding:.5rem">
+                        <th scope="col">
                             @if (manage)
                                 <button class="fi-btn" live:click="{{ Call("Edit", "role", role.Name) }}">{{ role.Name }}</button>
                             @else
@@ -29,27 +32,41 @@
                     </tr></thead>
                     <tbody>
                     @foreach (var code in Model.Access.Store.Codes)
-                        <tr><th style="text-align:start;padding:.5rem">{{ code }}</th>
+                        <tr><th scope="row">{{ code }}</th>
                         @foreach (var role in Model.Directory.Roles)
-                            <td style="text-align:center">{{ role.Permissions.Contains(code) ? "Yes" : "—" }}</td>
+                            <td>
+                                @if (role.Permissions.Contains(code))
+                                    <span class="fi-allowed" aria-label="Yes">✓</span>
+                                @else
+                                    <span aria-label="No">—</span>
+                                @endif
+                            </td>
                         @endforeach
                         </tr>
                     @endforeach
                     </tbody>
                 </table>
             </div>
+            </section>
+            <section class="fi-section fi-members">
             <h2>Members</h2>
             @foreach (var member in Model.Access.Members)
-                <div style="display:flex;gap:1rem;flex-wrap:wrap">
+                <div class="fi-member"><span class="fi-member-initial" aria-hidden="true">{{ member.Value.FirstOrDefault() }}</span>
                     @if (rights.Contains(RoleManager.Assign))
                         <button class="fi-btn" live:click="{{ Call("Edit", "member", member.Key) }}">{{ member.Value }}</button>
                     @else
                         <strong>{{ member.Value }}</strong>
                     @endif
-                    {{ string.Join(", ", Model.Directory.Roles.Where(r => r.Members.Contains(member.Key)).Select(r => r.Name)) }}
+                    <div class="fi-role-list">
+                        @foreach (var assigned in Model.Directory.Roles.Where(r => r.Members.Contains(member.Key)))
+                            <span>{{ assigned.Name }}</span>
+                        @endforeach
+                    </div>
                 </div>
             @endforeach
+            </section>
         @else
+            <section class="fi-section fi-role-editor">
             <h2>{{ Model.Kind == "member" ? Model.Access.Members.GetValueOrDefault(Model.Target) : Model.Target }}</h2>
             @if (Model.Preview is { } preview)
                 @if (preview.Kind == "delete-role")
@@ -70,6 +87,7 @@
                 @endif
             @endif
             <button class="fi-btn" live:click="Cancel">Cancel</button>
+            </section>
         @endif
     </div>
 </div>

@@ -4,9 +4,35 @@
 @section('title', 'Home')
 
 @section('content')
-    <h1 class="text-3xl font-bold">@lang('Welcome to :app', new { app = Model })</h1>
-    <p class="mt-2 text-gray-600">@lang('A small blog built with DotBlaze.')</p>
-    <a href="{{ Route('posts.index') }}" class="mt-6 inline-block rounded bg-indigo-600 px-4 py-2 text-white">@lang('Read the posts')</a>
-    <live:post-stats lazy />
-    <live:counter-group title="Counters" />
+    @csharp
+        var demos = Config.Get<string>("app.env") is "Development" or "Testing";
+    @endcsharp
+    <header class="welcome">
+        <div class="eyebrow">DotBlaze &nbsp; / &nbsp; Sample app</div>
+        <h1>@lang('Welcome to :app', new { app = Model })</h1>
+        <p>@lang('A small blog built with DotBlaze.')</p>
+        <div class="welcome-actions">
+            <a href="{{ Route('posts.index') }}">@lang('Read the posts') <span aria-hidden="true">→</span></a>
+            <live:post-stats lazy />
+        </div>
+    </header>
+    <h2 class="home-title">@lang('Explore the workspace')</h2>
+    <div class="destinations">
+        <a href="/ui"><i><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></i><strong>UI kit</strong><span>@lang('Browse fields, buttons and dialogs')</span></a>
+        @if (Context.RequestServices.GetService(typeof(DotBlaze.Panel.PanelOptions)) is not null)
+        <a href="/admin"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m4-5v-2m4 2V9"/></svg></i><strong>@lang('Admin panel')</strong><span>@lang('Manage content, products and teams')</span></a>
+        @endif
+        @if (demos)
+        <a href="/_playground"><i><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></i><strong>Playground</strong><span>@lang('Preview components across screen sizes')</span></a>
+        @endif
+    </div>
+    <div class="home-tools">
+        <live:counter-group title="Counters" />
+        @if (demos)
+        <section class="clients"><h2>@lang('Post editors')</h2>
+            <a href="/_visit/inertia-vue">Inertia · Vue</a><a href="/_visit/inertia-react">Inertia · React</a>
+            <a href="/_visit/vue">Vue</a><a href="/_visit/react">React</a>
+        </section>
+        @endif
+    </div>
 @endsection

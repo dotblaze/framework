@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./ui.css";
+@import "./sample.css";
 @source "../views";
 
 /* Inter ships with the sample (copied by npm run build) so pages and docs screenshots look the same on every OS. */

@@ -42,16 +42,19 @@
             {{ options.RenderHook(PanelsRenderHook.GlobalSearchBefore) }}
             <div class="fi-global-search-ctn">
                 @if (options.HasGlobalSearch && (!options.HasTenancy || PanelContext.Current.Tenant is not null))
-                    <button type="button" class="fi-btn" data-open-search aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">Search <kbd>⌘/Ctrl K</kbd></button>
+                    <button type="button" class="fi-btn" data-open-search aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+                        {{ PanelIcons.Svg("heroicon-m-magnifying-glass", "fi-icon") }} <span>Search</span><kbd>Ctrl K</kbd>
+                    </button>
                     <template data-search-template>
-                    <dialog data-panel-search="{{ Url.Content("~" + options.ContentRoot + "/_search") }}" aria-label="Global search"
-                            style="margin:auto;padding:1.25rem;border-radius:1rem;width:min(32rem,94vw);color:CanvasText;background:Canvas;box-shadow:0 12px 64px #0004">
-                        <div style="display:flex;gap:1rem">
-                            <input autofocus type="search" aria-label="Search records" placeholder="Search records…" maxlength="100" style="flex:1;min-width:0;padding:.5rem" />
+                    <dialog data-panel-search="{{ Url.Content("~" + options.ContentRoot + "/_search") }}" aria-label="Global search">
+                        <div class="fi-search-field">
+                            {{ PanelIcons.Svg("heroicon-m-magnifying-glass", "fi-icon") }}
+                            <input autofocus type="search" aria-label="Search records" placeholder="Search records…" maxlength="100" />
                             <button type="button" data-close-search aria-label="Close search">Esc</button>
                         </div>
-                        <p role="status" style="padding:.5rem"></p>
-                        <div data-search-results style="display:grid;max-height:55vh;overflow:auto"></div>
+                        <p role="status"></p>
+                        <div data-search-results></div>
+                        <footer><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Open</footer>
                     </dialog>
                     </template>
                 @endif

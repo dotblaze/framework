@@ -42,6 +42,7 @@ public sealed class OperationsPlugin(Func<Workspace> resolve) : Contracts.IPlugi
 public sealed class OperationsPage : Pages.Page
 {
     public override string Slug => "operations";
+    public override string Title => "Operations";
     public override string? View => "/Views/Operations/Page.blade.html";
 }
 
