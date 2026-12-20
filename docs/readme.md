@@ -3,6 +3,7 @@
 - [Start Here](#start-here)
 - [Find a Working Example](#find-a-working-example)
 - [Topic Example Index](#topic-example-index)
+- [Package walkthroughs](#package-walkthroughs)
 - [Contribution Guidelines](#contribution-guidelines)
 
 <a name="start-here"></a>
@@ -50,6 +51,109 @@ These relative links work in the repository and jump directly to a complete exam
 | Dashboards | [Horizon](horizon.md#complete-example), [Pulse](pulse.md#complete-example), [Telescope](telescope.md#complete-example) |
 | Testing | [Setup](testing.md#complete-example), [HTTP](http-tests.md#complete-example), [database](database-testing.md#complete-example), [fakes](mocking.md#complete-example) |
 | Project guidance | [Laravel translation](compare-with-laravel.md#complete-translation-example), [contributing examples](contributions.md#documenting-a-complete-example), [available APIs versus roadmap](roadmap.md#using-available-apis-today) |
+
+<a name="package-walkthroughs"></a>
+
+## Package walkthroughs
+
+Use the [package directory](package-directory.md) for the full inventory. These links jump to worked examples. Start at the top of each guide for prerequisites. The C# fixtures use a checkout of this repository. Run database examples only against isolated test databases.
+
+<a name="using-the-guides-with-a-coding-agent"></a>
+
+### Using the guides with a coding agent
+
+1. Find the exact package ID in the [directory](package-directory.md). Check the target framework, host dependencies and whether a local build is required. Follow the linked declarations for the overloads available in this checkout.
+2. Read the setup and integration steps before copying the example. For xUnit examples, keep the fixture and assertions in the test project. Move the operation into the appropriate application service, request handler or job. Resolve identities, permissions and configuration from the host.
+3. Run the existing regression test first to establish a baseline. The example filter works after you add the named test file. Check that the runner actually selected the intended test. Run database examples one driver at a time with separate disposable databases.
+4. Keep a failure case alongside the successful path. For example, [Form Builder](form-builder.md#integration) rejects a hidden field and [Data Grid](data-grid.md#integration) rolls back a stale batch. Verify the stored state after the error.
+
+<a name="verification-scope"></a>
+
+### Verification scope
+
+The 45 C# fixture examples were compiled and run in the framework test project. PostgreSQL, MySQL, SQL Server and Oracle used isolated database servers. The S3 example uses a fake disk and the separate endpoint test ran against a local S3-compatible server. The CLI and template walkthroughs used generated projects and locally built packages. Simulated model, geocoding and billing responses cover application behavior only. The HTTP request bodies illustrate the SampleApp handlers.
+
+<a name="developer-tools"></a>
+
+### Developer tools
+
+- [DotBlaze.Cli](cli.md#complete-example) — DotBlaze CLI
+- [DotBlaze.Templates](templates.md#complete-example) — Application, package and Panel templates
+- [DotBlaze.Tinker](tinker.md#complete-example) — Interactive C# with Tinker
+- [DotBlaze.Support](support.md#complete-example) — Property paths and scalar values
+
+<a name="database-drivers-and-storage"></a>
+
+### Database drivers and storage
+
+- [DotBlaze.Database.MySql](database-mysql.md#complete-example) — MySQL driver
+- [DotBlaze.Database.Postgres](database-postgres.md#complete-example) — PostgreSQL driver
+- [DotBlaze.Database.SqlServer](database-sql-server.md#complete-example) — SQL Server driver
+- [DotBlaze.Database.Oracle](database-oracle.md#complete-example) — Oracle Database driver
+- [DotBlaze.Storage.S3](storage-s3.md#complete-example) — S3 object storage
+
+<a name="workspaces-and-access"></a>
+
+### Workspaces and access
+
+- [DotBlaze.Settings](settings.md#complete-example) — Typed settings and revisions
+- [DotBlaze.Tenancy](tenancy.md#complete-example) — Tenant context and isolation
+- [DotBlaze.Health](health.md#complete-example) — Liveness and readiness checks
+- [DotBlaze.Panel.Teams](panel-teams.md#complete-example) — Teams and invitations
+- [DotBlaze.Panel.SavedFilters](panel-saved-filters.md#complete-example) — Private table views
+- [DotBlaze.Permission](permission.md#complete-example) — Scoped roles and permissions
+- [DotBlaze.ActivityLog](activity-log.md#complete-example) — Transactional activity history
+- [DotBlaze.Panel.Permission](panel-permission.md#complete-example) — Role management in Panel
+- [DotBlaze.Panel.ActivityLog](panel-activity-log.md#complete-example) — Record activity timelines
+- [DotBlaze.Impersonate](impersonation.md#complete-example) — Read-only support sessions
+
+<a name="apis-and-publishing"></a>
+
+### APIs and publishing
+
+- [DotBlaze.OpenApi](openapi.md#complete-example) — OpenAPI contracts
+- [DotBlaze.Passport](passport.md#complete-example) — OAuth authorization and consent
+- [DotBlaze.Webhook](webhooks.md#complete-example) — Webhook outbox and retries
+- [DotBlaze.Pennant](pennant.md#complete-example) — Feature flags and gradual rollout
+- [DotBlaze.LocalizationManager](localization-manager.md#complete-example) — Translation overrides
+- [DotBlaze.SEO](seo.md#complete-example) — Page metadata and structured data
+- [DotBlaze.Sitemap](sitemap.md#complete-example) — Publishing a sitemap
+
+<a name="files-and-reports"></a>
+
+### Files and reports
+
+- [DotBlaze.MediaLibrary](media-library.md#complete-example) — Private media and thumbnails
+- [DotBlaze.Excel](excel.md#complete-example) — CSV and XLSX exchange
+- [DotBlaze.Pdf](pdf.md#complete-example) — Text and HTML to PDF
+- [DotBlaze.Report](report.md#complete-example) — Grouped reports and exports
+- [DotBlaze.Backup](backup.md#complete-example) — Snapshots and restore checks
+
+<a name="workflows-and-panel-integrations"></a>
+
+### Workflows and Panel integrations
+
+- [DotBlaze.Workflow](workflow.md#complete-example) — Approval workflows
+- [DotBlaze.Document](document.md#complete-example) — Document revisions and approval
+- [DotBlaze.Automation](automation.md#complete-example) — Event triggers and retryable actions
+- [DotBlaze.FormBuilder](form-builder.md#complete-example) — Versioned forms and answers
+- [DotBlaze.DataGrid](data-grid.md#complete-example) — Editable data grids
+- [DotBlaze.AI.Panel](ai-panel.md#complete-example) — Permission-aware AI summaries
+- [DotBlaze.Panel.Operations](panel-operations.md#complete-example) — Operations dashboard and report jobs
+
+<a name="business-packages"></a>
+
+### Business packages
+
+- [DotBlaze.Money](money.md#complete-example) — Money and currency conversion
+- [DotBlaze.Invoice](invoice.md#complete-example) — Invoice totals and numbering
+- [DotBlaze.Recurring](recurring.md#complete-example) — Recurring schedules
+- [DotBlaze.Cashier](cashier.md#complete-example) — Subscription billing and reconciliation
+- [DotBlaze.Geography](geography.md#complete-example) — Distances and geocoding
+- [DotBlaze.Barcode](barcode.md#complete-example) — QR codes and EAN-13
+- [DotBlaze.Revision](revision.md#complete-example) — Versioned snapshots
+- [DotBlaze.Comments](comments.md#complete-example) — Discussions and mentions
+- [DotBlaze.Notice](notice.md#complete-example) — Announcements and receipts
 
 <a name="contribution-guidelines"></a>
 
