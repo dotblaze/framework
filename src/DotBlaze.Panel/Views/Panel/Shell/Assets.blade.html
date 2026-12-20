@@ -15,6 +15,9 @@
 @if (options.CollapsedSidebarWidthValue is { } collapsedWidth)  <style>:root { --fi-collapsed-sidebar-width: {{ collapsedWidth }}; }</style> @endif
 @foreach (var theme in options.ThemeStylesheets)  <link rel="stylesheet" href="{{ Url.Content(theme) }}" /> @endforeach
 @if (Model.IncludeLive)  {{ DotBlaze.Live.Scripts() }} @endif
+@if (options.HasGlobalSearch)
+    <script defer src="{{ root }}/assets/search.js?v={{ panelVersion }}"></script>
+@endif
 @if (options.UsesEsm)
 
     <script type="module" src="{{ root }}/assets/panel.esm.js?v={{ panelVersion }}"></script>

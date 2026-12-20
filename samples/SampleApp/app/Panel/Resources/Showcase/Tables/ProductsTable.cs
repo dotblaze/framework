@@ -12,11 +12,11 @@ namespace SampleApp.Panel.Resources.Showcase.Tables;
 
 public static class ProductsTable
 {
-    static string? CategoryColor(object? state) => state as string switch
+    static string? CategoryColor(object? state) => (state as string) switch
     {
         "audio" => "info", "computers" => "primary", "home" => "warning", "outdoor" => "success", _ => "gray"
     };
-    static string? CategoryIcon(object? state) => state as string switch
+    static string? CategoryIcon(object? state) => (state as string) switch
     {
         "audio" => "heroicon-m-musical-note", "computers" => "heroicon-m-computer-desktop", "home" => "heroicon-m-home", _ => null
     };

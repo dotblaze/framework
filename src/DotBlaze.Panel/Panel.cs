@@ -21,6 +21,7 @@ public partial class PanelOptions
     internal List<Contracts.IPlugin> Plugins { get; } = [];
     public bool HasTenancy => TenantResolver is not null;
     public string ContentRoot => Root + (HasTenancy && PanelContext.Current.TenantKey is { } key ? "/" + Uri.EscapeDataString(key) : "");
+    public IReadOnlyList<Contracts.IPlugin> InstalledPlugins => Plugins.AsReadOnly();
     public Contracts.IPlugin GetPlugin(string id) => Plugins.Single(p => p.GetId() == id);
     public void Resource<T>() where T : Resource => ResourceTypes.Add(typeof(T));
     public string Root => "/" + PathValue;

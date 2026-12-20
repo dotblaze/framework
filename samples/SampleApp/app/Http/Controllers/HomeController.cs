@@ -9,6 +9,8 @@ public class HomeController : BaseController
 
     public IActionResult Components() => View("home.Components");
 
+    public IActionResult Playground() => View("home/Playground");
+
     public IActionResult Ui() => View("home/Ui");
 
     public IActionResult LiveFeatures() => Config.Get<string>("app.env") == "Testing"

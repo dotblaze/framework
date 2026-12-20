@@ -50,6 +50,7 @@ public sealed class ClosureCommand : Command
 
     public override string Signature => definition.Signature;
     public override string Description => definition.Description;
+    public new CommandConsole IO => base.IO;
 
     public new string? Argument(string name) => base.Argument(name);
     public new string? Option(string name) => base.Option(name);

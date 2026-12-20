@@ -65,6 +65,14 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IDbContextTransaction, List<Func<Task>>> afterCommit = new();
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IDbContextTransaction, List<Func<Task>>> rollback = new();
+
+    /// <summary>Register cleanup of external resources for an explicit rollback of a DotBlaze transaction.</summary>
+    public void OnRollback(Func<Task> cleanup)
+    {
+        if (db.Database.CurrentTransaction is { } tx && rollback.TryGetValue(tx, out var actions)) actions.Add(cleanup);
+    }
+
     /// <summary>Commits on success, rolls back on exception. Nested transactions join the outer one.</summary>
     public async Task Transaction(Func<Task> work)
     {
@@ -76,10 +84,22 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
             callbacks = afterCommit.GetValue(transaction, _ => []);
             try
             {
-                await work();
+                var cleanup = rollback.GetValue(transaction, _ => []);
+                try { await work(); }
+                catch (Exception original)
+                {
+                    await transaction.RollbackAsync();
+                    foreach (var action in cleanup.AsEnumerable().Reverse())
+                    {
+                        try { await action(); }
+                        catch (Exception failure) { original.Data[Guid.NewGuid()] = failure; }
+                    }
+                    throw;
+                }
+                // An ambiguous commit failure cannot safely trigger file deletion.
                 await transaction.CommitAsync();
             }
-            finally { afterCommit.Remove(transaction); }
+            finally { afterCommit.Remove(transaction); rollback.Remove(transaction); }
         }
         foreach (var callback in callbacks) await callback();
     }

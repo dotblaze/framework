@@ -13,6 +13,18 @@ public static class Api
             Route.Get<Controllers.Api.PostController>("/posts", c => c.Index).Name("posts.index");
             Route.Get<Controllers.Api.PostController>("/posts/{post}", c => c.Show).Name("posts.show").Middleware("cache.headers:public;max_age=60;etag");
 
+            Route.AliasMiddleware<Controllers.Api.DocumentReplay>("document-replay");
+            Route.Middleware("auth").Group(() =>
+            {
+                const string path = "/teams/{teamId}/documents";
+                Route.Version(1, () =>
+                {
+                    Route.Get<Controllers.Api.DocumentsController>(path, c => c.Index).Name("documents.index");
+                    Route.Post<Controllers.Api.DocumentsController>(path, c => c.Submit).Name("documents.submit").Middleware("document-replay");
+                });
+                Route.Version(2, () => Route.Get<Controllers.Api.DocumentsController>(path, c => c.Details).Name("documents.index"));
+            });
+
             // API tokens (Authorization: Bearer ...).
             Route.Post<Controllers.Api.TokenController>("/tokens", c => c.Store).Name("tokens.store").Middleware("throttle:6,1");
             Route.Middleware("auth").Group(() =>

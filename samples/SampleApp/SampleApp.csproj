@@ -10,7 +10,26 @@
     <ProjectReference Include="../../src/DotBlaze/DotBlaze.csproj" />
     <ProjectReference Include="../../src/DotBlaze.UI/DotBlaze.UI.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Panel/DotBlaze.Panel.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Permission/DotBlaze.Permission.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.ActivityLog/DotBlaze.ActivityLog.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Panel.Permission/DotBlaze.Panel.Permission.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Panel.ActivityLog/DotBlaze.Panel.ActivityLog.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Panel.Teams/DotBlaze.Panel.Teams.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Panel.SavedFilters/DotBlaze.Panel.SavedFilters.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Settings/DotBlaze.Settings.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Tenancy/DotBlaze.Tenancy.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Health/DotBlaze.Health.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.AI.Panel/DotBlaze.AI.Panel.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.LocalizationManager/DotBlaze.LocalizationManager.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Panel.Operations/DotBlaze.Panel.Operations.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.OpenApi/DotBlaze.OpenApi.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Scout/DotBlaze.Scout.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Automation/DotBlaze.Automation.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.SEO/DotBlaze.SEO.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Sitemap/DotBlaze.Sitemap.csproj" />
     <!-- Driver packages so the same app runs on every database in CI. -->
     <ProjectReference Include="../../src/DotBlaze.Database.Postgres/DotBlaze.Database.Postgres.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Database.MySql/DotBlaze.Database.MySql.csproj" />

@@ -33,7 +33,7 @@
             @if (action.Kind == "import")
 
                 <div class="fi-fo-field"><label class="fi-fo-field-label" for="import-file">CSV file</label>
-                    <div class="fi-dropzone">{{ PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg") }}<p>Choose a CSV file with a header row.</p><input id="import-file" type="file" accept=".csv,text/csv" live:model="ImportFile" /></div>
+                    <div class="fi-dropzone">{{ PanelIcons.Svg("o-cloud-arrow-up", "fi-icon-lg") }}<p>Choose a CSV file or XLSX workbook with a header row.</p><input id="import-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" live:model="ImportFile" /></div>
                 </div>
                 <button type="button" class="fi-btn fi-ac-btn fi-color fi-color-gray fi-self-start" live:click="PreviewImport">{{ PanelIcons.Svg("m-eye") }} Preview columns</button>
                 @if (Model.ImportHeaders.Count > 0)

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>DotBlaze Document integration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <ProjectReference Include="../DotBlaze.MediaLibrary/DotBlaze.MediaLibrary.csproj" />
+    <ProjectReference Include="../DotBlaze.Workflow/DotBlaze.Workflow.csproj" />
+  </ItemGroup>
+</Project>

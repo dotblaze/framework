@@ -1,0 +1,47 @@
+@model TeamComponent
+@csharp
+    string Call(string action, params object[] args) => PanelPage.Call(action, args);
+    var actor = Teams.Actor;
+@endcsharp
+<div data-team-manager style="display:grid;gap:1rem">
+    <p role="status">{{ Model.Message }}</p>
+    <section class="fi-section">
+        <form class="fi-section-content" live:submit="CreateTeam" style="display:flex;gap:1rem;flex-wrap:wrap">
+            <label>Team name <input class="fi-input" required maxlength="100" live:model="TeamName" /></label>
+            <button class="fi-btn" type="submit">Create team</button>
+        </form>
+    </section>
+    @foreach (var invitation in Model.Invitations)
+        <section class="fi-section"><div class="fi-section-content">
+            <strong>{{ invitation.Name }}</strong>
+            <button class="fi-btn" live:click="{{ Call("Accept", invitation.TeamId, invitation.InvitationCode) }}">Accept invitation</button>
+        </div></section>
+    @endforeach
+    @foreach (var row in Model.Rows)
+        @csharp var team = row.Team; var owner = team.OwnerKey == actor; @endcsharp
+        <section class="fi-section" live:key="{{ "team-" + team.Id + "-" + team.Revision }}">
+            <div class="fi-section-content" style="display:grid;gap:1rem">
+                <h2><strong>{{ team.Name }}</strong></h2>
+                @foreach (var user in row.Members)
+                    <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
+                        <span>{{ Model.Labels.GetValueOrDefault(user, user) }}</span>
+                        @if (user == team.OwnerKey)
+                            <small>Owner</small>
+                        @elseif (owner)
+                            <button class="fi-btn" live:confirm="Transfer ownership to this member?" live:click="{{ Call("Transfer", team.Id, team.Revision, user) }}">Transfer ownership</button>
+                            <button class="fi-btn" live:confirm="Remove this member?" live:click="{{ Call("Remove", team.Id, team.Revision, user) }}">Remove</button>
+                        @elseif (actor == user)
+                            <button class="fi-btn" live:confirm="Leave this team?" live:click="{{ Call("Remove", team.Id, team.Revision, user) }}">Leave team</button>
+                        @endif
+                    </div>
+                @endforeach
+                @if (row.CanInvite)
+                    <form live:submit="{{ Call("Invite", team.Id, team.Revision) }}" style="display:flex;gap:.75rem;flex-wrap:wrap">
+                        <label>Member email <input class="fi-input" type="email" required live:model="{{ "Email.team" + team.Id }}" /></label>
+                        <button class="fi-btn">Invite</button>
+                    </form>
+                @endif
+            </div>
+        </section>
+    @endforeach
+</div>

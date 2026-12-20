@@ -16,6 +16,15 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
     public async Task<IActionResult> Page() { var current = Current(); return Render(await runtime.BuildPage(current.Panel, current.Page)); }
     public IActionResult Unknown() => throw new AuthorizationException();
 
+    public async Task<IActionResult> GlobalSearch(string? term = null)
+    {
+        Response.Headers.CacheControl = "private, no-store";
+        term = term?.Trim();
+        if (term is not { Length: >= 2 and <= 100 }) return BadRequest();
+        var results = await runtime.SearchAll(Current().Panel, term);
+        return Json(results.Select(r => new { resource = r.Resource, title = r.Title, url = Url.Content("~" + r.Url) }));
+    }
+
     public async Task<IActionResult> Show(string? record = null, string search = "", string sort = "", string direction = "asc", int page = 1)
     {
         if (direction is not ("asc" or "desc")) return BadRequest();
@@ -59,6 +68,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
             "panel.bundle.css" or "panel.css" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.panel.bundle.css"),
             "themes.css" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.themes.css"),
             "ui.css" => ui.GetManifestResourceStream("DotBlaze.UI.assets.ui.css"),
+            "search.js" => panel.GetManifestResourceStream("DotBlaze.Panel.assets.search.js"),
             _ => null
         };
         return stream is null ? NotFound() : File(stream, type);

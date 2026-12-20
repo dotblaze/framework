@@ -88,6 +88,8 @@ public sealed class PanelPackageProvider : Provider
                 if (!options.HasAccountPages) Route.Get<PanelController>("/assets/{asset}", c => c.Asset).Name("asset");
                 if (options.HasTenancy) Route.Get<PanelController>("/{tenant}", c => c.Index).Name("tenant-index");
                 var tenantPrefix = options.HasTenancy ? "/{tenant}" : "";
+                if (options.HasGlobalSearch)
+                    Route.Get<PanelController>(tenantPrefix + "/_search", c => c.GlobalSearch).Name("global-search");
                 foreach (var type in options.ResourceTypes.Distinct())
                 {
                     var resource = (Resource)scope.ServiceProvider.GetRequiredService(type);

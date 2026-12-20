@@ -1,0 +1,52 @@
+@model DotBlaze.Panel.Pages.PageView
+{{ await DotBlaze.Live.Render<OperationsComponent>(new { PanelId = Model.Panel.Options.IdValue, TenantKey = PanelContext.Current.TenantKey }) }}
+<script>
+(() => {
+    if (window.dotBlazePlanner) return;
+    window.dotBlazePlanner = true;
+    let start, bar;
+    document.addEventListener('pointerdown', event => {
+        const handle = event.target.closest('[data-operations] [data-bar]');
+        if (!handle || event.button !== 0) return;
+        event.preventDefault();
+        bar = handle;
+        start = event.clientX;
+        bar.setPointerCapture(event.pointerId);
+    });
+    document.addEventListener('pointermove', event => {
+        if (bar) bar.style.transform = 'translateX(' + (event.clientX - start) + 'px)';
+    });
+    document.addEventListener('pointercancel', () => {
+        if (bar) bar.style.transform = '';
+        bar = null;
+    });
+    document.addEventListener('pointerup', event => {
+        if (!bar) return;
+        const handle = bar;
+        bar = null;
+        handle.style.transform = '';
+        const days = Math.round((event.clientX - start) / 24);
+        if (!days) return;
+        const input = handle.closest('[data-operations]').querySelector('[data-shift-days]');
+        input.value = String(days);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        handle.closest('[data-schedule]').querySelector('[data-shift]').click();
+    });
+    let card;
+    document.addEventListener('dragstart', event => {
+        card = event.target.closest('[data-operations] [data-card]');
+        if (card) event.dataTransfer.setData('text/plain', card.dataset.card);
+    });
+    document.addEventListener('dragover', event => {
+        if (card && event.target.closest('[data-lane]')) event.preventDefault();
+    });
+    document.addEventListener('drop', event => {
+        const lane = event.target.closest('[data-lane]');
+        if (!card || !lane || card.closest('[data-operations]') !== lane.closest('[data-operations]')) return;
+        event.preventDefault();
+        Array.from(card.querySelectorAll('[data-move]')).find(b => b.dataset.move === lane.dataset.lane)?.click();
+        card = null;
+    });
+    document.addEventListener('dragend', () => { card = null; });
+})();
+</script>

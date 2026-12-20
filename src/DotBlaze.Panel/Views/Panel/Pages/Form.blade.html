@@ -4,8 +4,6 @@
     var live = Model.LiveComponent is not null;
     string PageUrl(string operation, string? id = null) => Url.PageUrl(Model, operation, id);
     var listUrl = PageUrl("list");
-    string ListUrl(int page, string sort, bool descending) => Url.ListUrl(Model, page, sort, descending);
-    string Call(string method, params object?[] args) => PanelPage.Call(method, args);
 @endcsharp
 {{-- The create and edit page form. --}}
 @csharp

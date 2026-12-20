@@ -4,13 +4,13 @@
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>DotBlaze.Templates</PackageId>
-    <VersionPrefix>1.4.9</VersionPrefix>
+    <VersionPrefix>1.5.0</VersionPrefix>
     <Title>DotBlaze templates</Title>
     <Description>DotBlaze application, package, and panel provider templates: dotblaze-app, dotblaze-package, and dotblaze-panel.</Description>
     <Authors>DotBlaze contributors</Authors>
     <PackageProjectUrl>https://github.com/dotblaze/framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dotblaze/framework</RepositoryUrl>
-    <!-- TODO before publishing: set PackageLicenseExpression, as in src/Directory.Build.props. -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>dotblaze;template;dotnet-new;aspnetcore</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <TargetFramework>net10.0</TargetFramework>

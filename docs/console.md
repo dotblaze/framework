@@ -21,7 +21,8 @@
     - [Calling Other Commands](#calling-other-commands)
 - [How Commands Run](#how-commands-run)
     - [Exit Codes](#exit-codes)
-- [Not Yet Available](#not-yet-available)
+- [Prompts, tables and progress](#prompts)
+- [Diagnosing an application](#doctor)
 
 <a name="complete-example"></a>
 
@@ -486,8 +487,44 @@ Commands exit with code `0` on success. Some commands use other codes, which is 
 
 The `dotblaze` tool returns the exit code of the command it forwarded.
 
-<a name="not-yet-available"></a>
+<a name="prompts"></a>
 
-## Not Yet Available
+## Prompts, tables and progress
 
-There are no interactive prompts (`ask`, `confirm`), tables, or progress bars in commands yet.
+Inside a command's `Handle` method, await `Ask`, `Select` and `Confirm`. In closure commands call the same methods through `command.IO`. This example writes only to the command's output.
+
+```csharp
+// app/Console/PreviewCommand.cs
+using DotBlaze;
+
+public sealed class PreviewCommand : Command
+{
+    public override string Signature => "demo:preview";
+
+    public override async Task<int> Handle()
+    {
+        var name = await Ask("Name", "Ada", text => text.Length <= 40);
+        var mode = await Select("Format", "short", "full");
+        if (!await Confirm("Show preview?")) return 0;
+        Table(["Name", "Format"], [[name, mode]]);
+        using var progress = Progress("Preview", 1);
+        progress.Advance();
+        progress.Complete();
+        return 0;
+    }
+}
+```
+
+Run `dotblaze demo:preview`, press Enter, then enter `1` and `y`. Expect a row with Ada and short, followed by a completed progress bar. Omit the total to report a count. Disposing without calling Complete writes a stopped message.
+
+With `--no-interaction`, redirected input or `CI=true`, Ask uses a valid supplied default, Confirm declines, and prompts requiring input exit with code 1. Redirected output uses plain lines. Test scripts can construct a `CommandConsole` with a StringReader and StringWriter. See the [console tests](../tests/DotBlaze.Tests/CommandConsoleTest.cs).
+
+<a name="doctor"></a>
+
+## Diagnosing an application
+
+Run `dotblaze doctor` in an app folder. Add `--json` for a versioned report whose checks contain name, status and advice. Exit code 0 means all executed checks passed. Code 1 indicates a failed check. A skipped check has no effect on the exit code.
+
+Doctor inspects the SDK, direct package version alignment, APP_KEY presence, storage permissions and build output. It cannot determine versions supplied through project references or central properties. An application without a frontend skips the asset check.
+
+Database inspection is opt-in. Build the app first and run `dotblaze doctor --connect --json`. This starts the prebuilt application with `doctor:database`, which reads migration history without creating a missing migrations table or running migrations. Run it only in a trusted project because provider boot code executes. The report omits child process output and configuration values.

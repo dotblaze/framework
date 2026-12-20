@@ -41,6 +41,25 @@
     var gridStyle = string.Concat(table.ContentGridColumns.Select(c => "--fi-ta-grid-" + c.Key + ":" + c.Value + ";"));
 @endcsharp
 {{-- The resource list page: toolbar (search, filters, column manager, grouping), table or content layout, summaries and pagination. --}}
+@if (component?.SavedViews is { } saved)
+    <details class="fi-section" data-saved-views>
+        <summary style="cursor:pointer;padding:.75rem">Saved views</summary>
+        <div class="fi-section-content" style="display:flex;flex-wrap:wrap;gap:.75rem">
+            @foreach (var name in saved.Views.Keys.Order())
+                <button type="button" class="fi-btn" live:click="{{ Call("LoadView", name) }}">{{ name }}{{ name == saved.Default ? " ★" : "" }}</button>
+            @endforeach
+            <label>View name <input class="fi-input" maxlength="60" live:model="ViewName" /></label>
+            <button class="fi-btn" type="button" live:click="ChangeView('save')">Save view</button>
+            <button class="fi-btn" type="button" live:click="ChangeView('default')">Toggle default</button>
+            <button class="fi-btn" type="button" live:click="ChangeView('delete')">Delete view</button>
+            <button class="fi-btn" type="button" live:click="ChangeView('reset')">Reset table</button>
+            <small>Load a view and save with a new name to duplicate it.</small>
+        </div>
+    </details>
+    @if (component.ViewMessage is { } message)
+        <p role="status">{{ message }}</p>
+    @endif
+@endif
 <div class="fi-ta-ctn-wrapper{{ sidebar ? " fi-ta-has-sidebar fi-ta-sidebar-" + (layout == FiltersLayout.BeforeContent ? "before" : "after") : "" }}">
 @if (sidebar && layout == FiltersLayout.BeforeContent)  <aside class="fi-ta-filters-sidebar" aria-label="Filters">{{ await Html.PartialAsync("/Views/Panel/Filters/_Form.blade.html", Model) }}</aside> @endif
 <section class="fi-ta{{ table.IsStriped ? " fi-ta-striped" : "" }}" aria-label="{{ table.HeadingText ?? resource.Label }}">
@@ -248,7 +267,9 @@
                 <tfoot>
                 @foreach (var (heading, values) in new[] { ("This page", details!.PageSummaries), ("All records", details.AllSummaries) })
 
-                    @if (heading == "This page" && page.LastPage <= 1) @continue @endif
+                    @csharp
+                        if (heading == "This page" && page.LastPage <= 1) continue;
+                    @endcsharp
                     <tr class="fi-ta-summary-row">
                         <td class="fi-ta-summary-heading-cell" colspan="{{ summaryLead }}"><span class="fi-ta-summary-heading">{{ page.LastPage <= 1 ? "Summary" : heading }}</span></td>
                         @for (var c = summaryLead - (selectable ? 1 : 0); c < columns.Count; c++)

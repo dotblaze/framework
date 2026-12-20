@@ -194,6 +194,7 @@ public sealed class Application
                 o.Filters.Add<GateFilter>();
                 o.Filters.Add<FormRequestFilter>();
             })
+            .AddApplicationPart(typeof(StaticRouteController).Assembly)
             .AddJsonOptions(o => ModelJson.Configure(o.JsonSerializerOptions))
             .ConfigureApplicationPartManager(manager =>
             {

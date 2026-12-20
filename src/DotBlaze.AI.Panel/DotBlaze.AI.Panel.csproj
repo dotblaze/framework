@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>DotBlaze AI.Panel integration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <ProjectReference Include="../DotBlaze.Panel/DotBlaze.Panel.csproj" />
+    <ProjectReference Include="../DotBlaze.AI/DotBlaze.AI.csproj" />
+  </ItemGroup>
+</Project>

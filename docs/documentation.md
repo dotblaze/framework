@@ -58,6 +58,8 @@
     - [Two-Factor Authentication](/docs/{{version}}/two-factor)
     - [Social Login](/docs/{{version}}/socialite)
     - [Authorization](/docs/{{version}}/authorization)
+    - [Roles, permissions and activity history](/docs/{{version}}/permissions-and-activity)
+    - [Workspaces, settings and health checks](/docs/{{version}}/workspaces)
     - [Email Verification](/docs/{{version}}/verification)
     - [Encryption](/docs/{{version}}/encryption)
     - [Hashing](/docs/{{version}}/hashing)

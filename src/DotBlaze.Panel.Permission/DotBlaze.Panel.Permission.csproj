@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <Description>DotBlaze Panel.Permission integration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze.Panel/DotBlaze.Panel.csproj" />
+    <ProjectReference Include="../DotBlaze.Permission/DotBlaze.Permission.csproj" />
+  </ItemGroup>
+  <Import Project="../DotBlaze/build/DotBlaze.targets" />
+</Project>

@@ -79,7 +79,7 @@ public sealed partial class PanelView
 
 public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServiceProvider services, IHttpContextAccessor accessor)
 {
-    internal async Task Initialize(string panelId, string? tenantKey = null)
+    public async Task Initialize(string panelId, string? tenantKey = null)
     {
         var options = Options(panelId);
         if (Auth.Id() is null || !await options.CanAccess(accessor.HttpContext!)) throw new AuthorizationException();

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>DotBlaze Cashier integration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <ProjectReference Include="../DotBlaze.Webhook/DotBlaze.Webhook.csproj" />
+    <PackageReference Include="Stripe.net" Version="53.3.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,152 @@
+const assert = require('node:assert/strict');
+
+module.exports = async function exercise(base, team, editor, reviewer, admin) {
+    const page = await editor.context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    await page.goto(base + '/_playground?width=mobile&state=empty');
+    await page.getByText('No records').waitFor();
+    for (const client of ['vue', 'react']) {
+        await page.goto(base + '/_visit/' + client);
+        await page.getByLabel('title').fill(client);
+        await page.getByLabel('body').fill('Initial content');
+        await page.getByText('Create', { exact: true }).click();
+        await page.getByText('Edit', { exact: true }).click();
+        await page.waitForURL(/edit=/);
+        await page.goBack();
+        await page.getByText('Create', { exact: true }).waitFor();
+        await page.goForward();
+        await page.getByText('Update', { exact: true }).waitFor();
+        await page.getByLabel('title').fill(client + ' updated');
+        await page.getByText('Update', { exact: true }).click();
+        await page.getByText(client + ' updated').waitFor();
+        await page.getByText('Delete', { exact: true }).click();
+        await page.locator('li').waitFor({ state: 'detached' });
+    }
+    await page.goto(team + '/operations');
+    await page.getByLabel('Task', { exact: true }).fill('Check invoice');
+    await page.getByLabel('Task', { exact: true }).press('Enter');
+    await page.getByText('Check invoice', { exact: true }).first().waitFor({ state: 'attached' });
+    await page.locator('[data-card]').dragTo(page.locator('[data-lane="Doing"]'));
+    await page.locator('[data-lane="Doing"] [data-card]').waitFor();
+    await page.getByText('Check conflicts', { exact: true }).click();
+    await page.getByText('No date or dependency conflicts.').waitFor();
+    const bar = page.locator('[data-bar]');
+    await bar.scrollIntoViewIfNeeded();
+    const rect = await bar.boundingBox();
+    const initialDate = await page.locator('[data-schedule]').evaluate(el => el.previousElementSibling.textContent);
+    await page.mouse.move(rect.x + 5, rect.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 29, rect.y + 4, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForFunction(before => document.querySelector('[data-schedule]').previousElementSibling.textContent !== before, initialDate);
+    await page.getByText('Queue report', { exact: true }).click();
+    await page.getByText('Download queued report', { exact: true }).waitFor();
+    if (process.env.TEST_DATABASE_WORKER === '1') {
+        require('node:child_process').execFileSync('dotnet',
+            ['bin/Debug/net10.0/SampleApp.dll', 'queue:work', '--stop-when-empty'],
+            { cwd: require('node:path').resolve(__dirname, '../../samples/SampleApp'), timeout: 30000, stdio: 'inherit' });
+    }
+    const download = page.waitForEvent('download');
+    await page.getByText('Download queued report', { exact: true }).click();
+    assert.equal((await download).suggestedFilename(), 'report.xlsx');
+    const manager = await admin.context.newPage();
+    await manager.goto(team + '/operations');
+    await manager.getByLabel('Queue translation').fill('Tinjau dokumen');
+    await manager.getByText('Save translation', { exact: true }).click();
+    await manager.getByText('Translation saved.').waitFor();
+    await manager.getByText('Publish team theme').click();
+    await manager.getByText('Workspace default updated.').waitFor();
+    await manager.getByText('Editor support', { exact: true }).click();
+    await manager.getByLabel('Support reason').fill('Investigate a missing document');
+    await manager.getByLabel('Operator password').fill('preview-password-123');
+    await manager.getByText('Start support').click();
+    await manager.getByText('Read-only support', { exact: false }).waitFor();
+    await manager.getByText('End support').click();
+    await manager.getByText('Start support').waitFor();
+    await manager.close();
+    await page.goto(base + '/posts/create');
+    const token = await page.locator('[name="__RequestVerificationToken"]').first().getAttribute('value');
+    const created = await editor.context.request.post(base + '/api/v1/teams/' + team.split('/').at(-1) + '/documents', {
+        headers: { RequestVerificationToken: token, 'Idempotency-Key': 'ops-example', Accept: 'application/json' },
+        data: { key: 'Order-42', category: 'Books', amount: 1000, attachment: 'YWJj' }
+    });
+    assert.ok(created.ok(), String(created.status()));
+    const other = await reviewer.context.newPage();
+    await other.goto(team + '/operations');
+    assert.equal(await other.getByText('Check invoice').count(), 0);
+    await other.getByRole('heading', { name: 'Tinjau dokumen' }).waitFor();
+    assert.equal(await other.getByText('Publish team theme').count(), 0);
+    await other.getByLabel('Search document titles').fill('Order');
+    await other.getByText('Ask', { exact: true }).click();
+    await other.getByText('Preview draft').click();
+    await other.getByText('Confirm draft').click();
+    await other.getByText('Draft saved.').waitFor();
+    await page.goto(base + '/_playground?state=empty');
+    const source = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../src/DotBlaze.DataGrid/grid.js'), 'utf8');
+    await page.evaluate(async code => {
+        const { mountGrid } = await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        const host = document.createElement('div');
+        host.style.height = '300px';
+        document.body.append(host);
+        mountGrid(host, { count: 10000, columns: [{ name: 'id', locked: true }, { name: 'label' }],
+            load: async (start, size) => Array.from({ length: size }, (_, i) =>
+                ({ id: start + i, revision: 1, values: { id: start + i, label: 'row ' + (start + i) } })),
+            save: async () => {}, onError: error => { throw error; } });
+    }, source);
+    const grid = page.getByRole('grid').last();
+    await grid.locator('input').first().waitFor();
+    assert.ok(await grid.locator('input').count() < 50);
+    await grid.getByLabel('label', { exact: true }).first().press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.value), 'row 1');
+    await grid.evaluate(el => { el.scrollTop = 170000; });
+    await grid.locator('[aria-rowindex="5001"]').waitFor();
+    assert.ok(await grid.locator('input').count() < 50);
+    const editorSource = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../src/DotBlaze.FormBuilder/editor.js'), 'utf8');
+    await page.evaluate(async code => {
+        const { editForm } = await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        const host = document.createElement('section');
+        host.id = 'builder';
+        document.body.prepend(host);
+        editForm(host, { fields: [], revision: 0, publish: async (fields, version) => {
+            window.published = fields;
+            return version + 1;
+        } });
+    }, editorSource);
+    const builder = page.locator('#builder');
+    await builder.getByText('Add field').click();
+    await builder.getByText('Add field').click();
+    await builder.getByText('Up').last().press('Enter');
+    assert.equal(await page.evaluate(() => window.published), undefined);
+    await builder.getByText('Publish', { exact: true }).click();
+    assert.equal(await page.evaluate(() => window.published[0].name), 'field2');
+    const automation = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../src/DotBlaze.Automation/editor.js'), 'utf8');
+    await page.evaluate(async code => {
+        const { editRecipe } = await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        const host = document.createElement('section');
+        host.id = 'automation';
+        document.body.prepend(host);
+        editRecipe(host, { revision: 0, actions: [{ name: 'notify', label: 'Notify team' }],
+            simulate: async steps => steps, publish: async (_, revision) => revision + 1 });
+    }, automation);
+    const recipe = page.locator('#automation');
+    await recipe.getByText('Add action').click();
+    await recipe.getByText('Simulate').click();
+    await recipe.locator('p').filter({ hasText: /^notify$/ }).waitFor();
+    await recipe.getByText('Publish', { exact: true }).click();
+    await recipe.getByText('Published revision 1').waitFor();
+    await page.evaluate(() => caches.open('dotblaze-public-old').then(() => true));
+    await page.goto(base + '/offline/index.html');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(async () => !(await caches.keys()).includes('dotblaze-public-old'));
+    await editor.context.setOffline(true);
+    await page.reload();
+    await page.getByText('Offline. Connect before making changes.').waitFor();
+    assert.equal(await page.evaluate(async () => Boolean(await caches.match('/_visit/vue'))), false);
+    await editor.context.setOffline(false);
+    assert.deepEqual(errors, []);
+    await page.close();
+    await other.close();
+    console.log('Operations, SPA clients and offline guide passed.');
+};

@@ -1,0 +1,176 @@
+using DotBlaze.Settings;
+
+namespace DotBlaze.Panel.Operations;
+
+public sealed record Card(string Id, string Name, string Lane, string? Parent, DateOnly Start, DateOnly End, string? After);
+public sealed record Layout(string[] Widgets, string Palette, string Font, string Density, int Width);
+public sealed record PluginInfo(string Id, string Version, string Dependencies);
+
+public static class Planner
+{
+    public static readonly string[] Lanes = ["Planned", "Doing", "Done"];
+
+    public static Card[] Change(Card[] cards, Card edit, int position)
+    {
+        if (string.IsNullOrWhiteSpace(edit.Name) || edit.Name.Length > 100 || !Lanes.Contains(edit.Lane) || edit.Start > edit.End)
+            throw new ArgumentException("Invalid card or date range.");
+        var next = cards.Where(c => c.Id != edit.Id).ToList();
+        next.Insert(Math.Clamp(position, 0, next.Count), edit);
+        var map = next.ToDictionary(c => c.Id);
+        foreach (var card in next)
+        {
+            var depth = 0;
+            for (var id = card.Parent; id != null; id = map[id].Parent)
+                if (!map.ContainsKey(id) || ++depth > 6) throw new ArgumentException("Missing parent, cycle or depth exceeded.");
+            HashSet<string> seen = [card.Id];
+            for (var node = card; node.After != null; node = map[node.After])
+                if (!seen.Add(node.After) || !map.TryGetValue(node.After, out var previous) || previous.End > node.Start)
+                    throw new ArgumentException("Dependency conflict.");
+        }
+        return next.ToArray();
+    }
+}
+
+public sealed partial class OperationsComponent
+{
+    static readonly Layout Default = new(["board", "tree", "schedule"], "indigo", "system-ui", "normal", 320);
+    Setting<Layout> Layouts => new("operations.layout", Default, ValidLayout, Personal);
+    static bool ValidLayout(Layout l) =>
+        l.Palette is "indigo" or "teal" && l.Font is "system-ui" or "serif" && l.Density is "normal" or "compact" &&
+        l.Width is 260 or 320 or 420 && l.Widgets.Distinct().Count() == l.Widgets.Length && l.Widgets.All(Default.Widgets.Contains);
+    Setting<Card[]> Cards => new("operations.cards", [], scope: Personal);
+    [Locked] public long LayoutRevision { get; set; }
+    [Locked] public long CardRevision { get; set; }
+    public string Palette { get; set; } = "indigo";
+    public string Font { get; set; } = "system-ui";
+    public string Density { get; set; } = "normal";
+    public int Width { get; set; } = 320;
+    [Locked] public string[] Widgets { get; set; } = [];
+    public string Title { get; set; } = "";
+    public string Parent { get; set; } = "";
+    public string After { get; set; } = "";
+    public string Start { get; set; } = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    public string End { get; set; } = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    public Card[] Tasks { get; private set; } = [];
+    public PluginInfo[] Plugins { get; private set; } = [];
+    [Locked] public long PreferenceRevision { get; set; }
+    [Locked] public bool PlannerEnabled { get; set; } = true;
+    Setting<bool> PlannerPreference => new("operations.planner", true, scope: Personal);
+
+    public async Task TogglePlanner()
+    {
+        await PlannerPreference.Set(!PlannerEnabled, PreferenceRevision);
+    }
+
+    [Locked] public string[] Expanded { get; set; } = [];
+    public string FindTask { get; set; } = "";
+    public IEnumerable<string> Catalog => Default.Widgets.Except(Widgets);
+    public IEnumerable<(Card Card, int Depth)> Tree => Visible(null, 0);
+    IEnumerable<(Card, int)> Visible(string? parent, int depth)
+    {
+        foreach (var item in Tasks.Where(c => c.Parent == parent))
+        {
+            var matches = FindTask.Length > 0;
+            var children = matches || Expanded.Contains(item.Id) ? Visible(item.Id, depth + 1).ToArray() : [];
+            if (matches && children.Length == 0 && !item.Name.Contains(FindTask, StringComparison.OrdinalIgnoreCase)) continue;
+            yield return (item, depth);
+            foreach (var child in children) yield return child;
+        }
+    }
+    public async Task Branch(string id)
+    {
+        if (!(await Cards.Read()).Value.Any(c => c.Id == id)) throw new ArgumentException("Unknown branch.");
+        Expanded = Expanded.Contains(id) ? Expanded.Where(x => x != id).ToArray() : [.. Expanded, id];
+    }
+
+    public async Task Position(string widget, int index)
+    {
+        if (!Default.Widgets.Contains(widget)) throw new AuthorizationException();
+        var next = Widgets.Where(w => w != widget).ToList();
+        if (index >= 0) next.Insert(Math.Min(index, next.Count), widget);
+        Widgets = next.ToArray();
+        await SaveLayout();
+    }
+
+    public async Task PreviewDates(string id)
+    {
+        var cards = (await Cards.Read()).Value;
+        try
+        {
+            var item = cards.SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown task.");
+            Planner.Change(cards, ApplyDates(item), Array.IndexOf(cards, item));
+            Message = "No date or dependency conflicts.";
+        }
+        catch (ArgumentException e) { Message = e.Message; }
+    }
+    Card ApplyDates(Card item) => item with { Start = Date(Start), End = Date(End),
+        Parent = string.IsNullOrEmpty(Parent) ? null : Parent, After = string.IsNullOrEmpty(After) ? null : After };
+
+    public string ThemeStyle { get; private set; } = "";
+
+    async Task LoadLayout()
+    {
+        var saved = await Layouts.Read();
+        var layout = saved.Overridden ? saved.Value : (await Themes.Read()).Value.FirstOrDefault() ?? Default;
+        LayoutRevision = saved.Revision;
+        (Palette, Font, Density, Width, Widgets) = (layout.Palette, layout.Font, layout.Density, layout.Width, layout.Widgets);
+    }
+    async Task RenderLayout()
+    {
+        var preference = await PlannerPreference.Read();
+        (PlannerEnabled, PreferenceRevision) = (preference.Value, preference.Revision);
+        Tasks = [];
+        if (PlannerEnabled)
+        {
+            var cards = await Cards.Read();
+            (Tasks, CardRevision) = (cards.Value, cards.Revision);
+        }
+        Plugins = PanelContext.Current.Panel!.InstalledPlugins.Select(p => new PluginInfo(p.GetId(),
+            p.GetType().Assembly.GetName().Version?.ToString() ?? "", string.Join(", ", p.GetType().Assembly.GetReferencedAssemblies()
+                .Where(a => a.Name?.StartsWith("DotBlaze.") == true).Select(a => a.Name)))).ToArray();
+        ThemeStyle = $"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,{Math.Clamp(Width,260,420)}px),1fr));" +
+            $"gap:{(Density == "compact" ? 4 : 16)}px;font-family:{(Font == "serif" ? "serif" : "system-ui")};" +
+            $"border-top:4px solid {(Palette == "teal" ? "#0d9488" : "#6366f1")}";
+    }
+
+    public async Task SaveLayout()
+    {
+        await Layouts.Set(new(Widgets, Palette, Font, Density, Width), LayoutRevision);
+        await LoadLayout();
+    }
+    public async Task ResetLayout() { await Layouts.Reset(LayoutRevision); await LoadLayout(); }
+    public async Task Promote(string widget)
+    {
+        if (!Default.Widgets.Contains(widget)) throw new AuthorizationException();
+        Widgets = [widget, .. Widgets.Where(w => w != widget)];
+        await SaveLayout();
+    }
+    async Task Edit(Func<Card[], (Card Card, int Index)> change)
+    {
+        try
+        {
+            if (!(await PlannerPreference.Read()).Value) throw new AuthorizationException();
+            var current = await Cards.Read();
+            if (current.Revision != CardRevision) throw new StaleSettingException();
+            var (edit, index) = change(current.Value);
+            await Cards.Set(Planner.Change(current.Value, edit, index), CardRevision);
+            Title = "";
+        }
+        catch (Exception e) when (e is ArgumentException or StaleSettingException) { Message = e.Message; }
+    }
+    public Task AddCard() => Edit(items => (new(Guid.NewGuid().ToString("N"), Title, "Planned",
+        string.IsNullOrEmpty(Parent) ? null : Parent, Date(Start), Date(End), string.IsNullOrEmpty(After) ? null : After), items.Length));
+    static DateOnly Date(string date) => DateOnly.TryParseExact(date, "yyyy-MM-dd", out var value) ? value : throw new ArgumentException("Invalid date.");
+    public Task Move(string id, string lane, int position) => Edit(items =>
+        ((items.SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown card.")) with { Lane = lane }, position));
+    public int ShiftDays { get; set; }
+    public Task Shift(string id) => Edit(items =>
+    {
+        if (ShiftDays is < -365 or > 365) throw new ArgumentException("Move at most one year at a time.");
+        var card = items.SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown card.");
+        return (card with { Start = card.Start.AddDays(ShiftDays), End = card.End.AddDays(ShiftDays) }, Array.IndexOf(items, card));
+    });
+    public Task Reschedule(string id) => Edit(items =>
+        (ApplyDates(items.SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown card.")),
+            Array.FindIndex(items, c => c.Id == id)));
+}

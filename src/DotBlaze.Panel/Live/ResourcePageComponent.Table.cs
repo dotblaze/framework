@@ -41,6 +41,14 @@ public sealed partial class ResourcePageComponent
         foreach (var (key, value) in request.Query.Where(q => q.Key.StartsWith("search.", StringComparison.Ordinal)))
             ColumnSearches[key[7..]] = value.ToString();
         foreach (var column in table.ColumnDefinitions.Where(c => c.IsIndividuallySearchable)) ColumnSearches.TryAdd(column.Name, "");
+        if (request.Query.Count == 0) await ApplyDefaultView(table);
+        LoadFilterControls(table);
+    }
+
+    void LoadFilterControls(ITable table)
+    {
+        FilterLists.Clear();
+        QueryBuilderData.Clear();
         foreach (var filter in table.FilterDefinitions)
         {
             var state = FilterValues.GetValueOrDefault(filter.Name, "");

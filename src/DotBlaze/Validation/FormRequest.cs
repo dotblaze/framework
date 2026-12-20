@@ -117,6 +117,13 @@ internal sealed class ModelBinderProvider : IModelBinderProvider
             var value = context.ActionContext.RouteData.Values[context.ModelName]?.ToString();
             if (string.IsNullOrEmpty(value)) return;
 
+            var route = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<RouteDefinition>();
+            if (route is not null && route.Bindings.TryGetValue(context.ModelName, out var binding))
+            {
+                context.Result = ModelBindingResult.Success(await binding.Find(value));
+                return;
+            }
+
             var find = typeof(Model<>).MakeGenericType(context.ModelType).GetMethod("FindOrFail")!;
             var task = (Task)find.Invoke(null, [value])!;
             await task;

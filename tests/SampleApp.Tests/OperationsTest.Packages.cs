@@ -1,0 +1,199 @@
+using DotBlaze;
+using DotBlaze.Backup;
+using DotBlaze.DataGrid;
+using DotBlaze.FormBuilder;
+using DotBlaze.LocalizationManager;
+using DotBlaze.MediaLibrary;
+using DotBlaze.Pennant;
+using DotBlaze.Scout;
+using DotBlaze.Sitemap;
+using Microsoft.Data.Sqlite;
+using System.Xml.Linq;
+
+namespace SampleApp.Tests;
+
+public sealed partial class OperationsTest
+{
+    [Fact]
+    public async Task Rollback_search_reauthorization_and_conversion_retry()
+    {
+        await app.Run(async () =>
+        {
+            var visible = true;
+            var index = new MemoryIndex();
+            var search = new Search<long>(index, 1, (_, ids) => Task.FromResult<IReadOnlyList<long>>(visible ? ids : []));
+            await Assert.ThrowsAsync<IOException>(() => DB.Transaction(async () =>
+            {
+                await search.Sync(1, "draft");
+                throw new IOException();
+            }));
+            Assert.Empty(await search.Find("draft"));
+            await search.Sync(1, "final");
+            await search.Sync(1, "final");
+            Assert.Single(await search.Find("final"));
+            visible = false;
+            Assert.Empty(await search.Find("final"));
+            Assert.Empty(await index.Match(2, "final"));
+            var disk = Storage.Fake();
+            var media = new Library("two", disk, _ => Task.FromResult(true));
+            var calls = 0;
+            Task<Stream> Resize(Stream _) { calls++; return Task.FromResult<Stream>(new MemoryStream([2])); }
+            var id = await media.Attach("post", "cover", "photo", new MemoryStream([1]), enqueue: key => media.Convert(key, Resize));
+            await media.Convert(id, Resize);
+            Assert.Equal(1, calls);
+            await media.Detach("post");
+            await media.Purge(DateTimeOffset.UtcNow.AddDays(1));
+            Assert.Empty(await disk.Files("media"));
+        });
+    }
+
+    [Fact]
+    public async Task Flags_translations_and_versioned_forms()
+    {
+        await app.Run(async () =>
+        {
+            var flag = new Flag("demo", "tenant", _ => Task.CompletedTask);
+            await flag.Configure(new(true, 100), 0);
+            Assert.True(await flag.Active("one"));
+            await flag.Configure(new(false, 100), 1);
+            Assert.False(await flag.Active("one"));
+            var catalog = new Catalog("id", new Dictionary<string, string> { ["hello"] = "Hello :name" }, new Dictionary<string, string>());
+            var entry = catalog.Entry("hello");
+            Assert.Throws<ArgumentException>(() => { _ = entry.Set("Halo", 0); });
+            await entry.Set("Halo :name", 0);
+            Assert.Equal("Halo :name", (await entry.Read()).Value);
+            using var exported = new MemoryStream();
+            await catalog.ExportJson(exported);
+            exported.Position = 0;
+            using var defaults = new MemoryStream("{\"hello\":\"Hello :name\"}"u8.ToArray());
+            var synced = await Catalog.FromJson("id2", defaults, exported);
+            Assert.Equal("Halo :name", (await synced.Entry("hello").Read()).Value);
+            await entry.Reset(1);
+            Assert.Equal("Hello :name", (await entry.Read()).Value);
+            var form = new Form("tenant", "ticket");
+            await form.Publish([new("kind", "text", true), new("amount", "integer", true, "kind", "paid")], 0);
+            await Assert.ThrowsAsync<ArgumentException>(() => form.Submit(1, new() { ["kind"] = "free", ["amount"] = "1" }, _ => Task.CompletedTask));
+            var answer = await form.Submit(1, new() { ["kind"] = "free" }, _ => Task.CompletedTask);
+            var response = await form.Store(1, new() { ["kind"] = "free" });
+            await form.Publish([new("title", "text", true)], 1);
+            Assert.Equal("free", (await form.Find(response))!.Values["kind"]);
+            Assert.Null(await new Form("other", "ticket").Find(response));
+            await Assert.ThrowsAsync<DotBlaze.Settings.StaleSettingException>(() => form.Store(1, new()));
+            Assert.Equal(2, (await form.Read(answer.Revision)).Value.Length);
+        });
+    }
+
+    [Fact]
+    public async Task Automation_and_grid_are_bounded()
+    {
+        await app.Run(async () =>
+        {
+            var calls = 0;
+            var recipe = new DotBlaze.Automation.Recipe<int>("one", new DotBlaze.Automation.Step<int>("notify",
+                id => id > 0, _ => { calls++; return Task.CompletedTask; }));
+            Assert.Single(await recipe.Run("event", 1, true));
+            Assert.Equal(0, calls);
+            await recipe.Run("event", 1);
+            await recipe.Run("event", 1);
+            Assert.Equal(1, calls);
+            var plan = new DotBlaze.Automation.Builder<int>("plan", "ticket",
+                new Dictionary<string, DotBlaze.Automation.Step<int>> { ["notify"] = new("notify", id => id > 0,
+                    _ => { calls++; return Task.CompletedTask; }) }, () => Task.FromResult(true));
+            await Assert.ThrowsAsync<ArgumentException>(() => plan.Publish(["unknown"], 0));
+            await plan.Publish(["notify"], 0);
+            Assert.Single(await plan.Simulate(["notify"], 1));
+            Assert.Equal(1, calls);
+            await plan.Run("ticket-1", 1);
+            await plan.Run("ticket-1", 1);
+            Assert.Equal(2, calls);
+
+            var table = DB.Table("app_settings");
+            var id = await table.InsertGetId(new { scope_key = "grid", setting_key = "stock", payload = "1", revision = 1L });
+            var dbGrid = new Grid<long>(async (offset, size) =>
+                (await DB.Table("app_settings").Where("scope_key", "grid").OrderBy("id").Offset(offset).Limit(size).Pluck("id"))
+                    .Select(x => Convert.ToInt64(x)).ToArray(),
+                new Dictionary<string, Func<string, bool>> { ["qty"] = x => int.TryParse(x, out _) },
+                async edit => await DB.Table("app_settings").Where("scope_key", "grid").Where("id", edit.Id)
+                    .Where("revision", edit.Revision).Update(new { revision = edit.Revision + 1, payload = edit.Values["qty"] }) == 1);
+            Assert.Equal(id, Assert.Single(await dbGrid.Window(0, 20)));
+            await dbGrid.Paste([new(id, 1, new() { ["qty"] = "5" })]);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => dbGrid.Paste([new(id, 1, new() { ["qty"] = "6" })]));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => dbGrid.Paste([new(id, 2, new() { ["qty"] = "9" }),
+                new(-1, 1, new() { ["qty"] = "4" })]));
+            Assert.Equal("5", await DB.Table("app_settings").Where("id", id).Value("payload"));
+            var grid = new Grid<int>((offset, count) => Task.FromResult<IReadOnlyList<int>>(Enumerable.Range(1, 10000)
+                .Skip(offset).Take(count).ToArray()), new Dictionary<string, Func<string, bool>> { ["qty"] = x => int.TryParse(x, out _) },
+                row => Task.FromResult(row.Revision == 1));
+            Assert.Equal(30, (await grid.Window(5000, 30)).Count);
+            await Assert.ThrowsAsync<ArgumentException>(() => grid.Paste([new(1, 1, new() { ["id"] = "2" })]));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => grid.Paste([new(1, 2, new() { ["qty"] = "2" })]));
+            Assert.Throws<InvalidOperationException>(() => Grid<int>.Sum("a", new Dictionary<string, decimal>(),
+                new Dictionary<string, string[]> { ["a"] = ["b"], ["b"] = ["a"] }));
+        });
+    }
+
+    [Fact]
+    public async Task Public_metadata_and_sitemap_are_scoped()
+    {
+        var root = new Uri("https://example.test/");
+        var seo = new DotBlaze.SEO.Metadata("Site", "Default");
+        Assert.DoesNotContain("</script><script>", seo.Head(root, "</script><script>").Value);
+        Assert.Contains("<title>Site</title>", seo.Head(root).Value);
+        using var directory = new Scratch();
+        async IAsyncEnumerable<Page> Pages()
+        {
+            await Task.Yield();
+            yield return new(new(root, "one?a=b&c=d"), true, true);
+            yield return new(new(root, "draft"), true, false);
+            yield return new(new(root, "private"), false, true);
+        }
+        await Generator.Generate(directory.Path, root, Pages(), 1);
+        var xml = XDocument.Load(Assert.Single(Directory.GetFiles(directory.Path, "pages-*.xml")));
+        Assert.Equal("https://example.test/one?a=b&c=d", xml.Root!.Value);
+    }
+
+    [Fact]
+    public void Restore_checks_database_files_and_integrity()
+    {
+        using var directory = new Scratch();
+        var disk = Directory.CreateDirectory(Path.Combine(directory.Path, "disk")).FullName;
+        File.WriteAllText(Path.Combine(disk, "hello"), "world");
+        using var source = new SqliteConnection("Data Source=:memory:");
+        source.Open();
+        using var sql = source.CreateCommand();
+        sql.CommandText = "create table sample (n int); insert into sample values (5)";
+        sql.ExecuteNonQuery();
+        var snapshot = Snapshot.Create(source, disk, Path.Combine(directory.Path, "archive"));
+        var target = Path.Combine(directory.Path, "restored");
+        Snapshot.Restore(snapshot, target);
+        using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(target, "data.db"), Pooling = false }.ToString());
+        copy.Open();
+        using var query = copy.CreateCommand();
+        query.CommandText = "select n from sample";
+        Assert.Equal(5L, query.ExecuteScalar());
+        Assert.Equal("world", File.ReadAllText(Path.Combine(target, "files", "hello")));
+        Assert.Throws<IOException>(() => Snapshot.Restore(snapshot, target));
+        File.AppendAllText(Path.Combine(snapshot, "files", "hello"), "bad");
+        Assert.Throws<InvalidDataException>(() => Snapshot.Restore(snapshot, target + "-other"));
+    }
+
+    [Fact]
+    public async Task Read_only_assistant_filters_before_inference()
+    {
+        var enabled = true;
+        var reader = new DotBlaze.AI.Panel.Reader("one", () => Task.FromResult(enabled),
+            _ => Task.FromResult<IEnumerable<DotBlaze.AI.Panel.Source>>([new("one", "Hello", "/one"), new("two", "Secret", "/two")]),
+            prompt => { Assert.DoesNotContain("Secret", prompt); return Task.FromResult("Text"); });
+        Assert.Equal("/one", Assert.Single((await reader.Ask("find")).Links));
+        enabled = false;
+        await Assert.ThrowsAsync<AuthorizationException>(() => reader.Ask("find"));
+    }
+
+    sealed class Scratch : IDisposable
+    {
+        readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("dbz-ops-");
+        public string Path => directory.FullName;
+        public void Dispose() => directory.Delete(true);
+    }
+}

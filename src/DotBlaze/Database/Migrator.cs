@@ -73,6 +73,12 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
         return All().Select(e => (e.Name, ran.TryGetValue(e.Name, out var b) ? b : (int?)null)).ToList();
     }
 
+    internal async Task<int> PendingCount()
+    {
+        var ran = await Ran();
+        return All().Count(entry => !ran.ContainsKey(entry.Name));
+    }
+
     async Task Run(Entry entry, bool up)
     {
         var migration = (Migration)Activator.CreateInstance(entry.Type)!;

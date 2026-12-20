@@ -33,6 +33,9 @@ public static class Context
         return scope;
     }
 
+    /// <summary>Isolate context changes in the current async flow. Dispose to restore the previous snapshot.</summary>
+    public static IDisposable Fork() => Scope(Repository.Snapshot());
+
     internal static IDisposable Scope(Dictionary<string, JsonElement>? values)
     {
         var previous = current.Value;

@@ -1,0 +1,32 @@
+@model TimelineView
+<section class="fi-section" aria-label="Activity history">
+    <div class="fi-section-content">
+        <h2>Activity history</h2>
+        <form method="get" style="display:flex;gap:.75rem;flex-wrap:wrap">
+            <label>Actor <input class="fi-input" name="actor" value="{{ Model.Actor }}" /></label>
+            <label>Action <input class="fi-input" name="event" value="{{ Model.Action }}" /></label>
+            <button class="fi-btn">Filter</button>
+            <a href="?history=1">Reset</a>
+        </form>
+        @if (Model.Items.Count == 0)
+            <p>No activity found.</p>
+        @endif
+        @foreach (var day in Model.Items.GroupBy(i => i.Time.Date))
+            <h3 style="margin-top:1rem">{{ day.Key.ToString("yyyy-MM-dd") }}</h3>
+            @foreach (var item in day)
+                <article style="padding:.75rem;border-inline-start:2px solid currentColor;overflow-wrap:anywhere">
+                    <strong>{{ item.Action }}</strong> · {{ item.Actor }} · {{ item.Time.ToString("HH:mm:ss") }} UTC
+                    @foreach (var change in item.Changes)
+                        <p>{{ change.Key }} <del>{{ change.Value.Before }}</del> → <ins>{{ change.Value.After }}</ins></p>
+                    @endforeach
+                </article>
+            @endforeach
+        @endforeach
+        @if (Model.Page > 1)
+            <a href="{{ Model.Link(Model.Page - 1) }}">Newer</a>
+        @endif
+        @if (Model.More)
+            <a href="{{ Model.Link(Model.Page + 1) }}">Older</a>
+        @endif
+    </div>
+</section>

@@ -1,0 +1,14 @@
+{
+  "name": "DotBlaze Public",
+  "short_name": "DotBlaze",
+  "start_url": "/offline/index.html",
+  "scope": "/offline/",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

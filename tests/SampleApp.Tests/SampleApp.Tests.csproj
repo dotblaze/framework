@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,6 +21,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/DotBlaze.AI.Panel/DotBlaze.AI.Panel.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.DataGrid/DotBlaze.DataGrid.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.FormBuilder/DotBlaze.FormBuilder.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.LocalizationManager/DotBlaze.LocalizationManager.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Backup/DotBlaze.Backup.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Passport/DotBlaze.Passport.csproj" />
     <ProjectReference Include="..\..\samples\SampleApp\SampleApp.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Testing\DotBlaze.Testing.csproj" />
   </ItemGroup>

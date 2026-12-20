@@ -73,6 +73,7 @@ public sealed partial class ResourcePageComponent(PanelRuntime runtime) : PanelF
         try { Model ??= await runtime.Build(PanelId, PageKey, RecordId, Search, Sort, Descending, PageNumber, FilterValues); }
         catch (ArgumentException e) { throw new LiveException(e.Message); }
         Model.LiveComponent = this;
+        if (Model.Mode == "list") await ReadViews();
         if (Model.Form is not null) Model.Form = new(RecordId, Values(), Errors.ToDictionary(e => e.Key.StartsWith("data.", StringComparison.OrdinalIgnoreCase) ? e.Key[5..] : e.Key, e => e.Value[0], StringComparer.OrdinalIgnoreCase));
         if (ActionName is not null)
         {

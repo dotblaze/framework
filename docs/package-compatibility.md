@@ -4,7 +4,7 @@ This is the package-author contract for this source line, not a claim that an un
 
 ## Supported versions
 
-This checkout targets **.NET 10 (`net10.0`) and DotBlaze 1.1.x**. First-party runtime packages are built and released together: use the same exact version for DotBlaze, its drivers, UI and testing packages. The CLI and templates should come from that release too. Do not infer compatibility with another release from a successful NuGet restore alone.
+This checkout targets **.NET 10 (`net10.0`) and DotBlaze 1.5.x**. First-party runtime packages are built and released together: use the same exact version for DotBlaze, its drivers, UI and testing packages. The CLI and templates should come from that release too. Do not infer compatibility with another release from a successful NuGet restore alone.
 
 Community packages declare their supported target frameworks and DotBlaze range in their NuGet dependencies and README. Start with the version actually tested. Widen the supported range only after testing both its oldest supported version and the latest supported release, including installation of the packed package into a fresh official application. Prereleases are opt-in; no forward compatibility with later prereleases is promised.
 

@@ -12,6 +12,9 @@ public sealed class AdminPanelProvider : PanelProvider
     public override DotBlaze.Panel.Panel Panel(DotBlaze.Panel.Panel panel) => panel
         .Id("admin")
         .Path("admin")
+        .Plugin(Workspaces.TeamPanel.Manager())
+        .GlobalSearch()
+        .Plugin(new DotBlaze.Panel.SavedFilters.SavedFiltersPlugin())
         .Login()
         .Registration()
         .PasswordReset()

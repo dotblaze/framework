@@ -36,10 +36,21 @@ internal static partial class Cli
                 error.WriteLine("Usage: dotblaze new <Name> [dotnet new options]");
                 return 1;
             }
-            var created = await Run(cwd, ["new", "dotblaze-app", "-n", args[1], "-o", args[1], .. args[2..]]);
-            if (created == 0) CreateEnv(Path.Combine(cwd, args[1]), output);
-            return created;
+            var options = args[2..];
+            var clients = options.Where(s => s.StartsWith("--spa=", StringComparison.Ordinal)).ToArray();
+            if (clients.Length > 1 || clients.Length == 1 && clients[0] is not ("--spa=vue" or "--spa=react"))
+            { error.WriteLine("Choose --spa=vue or --spa=react."); return 1; }
+            var destination = Path.Combine(cwd, args[1]);
+            if (clients.Length > 0 && (options.Length != 1 || Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()))
+            { error.WriteLine("Use --spa with an empty destination and no additional template options."); return 1; }
+            var created = await Run(cwd, ["new", "dotblaze-app", "-n", args[1], "-o", args[1], .. options.Where(option => !clients.Contains(option))]);
+            if (created != 0) return created;
+            CreateEnv(destination, output);
+            if (clients.Length == 0) return 0;
+            return AppProject.Find(destination) is { } target ? Generators.Spa(target, clients[0][6..], output, error) : 1;
         }
+
+        if (args[0] == "doctor") return await Doctor.Run(args[1..], cwd, output);
 
         var project = AppProject.Find(cwd);
         if (project is null)
@@ -84,7 +95,8 @@ internal static partial class Cli
         DotBlaze CLI
 
         Usage:
-          dotblaze new <Name>          Create a new application
+          dotblaze doctor [--json] [--connect]  Check the application and optionally read migration status
+          dotblaze new <Name> [--spa=vue|react]  Create a new application
           dotblaze serve               Run the web server (dotnet run)
           dotblaze serve --watch       Watch files and rebuild/restart (including Blade)
           dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators
@@ -130,7 +142,7 @@ internal sealed partial record AppProject(string Path, string RootNamespace)
     }
 
     // PackageReference Include="DotBlaze" or a ProjectReference to DotBlaze.csproj (not the driver packages alone).
-    [GeneratedRegex(@"Include=""(DotBlaze|[^""]*[\/]DotBlaze\.csproj)""")]
+    [GeneratedRegex(@"Include=""(DotBlaze|[^""]*[\\/]DotBlaze\.csproj)""")]
     private static partial Regex References();
 
     [GeneratedRegex(@"<RootNamespace>([^<]+)</RootNamespace>")]

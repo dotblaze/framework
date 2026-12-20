@@ -8,7 +8,7 @@ namespace DotBlaze;
 /// Laravel-style route definitions to MVC controllers: <c>Route.Get&lt;PostController&gt;("/posts/{post}", c => c.Show)</c>.
 /// Called from a provider (RouteServiceProvider) during Boot.
 /// </summary>
-public static class Route
+public static partial class Route
 {
     static RouteRegistry Registry => Facade.Resolve<RouteRegistry>();
 
@@ -108,7 +108,7 @@ public interface IParameterizedRouteMiddleware : IRouteMiddleware
     Task IRouteMiddleware.Handle(HttpContext context, Func<Task> next) => Handle(context, next, []);
 }
 
-public sealed class RouteDefinition
+public sealed partial class RouteDefinition
 {
     public required string[] Methods { get; init; }
     public required string Pattern { get; init; }
@@ -221,9 +221,10 @@ internal sealed class RouteRegistry
 
     internal void Map(IEndpointRouteBuilder endpoints)
     {
-        for (var i = 0; i < Routes.Count; i++)
+        var ordered = Routes.OrderBy(r => r.IsFallback).ThenByDescending(r => r.IsFallback ? r.Pattern.Length : 0).ToArray();
+        for (var i = 0; i < ordered.Length; i++)
         {
-            var route = Routes[i];
+            var route = ordered[i];
             var middleware = ResolveMiddleware(route.EffectiveMiddlewareNames, route.Pattern, route.ExcludedMiddleware);
 
             var controller = route.Controller.Name.EndsWith("Controller") ? route.Controller.Name[..^"Controller".Length] : route.Controller.Name;
@@ -231,9 +232,10 @@ internal sealed class RouteRegistry
                          ?? (route.Action.Name.EndsWith("Async") ? route.Action.Name[..^"Async".Length] : route.Action.Name);
 
             var defaults = new RouteValueDictionary { ["controller"] = controller, ["action"] = action, [ControllerTypeConvention.Key] = route.Controller.FullName };
-            endpoints.MapControllerRoute(route.RouteName ?? $"__dotblaze_{i}", route.Pattern.TrimStart('/'), defaults)
+            endpoints.MapControllerRoute(route.RouteName ?? $"__dotblaze_{i}", route.MatchPattern.TrimStart('/'), defaults)
                 .Add(b =>
                 {
+                    b.Metadata.Add(route);
                     b.Metadata.Add(new HttpMethodMetadata(route.Methods));
                     if (middleware.Length > 0) b.Metadata.Add(new RouteMiddlewareMetadata(middleware));
                     if (route.RouteName is { } name) b.Metadata.Add(new RouteNameIs(name));

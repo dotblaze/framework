@@ -39,6 +39,13 @@ public abstract class Command
     /// <summary>The command's output writer.</summary>
     protected TextWriter Out => output;
 
+    protected CommandConsole IO { get; private set; } = null!;
+    protected Task<string> Ask(string question, string? fallback = null, Func<string, bool>? valid = null) => IO.Ask(question, fallback, valid);
+    protected Task<bool> Confirm(string question) => IO.Confirm(question);
+    protected Task<string> Select(string question, params string[] choices) => IO.Select(question, choices);
+    protected void Table(string[] headers, IEnumerable<string[]> rows) => IO.Table(headers, rows);
+    protected CommandProgress Progress(string label, int? total = null) => IO.Progress(label, total);
+
     protected internal void Line(string text = "") => output.WriteLine(text);
     protected void Info(string text) => output.WriteLine(text);
     protected void Error(string text) => error.WriteLine(text);
@@ -50,6 +57,9 @@ public abstract class Command
         output = @out;
         error = err;
         Stopping = stopping;
+        IO = new CommandConsole(Console.IsInputRedirected || Environment.GetEnvironmentVariable("CI") is "true" or "1"
+            || CommandConsole.Batch.Value ? null : Console.In, output, stopping,
+            Console.IsOutputRedirected ? 80 : Console.WindowWidth, !Console.IsOutputRedirected && output == Console.Out);
     }
 }
 
@@ -195,6 +205,8 @@ internal static class Commands
         }
 
         var tokens = args[1..];
+        var batch = tokens.Contains("--no-interaction");
+        if (batch) tokens = tokens.Where(t => t != "--no-interaction").ToArray();
         if (tokens is ["--help"] or ["-h"])
         {
             if (entry.Description.Length > 0) output.WriteLine(entry.Description);
@@ -216,10 +228,12 @@ internal static class Commands
         {
             using var context = Context.Scope(metadata);
             var command = entry.Closure is { } closure ? new ClosureCommand(closure) : (Command)ActivatorUtilities.CreateInstance(ServiceScope.Current, entry.Type);
+            if (batch) CommandConsole.Batch.Value = true;
             command.Bind(arguments, options, output, error, stopping);
             Instrumentation.Emit(() => new CommandStarting(args[0], tokens));
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { code = await command.Handle(); }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { code = 130; }
             catch (CommandInputException e)
             {
                 code = 1;

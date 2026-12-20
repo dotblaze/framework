@@ -56,6 +56,26 @@ const serverLog = process.env.SERVER_LOG ?? 'server.log';
     }
     await live(() => page.getByRole('link', { name: 'Title', exact: false }).click());
     assert.equal(await page.locator('tbody tr').count(), 3);
+    const trigger = page.locator('[data-open-search]');
+    await trigger.focus();
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: 'Global search' });
+    const query = dialog.getByRole('searchbox');
+    await query.fill('Welcome');
+    const hit = dialog.getByRole('link', { name: 'Posts · Welcome to DotBlaze.Panel' });
+    await hit.waitFor({ timeout: 5000 });
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await hit.evaluate(node => node === document.activeElement));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-open-search'));
+    await page.setViewportSize({ width: 390, height: 850 });
+    await trigger.click();
+    await query.fill('unknown-record');
+    await dialog.getByText('No matching records.').waitFor({ timeout: 5000 });
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden', timeout: 2000 });
+    await page.setViewportSize({ width: 1280, height: 850 });
     if (process.env.PANEL_SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(process.env.PANEL_SCREENSHOT_DIR, 'panel-desktop.png'), fullPage: true });
     }

@@ -1,0 +1,201 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using DotBlaze;
+using DotBlaze.Cashier;
+using DotBlaze.MediaLibrary;
+using DotBlaze.OpenApi;
+using DotBlaze.Scout;
+using DotBlaze.Backup;
+using DotBlaze.Webhook;
+using Microsoft.Data.Sqlite;
+
+namespace SampleApp.Tests;
+
+[Collection("app")]
+public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
+{
+    sealed class DeliveryFixture : HttpMessageHandler
+    {
+        int calls;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.True(request.Headers.Contains("Idempotency-Key"));
+            return Task.FromResult(new HttpResponseMessage(++calls == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK));
+        }
+    }
+
+    sealed class StripeFixture : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("api.stripe.com", request.RequestUri?.Host);
+            if (request.Method == HttpMethod.Post)
+            {
+                var payload = await request.Content!.ReadAsStringAsync(token);
+                Assert.True(request.Headers.Contains("Idempotency-Key"));
+                if (request.RequestUri!.AbsolutePath == "/v1/checkout/sessions")
+                {
+                    Assert.Contains("price_test", payload);
+                    Assert.Contains("mode=subscription", payload);
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "cs_test", @object = "checkout.session" }) };
+                }
+                Assert.Contains("cancel_at_period_end=true", payload);
+            }
+            Assert.Equal("/v1/subscriptions/sub_test", request.RequestUri!.AbsolutePath);
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "sub_test", @object = "subscription",
+                status = "active", customer = "cus_demo", latest_invoice = new { id = "in_demo", @object = "invoice", status = "paid", amount_paid = 123 } }) };
+        }
+    }
+
+    [Fact]
+    public Task Provider_reconciles_only_verified_order_and_amount() => app.Run(async () =>
+    {
+        var transport = new Stripe.SystemNetHttpClient(new HttpClient(new StripeFixture()), 0);
+        var gateway = new StripeGateway("sk_test_local", "whsec_local", transport);
+        Assert.Throws<ArgumentException>(() => new StripeGateway("sk_live_invalid", "whsec_local"));
+        var checkout = await gateway.Checkout("cus_demo", "price_test", 1, new("https://example.test/done"), new("https://example.test/back"), "request");
+        Assert.Equal("cs_test", checkout.Id);
+        Assert.Equal(123, (await gateway.Snapshot("cus_demo", "sub_test")).Amount);
+        await gateway.Reconcile("cus_demo", "sub_test");
+        Assert.True(await gateway.Active("cus_demo"));
+        await gateway.CancelAtPeriodEnd("cus_demo", "sub_test", "cancel");
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Reconcile("cus_other", "sub_test"));
+        await Assert.ThrowsAnyAsync<Stripe.StripeException>(() => gateway.Receive([], "t=1,v1=invalid", (_, _) => Task.FromResult(true)));
+        using var http = new HttpClient(new DeliveryFixture());
+        var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id = "evt_test_subscription", @object = "event", type = "customer.subscription.updated",
+            api_version = Stripe.StripeConfiguration.ApiVersion, livemode = false,
+            data = new { @object = new { id = "sub_test", @object = "subscription", customer = "cus_demo" } }
+        });
+        var mac = System.Security.Cryptography.HMACSHA256.HashData(Encoding.UTF8.GetBytes("whsec_local"),
+            Encoding.UTF8.GetBytes($"{epoch}.{json}"));
+        var signature = $"t={epoch},v1={Convert.ToHexStringLower(mac)}";
+        var raw = Encoding.UTF8.GetBytes(json);
+        Task<bool> Linked(string c, string s) => Task.FromResult(c == "cus_demo" && s == "sub_test");
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Receive(raw, signature, (_, _) => Task.FromResult(false)));
+        Assert.True(await gateway.Receive(raw, signature, Linked));
+        Assert.False(await gateway.Receive(raw, signature, Linked));
+        var outbox = new Outbox(new Dictionary<string, Uri> { ["ops"] = new("https://example.test") }, http);
+        var id = await outbox.Enqueue("ops", "{}");
+        Assert.Empty(await outbox.History(id));
+        await outbox.Drain();
+        Assert.Equal("503", Assert.Single(await outbox.History(id)).Result);
+        await DB.Table("webhook_outbox").Where("id", id).Update(new { retry_at = 0L });
+        await outbox.Drain();
+        await outbox.Send(id);
+        Assert.Equal(["sent", "503"], (await outbox.History(id)).Select(a => a.Result));
+        await Assert.ThrowsAsync<AuthorizationException>(() => outbox.Enqueue("unknown", "{}"));
+    });
+
+    [Fact]
+    public Task Rollback_cleans_original_and_image_conversion_runs_after_commit() => app.Run(async () =>
+    {
+        var disk = Storage.Fake();
+        var library = new Library("sample", disk, _ => Task.FromResult(true));
+        await Assert.ThrowsAsync<IOException>(() => DB.Transaction(async () =>
+        {
+            await library.Attach("p", "docs", "file", new MemoryStream([1]));
+            throw new IOException();
+        }));
+        Assert.Empty(await disk.Files("media"));
+        using var png = new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+        var id = await library.AttachImage("p", "pictures", "cover.png", png);
+        await using var thumbnail = await library.OpenThumbnail(id);
+        using var image = Image.Read(thumbnail);
+        Assert.True(image.Width <= 320);
+        var stray = "media/" + Guid.NewGuid().ToString("N");
+        await disk.Put(stray, "orphan");
+        await disk.Put("media/keep", "unmanaged");
+        var candidates = await Orphans.Scan(disk);
+        Assert.Equal(stray, Assert.Single(candidates));
+        await Orphans.Remove(disk, candidates);
+        Assert.True(await disk.Exists("media/keep"));
+        Assert.Empty(await Orphans.Scan(disk));
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var db = new SqliteConnection("Data Source=:memory:");
+            db.Open();
+            var snapshot = Snapshot.Create(db, root.CreateSubdirectory("source").FullName, Path.Combine(root.FullName, "archive"));
+            var receipt = await Replica.Upload(snapshot, disk);
+            var target = Path.Combine(root.FullName, "restore");
+            await Assert.ThrowsAsync<InvalidDataException>(() => Replica.Restore(receipt with { Sha256 = "" }, disk, target));
+            await Replica.Restore(receipt, disk, target);
+            Snapshot.Verify(target);
+        }
+        finally { root.Delete(true); }
+    });
+
+    [Fact]
+    public void Request_schema_maps_required_and_length()
+    {
+        var json = RequestSchema.Infer(typeof(SampleApp.Requests.PostRequest), _ => { });
+        Assert.Contains("\"maxLength\":255", json);
+        Assert.Contains("\"required\"", json);
+    }
+
+    [Fact]
+    public void Retention_preserves_the_last_verified_snapshot()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var disk = root.CreateSubdirectory("disk").FullName;
+            var archive = root.CreateSubdirectory("archive").FullName;
+            using var db = new SqliteConnection("Data Source=:memory:");
+            db.Open();
+            Snapshot.Create(db, disk, archive);
+            Snapshot.Create(db, disk, archive);
+            Assert.Single(Retention.Prune(archive, 1));
+            Assert.Equal(2, Retention.Inspect(archive).Count());
+            Assert.Single(Retention.Prune(archive, 1, true));
+            Assert.True(Assert.Single(Retention.Inspect(archive)).Valid);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Optional_local_render_and_index()
+    {
+        if (Environment.GetEnvironmentVariable("DBZ_PLAYWRIGHT_DIR") is { } dir)
+        {
+            var pdf = await new DotBlaze.Pdf.HtmlPdf(dir).Render("<h1>Tagihan 日本語</h1><p>Rp 100.000</p>");
+            Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+        }
+        if (Environment.GetEnvironmentVariable("DBZ_MEILI_URL") is not { } url) return;
+        var root = new Uri(url);
+        Assert.True(root.IsLoopback);
+        var uid = "ops" + Guid.NewGuid().ToString("N");
+        using var http = new HttpClient { BaseAddress = new(root, $"indexes/{uid}/") };
+        var index = new MeiliIndex(http);
+        async Task Wait()
+        {
+            for (var retry = 0; retry < 100; retry++)
+            {
+                var json = await http.GetStringAsync($"/tasks?indexUids={uid}&statuses=enqueued,processing,failed");
+                if (System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("results").GetArrayLength() == 0) return;
+                await Task.Delay(100);
+            }
+            throw new TimeoutException("Index task failed.");
+        }
+        (await http.PostAsJsonAsync("/indexes", new { uid, primaryKey = "key" })).EnsureSuccessStatusCode();
+        try
+        {
+            await Wait();
+            (await http.PutAsJsonAsync("settings/filterable-attributes", new[] { "tenant" })).EnsureSuccessStatusCode();
+            await Wait();
+            await index.Save(new(5, 1, "Invoice"));
+            await index.Save(new(6, 2, "Invoice"));
+            await Wait();
+            Assert.Equal(5, Assert.Single(await index.Match(1, "Invoice")));
+            await index.Remove(1, 5);
+            await Wait();
+            Assert.Empty(await index.Match(1, "Invoice"));
+        }
+        finally { await http.DeleteAsync("/indexes/" + uid); }
+    }
+}

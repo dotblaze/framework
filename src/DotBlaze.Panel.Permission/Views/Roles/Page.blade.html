@@ -1,0 +1,2 @@
+@model DotBlaze.Panel.Pages.PageView
+{{ await DotBlaze.Live.Render<RolesComponent>(new { PanelId = Model.Panel.Options.IdValue, TenantKey = PanelContext.Current.TenantKey }) }}

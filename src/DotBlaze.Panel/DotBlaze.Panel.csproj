@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="assets/search.js" LogicalName="DotBlaze.Panel.assets.search.js" />
     <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
     <ProjectReference Include="../DotBlaze.UI/DotBlaze.UI.csproj" />
     <ProjectReference Include="../DotBlaze.Icon/DotBlaze.Icon.csproj" />

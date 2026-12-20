@@ -19,6 +19,12 @@
     <Compile Include="../DotBlaze/Support/Naming.cs" Link="Naming.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="../../samples/Visits/*.js;../../samples/Visits/package*.json" LogicalName="spa/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/VisitController.cs" LogicalName="spa/VisitController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Policies/PostPolicy.cs" LogicalName="spa/PostPolicy.cs" />
+  </ItemGroup>
+
   <!-- make:auth copies the sample app's auth code, so the generated files are the ones SampleApp.Tests exercises. -->
   <ItemGroup>
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/AuthController.cs" LogicalName="auth/app/Http/Controllers/AuthController.cs" />

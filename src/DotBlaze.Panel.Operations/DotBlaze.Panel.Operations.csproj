@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <Description>DotBlaze Panel.Operations integration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <ProjectReference Include="../DotBlaze.Panel/DotBlaze.Panel.csproj" />
+    <ProjectReference Include="../DotBlaze.Report/DotBlaze.Report.csproj" />
+    <ProjectReference Include="../DotBlaze.Document/DotBlaze.Document.csproj" />
+    <ProjectReference Include="../DotBlaze.Settings/DotBlaze.Settings.csproj" />
+  </ItemGroup>
+  <Import Project="../DotBlaze/build/DotBlaze.targets" />
+</Project>

@@ -1,0 +1,75 @@
+@model RolesComponent
+@csharp
+    var rights = RoleManager.Rights(Model.Directory, Model.Access.Operator);
+    var manage = rights.Contains(RoleManager.Manage) && rights.Contains(RoleManager.Grant);
+    string Call(string action, params object[] args) => PanelPage.Call(action, args);
+@endcsharp
+<div class="fi-section" data-role-manager>
+    <div class="fi-section-content" style="display:grid;gap:1rem">
+        <p role="status">{{ Model.Message }}</p>
+        @if (Model.Kind == "")
+            @if (manage)
+                <form live:submit="Create" style="display:flex;flex-wrap:wrap;gap:.75rem">
+                    <label>New role <input class="fi-input" live:model="NewRole" maxlength="64" required /></label>
+                    <button class="fi-btn">Create role</button>
+                </form>
+            @endif
+            <div style="overflow:auto">
+                <table style="width:100%;text-align:start">
+                    <thead><tr><th>Permission</th>
+                    @foreach (var role in Model.Directory.Roles)
+                        <th style="padding:.5rem">
+                            @if (manage)
+                                <button class="fi-btn" live:click="{{ Call("Edit", "role", role.Name) }}">{{ role.Name }}</button>
+                            @else
+                                {{ role.Name }}
+                            @endif
+                        </th>
+                    @endforeach
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var code in Model.Access.Store.Codes)
+                        <tr><th style="text-align:start;padding:.5rem">{{ code }}</th>
+                        @foreach (var role in Model.Directory.Roles)
+                            <td style="text-align:center">{{ role.Permissions.Contains(code) ? "Yes" : "—" }}</td>
+                        @endforeach
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <h2>Members</h2>
+            @foreach (var member in Model.Access.Members)
+                <div style="display:flex;gap:1rem;flex-wrap:wrap">
+                    @if (rights.Contains(RoleManager.Assign))
+                        <button class="fi-btn" live:click="{{ Call("Edit", "member", member.Key) }}">{{ member.Value }}</button>
+                    @else
+                        <strong>{{ member.Value }}</strong>
+                    @endif
+                    {{ string.Join(", ", Model.Directory.Roles.Where(r => r.Members.Contains(member.Key)).Select(r => r.Name)) }}
+                </div>
+            @endforeach
+        @else
+            <h2>{{ Model.Kind == "member" ? Model.Access.Members.GetValueOrDefault(Model.Target) : Model.Target }}</h2>
+            @if (Model.Preview is { } preview)
+                @if (preview.Kind == "delete-role")
+                    <p>Delete this unassigned role?</p>
+                @endif
+                <p>Before · {{ string.Join(", ", preview.Before) }}</p>
+                <p>After · {{ string.Join(", ", preview.After) }}</p>
+                <button class="fi-btn" live:click="Confirm" live:loading.attr="disabled">Confirm changes</button>
+            @else
+                @foreach (var option in Model.Choices)
+                    <button class="fi-btn" aria-pressed="{{ Model.Selection.Contains(option) ? "true" : "false" }}" live:click="{{ Call("Toggle", option) }}">
+                        {{ Model.Selection.Contains(option) ? "✓" : "○" }} {{ option }}
+                    </button>
+                @endforeach
+                <button class="fi-btn" live:click="Review">Review changes</button>
+                @if (Model.Kind == "role" && Model.Directory.Roles.Any(r => r.Name == Model.Target && r.Members.Length == 0))
+                    <button class="fi-btn" live:click="ReviewDeletion">Delete role</button>
+                @endif
+            @endif
+            <button class="fi-btn" live:click="Cancel">Cancel</button>
+        @endif
+    </div>
+</div>

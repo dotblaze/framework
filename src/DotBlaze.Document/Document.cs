@@ -1,0 +1,97 @@
+using DotBlaze.MediaLibrary;
+using DotBlaze.Workflow;
+
+[assembly: DotBlaze.DotBlazePackage]
+namespace DotBlaze.Document;
+
+[Migration("2026_12_22_000003_documents")]
+public sealed class DocumentMigration : Migration
+{
+    public override void Up() => Schema.Create("document_versions", t =>
+    {
+        t.Id(); t.String("tenant", 96); t.String("document_key", 96); t.String("owner_key", 192); t.String("subject").Unique();
+        t.BigInteger("media_id"); t.BigInteger("amount"); t.String("category"); t.Integer("published");
+    });
+    public override void Down() => Schema.DropIfExists("document_versions");
+}
+
+public sealed class Revision
+{
+    public long Id { get; set; }
+    public string OwnerKey { get; set; } = "";
+    public string DocumentKey { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string Category { get; set; } = "";
+    public long MediaId { get; set; }
+    public long Amount { get; set; }
+    public int Published { get; set; }
+    public long RevisionNumber { get; set; }
+    public string Stage { get; set; } = "";
+    public string Applicant { get; set; } = "";
+}
+
+/// <summary>Construct for a server-resolved workspace member. Each submission owns an immutable file.</summary>
+public sealed class Documents(string tenant, string actor, Func<Task<bool>> reviewer, IFilesystem disk, Func<WorkItem, Task>? notify = null,
+    Func<WorkItem, Task>? onDecision = null)
+{
+    TableQuery Rows() => DB.Table("document_versions").Where("tenant", tenant);
+    Library Media => new(tenant, disk, async subject => await Visible(subject));
+    Workflow.Process Flow => new(tenant, [
+        new("draft", "submit", "review", (item, user) => Task.FromResult(item.Applicant == user)),
+        new("review", "approve", "approved", Review),
+        new("review", "return", "returned", Review),
+        new("review", "reject", "rejected", Review)
+    ], notify);
+    async Task<bool> Review(WorkItem item, string user) => item.Applicant != user && await reviewer();
+    async Task<bool> Visible(string subject) => (await Flow.Find(subject)) is { } item && (item.Applicant == actor || await reviewer());
+
+    public async Task<string> Submit(string key, string category, long amount, Stream attachment)
+    {
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 96 || string.IsNullOrWhiteSpace(category) || category.Length > 80 || amount < 0)
+            throw new ArgumentException("Invalid document.");
+        var subject = Guid.NewGuid().ToString("N");
+        await DB.Transaction(async () =>
+        {
+            await Flow.Start(subject, actor);
+            var media = await Media.Attach(subject, "document", "attachment.bin", attachment);
+            await DB.Table("document_versions").Insert(new { tenant, document_key = key, owner_key = actor, subject, category, amount, media_id = media, published = 0 });
+            await Flow.Move(subject, 1, actor, "submit", "Submitted for review");
+        });
+        return subject;
+    }
+
+    public async Task<List<Revision>> List(string? stage = null)
+    {
+        var query = DB.Table("document_versions").Join("workflow_items", "document_versions.subject", "=", "workflow_items.subject")
+            .Where("document_versions.tenant", tenant).Where("workflow_items.tenant", tenant)
+            .Select("document_versions.id", "document_versions.subject", "document_key", "category", "amount", "published",
+                "media_id", "stage", "revision as revision_number", "applicant");
+        if (!await reviewer()) query.Where("applicant", actor);
+        if (stage != null) query.Where("stage", stage);
+        return await query.OrderByDesc("document_versions.id").Get<Revision>();
+    }
+
+    public Task Decide(string subject, long version, string action, string reason) => DB.Transaction(async () =>
+    {
+        var row = await Rows().Where("subject", subject).First<Revision>() ?? throw new AuthorizationException();
+        if (action is not ("approve" or "return" or "reject")) throw new AuthorizationException();
+        await Flow.Move(subject, version, actor, action, reason);
+        if (onDecision != null) await onDecision((await Flow.Find(subject))!);
+        if (action != "approve") return;
+        await Rows().Where("document_key", row.DocumentKey).Where("owner_key", row.OwnerKey).Update(new { published = 0 });
+        await Rows().Where("subject", subject).Update(new { published = 1 });
+    });
+
+    public async Task<Stream> Download(string subject)
+    {
+        var row = await Rows().Where("subject", subject).First<Revision>() ?? throw new AuthorizationException();
+        return await Media.Open(row.MediaId);
+    }
+
+    public async Task<string> Restore(string subject)
+    {
+        await using var file = await Download(subject);
+        var row = (await Rows().Where("subject", subject).First<Revision>())!;
+        return await Submit(row.DocumentKey, row.Category, row.Amount, file);
+    }
+}

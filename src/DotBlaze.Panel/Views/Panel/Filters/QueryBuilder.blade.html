@@ -20,7 +20,7 @@
             @foreach (var (rule, index) in groups[g])
             @csharp
                 var constraint = builder.Find(rule.GetValueOrDefault("c", ""));
-@endcsharp @if (constraint is null) @continue @endif @csharp
+                if (constraint is null) continue;
                 var op = rule.GetValueOrDefault("o", "");
                 var id = "qb-" + builder.Name + "-" + index;
 @endcsharp                 <div class="fi-ta-qb-rule" live:key="{{ id }}">

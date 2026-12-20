@@ -40,7 +40,23 @@
         @endif
         <div class="fi-topbar-end">
             {{ options.RenderHook(PanelsRenderHook.GlobalSearchBefore) }}
-            <div class="fi-global-search-ctn">{{ options.RenderHook(PanelsRenderHook.GlobalSearch) }}</div>
+            <div class="fi-global-search-ctn">
+                @if (options.HasGlobalSearch && (!options.HasTenancy || PanelContext.Current.Tenant is not null))
+                    <button type="button" class="fi-btn" data-open-search aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">Search <kbd>⌘/Ctrl K</kbd></button>
+                    <template data-search-template>
+                    <dialog data-panel-search="{{ Url.Content("~" + options.ContentRoot + "/_search") }}" aria-label="Global search"
+                            style="margin:auto;padding:1.25rem;border-radius:1rem;width:min(32rem,94vw);color:CanvasText;background:Canvas;box-shadow:0 12px 64px #0004">
+                        <div style="display:flex;gap:1rem">
+                            <input autofocus type="search" aria-label="Search records" placeholder="Search records…" maxlength="100" style="flex:1;min-width:0;padding:.5rem" />
+                            <button type="button" data-close-search aria-label="Close search">Esc</button>
+                        </div>
+                        <p role="status" style="padding:.5rem"></p>
+                        <div data-search-results style="display:grid;max-height:55vh;overflow:auto"></div>
+                    </dialog>
+                    </template>
+                @endif
+                {{ options.RenderHook(PanelsRenderHook.GlobalSearch) }}
+            </div>
             {{ options.RenderHook(PanelsRenderHook.GlobalSearchAfter) }}
             @if (options.HasDatabaseNotifications && DotBlaze.Auth.User<DotBlaze.IAuthenticatable>() is DotBlaze.INotifiable)
 

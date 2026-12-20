@@ -44,7 +44,7 @@ Telescope records only in the `Development` environment by default. Production a
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-  <PackageReference Include="DotBlaze.Telescope" Version="1.4.9" />
+  <PackageReference Include="DotBlaze.Telescope" Version="1.5.0" />
 </ItemGroup>
 ```
 

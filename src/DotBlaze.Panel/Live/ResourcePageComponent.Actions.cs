@@ -233,7 +233,15 @@ public sealed partial class ResourcePageComponent
         if (ImportFile is null) throw new ArgumentException("Upload a CSV file first.");
         if (ImportFile.Size > 5 * 1024 * 1024) throw new ArgumentException("Import files must be at most 5 MB.");
         using var stream = ImportFile.OpenRead();
-        return Actions.TabularFile.ReadCsv(stream, action.MaximumRows);
+        if (!ImportFile.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return Actions.TabularFile.ReadCsv(stream, action.MaximumRows);
+        try
+        {
+            var sheet = Excel.TabularFile.ReadXlsx(stream, action.MaximumRows);
+            return new(sheet.Headers, sheet.Rows);
+        }
+        catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or OverflowException)
+        { throw new FormatException("Upload a valid XLSX workbook.", e); }
     }
     public void CancelAction() { ActionName = null; ActionRecord = null; ActionSelection.Clear(); ActionData.Clear(); MountedAction = null; ImportFile = null; ImportHeaders.Clear(); ColumnMapping.Clear(); ImportRowCount = 0; ResetErrors(); }
 }

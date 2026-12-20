@@ -15,7 +15,7 @@
     - [Route Name Prefixes](#route-group-name-prefixes)
 - [Route Model Binding](#route-model-binding)
 - [Form Method Spoofing](#form-method-spoofing)
-- [Not Yet Available](#not-yet-available)
+- [Redirects, views and fallback routes](#route-helpers)
 
 <a name="basic-routing"></a>
 
@@ -287,7 +287,15 @@ public async Task<IActionResult> Show(Post post)
 }
 ```
 
-The parameter name must match the route parameter name (`{post}` → `Post post`). The value is always looked up by primary key (`FindOrFail`); binding by another column, such as Laravel's `{post:slug}`, is not supported. See [models](models.md) for defining models.
+The parameter name must match the route parameter name (`{post}` → `Post post`). The default lookup uses the primary key. For a unique string column, register a binding on the route. In this registration excerpt the controller receives a `TeamNote note` and the model has a string property named Slug.
+
+```csharp
+Route.Get<NotesController>("/notes/{note:slug}", c => c.Show)
+    .Bind<TeamNote>("note", note => note.Slug)
+    .Name("notes.show").Can("view", "note");
+```
+
+Use the lowercase property name after the colon. Only registered tokens are transformed, so existing route constraints remain available. The scoped query must find exactly one record or the response is 404. Enforce uniqueness in the database, including the tenant key where applicable. The policy receives the bound record. Generate a link using `URL.Route("notes.show", new { note })` or pass the slug directly. See the [working tenant route](../samples/SampleApp/app/Workspaces/TeamPanel.cs).
 
 <a name="form-method-spoofing"></a>
 
@@ -305,12 +313,23 @@ HTML forms can only send `GET` and `POST`. To reach a `PUT`, `PATCH`, or `DELETE
 
 The override is applied to `POST` requests with form content before routing, so the route above is matched as a `PUT`. Do not forget `@csrf`; see [CSRF protection](csrf.md).
 
-<a name="not-yet-available"></a>
+<a name="route-helpers"></a>
 
-## Not Yet Available
+## Redirects, views and fallback routes
 
-> [!NOTE]
-> There are no fallback routes, redirect routes (`Route::redirect`), or view routes (`Route::view`). For rate limiting, see the [`throttle` middleware](middleware.md#throttling-requests).
+These helpers accept GET and HEAD. They inherit the group's middleware. Fallback routes are registered after ordinary routes, including those declared later.
+
+```csharp
+// Inside Web.Map(), using the sample's resources/views/about.blade.html.
+Route.Prefix("/help").Group(() =>
+{
+    Route.Fallback();
+    Route.Redirect("/old", "/help/about", 301);
+    Route.View("/about", "about", "DotBlaze");
+});
+```
+
+Redirect accepts a local path and status 301, 302 (default), 307 or 308. A missing page under /help returns 404. API groups return a JSON message. Use `Route.Fallback<ErrorsController>(c => c.Missing)` to supply your own action and status. A static view model is shared across requests, so use immutable public data.
 
 <a name="complete-example"></a>
 

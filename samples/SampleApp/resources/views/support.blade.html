@@ -1,0 +1,25 @@
+@model SampleApp.Controllers.SupportView
+@extends('layouts.app')
+@section('title', 'Editor support')
+@section('content')
+    <h1>Editor support</h1>
+    @if (Model.Session != null)
+        <aside role="status">Read-only support for editor #{{ Model.Session.Target }} until {{ Model.Session.Expires }}</aside>
+        <form method="post" action="/_support/{{ Model.Team }}/end">
+            @csrf
+            <button type="submit">End support</button>
+        </form>
+        <h2>Visible documents</h2>
+        @foreach (var title in Model.Titles)
+            <p>{{ title }}</p>
+        @endforeach
+    @else
+        <form method="post" action="/_support/{{ Model.Team }}/start">
+            @csrf
+            <label>Support reason <input name="reason" maxlength="160" required /></label>
+            <label>Operator password <input type="password" name="password" autocomplete="current-password" required /></label>
+            <button type="submit">Start support</button>
+        </form>
+    @endif
+    <a href="/editorial/{{ Model.Team }}/operations">Back to team</a>
+@endsection

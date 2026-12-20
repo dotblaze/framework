@@ -8,11 +8,10 @@
 
 ## Known Gaps
 
-These Laravel features are not built and are not planned yet:
+[Operations and optional clients](operations.md) documents the local previews for phases 3 through 6. Blade and [Live](live.md) remain the defaults. Vue and React use the experimental Visit contract. Inertia interoperability and standalone starter generation remain open.
 
-- Inertia starter kits (React or Vue). DotBlaze's front end is Blade views, Tailwind, and Alpine, with [live components](live.md).
-- First-party packages like Scout (full-text search) and Cashier (billing).
-- Interactive prompts (`ask`, `confirm`), tables, and progress bars in console commands.
+Scout includes a memory index and an unverified Meilisearch adapter. Cashier uses a local payment simulator. Production provider validation and release checks remain open. See the [implementation record](../plans/07-fase-3-6.md).
+
 
 <a name="using-available-apis-today"></a>
 

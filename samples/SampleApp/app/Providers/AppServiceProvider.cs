@@ -15,5 +15,7 @@ public class AppServiceProvider : Provider
         // Runs after all services are registered (event listeners, route middleware aliases, ...).
         Route.AliasMiddleware<Middleware.SetLocale>("locale");
         Route.PushMiddlewareToGroup("web", "locale");
+        DotBlaze.Health.HealthChecks.Map(details: () => Gate.Allows("health.details")).Database().CacheStore();
+        Route.View("/about-framework", "about", "DotBlaze");
     }
 }

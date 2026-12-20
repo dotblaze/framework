@@ -17,6 +17,15 @@ public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPasswor
 
     public List<Post> Posts { get; set; } = [];
     // This sample uses each user's personal workspace as a tenant.
-    Task<IEnumerable<object>> DotBlaze.Panel.Contracts.IHasTenants.GetTenants(DotBlaze.Panel.PanelOptions panel) => Task.FromResult<IEnumerable<object>>([this]);
-    Task<bool> DotBlaze.Panel.Contracts.IHasTenants.CanAccessTenant(object tenant) => Task.FromResult(tenant is User user && user.Id == Id && EmailVerifiedAt is not null);
+    async Task<IEnumerable<object>> DotBlaze.Panel.Contracts.IHasTenants.GetTenants(DotBlaze.Panel.PanelOptions panel) =>
+        panel.IdValue == "teams" ? await DotBlaze.Panel.Teams.Teams.For(this) :
+        panel.IdValue == "editorial"
+            ? await Editorial.EditorialTeam.Where(t => t.AdminId == Id || t.EditorId == Id || t.ReviewerId == Id).Get()
+            : [this];
+
+    async Task<bool> DotBlaze.Panel.Contracts.IHasTenants.CanAccessTenant(object tenant) =>
+        EmailVerifiedAt is not null && (tenant is User user && user.Id == Id ||
+            tenant is Editorial.EditorialTeam team && team.Includes(Id) ||
+            tenant is DotBlaze.Panel.Teams.Team workspace && await DotBlaze.Panel.Teams.Teams.Contains(workspace.Id,
+                DotBlaze.Panel.Teams.Teams.Key(this)));
 }

@@ -62,7 +62,8 @@ internal sealed partial class UrlGenerator(RouteRegistry routes, IHttpContextAcc
             ?? throw new InvalidOperationException($"Route '{name}' is not defined.");
         var remaining = Naming.ToDictionary(values)
             .Where(kv => kv.Value is not null)
-            .ToDictionary(kv => kv.Key, kv => Format(kv.Value), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(kv => kv.Key, kv => route.Bindings.TryGetValue(kv.Key, out var binding)
+                ? binding.Format(kv.Value!) : Format(kv.Value), StringComparer.OrdinalIgnoreCase);
 
         var path = Parameter().Replace(route.Pattern, m =>
         {

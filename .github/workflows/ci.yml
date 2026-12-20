@@ -100,6 +100,8 @@ jobs:
         run: npm ci && npm run build && git diff --exit-code -- Assets
       - working-directory: samples/SampleApp
         run: npm ci --no-audit --no-fund && npm run build
+      - working-directory: samples/Visits
+        run: npm ci --no-audit --no-fund && npm run build
       - working-directory: tests/Browser
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
       - working-directory: samples/SampleApp
@@ -119,6 +121,17 @@ jobs:
         env:
           SERVER_LOG: ${{ runner.temp }}/server.log
         run: npm test
+      - name: Editorial roles, timeline and global search
+        working-directory: tests/Browser
+        env:
+          APP_ENV: Testing
+          ASPNETCORE_ENVIRONMENT: Testing
+          database__default: sqlite
+          database__connections__sqlite__database: ${{ runner.temp }}/browser.db
+          SERVER_LOG: ${{ runner.temp }}/server.log
+        run: |
+          node panel.editorial.e2e.js
+          TEST_OPERATIONS=1 node panel.editorial.e2e.js
 
   databases:
     runs-on: ubuntu-latest

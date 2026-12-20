@@ -25,3 +25,8 @@
         <dl class="panel-infolist">@foreach (var entry in Model.Entries)  <div><dt>{{ entry.Label }}</dt><dd class="{{ entry.Badge ? "panel-badge" : null }}">{{ entry.Value }}</dd></div> @endforeach </dl>
     </div></section>
 @endif
+@foreach (var section in Model.Options.Plugins.OfType<DotBlaze.Panel.Contracts.IRecordSection>())
+    @if (await section.Load(Model) is { } content)
+        {{ await Html.PartialAsync(section.View, content) }}
+    @endif
+@endforeach

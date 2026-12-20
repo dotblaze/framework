@@ -1,0 +1,14 @@
+{
+  "name": "dotblaze-blade",
+  "displayName": "DotBlaze Blade",
+  "version": "0.1.0",
+  "publisher": "dotblaze",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "activationEvents": [
+    "workspaceContains:**/*.blade.html",
+    "onLanguage:html"
+  ],
+  "main": "./extension.js"
+}

@@ -148,5 +148,28 @@ public sealed class UiCommandTest : IDisposable
         finally { File.Delete(link); }
     }
 
+    [Theory]
+    [InlineData("layout", "shell", "resources/views/layouts/shell.blade.html")]
+    [InlineData("layout", "sidebar", "resources/views/layouts/sidebar.blade.html")]
+    [InlineData("layout", "centered", "resources/views/layouts/centered.blade.html")]
+    [InlineData("theme", "indigo", "resources/css/indigo.css")]
+    [InlineData("theme", "slate", "resources/css/slate.css")]
+    [InlineData("theme", "teal", "resources/css/teal.css")]
+    public async Task Catalog_preview_conflicts_and_explicit_overwrite(string group, string entry, string path)
+    {
+        Assert.Contains(entry, (await Run("ui", group, "list")).Output);
+        Assert.Equal(0, (await Run("ui", group, "add", entry, "--dry-run")).Code);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+        Assert.Equal(0, (await Run("ui", group, "add", entry)).Code);
+        var file = Path.Combine(root, path);
+        var original = await File.ReadAllTextAsync(file);
+        await File.WriteAllTextAsync(file, "edited");
+        Assert.Equal(1, (await Run("ui", group, "add", entry)).Code);
+        Assert.Equal("edited", await File.ReadAllTextAsync(file));
+        Assert.Equal(0, (await Run("ui", group, "add", entry, "--force")).Code);
+        Assert.Equal(original, await File.ReadAllTextAsync(file));
+        if (group == "theme") Assert.Equal(2, File.ReadAllText(Path.Combine(root, "resources/css/app.css")).Split(entry + ".css").Length);
+    }
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 }

@@ -7,6 +7,18 @@ public static class Web
 {
     public static void Map()
     {
+        if (Config.Get<string>("app.env") is "Development" or "Testing")
+        {
+            Route.Get<HomeController>("/_playground", c => c.Playground).Middleware("auth", "verified");
+            Route.Middleware("auth", "verified").Group(() =>
+            {
+                Route.Get<SupportController>("/_support/{teamId}", c => c.Show);
+                Route.Post<SupportController>("/_support/{teamId}/start", c => c.Start);
+                Route.Post<SupportController>("/_support/{teamId}/end", c => c.End);
+                Route.Get<VisitController>("/_visit/{client}", c => c.Index);
+                Route.Post<VisitController>("/_visit/save", c => c.Save);
+            });
+        }
         Route.Get<HomeController>("/", c => c.Index).Name("home");
         Route.Get<HomeController>("/ui", c => c.Ui).Name("ui");
         if (Config.Get<string>("app.env") == "Testing")
