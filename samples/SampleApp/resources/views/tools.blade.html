@@ -1,0 +1,48 @@
+@model long
+@extends('layouts.app')
+@section('title', 'Team tools')
+@section('content')
+    <link rel="stylesheet" href="/css/team-tools.css" />
+    <div id="tools" data-api="/_tools/{{ Model }}" class="space-y-6">
+        @csrf
+        <a href="/editorial/{{ Model }}/operations">Back to operations</a>
+        <h1 class="text-2xl font-bold">Team requests</h1>
+        <p role="alert" id="feedback"></p>
+        <section hidden id="design">
+            <h2>Form editor and preview</h2>
+            <p>Set a name, type and required status. To show a field conditionally, enter an earlier field name and its matching value.</p>
+            <div id="builder"></div>
+            <h2>Document decision rules</h2>
+            <p>Choose an outcome and action for each branch. Simulation uses the draft and sends no notifications.</p>
+            <label>Simulate decision <select id="stage"><option>approved</option><option>returned</option><option>rejected</option></select></label>
+            <div id="rules"></div>
+        </section>
+        <form id="request"><h2>Published form</h2><div id="questions"></div><button disabled>Submit request</button></form>
+        <section id="inbox" hidden>
+            <h2>Review inbox</h2>
+            <p>Open an answer by double-clicking its ID or pressing Enter. Edit the note in the second column.</p>
+            <div id="rows" style="height:340px"></div>
+            <pre id="details" style="white-space:pre-wrap"></pre>
+        </section>
+        <section>
+            <h2>Team discussion</h2>
+            <ol id="comments"></ol>
+            <form id="comment">
+                <label>Comment <input type="text" required maxlength="2000" /></label>
+                <label>Mention <select><option value="">Nobody</option></select></label>
+                <button>Post comment</button>
+            </form>
+        </section>
+        <section>
+            <h2>Shared files</h2>
+            <ul id="files"></ul>
+            <button id="previous">Previous files</button>
+            <button id="next">Next files</button>
+            <form id="upload" hidden>
+                <label>Private attachment <input name="attachment" type="file" required /></label>
+                <button>Upload file</button>
+            </form>
+        </section>
+    </div>
+    <script type="module" src="/js/team-tools.js"></script>
+@endsection

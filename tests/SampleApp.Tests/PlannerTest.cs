@@ -102,10 +102,29 @@ public class ReportWorkerTest(QueuedBlogApp app) : IClassFixture<QueuedBlogApp>
             return "ops.report." + page.Data["ReportTicket"]!.GetValue<string>();
         }
         Task<bool> Has(string key) => app.Run(() => Cache.Store("database").Has(key));
+        (await page.Call("SaveReport")).EnsureSuccessStatusCode();
+        await app.Run(() => ReportJob.ScheduleSaved("editorial", team.ToString(), b.ToString()));
+        Assert.True(await worker.RunNext("default"));
+        var scheduled = await LiveDriver.Find(author, $"/editorial/{team}/operations", "panel::operations");
+        Assert.True(await Has("ops.report." + scheduled.Data["ReportTicket"]!.GetValue<string>() + ".result"));
         var first = await Queue();
         Assert.True(await Has(first));
         Assert.True(await worker.RunNext("default"));
         Assert.True(await Has(first + ".result"));
+        await app.Run(async () =>
+        {
+            var cache = Cache.Store("database");
+            var request = (await cache.Get<System.Text.Json.Nodes.JsonObject>(first))!;
+            request["expires"] = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await cache.Put(first, request);
+        });
+        (await page.Call("CollectReport")).EnsureSuccessStatusCode();
+        Assert.Contains("Report expired", page.Html);
+        var cancelled = await Queue();
+        (await page.Call("CancelReport")).EnsureSuccessStatusCode();
+        Assert.False(await Has(cancelled));
+        Assert.True(await worker.RunNext("default"));
+        Assert.False(await Has(cancelled + ".result"));
         var second = await Queue();
         await app.Run(() => DB.Table("editorial_teams").Where("id", team).Update(new { editor_id = a }));
         Assert.True(await worker.RunNext("default"));

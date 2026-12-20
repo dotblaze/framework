@@ -21,16 +21,18 @@ public sealed class Catalog(string locale, IReadOnlyDictionary<string, string> f
     {
         var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in translations) values[pair.Key] = pair.Value;
-        foreach (var key in fallback.Keys) values[key] = (await Entry(key).Read()).Value;
+        foreach (var key in fallback.Keys) values[key] = (await Resolve(key)).Value;
         await System.Text.Json.JsonSerializer.SerializeAsync(output, values, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
 
+    public IEnumerable<string> Keys => fallback.Keys.Order(StringComparer.Ordinal);
+    public Task<SettingValue<string>> Resolve(string key) => Entry(key).ReadFresh();
     public IEnumerable<string> Missing => fallback.Keys.Except(translations.Keys);
     static IEnumerable<string> Tokens(string value) => Regex.Matches(value, @"(?<!\w):\w+|\{\w+\}").Select(m => m.Value).Order();
     public Setting<string> Entry(string key)
     {
         var original = fallback[key];
         return new("lang." + key, translations.GetValueOrDefault(key, original),
-            value => Tokens(value).SequenceEqual(Tokens(original)), "locale:" + locale.ToLowerInvariant());
+            value => value != null && Tokens(value).SequenceEqual(Tokens(original)), "locale:" + locale.ToLowerInvariant());
     }
 }

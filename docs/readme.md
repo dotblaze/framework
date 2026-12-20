@@ -24,6 +24,8 @@ Read [sample conventions](examples.md#sample-conventions) before copying snippet
 | Store and validate data | [Models](models.md), [migrations](migrations.md), [validation](validation.md) | `dotblaze migrate`, `dotblaze db:check` |
 | Protect an endpoint | [Authentication](authentication.md), [authorization](authorization.md), [CSRF](csrf.md) | Guest, owner, other-user, and invalid-input tests |
 | Build an integration | [HTTP client](http-client.md), [queues](queues.md), [mail](mail.md), [AI SDK](ai-sdk.md) | The topic's fakes and expected results |
+| Review team requests and schedule reports | [Editorial setup](operations.md#run-the-editorial-example), [team requests](operations.md#team-requests), [reports](operations.md#reports-and-translations) | [Operations tests](../tests/SampleApp.Tests/OperationsTest.Acceptance.cs) |
+| Calculate invoices and post recurring entries | [Business libraries](business.md#calculation-and-rendering), [package directory](package-directory.md#local-previews) | [Business tests](../tests/SampleApp.Tests/BusinessTest.cs) |
 | Learn from executable source | [`SampleApp`](../samples/SampleApp) | [`SampleApp.Tests`](../tests/SampleApp.Tests) |
 | Generate code as an AI agent | [Learning map](examples.md#learning-map) | Public signatures in [`src`](../src), then matching [`tests`](../tests) |
 

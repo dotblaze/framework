@@ -13,16 +13,19 @@ public sealed class Form(string scope, string name)
     static bool Valid(Field[] fields)
     {
         HashSet<string> previous = [];
-        return fields.Length <= 64 && fields.All(f => f.Type is "text" or "integer" or "email" &&
-            !string.IsNullOrWhiteSpace(f.Name) && (f.DependsOn == null || previous.Contains(f.DependsOn)) && previous.Add(f.Name));
+        return fields is { Length: <= 64 } && fields.All(f => f != null && f.Type is "text" or "integer" or "email" &&
+            !string.IsNullOrWhiteSpace(f.Name) &&
+            (f.DependsOn == null || previous.Contains(f.DependsOn)) && previous.Add(f.Name));
     }
 
     public Task Publish(Field[] fields, long revision) => DB.Transaction(async () =>
     {
+        if (!Valid(fields) || fields.Any(f => f.Name.Length > 100 || f.DependsOn != null && string.IsNullOrEmpty(f.EqualsValue)))
+            throw new ArgumentException("Invalid field name or condition.");
         await Published.Set(fields, revision);
         await Version(revision + 1).Set(fields, 0);
     });
-    public Task<SettingValue<Field[]>> Read(long? revision = null) => (revision.HasValue ? Version(revision.Value) : Published).Read();
+    public Task<SettingValue<Field[]>> Read(long? revision = null) => (revision.HasValue ? Version(revision.Value) : Published).ReadFresh();
 
     // Hosts authorize reads and submissions before resolving the server-owned scope and form name.
     Setting<Answer?> Response(Guid id) => new($"answers.{name}.{id:N}", null, scope: scope);
@@ -36,12 +39,14 @@ public sealed class Form(string scope, string name)
 
     public async Task<Answer> Submit(long revision, Dictionary<string, string> input, Func<Answer, Task> save)
     {
-        var current = await Published.Read();
+        var current = await Published.ReadFresh();
         if (!current.Overridden || current.Revision != revision) throw new StaleSettingException();
         Dictionary<string, string> clean = [];
+        HashSet<string> visible = [];
         foreach (var f in current.Value)
         {
             if (f.DependsOn != null && (!clean.TryGetValue(f.DependsOn, out var parent) || parent != f.EqualsValue)) continue;
+            visible.Add(f.Name);
             var value = input.GetValueOrDefault(f.Name);
             if (string.IsNullOrWhiteSpace(value) && !f.Required) continue;
             if (string.IsNullOrWhiteSpace(value) || value.Length > 1000 ||
@@ -49,7 +54,7 @@ public sealed class Form(string scope, string name)
                 throw new ArgumentException("Invalid field " + f.Name);
             clean.Add(f.Name, value);
         }
-        if (input.Keys.Except(clean.Keys).Any(k => !string.IsNullOrEmpty(input[k]))) throw new ArgumentException("Unknown or hidden field.");
+        if (input.Keys.Except(visible).Any()) throw new ArgumentException("Unknown or hidden field.");
         var answer = new Answer(revision, clean);
         await save(answer);
         return answer;

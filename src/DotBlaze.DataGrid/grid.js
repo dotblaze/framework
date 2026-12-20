@@ -11,6 +11,7 @@ export function mountGrid(host, { count, columns, load, save, onError, height = 
         const seq = ++epoch;
         const start = Math.max(0, Math.floor(host.scrollTop / height) - 2);
         const size = Math.min(200, count - start, Math.ceil(host.clientHeight / height) + 5);
+        if (size <= 0) return;
         const rows = await load(start, size);
         if (seq !== epoch) return;
         renderedStart = start;
@@ -50,7 +51,7 @@ export function mountGrid(host, { count, columns, load, save, onError, height = 
                         });
                         await save(batch);
                     } catch (error) { onError(error); }
-                    await draw();
+                    await draw().catch(onError);
                 }
                 input.onchange = () => apply([[input.value]]);
                 input.onpaste = e => {

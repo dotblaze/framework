@@ -131,8 +131,8 @@ public sealed partial class OperationsTest
                     .Where("revision", edit.Revision).Update(new { revision = edit.Revision + 1, payload = edit.Values["qty"] }) == 1);
             Assert.Equal(id, Assert.Single(await dbGrid.Window(0, 20)));
             await dbGrid.Paste([new(id, 1, new() { ["qty"] = "5" })]);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => dbGrid.Paste([new(id, 1, new() { ["qty"] = "6" })]));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => dbGrid.Paste([new(id, 2, new() { ["qty"] = "9" }),
+            await Assert.ThrowsAsync<RowConflictException>(() => dbGrid.Paste([new(id, 1, new() { ["qty"] = "6" })]));
+            await Assert.ThrowsAsync<RowConflictException>(() => dbGrid.Paste([new(id, 2, new() { ["qty"] = "9" }),
                 new(-1, 1, new() { ["qty"] = "4" })]));
             Assert.Equal("5", await DB.Table("app_settings").Where("id", id).Value("payload"));
             var grid = new Grid<int>((offset, count) => Task.FromResult<IReadOnlyList<int>>(Enumerable.Range(1, 10000)
@@ -140,7 +140,7 @@ public sealed partial class OperationsTest
                 row => Task.FromResult(row.Revision == 1));
             Assert.Equal(30, (await grid.Window(5000, 30)).Count);
             await Assert.ThrowsAsync<ArgumentException>(() => grid.Paste([new(1, 1, new() { ["id"] = "2" })]));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => grid.Paste([new(1, 2, new() { ["qty"] = "2" })]));
+            await Assert.ThrowsAsync<RowConflictException>(() => grid.Paste([new(1, 2, new() { ["qty"] = "2" })]));
             Assert.Throws<InvalidOperationException>(() => Grid<int>.Sum("a", new Dictionary<string, decimal>(),
                 new Dictionary<string, string[]> { ["a"] = ["b"], ["b"] = ["a"] }));
         });

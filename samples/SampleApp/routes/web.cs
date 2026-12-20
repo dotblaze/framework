@@ -12,6 +12,20 @@ public static class Web
             Route.Get<HomeController>("/_playground", c => c.Playground).Middleware("auth", "verified");
             Route.Middleware("auth", "verified").Group(() =>
             {
+                Route.Get<ToolsController>("/tools/{module}", c => c.Module);
+                const string tools = "/_tools/{teamId}";
+                Route.Get<ToolsController>(tools, c => c.Show);
+                Route.Get<ToolsController>(tools + "/media", c => c.Media);
+                Route.Post<ToolsController>(tools + "/media", c => c.Upload);
+                Route.Get<ToolsController>(tools + "/media/{id}", c => c.Download);
+                Route.Post<ToolsController>(tools + "/comments", c => c.Comment);
+                Route.Get<ToolsController>(tools + "/schema", c => c.Schema);
+                Route.Post<ToolsController>(tools + "/schema", c => c.Publish);
+                Route.Post<ToolsController>(tools + "/answers", c => c.Submit);
+                Route.Get<ToolsController>(tools + "/answers/{id}", c => c.Answer);
+                Route.Get<ToolsController>(tools + "/grid", c => c.Window);
+                Route.Post<ToolsController>(tools + "/grid", c => c.Paste);
+                Route.Post<ToolsController>(tools + "/rules", c => c.Rules);
                 Route.Get<SupportController>("/_support/{teamId}", c => c.Show);
                 Route.Post<SupportController>("/_support/{teamId}/start", c => c.Start);
                 Route.Post<SupportController>("/_support/{teamId}/end", c => c.End);

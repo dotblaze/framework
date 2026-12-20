@@ -44,9 +44,12 @@ public sealed class Setting<T>
     string CacheKey => $"settings:{scope}:{key}";
 
     public Task<SettingValue<T>> Read() => Read(false);
-    public async Task<SettingValue<T>> Read(bool recoverInvalid)
+    public Task<SettingValue<T>> Read(bool recoverInvalid) => ReadCore(recoverInvalid, true);
+    public Task<SettingValue<T>> ReadFresh() => ReadCore(false, false);
+
+    async Task<SettingValue<T>> ReadCore(bool recoverInvalid, bool useCache)
     {
-        var cached = DB.Connection().Context.Database.CurrentTransaction is null;
+        var cached = useCache && DB.Connection().Context.Database.CurrentTransaction is null;
         var row = cached ? await Cache.Get<Row>(CacheKey) : null;
         if (row is null)
         {

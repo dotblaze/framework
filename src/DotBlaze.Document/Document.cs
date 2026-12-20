@@ -87,7 +87,26 @@ public sealed class Documents(string tenant, string actor, Func<Task<bool>> revi
             .Where("document_versions.id", "<", current.Id).First<Revision>();
     }
 
-    public async Task<List<Revision>> ReportRows(string source, string group, string? filter)
+    public async Task<List<Revision>> ReportRows(string source, string group, string? filter) =>
+        await (await ReportQuery(source, group, filter)).Limit(10001).Get<Revision>();
+
+    public async IAsyncEnumerable<List<Revision>> ReportPages(string source, string group, string? filter,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token = default)
+    {
+        long? before = null;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var query = await ReportQuery(source, group, filter);
+            if (before.HasValue) query.Where("document_versions.id", "<", before.Value);
+            var rows = await query.Limit(500).Get<Revision>();
+            if (rows.Count > 0) yield return rows;
+            if (rows.Count < 500) yield break;
+            before = rows[^1].Id;
+        }
+    }
+
+    async Task<TableQuery> ReportQuery(string source, string group, string? filter)
     {
         var query = await VisibleRows(source == "review" ? "review" : null);
         if (source == "published") query.Where("published", 1);
@@ -98,7 +117,7 @@ public sealed class Documents(string tenant, string actor, Func<Task<bool>> revi
             _ => throw new ArgumentException("Unknown group.")
         };
         if (!string.IsNullOrEmpty(filter)) query.Where(field, filter);
-        return await query.Limit(10001).Get<Revision>();
+        return query;
     }
 
     public Task Decide(string subject, long version, string action, string reason) => DB.Transaction(async () =>
@@ -120,8 +139,9 @@ public sealed class Documents(string tenant, string actor, Func<Task<bool>> revi
 
     public async Task<string> Restore(string subject)
     {
+        var row = await Rows().Where("subject", subject).Where("owner_key", actor).First<Revision>()
+            ?? throw new AuthorizationException();
         await using var file = await Download(subject);
-        var row = (await Rows().Where("subject", subject).First<Revision>())!;
         return await Submit(row.DocumentKey, row.Category, row.Amount, file);
     }
 }

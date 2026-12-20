@@ -10,6 +10,39 @@ namespace SampleApp.Tests;
 [Collection("app")]
 public class BusinessTest(BlogApp app) : IClassFixture<BlogApp>
 {
+    sealed class GeoTransport : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Contains("Jakarta", await request.Content!.ReadAsStringAsync(token));
+            return new() { Content = new StringContent("""{"latitude":-6.2,"longitude":106.8}""") };
+        }
+    }
+
+    [Fact]
+    public async Task Geocoder_and_monthly_posting_use_host_configuration()
+    {
+        using var client = new HttpClient(new GeoTransport());
+        var geo = new HttpGeocoder(client, new("https://geo.example.test/find"));
+        Assert.Equal(new Point(-6.2, 106.8), await geo.Locate("Jakarta"));
+        await app.SignUp("billing@monthly.test");
+        await app.Run(async () =>
+        {
+            var user = (await Models.User.Where(u => u.Email == "billing@monthly.test").FirstOrFail()).Id;
+            var team = new Editorial.EditorialTeam { Name = "Billing", AdminId = user, EditorId = user, ReviewerId = user };
+            await team.Save();
+            var ledger = new Editorial.MonthlyLedger(team.Id, new(2024, 1, 31), 150000);
+            await ledger.PostThrough(new(2024, 2, 29));
+            await ledger.PostThrough(new(2024, 2, 29));
+            var scope = Editorial.EditorialTeam.Scope(team.Id);
+            Assert.Equal(2, (await new Setting<int>("monthly.posted", 0, scope: scope).Read()).Value);
+            var feb = (await new Setting<Editorial.LedgerEntry?>("monthly.20240229", null, scope: scope).Read()).Value;
+            Assert.Equal(150000m, feb!.Amount);
+            Assert.Equal(2, feb.Number);
+        });
+    }
+
     [Fact]
     public void Currency_tax_calendar_distance_and_codes()
     {

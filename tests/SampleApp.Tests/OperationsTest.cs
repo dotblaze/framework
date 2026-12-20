@@ -102,6 +102,19 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
         (await page.Call("TogglePlanner")).EnsureSuccessStatusCode();
         Assert.DoesNotContain("Collect", page.Html);
         Assert.Equal(HttpStatusCode.Forbidden, (await oldPlanner.Set(new { Title = "denied" }, ("AddCard", []))).StatusCode);
+        var assistant = await LiveDriver.Find(reviewer, path, "panel::operations");
+        (await assistant.Set(new { Question = "PO-1" }, ("Ask", []))).EnsureSuccessStatusCode();
+        Assert.Contains("#revision-" + subject, assistant.Html);
+        (await assistant.Call("PrepareDraft")).EnsureSuccessStatusCode();
+        await app.Run(async () => await (await EditorialTeam.FindOrFail(team)).Store().RevokeRole(EditorialTeam.Subject(c), "reviewer", 5));
+        Assert.Equal(HttpStatusCode.Forbidden, (await assistant.Call("ConfirmDraft")).StatusCode);
+        await app.Run(async () =>
+        {
+            var audit = Assert.Single(await DotBlaze.ActivityLog.Activity.History(EditorialTeam.Scope(team), "assistant", EditorialTeam.Subject(c)));
+            Assert.Equal("assistant.asked", audit.ActionName);
+            Assert.DoesNotContain("PO-1", audit.ChangesJson);
+            Assert.False(await DB.Table("app_settings").Where("scope_key", $"team:{team}:reviewer:{c}").Where("setting_key", "assistant.latest").Exists());
+        });
         await app.Run(() => DB.Table("editorial_teams").Where("id", team).Update(new { editor_id = a }));
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(123)).StatusCode);
         await app.Run(async () =>
@@ -145,6 +158,15 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
             Assert.Empty(await For("other", false).ReportRows("history", "document", "A"));
             await using var input = await reviewer.Download(key);
             Assert.Equal(1, input.ReadByte());
+            await Assert.ThrowsAsync<AuthorizationException>(() => reviewer.Restore(key));
+            var restored = await author.Restore(key);
+            Assert.NotEqual(key, restored);
+            Assert.Equal(later, (await author.Previous(restored))!.Subject);
+            Assert.Equal(key, Assert.Single(await author.List(), x => x.Published == 1).Subject);
+            await using var copy = await author.Download(restored);
+            Assert.Equal(1, copy.ReadByte());
+            await Assert.ThrowsAsync<AuthorizationException>(() => For("second", false).Download(restored));
+            await Assert.ThrowsAsync<AuthorizationException>(() => For("user", true, "two").Restore(restored));
         });
     }
 

@@ -27,6 +27,13 @@
     <ProjectReference Include="../../src/DotBlaze.OpenApi/DotBlaze.OpenApi.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Scout/DotBlaze.Scout.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.DataGrid/DotBlaze.DataGrid.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.FormBuilder/DotBlaze.FormBuilder.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Comments/DotBlaze.Comments.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Recurring/DotBlaze.Recurring.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Geography/DotBlaze.Geography.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Invoice/DotBlaze.Invoice.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Money/DotBlaze.Money.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Automation/DotBlaze.Automation.csproj" />
     <ProjectReference Include="../../src/DotBlaze.SEO/DotBlaze.SEO.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Sitemap/DotBlaze.Sitemap.csproj" />
@@ -53,6 +60,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../src/DotBlaze.FormBuilder/editor.js" LogicalName="tools.form.js" />
+    <EmbeddedResource Include="../../src/DotBlaze.DataGrid/grid.js" LogicalName="tools.grid.js" />
+    <EmbeddedResource Include="../../src/DotBlaze.Automation/editor.js" LogicalName="tools.automation.js" />
     <Content Update="lang/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="package.json;package-lock.json;node_modules/**" />
   </ItemGroup>

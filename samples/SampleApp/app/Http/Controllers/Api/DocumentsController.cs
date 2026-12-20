@@ -44,21 +44,41 @@ public class DocumentsController : BaseController
             var scope = EditorialTeam.Scope(team.Id);
             await new Activity(scope, EditorialTeam.Subject(user.Id)).Record("document", item.Subject, "document.decided",
                 new Dictionary<string, Change> { ["stage"] = new("review", item.Stage) });
-            var recipe = new Recipe<WorkItem>(scope, new Step<WorkItem>("notify", w => w.Stage == "approved", async w =>
+            var triggers = new Triggers<WorkItem>();
+            triggers.Register("document.decided", async (id, value) =>
             {
-                var applicant = new[] { team.AdminId, team.EditorId, team.ReviewerId }.SingleOrDefault(id => EditorialTeam.Subject(id) == w.Applicant);
-                if (applicant != 0 && await UserModel(applicant) is { } owner)
-                    await owner.Notify(new Approved(team.Id));
-            }));
-            await recipe.Run(item.Subject, item);
+                var builder = Rules(team, user);
+                if ((await builder.Read()).Overridden) return await builder.Run(id, value);
+                return await new Recipe<WorkItem>(scope, Actions(team)["notify"]).Run(id, value);
+            });
+            await triggers.Fire("document.decided", item.Subject, item);
         });
+
+    internal static Builder<WorkItem> Rules(EditorialTeam team, User user) =>
+        new(EditorialTeam.Scope(team.Id), "decision", Actions(team), () => Task.FromResult(team.AdminId == user.Id));
+
+    internal static Dictionary<string, Step<WorkItem>> Actions(EditorialTeam team)
+    {
+        Step<WorkItem> Notify(string name, string stage) => new(name, w => w.Stage == stage, async w =>
+        {
+            var applicant = new[] { team.AdminId, team.EditorId, team.ReviewerId }.SingleOrDefault(id => EditorialTeam.Subject(id) == w.Applicant);
+            if (applicant != 0 && await UserModel(applicant) is { } owner)
+                await owner.Notify(new DecisionNotice(team.Id, stage));
+        });
+        return new()
+        {
+            ["notify"] = Notify("notify", "approved"),
+            ["return"] = Notify("return", "returned"),
+            ["reject"] = Notify("reject", "rejected")
+        };
+    }
 
     static Task<User?> UserModel(long id) => Models.User.Query().Find(id);
 
-    sealed class Approved(long team) : Notification
+    sealed class DecisionNotice(long team, string stage) : Notification
     {
         public override string[] Via(object notifiable) => ["database"];
-        public override object ToArray(object notifiable) => new { title = "Document approved", url = $"/editorial/{team}/operations" };
+        public override object ToArray(object notifiable) => new { title = "Document " + stage, url = $"/editorial/{team}/operations" };
     }
 
     [Contract("""{"type":"object","required":["subject"],"properties":{"subject":{"type":"string"}}}""",

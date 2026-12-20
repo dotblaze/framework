@@ -12,32 +12,80 @@ public sealed class AutomationMigration : Migration
     public override void Down() => Schema.DropIfExists("automation_steps");
 }
 
+[Migration("2026_12_24_000001_automation_attempts")]
+public sealed class AttemptMigration : Migration
+{
+    public override void Up() => Schema.Create("automation_attempts", t =>
+    {
+        t.Id(); t.String("scope", 96); t.String("event_id", 96); t.String("step", 96);
+        t.String("outcome", 16); t.BigInteger("occurred");
+        t.Index("scope", "event_id");
+    });
+    public override void Down() => Schema.DropIfExists("automation_attempts");
+}
+
+public sealed class Attempt
+{
+    public string Step { get; set; } = "";
+    public string Outcome { get; set; } = "";
+    public long Occurred { get; set; }
+}
+
+public sealed class Triggers<T>
+{
+    readonly Dictionary<string, Func<string, T, Task<List<string>>>> handlers = new();
+    public void Register(string trigger, Func<string, T, Task<List<string>>> run) => handlers.Add(trigger, run);
+    public Task<List<string>> Fire(string trigger, string eventId, T input) =>
+        handlers.TryGetValue(trigger, out var run) ? run(eventId, input) : throw new ArgumentException("Unknown trigger.");
+}
+
 public sealed record Step<T>(string Name, Func<T, bool> When, Func<T, Task> Execute);
 /// <summary>Steps must write to the same DB transaction or enqueue in a transactional outbox.</summary>
 public sealed class Recipe<T>(string scope, params Step<T>[] steps)
 {
-    static readonly AsyncLocal<int> Depth = new();
+    sealed record Frame(string Scope, Frame? Parent);
+    static readonly AsyncLocal<Frame?> Active = new();
+    public Task<List<Attempt>> History(string eventId) => DB.Table("automation_attempts")
+        .Where("scope", scope).Where("event_id", eventId).OrderBy("id").Get<Attempt>();
+
+    Task Record(string eventId, string step, string outcome) => DB.Table("automation_attempts").Insert(new
+        { scope, event_id = eventId, step, outcome, occurred = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
     public async Task<List<string>> Run(string eventId, T value, bool simulate = false)
     {
-        if (Depth.Value >= 8 || steps.Length > 32 || steps.Select(s => s.Name).Distinct().Count() != steps.Length)
+        var depth = 0;
+        for (var frame = Active.Value; frame != null; frame = frame.Parent)
+            if (frame.Scope == scope || ++depth >= 8) throw new InvalidOperationException("Recursive automation.");
+        if (steps.Length > 32 || steps.Select(s => s.Name).Distinct().Count() != steps.Length)
             throw new InvalidOperationException("Recursive or invalid automation.");
         var result = new List<string>();
-        Depth.Value++;
+        Active.Value = new(scope, Active.Value);
         try
         {
             foreach (var step in steps.Where(s => s.When(value)))
             {
                 if (simulate) { result.Add(step.Name); continue; }
-                await DB.Transaction(async () =>
+                try
                 {
-                    if (await DB.Table("automation_steps").Where("scope", scope).Where("event_id", eventId).Where("step", step.Name).Exists()) return;
-                    await DB.Table("automation_steps").Insert(new { scope, event_id = eventId, step = step.Name });
-                    await step.Execute(value);
-                    result.Add(step.Name);
-                });
+                    await DB.Transaction(async () =>
+                    {
+                        if (await DB.Table("automation_steps").Where("scope", scope).Where("event_id", eventId).Where("step", step.Name).Exists()) return;
+                        await DB.Table("automation_steps").Insert(new { scope, event_id = eventId, step = step.Name });
+                        await step.Execute(value);
+                        await Record(eventId, step.Name, "completed");
+                        result.Add(step.Name);
+                    });
+                }
+                catch
+                {
+                    // When a caller owns the transaction its rollback would erase the failure.
+                    if (DB.Connection().Context.Database.CurrentTransaction != null)
+                        DB.Connection().OnRollback(() => Record(eventId, step.Name, "failed"));
+                    else await Record(eventId, step.Name, "failed");
+                    throw;
+                }
             }
             return result;
         }
-        finally { Depth.Value--; }
+        finally { Active.Value = Active.Value?.Parent; }
     }
 }

@@ -46,11 +46,13 @@ using DotBlaze.Tenancy;
 var limit = new Setting<int>("notes.limit", 10, n => n is > 0 and <= 100, scope: Tenant.Scope);
 var before = await limit.Read();
 await limit.Set(25, before.Revision);
-var saved = await limit.Read();
+var saved = await limit.ReadFresh();
 await limit.Reset(saved.Revision);
 ```
 
 The first read returns revision zero and `Overridden == false`. Reset restores the fallback while retaining a new revision. A stale write throws `StaleSettingException`. Present the latest value for review before retrying. Reads inside a transaction bypass the one-minute cache. Writes invalidate the key after commit. Use a shared cache for cross-process invalidation. Values are serialized as JSON in `app_settings` and are unsuitable for secrets.
+
+Use `await limit.ReadFresh()` when a worker needs the current database value outside a transaction. This call bypasses the cache and leaves any existing cached value unchanged. The [translation example](operations.md#reports-and-translations) uses this behavior to pick up changes made by another process.
 
 <a name="tenancy"></a>
 

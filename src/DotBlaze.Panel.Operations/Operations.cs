@@ -20,11 +20,15 @@ public sealed record Workspace(string Scope, string Actor, Documents Documents, 
     public IReadOnlyList<DashboardWidget> Widgets { get; init; } = [];
     public IResourceBoard? Board { get; init; }
     public Func<Task<bool>>? MayConfigure { get; init; }
+    public IReadOnlyDictionary<string, Setting<string>> Labels { get; init; } = new Dictionary<string, Setting<string>>();
+    public IReadOnlyCollection<string> MissingLabels { get; init; } = [];
+    public Func<string, Task>? TranslationAudit { get; init; }
     public Setting<string>? Heading { get; init; }
     // Bind one destination unique to this workspace. Do not share destination keys across tenants.
     public (string Name, Uri Endpoint)? Webhook { get; init; }
     public Assistant? Assistant { get; init; }
     public string? SupportPath { get; init; }
+    public string? ToolsPath { get; init; }
 }
 public sealed class OperationsPlugin(Func<Workspace> resolve) : Contracts.IPlugin
 {
@@ -56,6 +60,8 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
     public string? Message { get; private set; }
     public List<Revision> Items { get; private set; } = [];
     public Cell[] Preview { get; private set; } = [];
+    public string? ToolsPath => Current.ToolsPath is { } path && path.StartsWith('/') &&
+        !path.StartsWith("//") && !path.Contains('\\') && !path.Any(char.IsControl) ? path : null;
     public string? SupportPath => CanConfigure && Current.SupportPath is { } path && path.StartsWith('/') &&
         !path.StartsWith("//") && !path.Contains('\\') ? path : null;
     public string Actor { get; private set; } = "";
@@ -66,8 +72,9 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
     public override string View => "/Views/Operations/Workspace.blade.html";
     Workspace Current => OperationsPlugin.Current;
     Setting<ReportSelection> Saved => new("operations.report", new(new("category"), "none", "xlsx"), scope: Personal);
-    string Personal => "ops:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-        System.Text.Encoding.UTF8.GetBytes(Current.Scope + "/" + Current.Actor)));
+    string Personal => PersonalScope(Current);
+    internal static string PersonalScope(Workspace current) => "ops:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(current.Scope + "/" + current.Actor)));
 
     public override async Task Mount()
     {
@@ -125,6 +132,12 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
         try { await Current.Documents.Decide(subject, version, action, Reason); Message = "Decision saved."; Reason = ""; }
         catch (StaleDecision e) { Message = e.Message; }
         catch (ArgumentException e) { Message = e.Message; }
+    }
+
+    public async Task RestoreRevision(string subject)
+    {
+        await Current.Documents.Restore(subject);
+        Message = "New revision submitted for review.";
     }
 
     public async Task Attachment(string subject)

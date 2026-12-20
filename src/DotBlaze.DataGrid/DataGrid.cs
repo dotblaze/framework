@@ -1,6 +1,11 @@
 namespace DotBlaze.DataGrid;
 
 public sealed record Edit(long Id, long Revision, Dictionary<string, string> Values);
+public sealed class RowConflictException(long rowId) : InvalidOperationException($"Conflict on row {rowId}.")
+{
+    public long RowId { get; } = rowId;
+}
+
 public sealed class Grid<T>(Func<int, int, Task<IReadOnlyList<T>>> authorizedPage,
     IReadOnlyDictionary<string, Func<string, bool>> editable, Func<Edit, Task<bool>> authorizedCompareAndSwap)
 {
@@ -9,13 +14,14 @@ public sealed class Grid<T>(Func<int, int, Task<IReadOnlyList<T>>> authorizedPag
 
     public Task Paste(Edit[] rows)
     {
-        if (rows.Length is 0 or > 200 || rows.Select(r => r.Id).Distinct().Count() != rows.Length ||
-            rows.Any(r => r.Values.Count == 0 || r.Values.Any(c => !editable.TryGetValue(c.Key, out var valid) || !valid(c.Value))))
+        if (rows.Length is 0 or > 200 || rows.Select(r => r?.Id).Distinct().Count() != rows.Length ||
+            rows.Any(r => r == null || r.Values is not { Count: > 0 } ||
+                r.Values.Any(c => c.Value == null || !editable.TryGetValue(c.Key, out var valid) || !valid(c.Value))))
             throw new ArgumentException("Invalid batch or locked column.");
         return DB.Transaction(async () =>
         {
             foreach (var row in rows)
-                if (!await authorizedCompareAndSwap(row)) throw new InvalidOperationException($"Conflict on row {row.Id}.");
+                if (!await authorizedCompareAndSwap(row)) throw new RowConflictException(row.Id);
         });
     }
 

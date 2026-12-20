@@ -9,14 +9,19 @@ public sealed class Builder<T>(string scope, string name, IReadOnlyDictionary<st
     Recipe<T> Compile(string[] names)
     {
         if (names.Length is 0 or > 32 || names.Distinct().Count() != names.Length ||
-            names.Any(key => !catalog.TryGetValue(key, out var step) || step.Name != key))
+            names.Any(key => string.IsNullOrEmpty(key) || !catalog.TryGetValue(key, out var step) || step.Name != key))
             throw new ArgumentException("Unknown or repeated action.");
         var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(scope + "/" + name)));
         return new(key, names.Select(action => catalog[action]).ToArray());
     }
 
-    public Task<SettingValue<string[]>> Read() => Published.Read();
+    public async Task<SettingValue<string[]>> Read()
+    {
+        var state = await Published.ReadFresh();
+        if (state.Overridden) Compile(state.Value);
+        return state;
+    }
     public async Task Publish(string[] names, long revision)
     {
         if (!await canPublish()) throw new AuthorizationException();

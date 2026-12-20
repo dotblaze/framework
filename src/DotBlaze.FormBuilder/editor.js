@@ -64,7 +64,10 @@ export function editForm(host, { fields, revision, publish }) {
                 if (checkbox) input.checked = field[key];
                 else input.value = field[key] ?? '';
                 input.oninput = () => { field[key] = checkbox ? input.checked : input.value || null; showPreview(); };
-                return input;
+                const label = document.createElement('label');
+                label.textContent = title;
+                label.append(input);
+                return label;
             }
             row.append(property('name', 'Field name'), type, property('required', 'Required', true),
                 property('dependsOn', 'Depends on'), property('equalsValue', 'Equals'),

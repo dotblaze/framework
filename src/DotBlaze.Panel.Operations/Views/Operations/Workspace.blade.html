@@ -6,13 +6,23 @@
     <p role="status">{{ Model.Message }}</p>
     <section class="fi-section"><div class="fi-section-content">
         <h2>{{ Model.Heading }}</h2>
+        @if (Model.ToolsPath != null)
+            <a href="{{ Model.ToolsPath }}">Team requests</a>
+        @endif
         @if (Model.SupportPath != null)
             <a href="{{ Model.SupportPath }}">Editor support</a>
         @endif
         @if (Model.CanConfigure && Model.HasTranslation)
+            @foreach (var key in Model.LabelKeys)
+                <button type="button" live:click="{{ Call("EditLabel", key) }}">Edit {{ key }}</button>
+            @endforeach
+            @if (Model.MissingTranslation)
+                <p>Missing translation. Showing the fallback text.</p>
+            @endif
             <form live:submit="SetTranslation">
-                <label>Queue translation <input class="fi-input" live:model="Translation" maxlength="100" /></label>
+                <label>{{ Model.LabelKey == "queue" ? "Queue" : Model.LabelKey }} translation <input class="fi-input" live:model="Translation" maxlength="100" /></label>
                 <button type="submit" class="fi-btn">Save translation</button>
+                <button type="button" live:click="ResetTranslation">Reset translation</button>
             </form>
         @endif
         @if (Model.Reviewer)
@@ -28,7 +38,7 @@
             <p>No documents available.</p>
         @endif
         @foreach (var item in Model.Items)
-            <article style="margin-block:1rem">
+            <article id="revision-{{ item.Subject }}" style="margin-block:1rem">
                 <strong>{{ item.DocumentKey }} #{{ item.Id }}</strong>
                 {{ item.Category }} · Rp {{ item.Amount }} · {{ item.Stage }}
                 <button type="button" live:click="{{ Call("Compare", item.Subject) }}">Compare revisions</button>
@@ -43,6 +53,9 @@
                     </details>
                 @endif
                 <button type="button" class="fi-btn" live:click="{{ Call("Attachment", item.Subject) }}">Attachment</button>
+                @if (item.OwnerKey == Model.Actor)
+                    <button type="button" live:click="{{ Call("RestoreRevision", item.Subject) }}">Restore as new revision</button>
+                @endif
                 @if (Model.Reviewer && item.Stage == "review" && item.Applicant != Model.Actor)
                     @foreach (var action in new[] { "approve", "return", "reject" })
                         <button class="fi-btn" type="button" live:click="{{ Call("Decide", item.Subject, item.RevisionNumber, action) }}">{{ action }}</button>
@@ -59,6 +72,9 @@
                 <button type="submit" class="fi-btn">Ask</button>
             </form>
             <p>{{ Model.Answer }}</p>
+            @foreach (var source in Model.Sources)
+                <a href="{{ source }}">View source</a>
+            @endforeach
             @if (Model.Reviewer && Model.Answer.Length > 0)
                 @if (Model.PreviewId == null)
                     <button live:click="PrepareDraft">Preview draft</button>
@@ -81,7 +97,7 @@
                 @endforeach
             </tbody></table>
         @endif
-        <h2>Document reports</h2>
+        <h2>{{ Model.ReportsHeading }}</h2>
         @if (Model.Step > 1)
             <button live:click="PreviousStep">Previous step</button>
         @endif
@@ -136,6 +152,7 @@
         @endif
         @if (Model.ReportTicket != null)
             <button class="fi-btn" live:click="CollectReport">Download queued report</button>
+            <button class="fi-btn" live:click="CancelReport">Cancel report</button>
         @endif
     </div></section>
     <section class="fi-section"><div class="fi-section-content">

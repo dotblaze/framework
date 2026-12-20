@@ -20,6 +20,7 @@ public sealed class Idempotency(Func<HttpContext, Task<(string Tenant, string Us
     sealed class Receipt
     {
         public string Fingerprint { get; set; } = "";
+        public long Expires { get; set; }
         public int Status { get; set; }
         public string Body { get; set; } = "";
     }
@@ -62,11 +63,15 @@ public sealed class Idempotency(Func<HttpContext, Task<(string Tenant, string Us
         {
             await DB.Transaction(async () =>
             {
-                await Rows().Where("expires", "<=", now).Delete();
+                // Deleting a missing key first can deadlock concurrent inserts on InnoDB gap locks.
                 if (await Rows().First<Receipt>() is { } previous)
                 {
-                    Replay(previous);
-                    return;
+                    if (previous.Expires > now)
+                    {
+                        Replay(previous);
+                        return;
+                    }
+                    await Rows().Where("expires", "<=", now).Delete();
                 }
                 await DB.Table("api_receipts").Insert(new { receipt, fingerprint, expires = now + 86400, status = 0 });
                 claimed = true;

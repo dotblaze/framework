@@ -42,34 +42,44 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Pulse | Performance dashboard | [Source](../src/DotBlaze.Pulse), [Pulse](pulse.md) |
 | DotBlaze.Tinker | Interactive application console | [Source](../src/DotBlaze.Tinker), [console](console.md) |
 
+<a name="local-previews"></a>
+
 ## Local previews
 
-See [business libraries](business.md) for Money, Invoice, Recurring, Geography, Barcode, Revision, Comments and Notice.
+These experimental packages were packed together locally on .NET 10. Review the [deployment checks](operations.md#deployment) before upgrading.
 
-The following projects are experimental. See [setup and limits](operations.md) before using them. They were packed locally together on .NET 10.
-
-- [DotBlaze.Scout](../src/DotBlaze.Scout)
-- [DotBlaze.OpenApi](../src/DotBlaze.OpenApi)
-- [DotBlaze.MediaLibrary](../src/DotBlaze.MediaLibrary)
-- [DotBlaze.Excel](../src/DotBlaze.Excel)
-- [DotBlaze.Pdf](../src/DotBlaze.Pdf)
-- [DotBlaze.Workflow](../src/DotBlaze.Workflow)
-- [DotBlaze.Document](../src/DotBlaze.Document)
-- [DotBlaze.Report](../src/DotBlaze.Report)
-- [DotBlaze.Webhook](../src/DotBlaze.Webhook)
-- [DotBlaze.Cashier](../src/DotBlaze.Cashier)
-- [DotBlaze.Pennant](../src/DotBlaze.Pennant)
-- [DotBlaze.Backup](../src/DotBlaze.Backup)
-- [DotBlaze.Impersonate](../src/DotBlaze.Impersonate)
-- [DotBlaze.LocalizationManager](../src/DotBlaze.LocalizationManager)
-- [DotBlaze.Sitemap](../src/DotBlaze.Sitemap)
-- [DotBlaze.SEO](../src/DotBlaze.SEO)
-- [DotBlaze.Automation](../src/DotBlaze.Automation)
-- [DotBlaze.FormBuilder](../src/DotBlaze.FormBuilder)
-- [DotBlaze.DataGrid](../src/DotBlaze.DataGrid)
-- [DotBlaze.Passport](../src/DotBlaze.Passport)
-- [DotBlaze.AI.Panel](../src/DotBlaze.AI.Panel)
-- [DotBlaze.Panel.Operations](../src/DotBlaze.Panel.Operations)
+| Package | Purpose | Source / documentation |
+|---|---|---|
+| DotBlaze.Money | Currency amounts, rounding and exchange | [Source](../src/DotBlaze.Money), [Business libraries](business.md#calculation-and-rendering) |
+| DotBlaze.Invoice | Line taxes and transactional invoice numbering | [Source](../src/DotBlaze.Invoice), [Business libraries](business.md#calculation-and-rendering) |
+| DotBlaze.Recurring | Calendar schedules and monthly posting | [Source](../src/DotBlaze.Recurring), [Business libraries](business.md#calculation-and-rendering) |
+| DotBlaze.Geography | Distances and HTTPS geocoding | [Source](../src/DotBlaze.Geography), [Business libraries](business.md#calculation-and-rendering) |
+| DotBlaze.Barcode | QR images and EAN-13 modules | [Source](../src/DotBlaze.Barcode), [Business libraries](business.md#calculation-and-rendering) |
+| DotBlaze.Revision | Versioned JSON snapshots | [Source](../src/DotBlaze.Revision), [Business libraries](business.md#scoped-state) |
+| DotBlaze.Comments | Discussions and validated mentions | [Source](../src/DotBlaze.Comments), [Business libraries](business.md#scoped-state) |
+| DotBlaze.Notice | Announcements and acknowledgement receipts | [Source](../src/DotBlaze.Notice), [Business libraries](business.md#scoped-state) |
+| DotBlaze.Scout | Search indexing | [Source](../src/DotBlaze.Scout), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.OpenApi | Versioned API contracts | [Source](../src/DotBlaze.OpenApi), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.MediaLibrary | Private attachments and thumbnails | [Source](../src/DotBlaze.MediaLibrary), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.Excel | CSV and XLSX import and export | [Source](../src/DotBlaze.Excel), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.Pdf | Text and HTML rendering | [Source](../src/DotBlaze.Pdf), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.Workflow | Approval transitions | [Source](../src/DotBlaze.Workflow), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.Document | Submission, publication and revision restore | [Source](../src/DotBlaze.Document), [Operations](operations.md#run-the-editorial-example) |
+| DotBlaze.Report | Grouped exports and pivot totals | [Source](../src/DotBlaze.Report), [Operations](operations.md#reports-and-translations) |
+| DotBlaze.Webhook | Delivery, retries and history | [Source](../src/DotBlaze.Webhook), [Operations](operations.md#business-operations) |
+| DotBlaze.Cashier | Billing simulation and Stripe test mode | [Source](../src/DotBlaze.Cashier), [Operations](operations.md#business-operations) |
+| DotBlaze.Pennant | Feature rollout | [Source](../src/DotBlaze.Pennant), [Operations](operations.md#business-operations) |
+| DotBlaze.Backup | Snapshots and restore | [Source](../src/DotBlaze.Backup), [Operations](operations.md#business-operations) |
+| DotBlaze.Impersonate | Read-only support sessions | [Source](../src/DotBlaze.Impersonate), [Operations](operations.md#business-operations) |
+| DotBlaze.LocalizationManager | Translation overrides and fallback | [Source](../src/DotBlaze.LocalizationManager), [Operations](operations.md#reports-and-translations) |
+| DotBlaze.Sitemap | Public page indexes | [Source](../src/DotBlaze.Sitemap), [Operations](operations.md#backend-integration) |
+| DotBlaze.SEO | Page metadata and JSON-LD | [Source](../src/DotBlaze.SEO), [Operations](operations.md#backend-integration) |
+| DotBlaze.Automation | Conditional actions and attempt history | [Source](../src/DotBlaze.Automation), [Operations](operations.md#team-requests) |
+| DotBlaze.FormBuilder | Versioned forms and answers | [Source](../src/DotBlaze.FormBuilder), [Operations](operations.md#team-requests) |
+| DotBlaze.DataGrid | Editable rows and conflict handling | [Source](../src/DotBlaze.DataGrid), [Operations](operations.md#team-requests) |
+| DotBlaze.Passport | OAuth consent and OpenIddict integration | [Source](../src/DotBlaze.Passport), [Operations](operations.md#visual-tools-and-opt-in-integrations) |
+| DotBlaze.AI.Panel | Permission-filtered summaries and sources | [Source](../src/DotBlaze.AI.Panel), [Operations](operations.md#visual-tools-and-opt-in-integrations) |
+| DotBlaze.Panel.Operations | Document approvals, dashboards and scheduled reports | [Source](../src/DotBlaze.Panel.Operations), [Operations](operations.md#run-the-editorial-example) |
 
 ## Community packages
 

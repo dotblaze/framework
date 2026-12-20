@@ -2,7 +2,11 @@ using DotBlaze.Settings;
 
 namespace DotBlaze.Panel.Operations;
 
-public sealed record Assistant(Func<string, Task<string>> Ask, Func<string, Task<string>> Prepare, Func<string, Task> Confirm);
+public sealed record AssistantResult(string Text, string[] Sources);
+public sealed record Assistant(Func<string, Task<string>> Ask, Func<string, Task<string>> Prepare, Func<string, Task> Confirm)
+{
+    public Func<string, Task<AssistantResult>>? Search { get; init; }
+}
 
 public sealed partial class OperationsComponent
 {
@@ -11,11 +15,17 @@ public sealed partial class OperationsComponent
     [Locked] public string? PreviewId { get; set; }
     [Locked] public string Answer { get; set; } = "";
     public string Question { get; set; } = "";
+    [Locked] public string[] Sources { get; set; } = [];
+    [Locked] public string LabelKey { get; set; } = "queue";
+    public bool MissingTranslation { get; private set; }
+    public string[] LabelKeys => Current.Labels.Keys.ToArray();
+    public string ReportsHeading { get; private set; } = "Document reports";
+    Setting<string>? Label => Current.Labels.GetValueOrDefault(LabelKey) ?? (LabelKey == "queue" ? Current.Heading : null);
     public string Translation { get; set; } = "";
     public string Heading { get; private set; } = "Approval queue";
     public bool CanConfigure { get; private set; }
     public bool HasAssistant => Current.Assistant != null;
-    public bool HasTranslation => Current.Heading != null;
+    public bool HasTranslation => Current.Heading != null || Current.Labels.Count > 0;
     public Layout[] History { get; private set; } = [];
 
     string Shared => "theme:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
@@ -24,26 +34,51 @@ public sealed partial class OperationsComponent
     async Task InitTools()
     {
         CanConfigure = Current.MayConfigure != null && await Current.MayConfigure();
-        if (Current.Heading is { } label) Heading = (await label.Read()).Value;
+        if ((Current.Labels.GetValueOrDefault("queue") ?? Current.Heading) is { } label)
+            Heading = (await label.ReadFresh()).Value;
+        if (CanConfigure && Label is { } selected)
+            MissingTranslation = Current.MissingLabels.Contains(LabelKey) && !(await selected.ReadFresh()).Overridden;
+        if (Current.Labels.TryGetValue("reports", out var reports)) ReportsHeading = (await reports.ReadFresh()).Value;
         if (CanConfigure) History = (await Themes.Read(recoverInvalid: true)).Value;
     }
     async Task MountTools()
     {
         ThemeRevision = (await Themes.Read(recoverInvalid: true)).Revision;
-        if (Current.Heading is { } label && CanConfigure)
+        if (Label is { } label && CanConfigure)
         {
-            var saved = await label.Read();
+            var saved = await label.ReadFresh();
             (Translation, LabelRevision) = (saved.Value, saved.Revision);
         }
     }
-    public async Task SetTranslation()
+    public async Task EditLabel(string key)
     {
-        if (!CanConfigure || Current.Heading is not { } label) throw new AuthorizationException();
-        if (string.IsNullOrWhiteSpace(Translation) || Translation.Length > 100) { Message = "Enter a short heading."; return; }
-        await label.Set(Translation, LabelRevision);
-        LabelRevision++;
-        Heading = Translation;
-        Message = "Translation saved.";
+        if (!CanConfigure || !Current.Labels.TryGetValue(key, out var label)) throw new AuthorizationException();
+        var saved = await label.ReadFresh();
+        (LabelKey, Translation, LabelRevision) = (key, saved.Value, saved.Revision);
+        MissingTranslation = Current.MissingLabels.Contains(key) && !saved.Overridden;
+    }
+
+    public Task SetTranslation() => SaveLabel(false);
+    public Task ResetTranslation() => SaveLabel(true);
+    async Task SaveLabel(bool reset)
+    {
+        if (!CanConfigure || Label is not { } label) throw new AuthorizationException();
+        if (!reset && (string.IsNullOrWhiteSpace(Translation) || Translation.Length > 100)) { Message = "Enter a short heading."; return; }
+        try
+        {
+            await DB.Transaction(async () =>
+            {
+                if (reset) await label.Reset(LabelRevision);
+                else await label.Set(Translation, LabelRevision);
+                if (Current.TranslationAudit != null) await Current.TranslationAudit(LabelKey);
+            });
+        }
+        catch (StaleSettingException e) { Message = e.Message; return; }
+        catch (ArgumentException) { Message = "Check translation placeholders."; return; }
+        var saved = await label.ReadFresh();
+        (Translation, LabelRevision) = (saved.Value, saved.Revision);
+        await InitTools();
+        Message = reset ? "Translation reset." : "Translation saved.";
     }
     public async Task PublishTheme(int index)
     {
@@ -63,7 +98,9 @@ public sealed partial class OperationsComponent
         if (Current.Assistant is not { } assistant) throw new AuthorizationException();
         if (string.IsNullOrWhiteSpace(Question) || Question.Length > 200) { Message = "Enter a short question."; return; }
         PreviewId = null;
-        Answer = await assistant.Ask(Question);
+        var result = assistant.Search == null ? new AssistantResult(await assistant.Ask(Question), []) : await assistant.Search(Question);
+        Answer = result.Text;
+        Sources = result.Sources.Where(p => p.StartsWith('/') && !p.StartsWith("//") && !p.Contains('\\') && !p.Any(char.IsControl)).Take(5).ToArray();
         if (Answer.Length == 0) Message = "No matching sources.";
     }
     public async Task PrepareDraft()
