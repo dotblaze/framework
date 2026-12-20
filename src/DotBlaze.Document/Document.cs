@@ -79,6 +79,14 @@ public sealed class Documents(string tenant, string actor, Func<Task<bool>> revi
         return await (await VisibleRows()).Offset(offset).Limit(size).Get<Revision>();
     }
 
+    public async Task<Revision?> Previous(string subject)
+    {
+        var current = await (await VisibleRows()).Where("document_versions.subject", subject).First<Revision>()
+            ?? throw new AuthorizationException();
+        return await (await VisibleRows()).Where("owner_key", current.OwnerKey).Where("document_key", current.DocumentKey)
+            .Where("document_versions.id", "<", current.Id).First<Revision>();
+    }
+
     public async Task<List<Revision>> ReportRows(string source, string group, string? filter)
     {
         var query = await VisibleRows(source == "review" ? "review" : null);

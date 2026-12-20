@@ -1,15 +1,14 @@
 # Pekerjaan lanjutan DotBlaze
 
-Dokumen 02 sampai 04 menyimpan rancangan dan kriteria penerimaan awal. Lihat [direktori paket](../docs/package-directory.md) dan [panduan operasi](../docs/operations.md) untuk API yang sudah tersedia. Laporan fase 1 sampai 10 tersedia melalui riwayat Git.
+Dokumen 03 dan 04 menyimpan rancangan dan kriteria penerimaan awal. Lihat [direktori paket](../docs/package-directory.md) dan [panduan operasi](../docs/operations.md) untuk API yang sudah tersedia. Laporan fase 1 sampai 10 tersedia melalui riwayat Git.
 
-- [Panel](02-panel.md)
 - [Core dan tooling](03-core.md)
 - [Integrasi bisnis](04-pembeda.md)
 
 ## Pekerjaan terbuka
 
-- **F11** Uji beban lintas database. Perbandingan revisi pada panel saat ini terbatas pada halaman yang tampil.
-- **F12** Adaptor Kanban untuk resource umum, pemuatan cabang pohon dari database, editor alur bercabang, konektor dependensi Gantt, pengelolaan plugin, serta endpoint terotorisasi untuk grid dan formulir.
+- **F11** Uji beban lintas database.
+- **F12** Editor alur bercabang serta endpoint terotorisasi untuk grid dan formulir.
 - **F13** Uji pemulihan di penyimpanan cloud. Lengkapi laporan streaming terjadwal, antarmuka pengelola media, terjemahan multikunci dan pengujian asisten dengan provider eksternal.
 - **F14** Integrasikan pustaka bisnis dengan aplikasi pengguna. Pengiriman notifikasi mention, broadcast, geocoder eksternal dan pembukuan transaksi berulang membutuhkan implementasi host.
 - **F15** Uji perangkat PWA, VS Code, isolasi sesi, audit akses menyeluruh dan matriks lengkap setiap driver. Pemilik repositori mengendalikan publikasi lewat tag GitHub Actions.

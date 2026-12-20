@@ -6,7 +6,7 @@
 
 Setiap eksperimen perlu satu aplikasi contoh, satu masalah yang terukur dan keputusan lanjut atau berhenti. Validasi aturan bisnis di layanan C# terlebih dahulu. Tambahkan editor visual setelah format data dan perilaku kegagalan stabil.
 
-D01 menjawab apakah perubahan status diizinkan. D04 menjalankan efek lanjutan setelah perubahan sah. D03 memiliki definisi dataset dan mesin laporan, sedangkan A11 dan A12 menjadi pemakai. D05 menghasilkan definisi form yang memakai renderer yang ada.
+D01 menjawab apakah perubahan status diizinkan. D04 menjalankan efek lanjutan setelah perubahan sah. D03 memiliki definisi dataset dan mesin laporan, yang digunakan oleh [tabel pivot dan pembuat laporan](../docs/operations.md#run-the-editorial-example). D05 menghasilkan definisi form yang memakai renderer yang ada.
 
 Untuk definisi yang tersimpan, tulis nomor versi, validasi saat dibuka dan sediakan jalur migrasi. Uji pembacaan versi sebelumnya, revisi bersamaan, pembatalan dan pemulihan. Gunakan [AI SDK](../docs/ai-sdk.md), [komponen](../docs/components.md) dan [queue](../docs/queues.md) tanpa mengharuskan semua aplikasi memasangnya.
 

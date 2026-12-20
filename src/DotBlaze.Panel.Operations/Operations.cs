@@ -16,6 +16,9 @@ public sealed class OperationsProvider : Provider
 
 public sealed record Workspace(string Scope, string Actor, Documents Documents, Func<Task<bool>> CanReview)
 {
+    public Func<string, Task<bool>>? MayUseWidget { get; init; }
+    public IReadOnlyList<DashboardWidget> Widgets { get; init; } = [];
+    public IResourceBoard? Board { get; init; }
     public Func<Task<bool>>? MayConfigure { get; init; }
     public Setting<string>? Heading { get; init; }
     // Bind one destination unique to this workspace. Do not share destination keys across tenants.
@@ -56,6 +59,9 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
     public string? SupportPath => CanConfigure && Current.SupportPath is { } path && path.StartsWith('/') &&
         !path.StartsWith("//") && !path.Contains('\\') ? path : null;
     public string Actor { get; private set; } = "";
+    [Locked] public string? Compared { get; set; }
+    public Revision? Previous { get; private set; }
+    public void Compare(string subject) => Compared = subject == Compared ? null : subject;
     public bool Reviewer { get; private set; }
     public override string View => "/Views/Operations/Workspace.blade.html";
     Workspace Current => OperationsPlugin.Current;
@@ -80,6 +86,7 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
         Actor = Current.Actor;
         Reviewer = await Current.CanReview();
         await InitTools();
+        await InitPlanner();
     }
     public override Task Updating(string property, object? value)
     {
@@ -92,6 +99,8 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
         Items = await Current.Documents.Page(Offset, 51);
         More = Items.Count > 50;
         if (More) Items.RemoveAt(50);
+        if (Items.Any(i => i.Subject == Compared)) Previous = await Current.Documents.Previous(Compared!);
+        else Compared = null;
         try { Preview = await Selection.Evaluate(Current.Documents); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Preview = []; Message = e.Message; }
         if (CanConfigure && Current.Webhook is { } target)

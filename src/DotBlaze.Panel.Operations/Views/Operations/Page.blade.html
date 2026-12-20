@@ -4,6 +4,35 @@
 (() => {
     if (window.dotBlazePlanner) return;
     window.dotBlazePlanner = true;
+    const draw = () => document.querySelectorAll('[data-timeline]').forEach(root => {
+        root.querySelector('svg[data-links]')?.remove();
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.dataset.links = '';
+        svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+        const bounds = root.getBoundingClientRect();
+        const bars = new Map(Array.from(root.querySelectorAll('[data-task]'), row =>
+            [row.dataset.task, row.querySelector('[data-bar]').getBoundingClientRect()]));
+        for (const row of root.querySelectorAll('[data-after]')) {
+            const a = bars.get(row.dataset.after), b = bars.get(row.dataset.task);
+            if (!a || !b) continue;
+            const x = a.right - bounds.left, y = a.top + a.height/2 - bounds.top;
+            const end = b.left - bounds.left, bottom = b.top + b.height/2 - bounds.top;
+            const line = document.createElementNS(ns, 'path');
+            line.setAttribute('d', 'M'+x+' '+y+' V'+bottom+' H'+end+' m-5 -4 l5 4 -5 4');
+            line.setAttribute('fill', 'none');
+            line.setAttribute('stroke', 'currentColor');
+            svg.append(line);
+        }
+        if (svg.childElementCount) root.append(svg);
+    });
+    let frame;
+    const redraw = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
+    new MutationObserver(records => {
+        if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => !n.matches?.('svg[data-links]')) || r.type !== 'childList')) redraw();
+    }).observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['data-after','data-task']});
+    window.addEventListener('resize', redraw);
+    redraw();
     let start, bar;
     document.addEventListener('pointerdown', event => {
         const handle = event.target.closest('[data-operations] [data-bar]');

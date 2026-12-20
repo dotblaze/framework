@@ -24,15 +24,19 @@
         @if (Model.More)
             <button live:click="Older">Older documents</button>
         @endif
+        @if (Model.Items.Count == 0)
+            <p>No documents available.</p>
+        @endif
         @foreach (var item in Model.Items)
             <article style="margin-block:1rem">
                 <strong>{{ item.DocumentKey }} #{{ item.Id }}</strong>
                 {{ item.Category }} · Rp {{ item.Amount }} · {{ item.Stage }}
-                @csharp
-                    var prior = Model.Items.Where(r => r.DocumentKey == item.DocumentKey && r.OwnerKey == item.OwnerKey && r.Id < item.Id).MaxBy(r => r.Id);
-                @endcsharp
-                @if (prior != null)
-                    <details><summary>Compare with #{{ prior.Id }}</summary>
+                <button type="button" live:click="{{ Call("Compare", item.Subject) }}">Compare revisions</button>
+                @if (Model.Compared == item.Subject && Model.Previous == null)
+                    <p>No earlier revision.</p>
+                @endif
+                @if (Model.Compared == item.Subject && Model.Previous is { } prior)
+                    <details open><summary>Compare with #{{ prior.Id }}</summary>
                         <p>Category <del>{{ prior.Category }}</del> <ins>{{ item.Category }}</ins></p>
                         <p>Amount <del>{{ prior.Amount }}</del> <ins>{{ item.Amount }}</ins> ({{ item.Amount - prior.Amount }})</p>
                         <button type="button" live:click="{{ Call("Attachment", prior.Subject) }}">Previous attachment</button>
@@ -136,8 +140,10 @@
     </div></section>
     <section class="fi-section"><div class="fi-section-content">
         <h2>Personal dashboard</h2>
+        @if (Model.Available)
         <button class="fi-btn" type="button" live:click="TogglePlanner">{{ Model.PlannerEnabled ? "Disable planner" : "Enable planner" }}</button>
-        @if (Model.PlannerEnabled)
+        @endif
+        @if (Model.Available && Model.PlannerEnabled)
         <form live:submit="SaveLayout">
             <label>Palette <input live:model.live="Palette" list="ops-colors" maxlength="7" placeholder="#4338ca" /></label>
             <datalist id="ops-colors"><option value="indigo"></option><option value="teal"></option></datalist>
@@ -159,12 +165,12 @@
             <label>Start <input type="date" live:model="Start" /></label>
             <label>End <input type="date" live:model="End" /></label>
             <label>Parent <select live:model="Parent"><option value="">Root</option>
-                @foreach (var task in Model.Tasks)
+                @foreach (var task in Model.Tasks.Concat(Model.Schedule).DistinctBy(c => c.Id))
                     <option value="{{ task.Id }}">{{ task.Name }}</option>
                 @endforeach
             </select></label>
             <label>After <select live:model="After"><option value="">None</option>
-                @foreach (var task in Model.Tasks)
+                @foreach (var task in Model.Tasks.Concat(Model.Schedule).DistinctBy(c => c.Id))
                     <option value="{{ task.Id }}">{{ task.Name }}</option>
                 @endforeach
             </select></label>
@@ -185,14 +191,23 @@
                     <button live:click="{{ Call("Position", widget, Array.IndexOf(Model.Widgets, widget) + 1) }}">Move later</button>
                     <button live:click="{{ Call("Position", widget, -1) }}">Hide</button>
                     @if (widget == "board")
-                        @foreach (var lane in Planner.Lanes)
+                        @if (Model.BoardPage > 0)
+                            <button live:click="{{ Call("PageBoard", -1) }}">Previous cards</button>
+                        @endif
+                        @if (Model.MoreCards)
+                            <button live:click="{{ Call("PageBoard", 1) }}">Next cards</button>
+                        @endif
+                        @foreach (var lane in Model.Lanes)
                             <section data-lane="{{ lane }}" style="min-height:5rem;padding:.75rem;border:1px dashed currentColor">
                             <h4>{{ lane }}</h4>
-                            @foreach (var task in Model.Tasks.Where(c => c.Lane == lane))
+                            @if (!Model.BoardItems.Any(c => c.Lane == lane))
+                                <p>No cards on this page.</p>
+                            @endif
+                            @foreach (var task in Model.BoardItems.Where(c => c.Lane == lane))
                                 <article draggable="true" data-card="{{ task.Id }}">
-                                <p>{{ task.Name }}</p>
-                                @foreach (var target in Planner.Lanes)
-                                    <button class="fi-btn" data-move="{{ target }}" live:click="{{ Call("Move", task.Id, target, 0) }}">↑ {{ target }}</button>
+                                <p>{{ task.Title }}</p>
+                                @foreach (var target in Model.Lanes)
+                                    <button class="fi-btn" data-move="{{ target }}" live:click="{{ Model.HasResourceBoard ? Call("MoveResource", task.Id, task.Revision, target) : Call("Move", task.Id, target, Model.BoardPage * 20) }}">↑ {{ target }}</button>
                                 @endforeach
                                 </article>
                             @endforeach
@@ -203,30 +218,36 @@
                         <label>Search hierarchy <input live:model.live="FindTask" maxlength="100" /></label>
                         @foreach (var node in Model.Tree)
                             <div style="padding-inline-start:{{ node.Depth }}rem">
-                                @if (Model.Tasks.Any(c => c.Parent == node.Card.Id))
+                                @if (Model.FindTask.Length == 0)
                                     <button live:click="{{ Call("Branch", node.Card.Id) }}">{{ Model.Expanded.Contains(node.Card.Id) ? "Collapse" : "Expand" }}</button>
                                 @endif
                                 <span>{{ node.Card.Name }}</span>
+                                <button live:click="{{ Call("Reparent", node.Card.Id) }}">Move to selected parent</button>
+                                <button live:click="{{ Call("OrderSibling", node.Card.Id, -1) }}">Earlier</button>
+                                <button live:click="{{ Call("OrderSibling", node.Card.Id, 1) }}">Later</button>
                             </div>
                         @endforeach
                     @endif
                     @if (widget == "schedule")
                         <label>Shift days <input type="number" min="-365" max="365" live:model="ShiftDays" data-shift-days /></label>
                         <p>Drag a bar by 24 pixels per day or use the Shift button.</p>
-                        @foreach (var task in Model.Tasks)
+                        <label>Show 31 days from <input type="date" live:model.live="WindowStart" /></label>
+                        <div data-timeline style="position:relative">
+                        @foreach (var task in Model.Schedule)
                             <p>{{ task.Name }} · {{ task.Start }} → {{ task.End }}</p>
                             @csharp
-                                var origin = Model.Tasks.Min(t => t.Start.DayNumber);
-                                var span = Model.Tasks.Max(t => t.End.DayNumber) - origin + 1;
-                                var offset = (task.Start.DayNumber - origin) * 100L / span;
-                                var duration = Math.Max(1, (task.End.DayNumber - task.Start.DayNumber + 1) * 100L / span);
+                                var origin = Model.Origin.DayNumber;
+                                var first = Math.Max(task.Start.DayNumber, origin);
+                                var last = Math.Min(task.End.DayNumber, origin + 30);
+                                var offset = (first - origin) * 100 / 31;
+                                var duration = Math.Max(1, (last - first + 1) * 100 / 31);
                             @endcsharp
-                            <div data-schedule>
+                            <div data-schedule data-task="{{ task.Id }}" data-after="{{ task.After }}">
                                 <div draggable="true" data-bar style="background:currentColor;height:16px;cursor:grab;margin-left:{{ offset }}%;width:{{ duration }}%"></div>
                                 <button data-shift live:click="{{ Call("Shift", task.Id) }}">Shift</button>
                             </div>
                             @if (task.After != null)
-                                <small>Depends on {{ Model.Tasks.First(t => t.Id == task.After).Name }}</small>
+                                <small>Depends on {{ Model.Schedule.FirstOrDefault(t => t.Id == task.After)?.Name ?? "task outside this range" }}</small>
                             @endif
                             @if (task.Start == task.End)
                                 <span>◆ Milestone</span>
@@ -234,15 +255,23 @@
                             <button live:click="{{ Call("PreviewDates", task.Id) }}">Check conflicts</button>
                             <button live:click="{{ Call("Reschedule", task.Id) }}">Apply dates and links</button>
                         @endforeach
+                        </div>
+                    @endif
+                    @if (Model.Custom.TryGetValue(widget, out var content))
+                        {{ content }}
                     @endif
                 </section>
             @endforeach
         </div>
         @endif
-        <details><summary>Installed plugins</summary>
+        <section><h3>Installed plugins</h3>
+            <p>Registration changes require a restart. Team switches apply on the next request.</p>
             @foreach (var plugin in Model.Plugins)
-                <p>{{ plugin.Id }} · {{ plugin.Version }} · active · {{ plugin.Dependencies }}</p>
+                <p>{{ plugin.Id }} · {{ plugin.Version }} · {{ plugin.Missing ? "Missing dependency" : plugin.Enabled ? "Active" : "Disabled" }} {{ plugin.Dependencies }}</p>
+                @if (plugin.Configurable && !plugin.Missing && Model.CanConfigure)
+                    <button live:click="{{ Call("ConfigurePlugin", plugin.Id, !plugin.Enabled) }}">{{ plugin.Enabled ? "Disable" : "Enable" }} {{ plugin.Id }} for team</button>
+                @endif
             @endforeach
-        </details>
+        </section>
     </div></section>
 </div>

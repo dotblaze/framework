@@ -32,6 +32,8 @@ internal static class EditorialTools
         }));
         return new(scope, actor, documents, MayReview)
         {
+            Widgets = [new DashboardWidget("pending", MayReview, async () =>
+                new Microsoft.AspNetCore.Html.HtmlString($"<p>Awaiting review: {(await documents.List("review")).Count}</p>"))],
             Heading = catalog.Entry("queue"),
             SupportPath = Config.Get<string>("app.env") is "Development" or "Testing" ? $"/_support/{team.Id}" : null,
             MayConfigure = () => Task.FromResult(team.AdminId == user.Id),

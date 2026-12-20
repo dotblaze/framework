@@ -29,6 +29,7 @@ public sealed class EditorialPanel : PanelProvider
             if (!team.Includes(user.Id)) throw new AuthorizationException();
             return EditorialTools.Resolve(team, user);
         }))
+        .Plugin(new DotBlaze.Panel.Operations.PlannerPlugin())
         .Plugin(new RoleManager(async context =>
         {
             var team = Current;

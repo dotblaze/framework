@@ -93,6 +93,11 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
         (await page.Set(new { Title = "Collect" }, ("AddCard", []))).EnsureSuccessStatusCode();
         Assert.Contains("Collect", page.Html);
         Assert.DoesNotContain("Collect", await admin.GetStringAsync(path));
+        var oldTeam = await LiveDriver.Find(reviewer, path, "panel::operations");
+        Assert.Equal(HttpStatusCode.Forbidden, (await oldTeam.Call("ConfigurePlugin", "planner", false)).StatusCode);
+        (await stale.Call("ConfigurePlugin", "planner", false)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await oldTeam.Set(new { Title = "denied" }, ("AddCard", []))).StatusCode);
+        (await stale.Call("ConfigurePlugin", "planner", true)).EnsureSuccessStatusCode();
         var oldPlanner = await LiveDriver.Find(reviewer, path, "panel::operations");
         (await page.Call("TogglePlanner")).EnsureSuccessStatusCode();
         Assert.DoesNotContain("Collect", page.Html);
@@ -133,6 +138,9 @@ public sealed partial class OperationsTest(BlogApp app) : IClassFixture<BlogApp>
             var second = await For("second", false).Submit("A", "Books", 50, new MemoryStream([3]));
             Assert.Equal("second", Assert.Single(await reviewer.Page(0, 1)).OwnerKey);
             Assert.Equal("user", Assert.Single(await reviewer.Page(1, 1)).OwnerKey);
+            Assert.Equal(key, (await reviewer.Previous(later))!.Subject);
+            Assert.Null(await reviewer.Previous(second));
+            await Assert.ThrowsAsync<AuthorizationException>(() => For("second", false).Previous(later));
             Assert.Equal(second, Assert.Single(await reviewer.ReportRows("review", "category", "Books")).Subject);
             Assert.Empty(await For("other", false).ReportRows("history", "document", "A"));
             await using var input = await reviewer.Download(key);

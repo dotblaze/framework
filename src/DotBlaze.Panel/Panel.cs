@@ -98,7 +98,7 @@ public sealed partial class Panel : PanelOptions
     public Panel Plugin(Contracts.IPlugin plugin)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(plugin.GetId());
-        if (Plugins.Any(p => p.GetId() == plugin.GetId())) throw new InvalidOperationException("Plugin IDs must be unique within a panel.");
+        if (Plugins.Any(p => p.GetId() == plugin.GetId())) throw new InvalidOperationException($"Duplicate plugin ID: {plugin.GetId()}.");
         Plugins.Add(plugin);
         plugin.Register(this);
         return this;

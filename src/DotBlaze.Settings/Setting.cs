@@ -43,7 +43,8 @@ public sealed class Setting<T>
     TableQuery Rows() => DB.Table("app_settings").Where("scope_key", scope).Where("setting_key", key);
     string CacheKey => $"settings:{scope}:{key}";
 
-    public async Task<SettingValue<T>> Read()
+    public Task<SettingValue<T>> Read() => Read(false);
+    public async Task<SettingValue<T>> Read(bool recoverInvalid)
     {
         var cached = DB.Connection().Context.Database.CurrentTransaction is null;
         var row = cached ? await Cache.Get<Row>(CacheKey) : null;
@@ -53,8 +54,14 @@ public sealed class Setting<T>
             if (row is null) return new(fallback, 0, false);
             if (cached) await Cache.Put(CacheKey, row, TimeSpan.FromMinutes(1));
         }
-        var value = row.Payload is null ? fallback : JsonSerializer.Deserialize<T>(row.Payload)!;
-        if (!valid(value)) throw new InvalidOperationException("Stored value fails validation.");
+        T value;
+        try { value = row.Payload is null ? fallback : JsonSerializer.Deserialize<T>(row.Payload)!; }
+        catch (JsonException) when (recoverInvalid) { return new(fallback, row.Revision, false); }
+        if (!valid(value))
+        {
+            if (recoverInvalid) return new(fallback, row.Revision, false);
+            throw new InvalidOperationException("Stored value fails validation.");
+        }
         return new(value, row.Revision, row.Payload is not null);
     }
 
