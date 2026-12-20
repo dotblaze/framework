@@ -58,7 +58,7 @@ These experimental packages were packed together locally on .NET 10. Review the 
 | DotBlaze.Revision | Versioned JSON snapshots | [Source](../src/DotBlaze.Revision), [Business libraries](business.md#scoped-state) |
 | DotBlaze.Comments | Discussions and validated mentions | [Source](../src/DotBlaze.Comments), [Business libraries](business.md#scoped-state) |
 | DotBlaze.Notice | Announcements and acknowledgement receipts | [Source](../src/DotBlaze.Notice), [Business libraries](business.md#scoped-state) |
-| DotBlaze.Scout | Search indexing | [Source](../src/DotBlaze.Scout), [Operations](operations.md#api-and-data-packages) |
+| DotBlaze.Scout | Tenant-scoped search with seven drivers | [Source](../src/DotBlaze.Scout), [Scout](scout.md) |
 | DotBlaze.OpenApi | Versioned API contracts | [Source](../src/DotBlaze.OpenApi), [Operations](operations.md#api-and-data-packages) |
 | DotBlaze.MediaLibrary | Private attachments and thumbnails | [Source](../src/DotBlaze.MediaLibrary), [Operations](operations.md#api-and-data-packages) |
 | DotBlaze.Excel | CSV and XLSX import and export | [Source](../src/DotBlaze.Excel), [Operations](operations.md#api-and-data-packages) |

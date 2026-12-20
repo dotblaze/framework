@@ -105,7 +105,8 @@ internal sealed class SqliteDriver : IDatabaseDriver
         await DatabaseDrivers.Execute(connection, "PRAGMA foreign_keys = OFF");
         foreach (var table in await DatabaseDrivers.Strings(connection,
                      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"))
-            await DatabaseDrivers.Execute(connection, $"DROP TABLE \"{table.Replace("\"", "\"\"")}\"");
+            // Dropping an FTS virtual table also removes its shadow tables.
+            await DatabaseDrivers.Execute(connection, $"DROP TABLE IF EXISTS \"{table.Replace("\"", "\"\"")}\"");
         await DatabaseDrivers.Execute(connection, "PRAGMA foreign_keys = ON");
     }
 }

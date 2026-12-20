@@ -82,6 +82,7 @@
     - [Package Compatibility](/docs/{{version}}/package-compatibility)
     - [Document approvals, team requests and reports](/docs/{{version}}/operations)
     - [Business libraries](/docs/{{version}}/business)
+    - [Scout](/docs/{{version}}/scout)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
     - [Images](/docs/{{version}}/images)

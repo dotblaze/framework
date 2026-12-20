@@ -116,7 +116,7 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
     }
 
     /// <summary>"sqlite", "pgsql", "mysql", "sqlsrv", or "oracle".</summary>
-    internal string Dialect { get; } = db.Database.ProviderName switch
+    public string Dialect { get; } = db.Database.ProviderName switch
     {
         { } p when p.Contains("Npgsql") => "pgsql",
         { } p when p.Contains("MySql", StringComparison.OrdinalIgnoreCase) => "mysql",

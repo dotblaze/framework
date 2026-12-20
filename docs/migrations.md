@@ -272,6 +272,8 @@ t.String("title").Index();
 Schema.Table("users", t => t.DropColumn("phone", "nickname"));
 ```
 
+SQLite uses [native DROP COLUMN](https://sqlite.org/lang_altertable.html#alter_table_drop_column). Remove dependent indexes, triggers and other schema references before dropping a column.
+
 <a name="indexes"></a>
 
 ## Indexes
@@ -295,6 +297,8 @@ t.Unique("account_id", "email");
 ```
 
 Indexes are named `{table}_{columns}_index` or `{table}_{columns}_unique`, like Laravel. There is no `DropIndex` yet.
+
+For a provider-specific index on the default connection, check `DB.Connection().Dialect` and call `Schema.Sql` with a fixed DDL statement inside `Up` or `Down`. The migrator records the statement in order alongside the schema operations. Use only trusted SQL literals. The [Scout database driver](../src/DotBlaze.Scout/DatabaseIndex.cs) shows how to select the appropriate full-text index and remove it on rollback.
 
 <a name="foreign-key-constraints"></a>
 

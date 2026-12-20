@@ -4,6 +4,11 @@
 - [Search a note in memory](#complete-example)
 - [Synchronize changes](#sync)
 - [Import existing records](#import)
+- [Search the application database](#database)
+- [Configure remote search indexes](#remote-drivers)
+    - [Typesense](#typesense)
+    - [Algolia](#algolia)
+    - [Elasticsearch and OpenSearch](#elasticsearch-opensearch)
 - [Connect to Meilisearch](#meilisearch)
 - [Verify the integration](#testing)
 
@@ -24,9 +29,14 @@ Choose one index per kind of record. An entry has an ID, a numeric tenant ID and
 | Driver | When to use it | Behavior |
 |---|---|---|
 | `MemoryIndex` | Tests and single-process demos | Matches case-insensitive substrings in any order. Data disappears when the instance is discarded. |
+| [`DatabaseIndex`](#database) | Search on the default SQL connection | Stores text in a shared table scoped by index name and tenant. |
+| [`TypesenseIndex`](#typesense) | Typesense collections | Uses document imports and exact tenant filters. |
+| [`AlgoliaIndex`](#algolia) | Hosted Algolia indexes | Writes batches with stable object IDs and filters by tenant facet. |
+| [`ElasticsearchIndex`](#elasticsearch-opensearch) | Elasticsearch clusters | Uses bulk indexing and filtered match queries. |
+| [`OpenSearchIndex`](#elasticsearch-opensearch) | OpenSearch clusters | Uses the same mapping and query format as Elasticsearch. |
 | `MeiliIndex` | Applications sharing a Meilisearch service | Sends the query and tenant filter to a configured index. The server controls matching, ranking and the default result limit. |
 
-Reuse the index across reads and writes. Create a `Search<T>` for the authorized tenant and current reader. Keep request-specific identities out of shared services. Scout requires no database migration of its own. Run `Sync` and `Import` inside a DotBlaze application scope so they can use the default database connection.
+Reuse the index across reads and writes. Create a `Search<T>` for the authorized tenant and current reader. Keep request-specific identities out of shared services. Only `DatabaseIndex` requires a Scout migration. Run `Sync` and `Import` inside a DotBlaze application scope so they can use the default database connection.
 
 <a name="complete-example"></a>
 
@@ -128,6 +138,103 @@ The default batch size is 500. Values outside 1 through 1,000 throw `ArgumentOut
 
 For large imports, stream rows outside a single long transaction. Otherwise, `DB.AfterCommit` retains each batch until commit.
 
+<a name="database"></a>
+
+## Search the application database
+
+Use [DatabaseIndex](../src/DotBlaze.Scout/DatabaseIndex.cs) to store a searchable copy of selected text on the default database connection. SampleApp includes [CreateScoutEntries](../samples/SampleApp/database/migrations/CreateScoutEntries.cs). In another host, add one migration with the following methods, then run `dotblaze migrate` in the application directory.
+
+```csharp
+using DotBlaze;
+using DotBlaze.Scout;
+
+[Migration("2026_12_30_000001_create_scout_entries")]
+public sealed class CreateScoutEntries : Migration
+{
+    public override void Up() => DatabaseIndex.CreateTable();
+    public override void Down() => DatabaseIndex.DropTable();
+}
+```
+
+Replace `var index = new MemoryIndex();` in the [example](#complete-example) with `var index = new DatabaseIndex("notes");`. All logical indexes share `scout_entries`. Use a distinct lowercase name for each kind of record. Start with a letter and use up to 63 letters, digits, underscores or hyphens. Rolling back this migration removes every logical index in the table. Reimport from your application records after recreating it.
+
+| Connection | How text matches |
+|---|---|
+| SQLite | [FTS5](https://www.sqlite.org/fts5.html) with triggers for inserts, updates and deletes. Each whitespace-separated term is quoted and all terms must match. The SQLite build must include FTS5. |
+| PostgreSQL | GIN index and [plain text queries](https://www.postgresql.org/docs/current/textsearch-controls.html) with the `simple` configuration. |
+| MySQL | [FULLTEXT natural language search](https://dev.mysql.com/doc/refman/8.4/en/fulltext-natural-language.html). Server stopwords and minimum word length affect matches. |
+| SQL Server and Oracle | Case-insensitive substring search with `CHARINDEX` or `INSTR`. These paths scan the scoped text without a native full-text index. |
+
+Blank queries return no IDs. Matches are ordered by ascending record ID. An import batch updates existing keys in a transaction. When a key occurs twice in a batch, the last entry wins.
+
+<a name="remote-drivers"></a>
+
+## Configure remote search indexes
+
+Create the index or collection before writing. Give each driver its own `HttpClient` with a base address ending in a slash. Use a trusted server-side endpoint, HTTPS for remote connections and credentials restricted to the intended index. Disable automatic redirects when using custom credential headers.
+
+These drivers store note 7 in tenant 1 with the document key `1_7` and a string field `tenant` equal to `t1`. The prefix keeps large numeric tenant IDs intact. The adapters filter by this field and check both the field and document key on returned hits. Continue to authorize the records in `Reload`. A search returns the service's first page in provider order. The current `IIndex` API does not expose provider pagination.
+
+<a name="typesense"></a>
+
+### Typesense
+
+Create a collection named `notes` with this schema. The adapter sends the composite key as the built-in `id`.
+
+```json
+{
+  "name": "notes",
+  "fields": [
+    { "name": "tenant", "type": "string", "facet": true },
+    { "name": "text", "type": "string" }
+  ]
+}
+```
+
+Set `BaseAddress` to `https://search.example.com/collections/notes/` and supply the `X-TYPESENSE-API-KEY` header. Pass `new TypesenseIndex(client)` to `Search<T>`. The adapter searches `text` and upserts documents using the [JSON Lines import endpoint](https://typesense.org/docs/29.0/api/documents.html). A successful HTTP status can contain failed rows. Scout throws `InvalidDataException` for rejected or missing results. Successful rows may already be searchable.
+
+<a name="algolia"></a>
+
+### Algolia
+
+Create a `notes` index. Set `searchableAttributes` to `["text"]` and `attributesForFaceting` to `["filterOnly(tenant)"]`. Allow the search response to include `tenant` and `objectID`. The adapter assigns a stable `objectID` for each [batch write](https://www.algolia.com/doc/rest-api/search/batch) and sends the tenant filter with each [query](https://www.algolia.com/doc/rest-api/search/search-single-index).
+
+```csharp
+using DotBlaze.Scout;
+
+public static class AlgoliaNotes
+{
+    public static AlgoliaIndex Create(HttpClient client, string appId, string apiKey)
+    {
+        client.BaseAddress = new Uri($"https://{appId}.algolia.net/1/indexes/notes/");
+        client.DefaultRequestHeaders.Add("X-Algolia-Application-Id", appId);
+        client.DefaultRequestHeaders.Add("X-Algolia-API-Key", apiKey);
+        return new AlgoliaIndex(client);
+    }
+}
+```
+
+Keep write credentials on the server. Scout checks the returned task ID and the list of object IDs against the batch. Acknowledgement means Algolia accepted the write. Allow time for indexing before verifying changes.
+
+<a name="elasticsearch-opensearch"></a>
+
+### Elasticsearch and OpenSearch
+
+Create an index named `notes` using the following mapping and keep `_source` enabled.
+
+```json
+{
+  "mappings": {
+    "properties": {
+      "tenant": { "type": "keyword" },
+      "text": { "type": "text" }
+    }
+  }
+}
+```
+
+Set the authenticated client's base address to `https://search.example.com/notes/`. Pass `new ElasticsearchIndex(client)` or `new OpenSearchIndex(client)` to `Search<T>`. Both use a term filter on `tenant` and a match query on `text`. The [Elasticsearch](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk) and [OpenSearch](https://docs.opensearch.org/latest/api-reference/document-apis/bulk/) bulk APIs report failures within the response. Scout checks for errors and missing acknowledgements. A write becomes searchable after an index refresh. The [integration tests](../tests/SampleApp.Tests/ScoutRemoteTest.cs) request a refresh before checking results.
+
 <a name="meilisearch"></a>
 
 ## Connect to Meilisearch
@@ -160,6 +267,14 @@ In the application, pass the result of `NoteIndex.Create(client, apiKey)` as the
 
 ## Verify the integration
 
+Run the [database tests](../tests/SampleApp.Tests/ScoutDatabaseTest.cs) and [HTTP contract tests](../tests/SampleApp.Tests/ScoutRemoteTest.cs) from the repository root.
+
+```shell
+dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~Scout
+```
+
+The HTTP tests simulate provider responses. To run the additional local tests, point `DBZ_TYPESENSE_URL`, `DBZ_ELASTICSEARCH_URL` or `DBZ_OPENSEARCH_URL` at the corresponding disposable loopback service root. Set `DBZ_TYPESENSE_KEY` for Typesense. The two cluster tests expect a local endpoint without authentication. Each test creates and removes a randomly named index or collection. Unconfigured services are skipped.
+
 The following repository tests run without adding the example file. They cover [rollback and permission changes](../tests/SampleApp.Tests/OperationsTest.Packages.cs) and [batch import](../tests/SampleApp.Tests/BackendTest.cs) using `MemoryIndex`.
 
 ```shell
@@ -173,4 +288,4 @@ $env:DBZ_MEILI_URL = "http://127.0.0.1:7700/"
 dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~ReleaseTest.Optional_local_index
 ```
 
-Without `DBZ_MEILI_URL`, this test returns immediately. A passing result in that case tells you nothing about connectivity.
+Without `DBZ_MEILI_URL`, the test returns immediately. Set the variable when checking connectivity.

@@ -49,10 +49,13 @@ public static class Schema
     {
         var blueprint = new Blueprint(table);
         define(blueprint);
-        Context.Operations.AddRange(blueprint.ToAlter(Context.Driver));
+        Context.Operations.AddRange(blueprint.ToAlter(Context.Driver, Context.Quote));
     }
 
     public static void Drop(string table) => Context.Operations.Add(new DropTableOperation { Name = table });
+
+    /// <summary>Record trusted, provider-specific DDL in the current migration.</summary>
+    public static void Sql(string sql) => Context.Operations.Add(new SqlOperation { Sql = sql });
 
     public static void DropIfExists(string table) =>
         Context.Operations.Add(new SqlOperation { Sql = Context.Driver.DropTableIfExists(Context.Quote(table)) });
@@ -140,9 +143,13 @@ public sealed class Blueprint(string table)
         return [create, .. IndexOperations(driver)];
     }
 
-    internal IEnumerable<MigrationOperation> ToAlter(IDatabaseDriver driver)
+    internal IEnumerable<MigrationOperation> ToAlter(IDatabaseDriver driver, Func<string, string> quote)
     {
-        foreach (var name in drops) yield return new DropColumnOperation { Table = table, Name = name };
+        // EF's SQLite rebuild requires a model. DotBlaze migrations operate without one.
+        foreach (var name in drops)
+            yield return driver is SqliteDriver
+                ? new SqlOperation { Sql = $"ALTER TABLE {quote(table)} DROP COLUMN {quote(name)}" }
+                : new DropColumnOperation { Table = table, Name = name };
         foreach (var c in columns) yield return c.ToOperation(table, driver);
         foreach (var c in columns.Where(c => c.Foreign is not null)) yield return c.ToForeignKey(table);
         foreach (var op in IndexOperations(driver)) yield return op;

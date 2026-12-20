@@ -5,7 +5,7 @@ namespace DotBlaze.Scout;
 
 public sealed record Entry(long Id, long Tenant, string Text)
 {
-    public string Key => $"{Tenant}_{Id}";
+    public string Key => RemoteIndex.Key(Tenant, Id);
 }
 
 public interface IIndex
@@ -44,7 +44,7 @@ public sealed class MeiliIndex(HttpClient http) : IIndex
     }
     public async Task Remove(long tenant, long id)
     {
-        using var response = await http.DeleteAsync($"documents/{tenant}_{id}");
+        using var response = await http.DeleteAsync("documents/" + RemoteIndex.Key(tenant, id));
         response.EnsureSuccessStatusCode();
     }
     public async Task<long[]> Match(long tenant, string text)
