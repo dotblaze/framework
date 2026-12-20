@@ -38,8 +38,8 @@ internal static partial class Cli
             }
             var options = args[2..];
             var clients = options.Where(s => s.StartsWith("--spa=", StringComparison.Ordinal)).ToArray();
-            if (clients.Length > 1 || clients.Length == 1 && clients[0] is not ("--spa=vue" or "--spa=react"))
-            { error.WriteLine("Choose --spa=vue or --spa=react."); return 1; }
+            if (clients.Length > 1 || clients.Length == 1 && !Generators.SpaClients.Contains(clients[0][6..]))
+            { error.WriteLine("Choose --spa=vue, --spa=react, --spa=inertia-vue or --spa=inertia-react."); return 1; }
             var destination = Path.Combine(cwd, args[1]);
             if (clients.Length > 0 && (options.Length != 1 || Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()))
             { error.WriteLine("Use --spa with an empty destination and no additional template options."); return 1; }
@@ -96,7 +96,7 @@ internal static partial class Cli
 
         Usage:
           dotblaze doctor [--json] [--connect]  Check the application and optionally read migration status
-          dotblaze new <Name> [--spa=vue|react]  Create a new application
+          dotblaze new <Name> [--spa=vue|react|inertia-vue|inertia-react]  Create a new application
           dotblaze serve               Run the web server (dotnet run)
           dotblaze serve --watch       Watch files and rebuild/restart (including Blade)
           dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators

@@ -81,6 +81,7 @@
     - [Package Directory](/docs/{{version}}/package-directory)
     - [Package Compatibility](/docs/{{version}}/package-compatibility)
     - [Document approvals, team requests and reports](/docs/{{version}}/operations)
+    - [Integration and device checks](/docs/{{version}}/integration-checks)
     - [Business libraries](/docs/{{version}}/business)
     - [Scout](/docs/{{version}}/scout)
     - [AI SDK](/docs/{{version}}/ai-sdk)

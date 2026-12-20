@@ -190,6 +190,8 @@ Task<int> Handle()
 
 ## Verification and related guides
 
+The [replica checks](integration-checks.md#local) restore a SQLite row and a file from a local S3 emulator. The [AWS check](integration-checks.md#providers) requires a dedicated private bucket.
+
 Run the existing [regression test](../tests/SampleApp.Tests/OperationsTest.Packages.cs) from the repository root. This command works independently of the example above.
 
 ```shell

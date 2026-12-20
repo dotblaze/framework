@@ -289,3 +289,5 @@ dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~ReleaseTest.Option
 ```
 
 Without `DBZ_MEILI_URL`, the test returns immediately. Set the variable when checking connectivity.
+
+For hosted Algolia, configure the [tenant facet](#algolia) on a disposable index and follow the [opt-in provider check](integration-checks.md#providers). The test waits for indexing, verifies updates and tenant isolation, then removes both records.

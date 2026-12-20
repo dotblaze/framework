@@ -41,7 +41,19 @@ jobs:
           aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://dotblaze
 
       - run: dotnet test tests/DotBlaze.Tests
-      - run: dotnet test tests/SampleApp.Tests
+      - name: Sample application with disposable OAuth and S3 services
+        env:
+          DBZ_LOCAL_RESTORE: "1"
+          DBZ_TEST_KEYCLOAK: "1"
+        run: |
+          kc=$(docker run -d --rm -p 127.0.0.1::8080 \
+            -v "$PWD/tests/SampleApp.Tests/keycloak-realm.json:/opt/keycloak/data/import/dotblaze-realm.json:ro" \
+            quay.io/keycloak/keycloak:26.3.5 start-dev --import-realm)
+          trap 'docker rm -f "$kc" >/dev/null 2>&1 || true' EXIT
+          export DBZ_KEYCLOAK_PORT=$(docker port "$kc" 8080/tcp | cut -d: -f2)
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS \
+            "http://127.0.0.1:$DBZ_KEYCLOAK_PORT/realms/dotblaze/.well-known/openid-configuration" -o /dev/null
+          dotnet test tests/SampleApp.Tests
       - run: dotnet test tests/DotBlaze.Cli.Tests
       - uses: actions/setup-python@v5
         with:
@@ -109,10 +121,10 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
           export BASE_URL="$APP_URL"
-          for client in vue react; do
+          for client in vue react inertia-vue inertia-react; do
             (
               cd "$RUNNER_TEMP"
-              app="Starter$client"
+              app="Starter${client//-/}"
               export SPA_CLIENT="$client" SERVER_LOG="$RUNNER_TEMP/$client.log"
               export database__connections__sqlite__database="$RUNNER_TEMP/$client.sqlite"
               dotblaze new "$app" --spa="$client"

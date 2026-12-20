@@ -1,0 +1,33 @@
+{
+  "realm": "dotblaze",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "dotblaze-test",
+      "secret": "local-fixture-only",
+      "enabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1/callback"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "editor",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "editor@example.test",
+      "firstName": "Test",
+      "lastName": "Editor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-test-password",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

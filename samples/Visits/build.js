@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-for (const client of ['vue', 'react']) {
+for (const client of ['vue', 'react', 'inertia-vue', 'inertia-react']) {
     await build({
         entryPoints: [client + '.js'], bundle: true, minify: true, format: 'esm',
         define: { 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'false',

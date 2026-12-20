@@ -8,6 +8,7 @@ Measure a distance across the antimeridian and convert a place name to coordinat
 - [Integration steps](#usage)
 - [Complete example](#complete-example)
 - [API reference](#api)
+  - [Open-Meteo](#api-openmeteo)
 - [Troubleshooting](#troubleshooting)
 - [Verification and related guides](#verification)
 
@@ -107,6 +108,22 @@ double KilometersTo(Point other)
 HttpGeocoder(HttpClient client, Uri endpoint)
 Task<Point?> Locate(string address, CancellationToken cancellationToken = default)
 ```
+
+<a name="api-openmeteo"></a>
+
+### [`OpenMeteoGeocoder`](../src/DotBlaze.Geography/OpenMeteoGeocoder.cs)
+
+Use this adapter for public place names. It sends the trimmed name as an escaped query parameter to the Open-Meteo geocoding endpoint. Avoid private addresses and user identifiers. The first match supplies the coordinates. An empty result returns null. An incomplete match throws `InvalidDataException`.
+
+```csharp
+using DotBlaze.Geography;
+
+using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+var place = await new OpenMeteoGeocoder(client).Locate("Jakarta");
+Console.WriteLine(place?.ToString() ?? "No match");
+```
+
+The [offline test](../tests/SampleApp.Tests/BusinessTest.cs) checks the encoded query and incomplete results. The [live check](integration-checks.md#providers) located Jakarta within 50 km of the reference point.
 
 <a name="troubleshooting"></a>
 

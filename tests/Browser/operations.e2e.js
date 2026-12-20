@@ -16,11 +16,16 @@ module.exports = async function exercise(base, team, editor, reviewer, admin) {
         assert.equal(await page.locator('#preview').evaluate(el => el.style.maxWidth), '360px');
         assert.equal(await page.locator('#preview').getAttribute('class'), 'dark');
     }
+    // Fragment navigation can focus the old target before Live replaces the document body.
+    await page.evaluate(() => {
+        document.addEventListener('live:navigating', () => { window.previewPending = true; });
+        document.addEventListener('live:navigated', () => { window.previewPending = false; });
+    });
     for (const name of ['Form', 'Table', 'Widget']) {
         await page.getByRole('link', { name, exact: true }).press('Enter');
-        await page.waitForFunction(id => document.activeElement.id === id, 'example-' + name.toLowerCase());
+        await page.waitForFunction(id => !window.previewPending && document.activeElement.id === id, 'example-' + name.toLowerCase());
     }
-    for (const client of ['vue', 'react']) {
+    for (const client of ['vue', 'react', 'inertia-vue', 'inertia-react']) {
         await page.goto(base + '/_visit/' + client);
         await page.getByLabel('title').fill(client);
         await page.getByLabel('body').fill('Initial content');

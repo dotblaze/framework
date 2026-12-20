@@ -50,7 +50,7 @@ These relative links work in the repository and jump directly to a complete exam
 | Integrations | [Scout](scout.md#complete-example), [Cache](cache.md#complete-example), [filesystem](filesystem.md#complete-example), [HTTP client](http-client.md#complete-example), [mail](mail.md#complete-example), [notifications](notifications.md#complete-example), [broadcasting](broadcasting.md#complete-example), [rate limits](rate-limiting.md#complete-example), [images](images.md#complete-example), [AI SDK](ai-sdk.md#complete-example) |
 | Dashboards | [Horizon](horizon.md#complete-example), [Pulse](pulse.md#complete-example), [Telescope](telescope.md#complete-example) |
 | Testing | [Setup](testing.md#complete-example), [HTTP](http-tests.md#complete-example), [database](database-testing.md#complete-example), [fakes](mocking.md#complete-example) |
-| Project guidance | [Laravel translation](compare-with-laravel.md#complete-translation-example), [contributing examples](contributions.md#documenting-a-complete-example), [available APIs versus roadmap](roadmap.md#using-available-apis-today) |
+| Project guidance | [Laravel translation](compare-with-laravel.md#complete-translation-example), [contributing examples](contributions.md#documenting-a-complete-example), [remaining verification](roadmap.md#known-gaps) |
 
 <a name="package-walkthroughs"></a>
 

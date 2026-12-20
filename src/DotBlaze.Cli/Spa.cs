@@ -2,9 +2,11 @@ namespace DotBlaze.Cli;
 
 internal static partial class Generators
 {
+    internal static readonly string[] SpaClients = ["vue", "react", "inertia-vue", "inertia-react"];
+
     internal static int Spa(AppProject project, string client, TextWriter output, TextWriter error)
     {
-        if (client is not ("vue" or "react")) return 1;
+        if (!SpaClients.Contains(client)) return 1;
         var context = new MakeContext(project, null, [], output, error);
         var assembly = typeof(Generators).Assembly;
         string Read(string name)
@@ -19,7 +21,7 @@ internal static partial class Generators
         var files = new Dictionary<string, string>
         {
             ["app/Http/Controllers/VisitController.cs"] = Read("VisitController.cs")
-                .Replace("client is not (\"vue\" or \"react\")", $"client != \"{client}\""),
+                .Replace("client is \"vue\" or \"react\" or \"inertia-vue\" or \"inertia-react\"", $"client == \"{client}\""),
             ["app/Policies/PostPolicy.cs"] = Read("PostPolicy.cs"),
             ["app/Models/Post.cs"] = $$"""
                 namespace {{context.Root}}.Models;
@@ -48,7 +50,7 @@ internal static partial class Generators
                     public override void Down() => Schema.DropIfExists("posts");
                 }
                 """,
-            ["client/build.js"] = Read("build.js").Replace("['vue', 'react']", $"['{client}']").Replace("../SampleApp/wwwroot/", "../wwwroot/"),
+            ["client/build.js"] = Read("build.js").Replace("['vue', 'react', 'inertia-vue', 'inertia-react']", $"['{client}']").Replace("../SampleApp/wwwroot/", "../wwwroot/"),
             ["client/posts.js"] = Read("posts.js").Replace("href: '/settings'", "href: '/profile'"),
             ["client/" + client + ".js"] = Read(client + ".js"),
             ["client/package.json"] = Read("package.json"),
@@ -64,6 +66,7 @@ internal static partial class Generators
                 @endsection
                 """.Replace("APP.", context.Root + ".")
         };
+        if (client.StartsWith("inertia-")) files["client/inertia.js"] = Read("inertia.js");
         if (files.Keys.Any(key => File.Exists(Path.Combine(project.Directory, key)))) return 1;
         if (!Auth(context)) return 1;
         foreach (var (path, content) in files)

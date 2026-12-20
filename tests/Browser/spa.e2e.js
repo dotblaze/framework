@@ -25,10 +25,14 @@ assert.equal(new URL(base).hostname, '127.0.0.1');
         await page.locator('[name="Password" i]').fill('preview-password-123');
         await page.locator('[name="Password" i]').press('Enter');
         await page.waitForURL(url);
-        const version = await page.locator('#page').evaluate(el => JSON.parse(el.textContent).version);
+        const inertia = client.startsWith('inertia-');
+        const version = inertia
+            ? await page.locator('#app').evaluate(el => JSON.parse(el.dataset.page).version)
+            : await page.locator('#page').evaluate(el => JSON.parse(el.textContent).version);
         assert.ok(version.includes('?v='));
-        const stale = await context.request.get(url, { headers: { 'X-DotBlaze-Visit': '1', 'X-DotBlaze-Version': 'old' } });
+        const stale = await context.request.get(url, { headers: inertia ? { 'X-Inertia': 'true', 'X-Inertia-Version': 'old' } : { 'X-DotBlaze-Visit': '1', 'X-DotBlaze-Version': 'old' } });
         assert.equal(stale.status(), 409);
+        if (inertia) assert.equal(stale.headers()['x-inertia-location'], new URL(url).pathname);
         const click = name => page.getByRole('button', { name, exact: true }).click();
         await click('Create');
         await page.getByText('Enter a title and body.').waitFor();

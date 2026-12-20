@@ -10,6 +10,32 @@ namespace SampleApp.Tests;
 [Collection("app")]
 public class BusinessTest(BlogApp app) : IClassFixture<BlogApp>
 {
+    sealed class PlaceSearch(string response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("https://geocoding-api.open-meteo.com/v1/search?count=1&name=A%20%26%20B",
+                request.RequestUri!.AbsoluteUri);
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(response) });
+        }
+    }
+
+    [Fact]
+    public async Task Open_meteo_preserves_place_names_and_distinguishes_missing_and_incomplete_results()
+    {
+        async Task<Point?> Locate(string payload)
+        {
+            using var client = new HttpClient(new PlaceSearch(payload));
+            return await new OpenMeteoGeocoder(client).Locate(" A & B ");
+        }
+
+        Assert.Equal(new Point(-6.2, 106.8), await Locate("""{"results":[{"latitude":-6.2,"longitude":106.8}]}"""));
+        Assert.Null(await Locate("{}"));
+        Assert.Null(await Locate("""{"results":[]}"""));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Locate("""{"results":[{"latitude":0}]}"""));
+    }
+
     sealed class GeoTransport : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)

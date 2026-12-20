@@ -158,6 +158,8 @@ Task<bool> Receive(byte[] raw, string signature, Func<string, string, Task<bool>
 
 ## Verification and related guides
 
+To read an existing test subscription, follow the [Stripe test-mode check](integration-checks.md#providers).
+
 Run the existing [regression test](../tests/SampleApp.Tests/OperationsTest.cs) from the repository root. This command works independently of the example above.
 
 ```shell
