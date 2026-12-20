@@ -152,7 +152,7 @@ The tag's name is the component's name (its class name in kebab case); its attri
 {{ await Live.Render("counter") }}
 ```
 
-Generic calls in Blade markup need the parentheses (see [views](views.md#razor-syntax-for-generic-calls)).
+Blade supports [generic C# calls](views.md#generic-calls) directly inside echo expressions.
 
 <a name="passing-parameters"></a>
 
