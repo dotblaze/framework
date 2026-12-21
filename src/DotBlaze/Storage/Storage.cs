@@ -49,11 +49,26 @@ public static class FilesystemExtensions
         return path;
     }
 
-    // The client's file name is not trusted: only a short alphanumeric extension is kept.
-    static string SafeExtension(string fileName)
+    // The client's file name is not trusted: only a short alphanumeric extension is kept, and web pages become plain text,
+    // so an upload stored on a public disk (or bucket) can never open as a page that runs scripts.
+    internal static string SafeExtension(string fileName)
     {
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        if (ext is ".html" or ".htm" or ".xhtml" or ".xht" or ".shtml" or ".shtm" or ".mhtml" or ".mht" or ".hta") return ".txt";
         return ext.Length is > 1 and <= 10 && ext[1..].All(char.IsAsciiLetterOrDigit) ? ext : "";
+    }
+}
+
+/// <summary>Response headers for the files of the "public" disk, which may be uploads: they never run scripts on this origin.</summary>
+internal static class PublicDiskHeaders
+{
+    internal static void Apply(IHeaderDictionary headers, string? contentType)
+    {
+        headers.XContentTypeOptions = "nosniff";
+        // Pages, SVG and XML can contain scripts. They keep working in <img>, but opened directly they are sandboxed.
+        var type = contentType?.Split(';')[0].Trim().ToLowerInvariant() ?? "";
+        if (type is "text/html" or "multipart/related" or "message/rfc822" || type.EndsWith("xml", StringComparison.Ordinal))
+            headers.Append("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox");
     }
 }
 

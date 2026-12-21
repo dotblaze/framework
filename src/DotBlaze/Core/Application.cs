@@ -241,7 +241,11 @@ public sealed class Application
         if (publicDisk is LocalFilesystem local && publicUrl.StartsWith('/'))
         {
             Directory.CreateDirectory(local.Root);
-            app.UseStaticFiles(new StaticFileOptions { RequestPath = publicUrl.TrimEnd('/'), FileProvider = new PhysicalFileProvider(local.Root) });
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                RequestPath = publicUrl.TrimEnd('/'), FileProvider = new PhysicalFileProvider(local.Root),
+                OnPrepareResponse = file => PublicDiskHeaders.Apply(file.Context.Response.Headers, file.Context.Response.ContentType),
+            });
         }
 
         // HTML forms can only POST: <input name="_method" value="PUT"> overrides the method.
