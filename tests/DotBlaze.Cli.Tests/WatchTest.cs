@@ -20,9 +20,8 @@ public class WatchTest(Xunit.Abstractions.ITestOutputHelper output)
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         var address = $"http://127.0.0.1:{port}";
-        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = app.Dir, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in Cli.ServeArguments(Path.Combine(app.Dir, "Blog.csproj"), ["--watch", "--no-launch-profile", "--", "--urls", address]))
-            start.ArgumentList.Add(arg);
+        var start = Cli.StartInfo(app.Dir, Cli.ServeArguments(Path.Combine(app.Dir, "Blog.csproj"), ["--watch", "--no-launch-profile", "--", "--urls", address]));
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
         start.Environment["APP_ENV"] = "local";
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER"] = "1";
@@ -57,7 +56,8 @@ public class WatchTest(Xunit.Abstractions.ITestOutputHelper output)
         finally
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
+            // Waits for the end of the output too, which an app that outlived the watcher would hold open: fail instead of hanging.
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 }

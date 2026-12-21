@@ -101,6 +101,8 @@ dotblaze serve --watch
 dotnet watch --no-hot-reload run
 ```
 
+Some .NET SDK versions kill `dotnet run` without waiting on a restart, so the old application keeps the port and serves the old views. `dotblaze serve --watch` prevents that by setting `DOTNET_WATCH_PROCESS_CLEANUP_TIMEOUT_MS=5000` (your own value wins); set it yourself when you use `dotnet watch` directly.
+
 `dotblaze serve` and `dotnet run` without watch still run normally, without watching for changes. Extra arguments are preserved, for example:
 
 ```shell
