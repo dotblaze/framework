@@ -175,4 +175,52 @@ public class BladeTemplateTest
         Assert.Equal("<p>Hi Ada &lt;Lovelace&gt;</p>", message.HtmlBody);
         Assert.Equal("Order INV-7 for Ada <Lovelace>", message.SubjectText);
     }
+
+    // A stack overflow ends the process, so every way to nest must stop with an ordinary error first.
+    [Fact]
+    public void Deeply_nested_templates_fail_instead_of_overflowing_the_stack()
+    {
+        const int n = 20_000;
+        static string Repeat(string s) => string.Concat(Enumerable.Repeat(s, n));
+        string[] sources =
+        [
+            "{{ " + Repeat("(") + "1" + Repeat(")") + " }}",
+            "{{ " + Repeat("!") + "x }}",
+            "{{ " + Repeat("not ") + "x }}",
+            "{{ " + Repeat("- ") + "1 }}",
+            "{{ " + Repeat("x[") + "0" + Repeat("]") + " }}",
+            "{{ " + Repeat("x ? ") + "1" + Repeat(" : 2") + " }}",
+            "{{ " + Repeat("x ? 1 : ") + "2 }}",
+            "{{ " + Repeat("x | default(") + "1" + Repeat(")") + " }}",
+            "{{ 1" + Repeat(" + 1") + " }}",
+            "{{ x" + Repeat(".y") + " }}",
+            "{{ x" + Repeat(" | trim") + " }}",
+            Repeat("@if (x)\n") + Repeat("@endif\n"),
+            Repeat("@foreach (i in x)\n") + Repeat("@endforeach\n"),
+        ];
+        foreach (var source in sources) Assert.Throws<BladeTemplateException>(() => BladeTemplate.Compile(source));
+    }
+
+    [Fact]
+    public void Ordinary_nesting_still_works()
+    {
+        Assert.Equal("1", BladeTemplate.Compile("{{ " + new string('(', 50) + "1" + new string(')', 50) + " }}").Render());
+        Assert.Equal("200", BladeTemplate.Compile("{{ 1" + string.Concat(Enumerable.Repeat(" + 1", 199)) + " }}").Render());
+    }
+
+    [Fact]
+    public void A_template_cannot_produce_unlimited_text_or_run_forever()
+    {
+        Assert.Equal(1.ToString("N28"), BladeTemplate.Compile("{{ 1 | number(300000000) }}").RenderText());
+        Assert.Equal("1", BladeTemplate.Compile("{{ 1 | number(-5) }}").RenderText());
+
+        var data = new { xs = Enumerable.Range(0, 1000).ToArray() };
+        // Joining with a separator that is itself joined multiplies the length each time.
+        var text = Assert.Throws<BladeTemplateException>(() =>
+            BladeTemplate.Compile("{{ xs | join((xs | join((xs | join((xs | join)))))) }}").Render(data));
+        Assert.Contains("too much text", text.Message);
+        var loops = Assert.Throws<BladeTemplateException>(() => BladeTemplate.Compile(
+            "@foreach (a in xs) @foreach (b in xs) @foreach (c in xs) @if (false) @endif @endforeach @endforeach @endforeach").Render(data));
+        Assert.Contains("too long to render", loops.Message);
+    }
 }
