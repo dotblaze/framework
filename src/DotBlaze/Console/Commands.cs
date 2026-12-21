@@ -166,7 +166,8 @@ internal sealed class QueueFlushCommand : Command
 
     public override async Task<int> Handle()
     {
-        Info($"{await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Flush()} failed job(s) deleted.");
+        var deleted = await ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Failed().Flush();
+        Info($"{deleted} failed job(s) deleted.");
         return 0;
     }
 }
