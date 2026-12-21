@@ -39,8 +39,9 @@ internal static class RelationshipRepeater
         {
             if (!await Gate.Allows("view", record)) throw new AuthorizationException();
             var row = new Dictionary<string, string> { ["__key"] = PropertyPath.Format(record.GetKey()) };
-            foreach (var child in field.ItemFields)
+            foreach (var child in field.ItemFields.Where(f => !MapFormState.IsSplit(f)))
                 row[child.Name] = child is Repeater { RelationshipName: not null } nested ? await Read(record, nested, connection) : child.ReadValue(PropertyPath.Read(record, child.Name));
+            MapFormState.Hydrate(field.ItemFields, row);
             rows.Add(row);
         }
         return JsonSerializer.Serialize(rows);
@@ -54,13 +55,15 @@ internal static class RelationshipRepeater
         var existing = (await Query<TChild>(owner, field, connection).Get()).ToDictionary(r => PropertyPath.Format(r.GetKey()));
         var seen = new HashSet<string>();
         var index = 0;
-        foreach (var row in Repeater.ReadItems(value))
+        foreach (var row in field.ReadRows(value))
         {
             var key = row.GetValueOrDefault("__key", "");
             if (key.Length > 0 && (!seen.Add(key) || !existing.ContainsKey(key))) throw new AuthorizationException();
             var record = key.Length == 0 ? new TChild() : existing[key];
             if (!await Gate.Allows(key.Length == 0 ? "create" : "update", key.Length == 0 ? typeof(TChild) : record)) throw new AuthorizationException();
-            var children = global::DotBlaze.Schemas.Schema.Make().Components(field.ItemSchema.ToArray()).Visible(row).OfType<Field>().Where(f => !f.IsDisabled).ToArray();
+            var schema = global::DotBlaze.Schemas.Schema.Make().Components(field.ItemSchema.ToArray());
+            MapFormState.Apply(schema, row);
+            var children = schema.Visible(row).OfType<Field>().Where(f => !f.IsDisabled && !MapFormState.IsSplit(f)).ToArray();
             foreach (var child in children)
             {
                 if (child is Repeater { RelationshipName: not null }) continue;

@@ -98,6 +98,7 @@ public abstract partial class PanelFormComponent : LiveComponent
         var resource = await FormResource();
         if (!resource.Fields.OfType<FileUpload>().Any(f => f.Name == name && !f.IsDisabled && f.IsVisible(Values()))) throw new AuthorizationException();
         var field = resource.Fields.OfType<FileUpload>().Single(f => f.Name == name);
+        if (!field.IsDeletable) throw new AuthorizationException();
         if (field.IsMultiple && index >= 0)
         {
             var paths = field.Paths(Values()[name]);

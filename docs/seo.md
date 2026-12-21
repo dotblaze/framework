@@ -15,7 +15,7 @@ Build a canonical head block with an encoded title and article metadata. Verify 
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.SEO

@@ -16,7 +16,7 @@ Run ordered actions after an approval and retry only unfinished work. Keep an at
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Automation
@@ -41,6 +41,8 @@ For a new host, review the [migration setup](migrations.md) and run `dotblaze mi
 1. Register `approved` once for the chosen input type. Use the same event ID when retrying. A fresh ID represents new work.
 2. Keep each successful write on the same connection as its step marker. Enqueue external work transactionally. The in-memory counter below is a test probe only.
 3. Inspect `History` after a failure. Retry with the same event ID. Use `Builder<T>.Simulate` with pure conditions before publishing named steps. Review [the editor](../src/DotBlaze.Automation/editor.js) for the browser integration.
+
+A single call chain can contain up to eight active recipes. Each must use a different scope, even when nested recipes use different input types. Re-entering an active scope or starting a ninth recipe raises `InvalidOperationException`.
 
 <a name="complete-example"></a>
 

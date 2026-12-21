@@ -76,14 +76,22 @@ public sealed class TypesenseIndex(HttpClient client) : IIndex
         if (reader.ReadLine() != null) throw new InvalidDataException("Unexpected Typesense import result.");
     }
 
-    public async Task<long[]> Match(long tenant, string text)
+    public async Task<long[]> Match(long tenant, string text) => (await Query(tenant, text, null, default)).Ids;
+    public async Task<SearchPage<long>> MatchPage(long tenant, string text, PageRequest page, CancellationToken token = default)
+    {
+        var (ids, total) = await Query(tenant, text, page, token);
+        return new(ids, page.Number, page.Size, total);
+    }
+    async Task<(long[] Ids, long Total)> Query(long tenant, string text, PageRequest? page, CancellationToken token)
     {
         var filter = Uri.EscapeDataString("tenant:=" + RemoteIndex.Scope(tenant));
-        using var response = await http.GetAsync($"documents/search?q={Uri.EscapeDataString(text)}&query_by=text&filter_by={filter}&include_fields=id,tenant");
-        using var data = await RemoteIndex.Read(response);
-        return RemoteIndex.Ids(tenant, data.RootElement.GetProperty("hits").EnumerateArray()
+        var paging = page == null ? "" : $"&page={page.Number}&per_page={page.Size}";
+        using var response = await http.GetAsync($"documents/search?q={Uri.EscapeDataString(text)}&query_by=text&filter_by={filter}&include_fields=id,tenant{paging}", token);
+        using var data = await RemoteIndex.Read(response, token);
+        var ids = RemoteIndex.Ids(tenant, data.RootElement.GetProperty("hits").EnumerateArray()
             .Select(hit => hit.GetProperty("document"))
             .Select(doc => (doc.GetProperty("id").GetString(), doc.GetProperty("tenant").GetString())));
+        return (ids, page == null ? ids.Length : data.RootElement.GetProperty("found").GetInt64());
     }
 }
 
@@ -115,15 +123,24 @@ public sealed class AlgoliaIndex(HttpClient client) : IIndex
             throw new InvalidDataException("Algolia did not acknowledge all submitted records.");
     }
 
-    public async Task<long[]> Match(long tenant, string text)
+    public async Task<long[]> Match(long tenant, string text) => (await Query(tenant, text, null, default)).Ids;
+    public async Task<SearchPage<long>> MatchPage(long tenant, string text, PageRequest page, CancellationToken token = default)
     {
-        using var response = await http.PostAsJsonAsync("query", new
+        var (ids, total) = await Query(tenant, text, page, token);
+        return new(ids, page.Number, page.Size, total);
+    }
+    async Task<(long[] Ids, long Total)> Query(long tenant, string text, PageRequest? page, CancellationToken token)
+    {
+        var request = new Dictionary<string, object>
         {
-            query = text, filters = "tenant:" + RemoteIndex.Scope(tenant),
-            attributesToRetrieve = new[] { "objectID", "tenant" }
-        });
-        using var data = await RemoteIndex.Read(response);
-        return RemoteIndex.Ids(tenant, data.RootElement.GetProperty("hits").EnumerateArray()
+            ["query"] = text, ["filters"] = "tenant:" + RemoteIndex.Scope(tenant),
+            ["attributesToRetrieve"] = new[] { "objectID", "tenant" }
+        };
+        if (page != null) { request["page"] = page.Number - 1; request["hitsPerPage"] = page.Size; }
+        using var response = await http.PostAsJsonAsync("query", request, token);
+        using var data = await RemoteIndex.Read(response, token);
+        var ids = RemoteIndex.Ids(tenant, data.RootElement.GetProperty("hits").EnumerateArray()
             .Select(doc => (doc.GetProperty("objectID").GetString(), doc.GetProperty("tenant").GetString())));
+        return (ids, page == null ? ids.Length : data.RootElement.GetProperty("nbHits").GetInt64());
     }
 }

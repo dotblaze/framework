@@ -97,6 +97,65 @@ public sealed partial class OperationsTest
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Form_names_and_immutable_versions_are_independent(bool dottedFirst) => app.Run(async () =>
+    {
+        var scope = dottedFirst ? "dotted-first" : "plain-first";
+        var plain = new Form(scope, "ticket");
+        var dotted = new Form(scope, "ticket.1");
+        if (dottedFirst)
+        {
+            await dotted.Publish([new("other", "text", true)], 0);
+            Assert.False((await plain.Read(1)).Overridden);
+        }
+        await plain.Publish([new("title", "text", true)], 0);
+        var answer = await plain.Store(1, new() { ["title"] = "original" });
+        if (!dottedFirst)
+        {
+            Assert.False((await dotted.Read()).Overridden);
+            await Assert.ThrowsAsync<DotBlaze.Settings.StaleSettingException>(() => dotted.Store(1, new() { ["title"] = "wrong" }));
+            await dotted.Publish([new("other", "text", true)], 0);
+        }
+        await dotted.Publish([new("changed", "text", true)], 1);
+        await plain.Publish([new("next", "text", true)], 1);
+        Assert.Equal("title", Assert.Single((await plain.Read((await plain.Find(answer))!.Revision)).Value).Name);
+        Assert.Equal("other", Assert.Single((await dotted.Read(1)).Value).Name);
+        Assert.Equal("changed", Assert.Single((await dotted.Read()).Value).Name);
+    });
+
+    [Fact]
+    public Task Form_legacy_versions_and_numeric_names_survive_upgrade() => app.Run(async () =>
+    {
+        const string scope = "legacy-forms";
+        Task Seed(string key, string field) => new DotBlaze.Settings.Setting<Field[]>("forms." + key, [], scope: scope)
+            .Set([new(field, "text", true)], 0);
+        await Seed("ticket", "original");
+        await Seed("ticket.1", "original");
+        await Seed("ticket.2", "separate");
+        await Seed("ticket.2.1", "separate");
+        var plain = new Form(scope, "ticket");
+        var alias = new Form(scope, "ticket.1");
+        var existing = new Form(scope, "ticket.2");
+        Assert.False((await alias.Read()).Overridden);
+        await Assert.ThrowsAsync<DotBlaze.Settings.StaleSettingException>(() => alias.Publish([new("bad", "text", true)], 1));
+        await alias.Publish([new("new", "text", true)], 0);
+        Assert.False((await plain.Read(2)).Overridden);
+        await plain.Publish([new("next", "text", true)], 1);
+        Assert.Equal("separate", Assert.Single((await existing.Read()).Value).Name);
+        await existing.Publish([new("updated", "text", true)], 1);
+        Assert.Equal("separate", Assert.Single((await existing.Read(1)).Value).Name);
+        Assert.Equal("original", Assert.Single((await plain.Read(1)).Value).Name);
+        Assert.Equal("next", Assert.Single((await plain.Read(2)).Value).Name);
+
+        // A pre-upgrade collision already changed a supposedly immutable snapshot.
+        await new DotBlaze.Settings.Setting<Field[]>("forms.ticket.1", [], scope: scope)
+            .Set([new("overwritten", "text", true)], 1);
+        await Assert.ThrowsAsync<InvalidDataException>(() => plain.Read(1));
+        Assert.Equal("new", Assert.Single((await alias.Read()).Value).Name);
+    });
+
     [Fact]
     public async Task Automation_and_grid_are_bounded()
     {

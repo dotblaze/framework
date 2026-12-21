@@ -7,6 +7,8 @@ import tempfile
 import uuid
 from xml.sax.saxutils import escape
 
+from release import prefix
+
 repo = Path(__file__).resolve().parents[1]
 
 
@@ -24,7 +26,7 @@ def main():
         root = Path(temporary)
         feed = root / "feed"
         feed.mkdir()
-        version = "1.5.0-panel-smoke." + uuid.uuid4().hex
+        version = prefix + "-panel-smoke." + uuid.uuid4().hex
         env = dict(os.environ, DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1", APP_ENV="Testing")
         (root / "NuGet.Config").write_text(
             '<configuration><packageSources><clear />'

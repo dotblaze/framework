@@ -13,6 +13,7 @@ public sealed class HtmlPdf(string workingDirectory, PageOptions? options = null
 
     public async Task<byte[]> Render(string html, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         var page = options ?? new();
         if (page.Format is not ("A3" or "A4" or "A5" or "Letter" or "Legal") || page.MarginMm is < 0 or > 50 ||
             !System.Text.RegularExpressions.Regex.IsMatch(page.Font, @"\A[\p{L}0-9 _-]{1,64}\z")) throw new ArgumentException("Invalid page settings.");

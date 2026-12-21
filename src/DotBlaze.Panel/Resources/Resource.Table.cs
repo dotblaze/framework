@@ -24,7 +24,7 @@ public abstract partial class Resource<T>
     }
 
     internal Task<ResourcePage> ListTable(TableState state) => TableQuery<T>.Read(Definition, state,
-        () => Search(ScopedQuery(), state.Search.Trim()), KeyName, Id,
+        () => Search(ScopedQuery(), state.Search.Trim()), RecordKeyNames, Id,
         record => AllowedActions(Definition.RecordActionDefinitions, record));
 
     Task<bool> Allowed(PanelAction action, T record) => action.Kind switch

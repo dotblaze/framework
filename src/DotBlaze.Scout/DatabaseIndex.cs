@@ -90,6 +90,25 @@ public sealed class DatabaseIndex : IIndex
     public async Task<long[]> Match(long tenant, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return [];
+        return await Ids(Matching(tenant, text));
+    }
+
+    public async Task<SearchPage<long>> MatchPage(long tenant, string text, PageRequest page, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(text)) return new([], page.Number, page.Size, 0);
+        var query = Matching(tenant, text);
+        var total = await query.Count();
+        token.ThrowIfCancellationRequested();
+        var ids = page.Offset >= total ? Array.Empty<long>() : await Ids(query.Offset(page.Offset).Limit(page.Size));
+        return new(ids, page.Number, page.Size, total);
+    }
+
+    static async Task<long[]> Ids(TableQuery query) =>
+        (await query.OrderBy("record_id").Pluck("record_id")).Select(value => Convert.ToInt64(value)).ToArray();
+
+    TableQuery Matching(long tenant, string text)
+    {
         var query = Rows(tenant);
         switch (DB.Connection().Dialect)
         {
@@ -114,6 +133,6 @@ public sealed class DatabaseIndex : IIndex
             default:
                 throw new NotSupportedException("Unsupported Scout database.");
         }
-        return (await query.OrderBy("record_id").Pluck("record_id")).Select(value => Convert.ToInt64(value)).ToArray();
+        return query;
     }
 }

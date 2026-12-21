@@ -47,12 +47,15 @@ public static class ItemsState
     /// <summary>A row with only the declared, visible fields, converted to JSON-friendly values (or to the element type's properties).</summary>
     internal static Dictionary<string, object?> Clean(IReadOnlyDictionary<string, string> row, IReadOnlyList<Component> schema, Type? elementType)
     {
-        return global::DotBlaze.Schemas.Schema.Make().Components(schema.ToArray()).Visible(row).OfType<Field>().Where(f => f.IsDehydrated).ToDictionary(f => f.Name, f =>
+        var definition = global::DotBlaze.Schemas.Schema.Make().Components(schema.ToArray());
+        var values = new Dictionary<string, string>(row);
+        SplitCoordinates.Apply(definition, values);
+        return definition.Visible(values).OfType<Field>().Where(f => f.IsDehydrated && !SplitCoordinates.IsSplit(f)).ToDictionary(f => f.Name, f =>
         {
             if (f is FileUpload || f.IsDisabled) throw new InvalidOperationException("Repeater items cannot contain file uploads or disabled fields.");
             var property = elementType?.GetProperty(f.Name);
             if (elementType is not null && property?.SetMethod?.IsPublic != true) throw new InvalidOperationException($"Repeater item property {f.Name} must be writable.");
-            return f.ConvertValue(row.GetValueOrDefault(f.Name, f.DefaultValue), property?.PropertyType ?? f.ItemValueType);
+            return f.ConvertValue(values.GetValueOrDefault(f.Name, f.DefaultValue), property?.PropertyType ?? f.ItemValueType);
         });
     }
 
@@ -66,7 +69,9 @@ public static class ItemsState
             for (var i = 0; i < rows.Count; i++)
             {
                 if (extra?.Invoke(i, rows[i]) is { } problem) return problem;
-                foreach (var child in global::DotBlaze.Schemas.Schema.Make().Components(field.SchemaFor(rows[i]).ToArray()).Visible(rows[i]).OfType<Field>())
+                var schema = global::DotBlaze.Schemas.Schema.Make().Components(field.SchemaFor(rows[i]).ToArray());
+                SplitCoordinates.Apply(schema, rows[i]);
+                foreach (var child in schema.Visible(rows[i]).OfType<Field>())
                     if (child.Validate(rows[i].GetValueOrDefault(child.Name, child.DefaultValue), rows[i]) is { } error) return $"Item {i + 1}: {error}";
             }
             return null;
@@ -129,7 +134,13 @@ public sealed class Repeater : Field<Repeater>, IItemsField
     public IReadOnlyList<Field> ItemFields => global::DotBlaze.Schemas.Schema.Make().Components(ItemSchema.ToArray()).Flatten().OfType<Field>().ToArray();
     public Dictionary<string, string> NewItem() => ItemFields.ToDictionary(f => f.Name, f => f.DefaultValue);
     Dictionary<string, string> IItemsField.NewItem(string? block) => NewItem();
-    public List<Dictionary<string, string>> ReadRows(string value) => ReadItems(value);
+    public List<Dictionary<string, string>> ReadRows(string value)
+    {
+        var rows = ReadItems(value);
+        var fields = ItemFields;
+        foreach (var row in rows) SplitCoordinates.Hydrate(fields, row, missingOnly: true);
+        return rows;
+    }
     public string WriteRows(IEnumerable<Dictionary<string, string>> rows) => JsonSerializer.Serialize(rows);
     public IReadOnlyList<Component> SchemaFor(IReadOnlyDictionary<string, string> row) => ItemSchema;
     public string ItemLabel(IReadOnlyDictionary<string, string> row, int index) => ItemsState.Label(ItemLabelResolver, row, $"Item {index + 1}");
@@ -154,7 +165,7 @@ public sealed class Repeater : Field<Repeater>, IItemsField
     public override string ReadValue(object? value) => value is string text ? text : JsonSerializer.Serialize(value ?? new object[0]);
     public override object? ConvertValue(string value, Type type)
     {
-        var rows = ReadItems(value);
+        var rows = ReadRows(value);
         var target = Nullable.GetUnderlyingType(type) ?? type;
         var json = target == typeof(string) || target == typeof(JsonElement);
         var elementType = json ? null : type.IsArray ? type.GetElementType() : type.GetGenericArguments().SingleOrDefault();

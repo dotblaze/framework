@@ -15,7 +15,7 @@ Let translators override file-based messages and reset them without losing place
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.LocalizationManager
@@ -40,6 +40,8 @@ For a new host, review the [migration setup](migrations.md) and run `dotblaze mi
 1. Use `Catalog.FromJson` to read streams. Inspect `Missing` for keys absent from the localized file and `Resolve` for the effective value.
 2. Compare placeholder names and counts. Save the override with the editor revision. Re-read the effective value before displaying success.
 3. Export to a new stream and rewind before importing it elsewhere. Reset uses the current revision and falls back to the original file. The linked worker test exercises independent application scopes.
+
+Keys are case-sensitive. `First Name` and `first name` have independent overrides. JSON export preserves the original spelling, spaces and Unicode characters. Existing keys that fit Settings keep their `lang.` names. Other keys use a stable `lang-key.` prefix and a SHA-256 digest of the exact UTF-8 key. No data migration is needed. Import rejects null translations in either file.
 
 <a name="complete-example"></a>
 
@@ -117,7 +119,7 @@ Setting<string> Entry(string key)
 Run the existing [regression test](../tests/SampleApp.Tests/OperationsTest.Acceptance.cs) from the repository root. This command works independently of the example above.
 
 ```shell
-dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~OperationsTest.Catalog_worker
+dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~OperationsTest.Catalog_
 ```
 
 [Typed settings and revisions](settings.md) · [Localization](localization.md)

@@ -100,7 +100,7 @@ public class OracleDriverTest
         Assert.Throws<ArgumentException>(() => table.UpsertSql(new { id = 1 }, ["id"], ["id"]));
     }
 
-    [OracleIntegrationFact]
+    [IntegrationFact("DOTBLAZE_TEST_ORACLE_CONNECTION_STRING")]
     public async Task Live_crud_identity_upsert_transactions_and_schema()
     {
         await using var manager = Manager(new()
@@ -149,15 +149,6 @@ public class OracleDriverTest
                 await connection.Statement(drop);
                 await connection.Statement(drop); // Missing tables are ignored, other Oracle errors are not.
             }
-        }
-    }
-
-    sealed class OracleIntegrationFactAttribute : FactAttribute
-    {
-        public OracleIntegrationFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DOTBLAZE_TEST_ORACLE_CONNECTION_STRING")))
-                Skip = "Set DOTBLAZE_TEST_ORACLE_CONNECTION_STRING to run against an Oracle test schema.";
         }
     }
 

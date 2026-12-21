@@ -270,7 +270,7 @@ public sealed class RedisBlogApp(string prefix) : BlogApp
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.UseSetting("database:redis:default:host", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS"));
+        builder.UseSetting("database:redis:default:url", Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS"));
         builder.UseSetting("database:redis:default:prefix", prefix);
         builder.UseSetting("broadcasting:driver", "redis");
     }
@@ -279,10 +279,9 @@ public sealed class RedisBlogApp(string prefix) : BlogApp
 [Collection("app")]
 public class BroadcastBackplaneTest
 {
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task A_notification_sent_by_one_server_reaches_a_browser_on_another()
     {
-        if (Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") is null) return;
         var prefix = $"dotblaze-test:{Guid.NewGuid():N}:";
         await using var web = new RedisBlogApp(prefix);
         await using var worker = new RedisBlogApp(prefix);

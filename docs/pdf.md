@@ -15,7 +15,7 @@ Create a small text receipt in process or render a trusted Blade invoice using C
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Pdf
@@ -36,6 +36,8 @@ dotnet add path/to/App.csproj reference src/DotBlaze.Pdf/DotBlaze.Pdf.csproj
 1. Pass one Latin-1 line per element. Use decimal formatting appropriate to the invoice. Text output wraps long lines and creates additional pages as needed.
 2. For styled layouts construct `HtmlPdf` with the Playwright working directory and `PageOptions`. Use `View` with a registered view renderer or `Render` with trusted self-contained HTML. Embed essential assets.
 3. Return the bytes with media type `application/pdf`. Honor cancellation and discard incomplete output. Run the optional invoice test to check multiple pages and blocked external requests.
+
+Use `TextPdf.SupportsLine` to check each label before rendering. For Unicode reports, [Renderer.ExportPdfAsync](report.md#api-renderer) accepts an `HtmlPdf` instance. Install fonts that cover the expected characters on every rendering host. A pre-cancelled render exits before starting Node.
 
 <a name="complete-example"></a>
 
@@ -103,6 +105,7 @@ Task<byte[]> Render(string html, CancellationToken token = default)
 ### [`TextPdf`](../src/DotBlaze.Pdf/Pdf.cs)
 
 ```text
+bool SupportsLine(string line)
 byte[] Render(IEnumerable<string> lines, int width = 595, int height = 842, int margin = 36, CancellationToken token = default)
 ```
 

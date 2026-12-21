@@ -26,10 +26,7 @@ public abstract partial class Resource<T>
     async Task<T> FindFor(PanelAction action, string id)
     {
         if (!SoftDeletes || !FindsTrashed(action)) return await Find(id);
-        object? key;
-        try { key = PropertyPath.Convert(id, PropertyPath.Resolve(typeof(T), KeyName)[0].PropertyType); }
-        catch (Exception e) when (e is FormatException or OverflowException or ArgumentException) { throw new ModelNotFoundException(typeof(T), id); }
-        return await PropertyPath.WhereEquals(ScopedQuery().WithTrashed(), KeyName, key).FirstOrFail();
+        return await FindRecord(ScopedQuery().WithTrashed(), id);
     }
 
     /// <summary>The per-record (or record-less) rule for an action: kind, record state, policy, visibility and the action's own Authorize.</summary>

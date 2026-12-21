@@ -81,7 +81,9 @@ Page classes can override `GetHeaderActions()` (create/delete buttons), `BeforeS
 
 Resources use model policies for `viewAny`, `create`, `view`, `update`, and `delete`. Missing policy abilities deny access. Override `GetQuery()` to restrict records, and `NewModel()` to set trusted values such as the authenticated owner. The same scoped query is used for lists, reads, writes, custom actions, and bulk deletion. Hiding a column or action is not a replacement for authorization.
 
-The model must have a single primary key. Keys are resolved through EF metadata; `long`, `Guid`, and other supported scalar keys do not require an explicit key expression. Composite keys are unsupported.
+Resource routes use the primary key columns in EF metadata order. Single keys keep their existing format. Composite keys use a URL-safe Base64 representation of a JSON array of formatted scalar values. Treat the route identifier as opaque. Lookups apply every part to the scoped query. You can override `RecordKeyNames` for a stable, unique combination of direct properties. Never put confidential values in a route key.
+
+Nested resource relationships, tenant ownership and pivot attach/detach still require single-column relationship keys.
 
 Only declared, visible, enabled fields are assigned. Disabled fields use server-owned state when evaluating conditions; forged disabled values are ignored on HTTP writes and rejected by individual Live updates. Scalar conversion uses the model property type and invariant culture; empty nullable fields become null. Invalid conversion or validation leaves the record unsaved. `.Rule(...)` adds a field validator. Declaring an editable field grants assignment permission independently of `[Fillable]`; never expose privileged model properties accidentally.
 

@@ -67,7 +67,7 @@ public sealed partial class ComponentHost
             var keyName = Facade.Resolve<DatabaseManager>().Context(typeof(T).GetCustomAttributes(typeof(ConnectionAttribute), true).OfType<ConnectionAttribute>().FirstOrDefault()?.Name)
                 .Model.FindEntityType(typeof(T))?.FindPrimaryKey()?.Properties.Single().Name
                 ?? throw new InvalidOperationException("A table requires a single model key.");
-            var page = await Panel.TableQuery<T>.Read(table, state.QueryState(table.AreFiltersDeferred), query, keyName, key, async record =>
+            var page = await Panel.TableQuery<T>.Read(table, state.QueryState(table.AreFiltersDeferred), query, [keyName], key, async record =>
             {
                 if (!await authorize(record)) throw new AuthorizationException();
                 return Array.Empty<DotBlaze.Actions.Action>();

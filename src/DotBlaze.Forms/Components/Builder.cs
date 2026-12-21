@@ -113,6 +113,7 @@ public sealed class Builder : Field<Builder>, IItemsField
                 else if (data.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array)) throw new FormatException("Invalid builder item data.");
             }
             row[TypeKey] = type.GetString()!;
+            if (FindBlock(row[TypeKey]) is { } block) SplitCoordinates.Hydrate(block.Fields, row, missingOnly: true);
             rows.Add(row);
         }
         return rows;

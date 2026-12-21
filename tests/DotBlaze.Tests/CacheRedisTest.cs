@@ -1,8 +1,9 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DotBlaze.Tests;
 
-/// <summary>Settings for a TestApp on Redis (env DOTBLAZE_TEST_REDIS = host); every app gets its own key prefix.</summary>
+/// <summary>Settings for a TestApp on Redis (DOTBLAZE_TEST_REDIS = host[:port]).</summary>
 public static class RedisTestSettings
 {
     public static string? Host => Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS");
@@ -11,7 +12,7 @@ public static class RedisTestSettings
     {
         var values = new Dictionary<string, string?>
         {
-            ["database:redis:default:host"] = Host,
+            ["database:redis:default:url"] = Host,
             ["database:redis:default:prefix"] = prefix ?? $"dotblaze-test:{Guid.NewGuid():N}:",
             ["queue:default"] = "redis",
             ["queue:connections:redis:driver"] = "redis",
@@ -54,8 +55,20 @@ public class CacheTest
         Assert.Equal(4, await Cache.Decrement("hits", 2));
         Assert.Equal(4L, await Cache.Get<long>("hits"));
 
-        await Cache.Put("short", 1, TimeSpan.FromMilliseconds(1200));
-        await Task.Delay(1500);
+        var ttl = TimeSpan.FromMilliseconds(1200);
+        await Cache.Put("short", 1, ttl);
+        Assert.True(await Cache.Has("short"));
+        if (Cache.Store().Name == "redis")
+        {
+            var remaining = await Redis.Connection().KeyTimeToLiveAsync("cache:short");
+            Assert.NotNull(remaining);
+            Assert.InRange(remaining.Value, TimeSpan.Zero, ttl);
+        }
+        // Redis runs on the server clock, which can drift relative to the test host.
+        await Task.Delay(ttl);
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (wait.Elapsed < TimeSpan.FromSeconds(3) && await Cache.Has("short"))
+            await Task.Delay(100);
         Assert.False(await Cache.Has("short"));
 
         Assert.True(await Cache.Forget("user:1"));
@@ -108,11 +121,46 @@ public class CacheTest
     }
 
     [Fact]
+    public void Redis_named_connections_resolve_independent_databases_and_prefixes_offline()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["database:redis:default:host"] = "localhost",
+            ["database:redis:jobs:database"] = "2",
+            ["database:redis:jobs:prefix"] = "jobs:"
+        }).Build();
+        var connections = new Drivers.RedisConnections(config);
+        Assert.Equal(0, connections.Database("default"));
+        Assert.Empty(connections.Prefix("default"));
+        Assert.Equal(2, connections.Database("jobs"));
+        Assert.Equal("jobs:", connections.Prefix("jobs"));
+        Assert.Throws<InvalidOperationException>(() => connections.Database("undefined"));
+    }
+
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Redis_store()
     {
-        if (RedisTestSettings.Host is null) return;
         var app = await TestApp.Create(RedisTestSettings.For());
         await app.Run(Exercise);
+    }
+
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
+    public async Task Redis_flush_removes_only_the_selected_cache_prefix()
+    {
+        var prefix = $"flush-test:{Guid.NewGuid():N}:";
+        var first = await TestApp.Create(RedisTestSettings.For(prefix + "a:"));
+        var second = await TestApp.Create(RedisTestSettings.For(prefix + "b:"));
+        await second.Run(() => Cache.Put("same", "second", TimeSpan.FromMinutes(1)));
+        await first.Run(async () =>
+        {
+            await Cache.Put("same", "first", TimeSpan.FromMinutes(1));
+            await Redis.Connection().StringSetAsync("same", "raw", TimeSpan.FromMinutes(1));
+            Assert.Equal("first", await Cache.Get<string>("same"));
+            await Cache.Flush();
+            Assert.False(await Cache.Has("same"));
+            Assert.Equal("raw", (string?)await Redis.Connection().StringGetAsync("same"));
+        });
+        await second.Run(async () => Assert.Equal("second", await Cache.Pull<string>("same")));
     }
 
     [Fact]
@@ -148,10 +196,9 @@ public class RedisQueueTest
     static Worker Worker(TestApp app) => app.Services.GetRequiredService<Worker>();
     static async Task Drain(TestApp app, string queue = "default") { while (await Worker(app).RunNext(queue)) { } }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Runs_jobs_retries_fails_and_delays()
     {
-        if (RedisTestSettings.Host is null) return;
         var app = await TestApp.Create(RedisTestSettings.For());
         var key = Key();
         await app.Run(async () =>
@@ -182,10 +229,9 @@ public class RedisQueueTest
         Assert.True(await Worker(app).RunNext("default"));
     }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Concurrent_workers_never_run_a_job_twice()
     {
-        if (RedisTestSettings.Host is null) return;
         var app = await TestApp.Create(RedisTestSettings.For());
         var key = Key();
         await app.Run(async () =>
@@ -198,10 +244,9 @@ public class RedisQueueTest
         Assert.Equal(40, Probe.Of(key).Length);
     }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task A_reserved_job_whose_worker_died_is_picked_up_after_retry_after()
     {
-        if (RedisTestSettings.Host is null) return;
         var app = await TestApp.Create(RedisTestSettings.For(extra: new() { ["queue:connections:redis:retry_after"] = "1" }));
         await app.Run(async () =>
         {
@@ -220,10 +265,9 @@ public class RedisQueueTest
         });
     }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Rate_limiter_counts_are_shared_through_redis()
     {
-        if (RedisTestSettings.Host is null) return;
         var prefix = $"dotblaze-test:{Guid.NewGuid():N}:";
         var a = await TestApp.Create(RedisTestSettings.For(prefix));
         var b = await TestApp.Create(RedisTestSettings.For(prefix));
@@ -237,10 +281,9 @@ public class RedisQueueTest
         });
     }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Data_protection_keys_are_shared_through_redis()
     {
-        if (RedisTestSettings.Host is null) return;
         var prefix = $"dotblaze-test:{Guid.NewGuid():N}:";
         var keys = new Dictionary<string, string?> { ["app:keys_driver"] = "redis", ["app:name"] = "SharedKeys" };
         var a = await TestApp.Create(RedisTestSettings.For(prefix, keys));   // each TestApp has its own folder
@@ -251,16 +294,16 @@ public class RedisQueueTest
         await b.Run(() => { Assert.Equal("shared secret", Crypt.Decrypt<string>(secret)); return Task.CompletedTask; });
     }
 
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
     public async Task Redis_facade_uses_the_connection_prefix()
     {
-        if (RedisTestSettings.Host is null) return;
-        var app = await TestApp.Create(RedisTestSettings.For("facade-test:"));
+        var prefix = $"facade-test:{Guid.NewGuid():N}:";
+        var app = await TestApp.Create(RedisTestSettings.For(prefix));
         await app.Run(async () =>
         {
             await Redis.Connection().StringSetAsync("greeting", "hi", TimeSpan.FromSeconds(30));
-            var raw = StackExchange.Redis.ConnectionMultiplexer.Connect(RedisTestSettings.Host!).GetDatabase();
-            Assert.Equal("hi", (string?)await raw.StringGetAsync("facade-test:greeting"));
+            using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(RedisTestSettings.Host!);
+            Assert.Equal("hi", (string?)await connection.GetDatabase().StringGetAsync(prefix + "greeting"));
         });
     }
 }

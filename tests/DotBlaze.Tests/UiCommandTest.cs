@@ -105,7 +105,7 @@ public sealed class UiCommandTest : IDisposable
     [InlineData("add", "avatar")]
     [InlineData("layout")]
     [InlineData("theme")]
-    public async Task Legacy_commands_and_unimplemented_groups_are_rejected(params string[] args)
+    public async Task Legacy_commands_and_incomplete_groups_are_rejected(params string[] args)
     {
         var result = await Run(["ui", .. args]);
         Assert.Equal(1, result.Code);
@@ -163,6 +163,7 @@ public sealed class UiCommandTest : IDisposable
         Assert.Equal(0, (await Run("ui", group, "add", entry)).Code);
         var file = Path.Combine(root, path);
         var original = await File.ReadAllTextAsync(file);
+        if (group == "theme") Assert.Contains("--ui-accent:", original);
         await File.WriteAllTextAsync(file, "edited");
         Assert.Equal(1, (await Run("ui", group, "add", entry)).Code);
         Assert.Equal("edited", await File.ReadAllTextAsync(file));

@@ -41,7 +41,7 @@ public sealed partial class FileUpload : Field<FileUpload>
             if (paths.Any(string.IsNullOrWhiteSpace) || paths.Distinct().Count() != paths.Count) return "Invalid file list.";
             return ValidateCount(paths.Count) ?? base.Validate(value, state);
         }
-        catch (JsonException) { return "Invalid file list."; }
+        catch (Exception e) when (e is JsonException or FormatException) { return "Invalid file list."; }
     }
     public string? DiskName { get; private set; }
     public string DirectoryName { get; private set; } = "panel";
@@ -49,6 +49,14 @@ public sealed partial class FileUpload : Field<FileUpload>
     public bool ImagesOnly { get; private set; }
     public IReadOnlyList<string> AcceptedTypes { get; private set; } = [];
     public FileUpload Disk(string name) { DiskName = name; return this; }
+    Func<string, string>? fileNamePrefix;
+    public FileUpload FileNamePrefixUsing(Func<string, string> prefix) { fileNamePrefix = prefix; return this; }
+    public string? ValidateRetention(IReadOnlyCollection<string> original, IReadOnlyCollection<string> retained, int incoming)
+    {
+        if (!IsDeletable && (original.Except(retained).Any() || !IsMultiple && original.Count > 0 && incoming > 0))
+            return "Stored files cannot be removed or replaced.";
+        return null;
+    }
     public FileUpload Directory(string path)
     {
         if (path.Split('/', '\\').Any(p => p is ".." or ".") || Path.IsPathRooted(path)) throw new ArgumentException("Use a relative storage directory.");
@@ -59,19 +67,27 @@ public sealed partial class FileUpload : Field<FileUpload>
     public FileUpload AcceptedFileTypes(params string[] types) { AcceptedTypes = types; return this; }
     public string? ValidateFile(LiveFile file)
     {
-        using var stream = file.OpenRead();
-        return ValidateFile(file.Size, file.ContentType, ImageExtension(stream));
+        return ValidateFile(file.Size, file.ContentType, file.OpenRead);
     }
     public string? ValidateFile(IFormFile file)
     {
-        using var stream = file.OpenReadStream();
-        return ValidateFile(file.Length, file.ContentType, ImageExtension(stream));
+        return ValidateFile(file.Length, file.ContentType, file.OpenReadStream);
     }
-    string? ValidateFile(long size, string contentType, string? imageExtension)
+    string? ValidateFile(long size, string contentType, Func<Stream> open)
     {
         if (size < MinimumBytes) return $"File must be at least {MinimumBytes / 1024} KB.";
         if (size > MaximumBytes) return $"File must be at most {MaximumBytes / 1024} KB.";
-        if (ImagesOnly && imageExtension is null) return "Upload a PNG, JPEG, GIF, or WebP image.";
+        if (ImagesOnly)
+        {
+            string? extension;
+            using (var stream = open()) extension = ImageExtension(stream);
+            if (extension is null) return "Upload a PNG, JPEG, GIF, or WebP image.";
+            if (checkDimensions)
+            {
+                using var stream = open();
+                if (ValidateDimensions(stream, extension) is { } error) return error;
+            }
+        }
         if (AcceptedTypes.Count > 0 && !AcceptedTypes.Any(t => t == contentType || t.EndsWith("/*") && contentType.StartsWith(t[..^1], StringComparison.Ordinal))) return "This file type is not allowed.";
         return null;
     }
@@ -80,19 +96,27 @@ public sealed partial class FileUpload : Field<FileUpload>
         string? extension;
         using (var header = file.OpenRead()) extension = ImageExtension(header);
         await using var content = file.OpenRead();
-        return await Store(content, extension);
+        return await Store(content, extension, file.Name);
     }
     public async Task<string> Store(IFormFile file)
     {
         string? extension;
         using (var header = file.OpenReadStream()) extension = ImageExtension(header);
         await using var content = file.OpenReadStream();
-        return await Store(content, extension);
+        return await Store(content, extension, file.FileName);
     }
-    async Task<string> Store(Stream content, string? extension)
+    async Task<string> Store(Stream content, string? extension, string originalName)
     {
         // Arbitrary uploads use an inert extension; client names never become public executable files.
-        var path = $"{DirectoryName}/{Guid.NewGuid():N}{extension ?? ".bin"}".TrimStart('/');
+        var prefix = "";
+        if (fileNamePrefix != null)
+        {
+            var value = fileNamePrefix(originalName);
+            if (value == null || !System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[a-zA-Z0-9_-]{1,64}\z"))
+                throw new ArgumentException("Use 1–64 letters, digits, underscores or hyphens for the file prefix.");
+            prefix = value + "-";
+        }
+        var path = $"{DirectoryName}/{prefix}{Guid.NewGuid():N}{extension ?? ".bin"}".TrimStart('/');
         var disk = Storage.Disk(DiskName);
         try { await disk.Put(path, content); }
         catch { await disk.Delete(path); throw; }

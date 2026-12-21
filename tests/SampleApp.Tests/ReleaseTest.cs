@@ -33,15 +33,18 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         }
     }
 
-    sealed class StripeFixture : HttpMessageHandler
+    sealed class StripeFixture(bool live = false, bool? invoiceLive = null, string checkoutCustomer = "cus_demo") : HttpMessageHandler
     {
+        public int Requests { get; private set; }
+        public string SubscriptionStatus { get; set; } = "active";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            Requests++;
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             Assert.Equal("api.stripe.com", request.RequestUri?.Host);
             if (request.RequestUri!.AbsolutePath == "/v1/payment_intents/pi_demo")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "pi_demo", @object = "payment_intent",
-                    customer = "cus_demo", amount_received = 123, status = "succeeded" }) };
+                    customer = "cus_demo", livemode = live, amount_received = 123, status = "succeeded" }) };
             if (request.Method == HttpMethod.Post)
             {
                 var payload = await request.Content!.ReadAsStringAsync(token);
@@ -50,13 +53,13 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
                 {
                     Assert.Contains("price_test", payload);
                     Assert.Contains("mode=subscription", payload);
-                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "cs_test", @object = "checkout.session" }) };
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "cs_test", @object = "checkout.session", mode = "subscription", customer = checkoutCustomer, livemode = live }) };
                 }
                 if (request.RequestUri.AbsolutePath == "/v1/refunds")
                 {
                     Assert.Contains("payment_intent=pi_demo", payload);
                     Assert.Contains("amount=50", payload);
-                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "re_demo", @object = "refund" }) };
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "re_demo", @object = "refund", payment_intent = "pi_demo", amount = 50 }) };
                 }
                 if (payload.Contains("price_new"))
                 {
@@ -67,8 +70,111 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
             }
             Assert.Equal("/v1/subscriptions/sub_test", request.RequestUri!.AbsolutePath);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "sub_test", @object = "subscription",
-                status = "active", customer = "cus_demo", items = new { data = new[] { new { id = "si_demo", quantity = 2 } } }, latest_invoice = new { id = "in_demo", @object = "invoice", status = "paid", amount_paid = 123 } }) };
+                status = SubscriptionStatus, customer = "cus_demo", livemode = live, items = new { data = new[] { new { id = "si_demo", quantity = 2 } } },
+                latest_invoice = new { id = "in_demo", @object = "invoice", customer = "cus_demo", livemode = invoiceLive ?? live, status = "paid", amount_paid = 123 } }) };
         }
+    }
+
+    static Stripe.IHttpClient Transport(StripeFixture fixture) => new Stripe.SystemNetHttpClient(new HttpClient(fixture), 0);
+
+    [Fact]
+    public async Task Stripe_live_requires_explicit_matching_credentials_and_valid_operation_keys()
+    {
+        var fixture = new StripeFixture(true);
+        var transport = Transport(fixture);
+        Assert.Throws<ArgumentException>(() => new StripeGateway("rk_live_local", "whsec_local", transport));
+        Assert.Throws<ArgumentException>(() => StripeGateway.Live("sk_test_local", "whsec_local", transport));
+        Assert.Throws<ArgumentException>(() => StripeGateway.Live("sk_live_", "whsec_local", transport));
+        Assert.Throws<ArgumentException>(() => StripeGateway.Live("sk_live_local", "whsec_", transport));
+        var gateway = StripeGateway.Live("rk_live_local", "whsec_local", transport);
+        Assert.True(gateway.IsLive);
+        await Assert.ThrowsAsync<ArgumentException>(() => gateway.CancelAtPeriodEnd("cus_demo", "sub_test", new string('k', 256)));
+        await Assert.ThrowsAsync<ArgumentException>(() => gateway.RefundPayment("cus_demo", "pi_demo", 50, "invalid\nkey"));
+        await Assert.ThrowsAsync<ArgumentException>(() => gateway.Snapshot("cus_demo", "sub_test/other"));
+        Assert.Equal(0, fixture.Requests);
+        var session = await gateway.Checkout("cus_demo", "price_test", 1, new("https://example.test/done"),
+            new("https://example.test/back"), "checkout");
+        Assert.True(session.Livemode);
+        Assert.Equal(50, (await gateway.RefundPayment("cus_demo", "pi_demo", 50, "refund")).Amount);
+        await gateway.ChangePrice("cus_demo", "sub_test", "si_demo", "price_new", true, "change");
+        await gateway.CancelAtPeriodEnd("cus_demo", "sub_test", "cancel");
+        Assert.Equal(7, fixture.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Stripe_rejects_opposite_mode_before_mutating(bool live)
+    {
+        var fixture = new StripeFixture(!live);
+        var gateway = live ? StripeGateway.Live("sk_live_local", "whsec_local", Transport(fixture))
+            : new StripeGateway("sk_test_local", "whsec_local", Transport(fixture));
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.RefundPayment("cus_demo", "pi_demo", 50, "refund"));
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.CancelAtPeriodEnd("cus_demo", "sub_test", "cancel"));
+        Assert.Equal(2, fixture.Requests);
+    }
+
+    static (byte[] Bytes, string Signature) SignedSubscription(bool live, bool objectLive)
+    {
+        var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id = "evt_isolation", @object = "event", type = "customer.subscription.updated",
+            api_version = Stripe.StripeConfiguration.ApiVersion, livemode = live,
+            data = new { @object = new { id = "sub_test", @object = "subscription", customer = "cus_demo", livemode = objectLive } }
+        });
+        var mac = System.Security.Cryptography.HMACSHA256.HashData(Encoding.UTF8.GetBytes("whsec_local"), Encoding.UTF8.GetBytes($"{epoch}.{json}"));
+        return (Encoding.UTF8.GetBytes(json), $"t={epoch},v1={Convert.ToHexStringLower(mac)}");
+    }
+
+    [Fact]
+    public Task Stripe_isolates_entitlements_and_signed_event_receipts_by_mode() => app.Run(async () =>
+    {
+        var fixture = new StripeFixture(true);
+        var live = StripeGateway.Live("sk_live_local", "whsec_local", Transport(fixture));
+        var test = new StripeGateway("sk_test_local", "whsec_local", Transport(new()));
+        var sandbox = SignedSubscription(false, false);
+        var production = SignedSubscription(true, true);
+        var mixed = SignedSubscription(true, false);
+        Task<bool> Linked(string c, string s) => Task.FromResult(c == "cus_demo" && s == "sub_test");
+        Assert.True(await test.Receive(sandbox.Bytes, sandbox.Signature, Linked));
+        Assert.True(await test.Active("cus_demo", "sub_test"));
+        Assert.False(await live.Active("cus_demo"));
+        await Assert.ThrowsAsync<AuthorizationException>(() => live.Receive(sandbox.Bytes, sandbox.Signature, Linked));
+        await Assert.ThrowsAsync<AuthorizationException>(() => live.Receive(mixed.Bytes, mixed.Signature, Linked));
+        await Assert.ThrowsAsync<AuthorizationException>(() => test.Receive(production.Bytes, production.Signature, Linked));
+        await Assert.ThrowsAsync<AuthorizationException>(() => live.Receive(production.Bytes, production.Signature, (_, _) => Task.FromResult(false)));
+        Assert.Equal(0, fixture.Requests);
+        Assert.True(await live.Receive(production.Bytes, production.Signature, Linked));
+        Assert.True(await live.Active("cus_demo", "sub_test"));
+        Assert.False(await live.Receive(production.Bytes, production.Signature, Linked));
+        Assert.Equal(1, fixture.Requests);
+        fixture.SubscriptionStatus = "past_due";
+        await live.Reconcile("cus_demo", "sub_test");
+        Assert.False(await live.Active("cus_demo", "sub_test"));
+        Assert.True(await test.Active("cus_demo", "sub_test"));
+    });
+
+    [Fact]
+    public Task Failed_billing_event_rolls_back_receipt_and_can_be_retried() => app.Run(async () =>
+    {
+        var snapshot = new Payment("cus_retry", "", 123, 1, "paid") { Subscription = "sub_retry" };
+        var billing = new Billing("retry-fixture", (_, _) => new("evt_retry", snapshot));
+        await Assert.ThrowsAsync<ArgumentException>(() => billing.Receive([], "fixture"));
+        Assert.False(await billing.Active("cus_retry"));
+        snapshot = snapshot with { Invoice = "in_retry" };
+        Assert.True(await billing.Receive([], "fixture"));
+        Assert.True(await billing.Active("cus_retry", "sub_retry"));
+        Assert.False(await billing.Receive([], "fixture"));
+    });
+
+    [Fact]
+    public async Task Stripe_rejects_unrelated_checkouts_and_wrong_mode_invoices()
+    {
+        var gateway = new StripeGateway("sk_test_local", "whsec_local", Transport(new(invoiceLive: true, checkoutCustomer: "cus_other")));
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Checkout("cus_demo", "price_test", 1,
+            new("https://example.test/done"), new("https://example.test/back"), "request"));
+        await Assert.ThrowsAsync<AuthorizationException>(() => gateway.Snapshot("cus_demo", "sub_test"));
     }
 
     [Fact]
@@ -129,6 +235,54 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         await outbox.Send(id, replay: true);
         Assert.Equal(["sent", "sent", "302", "500", "unavailable"], (await outbox.History(id)).Select(a => a.Result));
         await Assert.ThrowsAsync<AuthorizationException>(() => outbox.Enqueue("unknown", "{}"));
+    });
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public Task Webhook_recovers_expired_attempts_without_automatic_replay(int attempt) => app.Run(async () =>
+    {
+        using var http = new HttpClient(new DeliveryFixture());
+        var destination = $"interrupted-{attempt}";
+        var outbox = new Outbox(new Dictionary<string, Uri> { [destination] = new("https://example.test") }, http);
+        var id = await outbox.Enqueue(destination, "{}");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await DB.Table("webhook_outbox").Where("id", id).Update(new { attempts = attempt, retry_at = now + 60, result = "sending" });
+        await DB.Table("webhook_attempts").Insert(new { delivery_id = id, attempt, result = "sending", started = now });
+        Assert.Equal(0, await outbox.Drain());
+        Assert.Empty(await outbox.Recent(destination, failuresOnly: true));
+        await DB.Table("webhook_outbox").Where("id", id).Update(new { retry_at = 0L });
+        Assert.Equal(attempt < 5 ? 1 : 0, await outbox.Drain());
+        Assert.Equal(0, await outbox.Drain());
+        var row = Assert.Single(await outbox.Recent(destination, failuresOnly: true));
+        Assert.Equal(attempt < 5 ? "unavailable" : "unknown", row.Result);
+        Assert.Equal("unknown", (await outbox.History(id)).Last().Result);
+        if (attempt >= 5) await outbox.Send(id, replay: true);
+        Assert.Equal(["unavailable", "unknown"], (await outbox.History(id)).Select(a => a.Result));
+    });
+
+    [Fact]
+    public Task Webhook_recovers_partial_legacy_writes_only_for_registered_destinations() => app.Run(async () =>
+    {
+        using var http = new HttpClient(new DeliveryFixture());
+        var outbox = new Outbox(new Dictionary<string, Uri> { ["partial"] = new("https://example.test") }, http);
+        var other = new Outbox(new Dictionary<string, Uri> { ["other"] = new("https://example.test") }, http);
+        var missing = await outbox.Enqueue("partial", "{}");
+        var delivered = await outbox.Enqueue("partial", "{}");
+        var started = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 120;
+        await DB.Table("webhook_outbox").Where("destination", "partial")
+            .Update(new { attempts = 5, retry_at = started + 60, result = "sending" });
+        await DB.Table("webhook_attempts").Insert(new { delivery_id = delivered, attempt = 5, started, result = "sent" });
+        await other.Drain();
+        Assert.All(await outbox.Recent("partial"), row => Assert.Equal("sending", row.Result));
+        await outbox.Send(delivered);
+        Assert.Equal(0, await outbox.Drain());
+        Assert.Equal("sent", (await outbox.Recent("partial")).Single(row => row.Id == delivered).Result);
+        Assert.Equal(missing, Assert.Single(await outbox.Recent("partial", failuresOnly: true)).Id);
+        var recovered = Assert.Single(await outbox.History(missing));
+        Assert.Equal("unknown", recovered.Result);
+        Assert.Equal(started, recovered.Started);
     });
 
     [Fact]
@@ -212,11 +366,10 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         finally { root.Delete(true); }
     }
 
-    [Fact]
+    [IntegrationFact("DBZ_PLAYWRIGHT_DIR")]
     public async Task Invoice_has_two_pages_and_blocks_external_assets()
     {
         var dir = Environment.GetEnvironmentVariable("DBZ_PLAYWRIGHT_DIR");
-        if (dir == null) return;
         using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var file = Path.GetTempFileName();
@@ -242,10 +395,10 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         finally { File.Delete(file); }
     }
 
-    [Fact]
+    [IntegrationFact("DBZ_MEILI_URL")]
     public async Task Optional_local_index()
     {
-        if (Environment.GetEnvironmentVariable("DBZ_MEILI_URL") is not { } url) return;
+        var url = Environment.GetEnvironmentVariable("DBZ_MEILI_URL")!;
         var root = new Uri(url);
         Assert.True(root.IsLoopback);
         var uid = "ops" + Guid.NewGuid().ToString("N");
@@ -272,6 +425,9 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
             await index.Save(new(6, 2, "Invoice"));
             await Wait();
             Assert.NotEmpty(await index.Match(1, "Catalog"));
+            var page = await index.MatchPage(1, "Catalog", new(2, 10));
+            Assert.Equal(10, page.Items.Count);
+            Assert.True(page.HasMore);
             Assert.Equal(5, Assert.Single(await index.Match(1, "Invoice")));
             await index.Remove(1, 5);
             await Wait();

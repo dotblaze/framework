@@ -35,7 +35,17 @@ dotblaze ui component list
 npm run build
 ```
 
-Without the global CLI, use `dotnet run -- ui component install` and `dotnet run -- ui component add avatar`. The `dotblaze ui` family delegates to the current app, not a globally installed UI catalog. `dotblaze ui component` also shows component help. All component operations use the `component` group; the older `ui install`, `ui list`, and `ui add` forms are no longer accepted. The `layout` and `theme` command groups are not implemented yet.
+Without the global CLI, use `dotnet run -- ui component install` and `dotnet run -- ui component add avatar`. The current application provides all three catalogs. Run `dotblaze ui` to see the commands.
+
+```shell
+dotblaze ui layout list
+dotblaze ui layout add sidebar --dry-run
+dotblaze ui layout add sidebar
+dotblaze ui theme list
+dotblaze ui theme add indigo
+```
+
+Layouts (`shell`, `sidebar`, `centered`) go into `resources/views/layouts`. Themes (`teal`, `indigo`, `slate`) add a CSS file and an import in `resources/css/app.css`. Rebuild the CSS after adding a theme. Both groups record their selection in `resources/ui-{group}.json`. Preview paths with `--dry-run`. Use `--force` only to replace conflicting files and the previous selection.
 
 | Command | Behavior |
 |---|---|

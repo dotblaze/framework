@@ -5,6 +5,8 @@ namespace DotBlaze.Pdf;
 /// <summary>Plain text with the standard PDF Courier font. No HTML interpreter, external resources or font files.</summary>
 public static class TextPdf
 {
+    public static bool SupportsLine(string line) => line.All(c => c <= 255 && !char.IsControl(c));
+
     public static byte[] Render(IEnumerable<string> lines, int width = 595, int height = 842, int margin = 36, CancellationToken token = default)
     {
         if (width is < 100 or > 3000 || height is < 100 or > 3000 || margin < 0 || margin > (Math.Min(width, height) - 16) / 2)
@@ -23,7 +25,7 @@ public static class TextPdf
             foreach (var line in lines)
             {
                 token.ThrowIfCancellationRequested();
-                if (line.Any(c => c > 255 || char.IsControl(c))) throw new ArgumentException("Use single-line Latin-1 text.");
+                if (!SupportsLine(line)) throw new ArgumentException("Use single-line Latin-1 text.");
                 for (var i = 0; i < Math.Max(1, line.Length); i += columns)
                     yield return line.Substring(i, Math.Min(columns, line.Length - i));
             }

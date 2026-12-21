@@ -40,11 +40,16 @@ public sealed class Triggers<T>
 }
 
 public sealed record Step<T>(string Name, Func<T, bool> When, Func<T, Task> Execute);
+
+// All input types share the same call chain within an async execution.
+internal sealed record RecipeFrame(string Scope, RecipeFrame? Parent)
+{
+    internal static readonly AsyncLocal<RecipeFrame?> Active = new();
+}
+
 /// <summary>Steps must write to the same DB transaction or enqueue in a transactional outbox.</summary>
 public sealed class Recipe<T>(string scope, params Step<T>[] steps)
 {
-    sealed record Frame(string Scope, Frame? Parent);
-    static readonly AsyncLocal<Frame?> Active = new();
     public Task<List<Attempt>> History(string eventId) => DB.Table("automation_attempts")
         .Where("scope", scope).Where("event_id", eventId).OrderBy("id").Get<Attempt>();
 
@@ -53,12 +58,13 @@ public sealed class Recipe<T>(string scope, params Step<T>[] steps)
     public async Task<List<string>> Run(string eventId, T value, bool simulate = false)
     {
         var depth = 0;
-        for (var frame = Active.Value; frame != null; frame = frame.Parent)
+        var parent = RecipeFrame.Active.Value;
+        for (var frame = parent; frame != null; frame = frame.Parent)
             if (frame.Scope == scope || ++depth >= 8) throw new InvalidOperationException("Recursive automation.");
         if (steps.Length > 32 || steps.Select(s => s.Name).Distinct().Count() != steps.Length)
             throw new InvalidOperationException("Recursive or invalid automation.");
         var result = new List<string>();
-        Active.Value = new(scope, Active.Value);
+        RecipeFrame.Active.Value = new(scope, parent);
         try
         {
             foreach (var step in steps.Where(s => s.When(value)))
@@ -86,6 +92,6 @@ public sealed class Recipe<T>(string scope, params Step<T>[] steps)
             }
             return result;
         }
-        finally { Active.Value = Active.Value?.Parent; }
+        finally { RecipeFrame.Active.Value = parent; }
     }
 }

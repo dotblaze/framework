@@ -19,7 +19,10 @@ Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. Run in a termi
 
 ```shell
 dotnet tool install --global DotBlaze.Cli
+dotblaze --version
 ```
+
+`--version` and `-V` report the installed CLI version without looking for a project or starting the application.
 
 Install matching templates with `dotnet new install DotBlaze.Templates`. Check `dotnet --version`, `dotnet tool list --global` and `dotnet new list dotblaze`. Update an existing tool with `dotnet tool update --global DotBlaze.Cli` when appropriate.
 

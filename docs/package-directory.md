@@ -1,6 +1,6 @@
 # Package Directory
 
-A curated documentation directory, not another registry. Install packages through NuGet; a source entry does **not** prove a version has been published. All entries below are maintained by **DotBlaze contributors** in the [framework repository](https://github.com/dotblaze/framework), target **.NET 10 / DotBlaze 1.5.x in this source line**, and have status **maintained in-tree**. Keep first-party versions aligned; consult [compatibility guidance](package-compatibility.md), the actual NuGet release and its license before installation.
+A curated documentation directory, not another registry. Install packages through NuGet; a source entry does **not** prove a version has been published. All entries below are maintained by **DotBlaze contributors** in the [framework repository](https://github.com/dotblaze/framework), target **.NET 10 / DotBlaze 1.5.x in this source line**, and have status **stable, maintained in-tree**. Keep first-party versions aligned; consult [compatibility guidance](package-compatibility.md), the actual NuGet release and its license before installation.
 
 | Package | Purpose | Source / documentation |
 |---|---|---|
@@ -42,11 +42,11 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Pulse | Performance dashboard | [Source](../src/DotBlaze.Pulse), [Pulse](pulse.md) |
 | DotBlaze.Tinker | Interactive application console | [Source](../src/DotBlaze.Tinker), [Interactive C# with Tinker](tinker.md) |
 
-<a name="local-previews"></a>
+<a name="application-packages"></a>
 
-## Local previews
+## Application packages
 
-These experimental packages were packed together locally on .NET 10. Review the [deployment checks](operations.md#deployment) before upgrading.
+Review the [per-package checks and NuGet installation test](package-readiness.md) and [deployment checks](operations.md#deployment) before upgrading.
 
 | Package | Purpose | Source / documentation |
 |---|---|---|
@@ -67,7 +67,7 @@ These experimental packages were packed together locally on .NET 10. Review the 
 | DotBlaze.Document | Submission, publication and revision restore | [Source](../src/DotBlaze.Document), [Document revisions and approval](document.md) |
 | DotBlaze.Report | Grouped exports and pivot totals | [Source](../src/DotBlaze.Report), [Grouped reports and exports](report.md) |
 | DotBlaze.Webhook | Delivery, retries and history | [Source](../src/DotBlaze.Webhook), [Webhook outbox and retries](webhooks.md) |
-| DotBlaze.Cashier | Billing simulation and Stripe test mode | [Source](../src/DotBlaze.Cashier), [Subscription billing and reconciliation](cashier.md) |
+| DotBlaze.Cashier | Billing simulation, Stripe test mode and opt-in live billing | [Source](../src/DotBlaze.Cashier), [Subscription billing and reconciliation](cashier.md) |
 | DotBlaze.Pennant | Feature rollout | [Source](../src/DotBlaze.Pennant), [Feature flags and gradual rollout](pennant.md) |
 | DotBlaze.Backup | Snapshots and restore | [Source](../src/DotBlaze.Backup), [Snapshots and restore checks](backup.md) |
 | DotBlaze.Impersonate | Read-only support sessions | [Source](../src/DotBlaze.Impersonate), [Read-only support sessions](impersonation.md) |

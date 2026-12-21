@@ -68,6 +68,7 @@ public sealed partial class ComponentHost
                     if (!field.IsMultiple || !field.IsReorderable || index < 0 || index >= paths.Count || args.Count != 4 || !args[3].TryGetInt32(out var to) || to < 0 || to >= paths.Count) throw new LiveException("Invalid file index.");
                     var path = paths[index]; paths.RemoveAt(index); paths.Insert(to, path);
                 }
+                else if (!field.IsDeletable) throw new AuthorizationException();
                 else if (index >= 0) { if (index >= paths.Count) throw new LiveException("Invalid file index."); paths.RemoveAt(index); }
                 else { paths.Clear(); State.Uploads[form].Remove(name); State.MultipleUploads[form].Remove(name); }
                 values[name] = field.IsMultiple ? JsonSerializer.Serialize(paths) : paths.FirstOrDefault() ?? "";

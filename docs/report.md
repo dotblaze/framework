@@ -15,7 +15,7 @@ Pivot authorized sales by category and branch. Produce identical subtotals in HT
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Report
@@ -38,6 +38,10 @@ Provide a query returning only rows visible to the current actor. Register named
 1. Filter by tenant before exposing the data to the dataset. Map allowed dimension names to selectors. Treat saved group, filter and measure values as input to validate.
 2. Pass the row definition and optional column name to `Pivot`. Sum rounds each value to two decimal places away from zero. Count contributes one per row.
 3. Render the same cells for every format. Pass cancellation through aggregation and export. For large lists bound the source query as well as the output matrix.
+
+The panel and exports use `PivotSummary`. Exports keep three fields (`Group`, `Column`, `Value`). With a named column, each group ends with a `Subtotal`, including groups with just one value. A `Column total` row follows for each distinct column. Missing cells contribute zero. A report with only an empty column label omits these extra rows. Every report ends with one `Total` row, including empty reports.
+
+For single-line Latin-1 labels use `Renderer.Export(cells, "pdf")`. For Unicode labels pass a configured [HTML renderer](pdf.md) to `await Renderer.ExportPdfAsync(cells, new DotBlaze.Pdf.HtmlPdf(directory), token)`. Both HTML and Unicode PDF use the same escaped table.
 
 <a name="complete-example"></a>
 
@@ -121,12 +125,23 @@ Dataset(Func<Task<IEnumerable<T>>> authorizedRows, Dictionary<string, Func<T, st
 Task<Cell[]> Pivot(Definition definition, string? column = null, int maxCells = 1000, CancellationToken token = default)
 ```
 
+### [`PivotSummary`](../src/DotBlaze.Report/Report.cs)
+
+```text
+PivotSummary(IEnumerable<Cell> cells, CancellationToken token = default)
+IReadOnlyList<PivotRow> Rows
+IReadOnlyDictionary<string, decimal> ColumnTotals
+decimal GrandTotal
+PivotRow(string Label, IReadOnlyDictionary<string, decimal> Values, decimal Total)
+```
+
 <a name="api-renderer"></a>
 
 ### [`Renderer`](../src/DotBlaze.Report/Report.cs)
 
 ```text
 ExportFile Export(Cell[] cells, string format, CancellationToken token = default)
+Task<ExportFile> ExportPdfAsync(Cell[] cells, HtmlPdf renderer, CancellationToken token = default)
 ```
 
 <a name="troubleshooting"></a>
@@ -143,7 +158,7 @@ ExportFile Export(Cell[] cells, string format, CancellationToken token = default
 Run the existing [regression test](../tests/SampleApp.Tests/OperationsTest.Acceptance.cs) from the repository root. This command works independently of the example above.
 
 ```shell
-dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~OperationsTest.Sales_are
+dotnet test tests/SampleApp.Tests --filter "FullyQualifiedName~OperationsTest.Sales_are|FullyQualifiedName~OperationsTest.Pivot_exports|FullyQualifiedName~ReportExportTest"
 ```
 
 [CSV and XLSX exchange](excel.md) · [Text and HTML to PDF](pdf.md) · [Operations dashboard and report jobs](panel-operations.md)

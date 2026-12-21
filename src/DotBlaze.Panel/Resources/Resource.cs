@@ -77,16 +77,40 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
     };
 
     protected string? Connection => typeof(T).GetCustomAttribute<ConnectionAttribute>()?.Name;
-    protected string KeyName => Key?.Body is MemberExpression member ? member.Member.Name :
-        Facade.Resolve<DatabaseManager>().Context(Connection).Model.FindEntityType(typeof(T))?.FindPrimaryKey()?.Properties.Single().Name
-        ?? throw new InvalidOperationException("A resource requires a single model primary key.");
-    protected string Id(T record) => PropertyPath.Format(PropertyPath.Read(record, KeyName));
-    protected async Task<T> Find(string id)
+    protected virtual IReadOnlyList<string> RecordKeyNames => Key?.Body is MemberExpression member ? [member.Member.Name] :
+        Facade.Resolve<DatabaseManager>().Context(Connection).Model.FindEntityType(typeof(T))?.FindPrimaryKey()?.Properties.Select(p => p.Name).ToArray()
+        ?? throw new InvalidOperationException("A resource requires a model primary key.");
+    protected string KeyName => RecordKeyNames.Count == 1 ? RecordKeyNames[0] :
+        throw new InvalidOperationException("This relationship requires a single record key.");
+
+    protected string Id(T record)
     {
-        object? key;
-        try { key = PropertyPath.Convert(id, PropertyPath.Resolve(typeof(T), KeyName)[0].PropertyType); }
-        catch (Exception e) when (e is FormatException or OverflowException or ArgumentException) { throw new ModelNotFoundException(typeof(T), id); }
-        return await PropertyPath.WhereEquals(ScopedQuery(), KeyName, key).FirstOrFail();
+        var keys = RecordKeyNames;
+        if (keys.Count == 1) return PropertyPath.Format(PropertyPath.Read(record, keys[0]));
+        if (keys.Count == 0) throw new InvalidOperationException("A resource requires a model key.");
+        var parts = keys.Select(k => PropertyPath.Format(PropertyPath.Read(record, k))).ToArray();
+        return System.Buffers.Text.Base64Url.EncodeToString(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(parts));
+    }
+
+    protected Task<T> Find(string id) => FindRecord(ScopedQuery(), id);
+
+    Task<T> FindRecord(Query<T> query, string id)
+    {
+        var keys = RecordKeyNames;
+        try
+        {
+            var parts = keys.Count == 1 ? [id] :
+                System.Text.Json.JsonSerializer.Deserialize<string[]>(System.Buffers.Text.Base64Url.DecodeFromChars(id));
+            if (parts == null || parts.Length == 0 || parts.Length != keys.Count || parts.Any(p => p == null)) throw new FormatException();
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var value = PropertyPath.Convert(parts[i], PropertyPath.Resolve(typeof(T), keys[i])[0].PropertyType);
+                query = PropertyPath.WhereEquals(query, keys[i], value);
+            }
+        }
+        catch (Exception e) when (e is FormatException or OverflowException or ArgumentException or System.Text.Json.JsonException)
+        { throw new ModelNotFoundException(typeof(T), id); }
+        return query.FirstOrFail();
     }
     internal sealed override async Task<object> Owner(string id, bool write)
     {
@@ -170,6 +194,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
                 {
                     retained = upload.Paths(value);
                     var existing = upload.Paths(field.ReadValue(PropertyPath.Read(record, field.Name)));
+                    if (upload.ValidateRetention(existing, retained, posted.Count + files.Count) is { } retention) { errors[field.Name] = retention; continue; }
                     if (retained.Any(p => !existing.Contains(p))) { errors[field.Name] = "Upload a file; existing storage paths cannot be supplied."; continue; }
                 }
                 catch (Exception e) when (e is System.Text.Json.JsonException or FormatException) { errors[field.Name] = "Invalid file list."; continue; }

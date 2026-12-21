@@ -48,7 +48,7 @@ TextInput.Make("Latitude").Numeric();
 TextInput.Make("Longitude").Numeric();
 ```
 
-Configure both targets. In a resource form the picker is virtual: no `Position` model property is needed. On edit it reads the coordinate fields; on save valid picker state writes declared, visible, editable targets before their validation. Disabled, read-only and hidden targets are not overwritten. Keep the coordinate fields and map in the same form/item scope. Nested repeaters can use JSON point state directly; split-coordinate persistence within repeater items is not yet supported.
+Configure both targets. In a resource form the picker is virtual: no `Position` model property is needed. On edit it reads the coordinate fields; on save valid picker state writes declared, visible, editable targets before their validation. Disabled, read-only and hidden targets are not overwritten. Keep the coordinate fields and map in the same form/item scope. Nested repeater and builder items can use JSON point state or split coordinates. Each item reads and updates its own sibling fields. A split picker is virtual and is omitted from the stored item.
 
 <a name="map-geojson"></a>
 ### GeoJSON

@@ -1,3 +1,4 @@
+using System.Globalization;
 using DotBlaze.Settings;
 
 namespace DotBlaze.FormBuilder;
@@ -7,8 +8,22 @@ public sealed record Answer(long Revision, Dictionary<string, string> Values);
 
 public sealed class Form(string scope, string name)
 {
-    Setting<Field[]> Published => new("forms." + name, [], Valid, scope);
-    Setting<Field[]> Version(long revision) => new($"forms.{name}.{revision}", [], Valid, scope);
+    Setting<Field[]> Version(long revision) => new($"formv.{name}.{revision.ToString(CultureInfo.InvariantCulture)}", [], Valid, scope);
+
+    // Older releases stored snapshots under forms.{name}.{revision}. Only a numeric
+    // suffix belonging to an actual legacy snapshot needs an alternate publication key.
+    async Task<Setting<Field[]>> Published()
+    {
+        var current = new Setting<Field[]>("forms." + name, [], Valid, scope);
+        var dot = name.LastIndexOf('.');
+        if (dot < 0 || !long.TryParse(name.AsSpan(dot + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            || number < 1 || name[dot + 1] == '0') return current;
+
+        var parent = new Form(scope, name[..dot]);
+        return (await parent.Read()).Revision >= number && !(await parent.Version(number).ReadFresh()).Overridden
+            ? new Setting<Field[]>("formp." + name, [], Valid, scope)
+            : current;
+    }
 
     static bool Valid(Field[] fields)
     {
@@ -22,10 +37,23 @@ public sealed class Form(string scope, string name)
     {
         if (!Valid(fields) || fields.Any(f => f.Name.Length > 100 || f.DependsOn != null && string.IsNullOrEmpty(f.EqualsValue)))
             throw new ArgumentException("Invalid field name or condition.");
-        await Published.Set(fields, revision);
+        var published = await Published();
+        await published.Set(fields, revision);
         await Version(revision + 1).Set(fields, 0);
     });
-    public Task<SettingValue<Field[]>> Read(long? revision = null) => (revision.HasValue ? Version(revision.Value) : Published).ReadFresh();
+    public async Task<SettingValue<Field[]>> Read(long? revision = null)
+    {
+        var published = await Published();
+        var current = await published.ReadFresh();
+        if (revision is not long number) return current;
+        if (number < 1 || number > current.Revision) return new([], 0, false);
+        var snapshot = await Version(number).ReadFresh();
+        if (snapshot.Overridden) return snapshot;
+
+        var legacy = await new Setting<Field[]>($"forms.{name}.{number}", [], Valid, scope).ReadFresh();
+        if (legacy.Revision > 1) throw new InvalidDataException("Legacy form history was overwritten. Restore the original schema from backup.");
+        return legacy;
+    }
 
     // Hosts authorize reads and submissions before resolving the server-owned scope and form name.
     Setting<Answer?> Response(Guid id) => new($"answers.{name}.{id:N}", null, scope: scope);
@@ -39,7 +67,7 @@ public sealed class Form(string scope, string name)
 
     public async Task<Answer> Submit(long revision, Dictionary<string, string> input, Func<Answer, Task> save)
     {
-        var current = await Published.ReadFresh();
+        var current = await Read();
         if (!current.Overridden || current.Revision != revision) throw new StaleSettingException();
         Dictionary<string, string> clean = [];
         HashSet<string> visible = [];

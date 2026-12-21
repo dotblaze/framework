@@ -43,7 +43,10 @@ public sealed class Billing(string provider, Func<byte[], string, Verified<Payme
 
     public Task Reconcile(Payment snapshot) => DB.Transaction(async () =>
     {
-        if (snapshot.Amount < 0 || snapshot.Sequence <= 0 || snapshot.Status is not ("paid" or "failed" or "cancelled" or "pending"))
+        if (string.IsNullOrWhiteSpace(snapshot.Customer) || snapshot.Customer.Length > 128 ||
+            string.IsNullOrWhiteSpace(snapshot.Invoice) || snapshot.Invoice.Length > 255 ||
+            snapshot.Subscription is { Length: > 128 } || snapshot.Amount < 0 || snapshot.Sequence <= 0 ||
+            snapshot.Status is not ("paid" or "failed" or "cancelled" or "pending"))
             throw new ArgumentException("Invalid provider snapshot.");
         if (snapshot.Subscription is { } subscription)
         {

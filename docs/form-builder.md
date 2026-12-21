@@ -16,7 +16,7 @@ Publish a form with a conditional amount, reject forged hidden values and read o
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.FormBuilder
@@ -31,6 +31,8 @@ dotnet add path/to/App.csproj reference src/DotBlaze.FormBuilder/DotBlaze.FormBu
 Direct project dependencies include [DotBlaze.Settings](../src/DotBlaze.Settings). Keep their versions aligned with the host.
 
 Apply Settings migrations. Choose an authorized scope and form name. The [form editor](../src/DotBlaze.FormBuilder/editor.js) handles draft changes in the browser. Restrict the publish endpoint to authorized editors.
+
+When upgrading, back up Settings and upgrade all form readers and writers together before publishing again. No schema migration is required. New snapshots use the `formv.` prefix. Existing snapshots under `forms.` remain readable. If a name such as `ticket.1` matches a legacy snapshot of `ticket`, its independent publication uses `formp.`. Older builds cannot read these new keys.
 
 For a new host, review the [migration setup](migrations.md) and run `dotblaze migrate` (SDK fallback `dotnet run -- migrate`) against a development database. The test host prepares its own schema.
 
@@ -155,6 +157,7 @@ Task<Answer> Submit(long revision, Dictionary<string, string> input, Func<Answer
 
 - **Hidden field rejected.** Remove keys that are no longer visible from the payload. Server validation remains authoritative.
 - **Revision changed.** Reload the published schema and show the differences before accepting input again. Do not reinterpret old answers using new fields.
+- **Legacy form history was overwritten.** Reading a legacy snapshot with multiple writes raises `InvalidDataException`. Recover the original fields from a trusted backup and verify the affected answers before resuming historical reads.
 
 <a name="verification"></a>
 

@@ -51,7 +51,7 @@ skills directory; see the installation and usage instructions in [skills/README.
 | `src/DotBlaze.Testing`, `src/DotBlaze.Tinker` | Test helpers, and the `dotblaze tinker` console (optional packages). |
 | `src/DotBlaze.Panel` | [Resource-based admin framework](docs/panel.md): panel providers, Live forms/tables, pages, actions, policies and generators; separate Schemas, Forms, Tables, Actions, Infolists, Widgets, Notifications and Support packages. |
 | `src/DotBlaze.Permission`, `src/DotBlaze.ActivityLog` | [Scoped roles and transactional history](docs/permissions-and-activity.md), with optional `DotBlaze.Panel.Permission` and `DotBlaze.Panel.ActivityLog` plugins. |
-| `src/DotBlaze.Panel.Operations`, `samples/Visits` | [Document approvals, reports, optional clients and experimental packages](docs/operations.md). |
+| `src/DotBlaze.Panel.Operations`, `samples/Visits` | [Document approvals, reports, optional clients and application packages](docs/operations.md). |
 | `src/DotBlaze.Settings`, `src/DotBlaze.Tenancy`, `src/DotBlaze.Health` | [Settings, tenant isolation and health checks](docs/workspaces.md), with optional `DotBlaze.Panel.Teams` and `DotBlaze.Panel.SavedFilters` plugins. |
 | `src/DotBlaze.Image` | Raster image processing with Magick.NET (optional package). |
 | `src/DotBlaze.Icon` | [Inline SVG icons](docs/icons.md): Heroicons, Lucide, and Feather (optional package). |

@@ -23,6 +23,13 @@ internal static partial class Cli
 
     public static async Task<int> Execute(string[] args, string cwd, TextWriter output, TextWriter error)
     {
+        if (args is ["--version"] or ["-V"])
+        {
+            var assembly = typeof(Cli).Assembly;
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+            output.WriteLine($"DotBlaze CLI {version ?? assembly.GetName().Version?.ToString(3)}");
+            return 0;
+        }
         if (args is [] or ["--help"] or ["-h"])
         {
             output.WriteLine(Help);
@@ -95,6 +102,7 @@ internal static partial class Cli
         DotBlaze CLI
 
         Usage:
+          dotblaze --version           Show the installed CLI version (-V)
           dotblaze doctor [--json] [--connect]  Check the application and optionally read migration status
           dotblaze new <Name> [--spa=vue|react|inertia-vue|inertia-react]  Create a new application
           dotblaze serve               Run the web server (dotnet run)

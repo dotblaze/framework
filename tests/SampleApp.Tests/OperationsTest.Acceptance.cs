@@ -74,6 +74,91 @@ public sealed partial class OperationsTest
     }
 
     [Fact]
+    public Task Automation_rejects_reentry_across_input_types_and_restores_scope() => app.Run(async () =>
+    {
+        var calls = 0;
+        var inner = new Recipe<int>("shared", new Step<int>("inner", _ => true, _ => { calls++; return Task.CompletedTask; }));
+        var step = new Step<string>("outer", _ => true, _ => inner.Run("event", 1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new Recipe<string>("shared", step).Run("event", "data"));
+        Assert.Equal(0, calls);
+        Assert.Equal("failed", Assert.Single(await inner.History("event")).Outcome);
+        await new Recipe<string>("other", step).Run("event", "data");
+        Assert.Equal(1, calls);
+    });
+
+    [Fact]
+    public Task Automation_counts_depth_across_input_types() => app.Run(async () =>
+    {
+        Task Run(int depth, int limit)
+        {
+            Task Next() => depth == limit ? Task.CompletedTask : Run(depth + 1, limit);
+            var scope = $"depth-{depth}";
+            var id = $"event-{limit}";
+            return depth % 2 == 0
+                ? new Recipe<int>(scope, new Step<int>("even", _ => true, _ => Next())).Run(id, depth)
+                : new Recipe<string>(scope, new Step<string>("odd", _ => true, _ => Next())).Run(id, scope);
+        }
+        await Run(1, 8);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Run(1, 9));
+    });
+
+    [Fact]
+    public void Pivot_exports_include_sparse_row_and_column_totals_in_every_format()
+    {
+        Cell[] cells = [new("A", "X", 1), new("A", "Y", 2), new("B", "X", 4)];
+        var html = Encoding.UTF8.GetString(Renderer.Export(cells, "html").Content);
+        var pdf = Encoding.Latin1.GetString(Renderer.Export(cells, "pdf").Content);
+        var rows = TabularFile.ReadXlsx(new MemoryStream(Renderer.Export(cells, "xlsx").Content)).Rows;
+        void Check(string group, string column, string amount)
+        {
+            Assert.Contains($"<td>{group}</td><td>{column}</td><td>{amount}</td>", html);
+            Assert.Contains($"({group} | {column} | {amount}) Tj", pdf);
+            Assert.Single(rows, row => row.SequenceEqual([group, column, amount]));
+        }
+        Check("A", "Subtotal", "3.00");
+        Check("B", "Subtotal", "4.00");
+        Check("Column total", "X", "5.00");
+        Check("Column total", "Y", "2.00");
+        Check("Total", "", "7.00");
+        Assert.Equal(8, rows.Count);
+        var flat = Renderer.Export([new("A", "", 3), new("B", "", 4)], "xlsx");
+        Assert.Equal(3, TabularFile.ReadXlsx(new MemoryStream(flat.Content)).Rows.Count);
+        var empty = Renderer.Export([], "xlsx");
+        Assert.Equal(["Total", "", "0.00"], Assert.Single(TabularFile.ReadXlsx(new MemoryStream(empty.Content)).Rows));
+    }
+
+    [Fact]
+    public async Task Catalog_rejects_null_default_translations_on_import()
+    {
+        await Assert.ThrowsAsync<InvalidDataException>(() => Catalog.FromJson("id",
+            new MemoryStream("{\"First Name\":null}"u8.ToArray()), new MemoryStream("{}"u8.ToArray())));
+    }
+
+    [Fact]
+    public Task Catalog_preserves_free_text_keys_case_and_existing_overrides() => app.Run(async () =>
+    {
+        var keys = new[] { "first", "First Name", "first name", "名前", new string('x', 130) };
+        var defaults = JsonSerializer.SerializeToUtf8Bytes(keys.ToDictionary(k => k, _ => "Hi :name"));
+        Task<Catalog> Load() => Catalog.FromJson("id.free", new MemoryStream(defaults), new MemoryStream("{}"u8.ToArray()));
+        await new DotBlaze.Settings.Setting<string>("lang.first", "", scope: "locale:id.free").Set("Legacy :name", 0);
+        var catalog = await Load();
+        Assert.Equal("Legacy :name", (await catalog.Resolve("first")).Value);
+        foreach (var key in keys.Skip(1))
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => catalog.Entry(key).Set("missing placeholder", 0));
+            await catalog.Entry(key).Set(key + " :name", 0);
+        }
+        using var output = new MemoryStream();
+        await (await Load()).ExportJson(output);
+        var values = JsonSerializer.Deserialize<Dictionary<string, string>>(output.ToArray())!;
+        Assert.Equal("Legacy :name", values["first"]);
+        foreach (var key in keys.Skip(1)) Assert.Equal(key + " :name", values[key]);
+        await catalog.Entry("First Name").Reset(1);
+        Assert.Equal("Hi :name", (await catalog.Resolve("First Name")).Value);
+        Assert.Equal("first name :name", (await catalog.Resolve("first name")).Value);
+    });
+
+    [Fact]
     public async Task Sales_are_scoped_rounded_bounded_and_cancellable()
     {
         (int Tenant, string Branch, decimal Price)[] sales = [(1, "A", 1.005m), (1, "B", 2m), (2, "B", 999m)];

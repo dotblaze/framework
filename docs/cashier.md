@@ -6,6 +6,7 @@ Exercise subscription activation, failed renewals and duplicate payment events w
 
 - [Installation and prerequisites](#setup)
 - [Integration steps](#usage)
+- [Stripe modes and rollout](#stripe-modes)
 - [Complete example](#complete-example)
 - [API reference](#api)
 - [Troubleshooting](#troubleshooting)
@@ -15,7 +16,7 @@ Exercise subscription activation, failed renewals and duplicate payment events w
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Cashier
@@ -40,6 +41,25 @@ For a new host, review the [migration setup](migrations.md) and run `dotblaze mi
 1. Associate the checkout with a customer and invoice before accepting provider events. Keep the original amount and currency in the order record.
 2. Verify the original payload and signature before mapping to a stable event ID and payment. Return the same event ID on retry so duplicate delivery cannot grant access twice.
 3. Reconcile later provider state using its sequence. Check an individual subscription when the product entitlement belongs to one subscription. Review [StripeGateway](../src/DotBlaze.Cashier/StripeGateway.cs) and [provider tests](../tests/SampleApp.Tests/ReleaseTest.cs) before integrating a test account.
+
+<a name="stripe-modes"></a>
+
+## Stripe modes and rollout
+
+The constructor accepts test keys only. Live operations require an explicit call to `StripeGateway.Live`. Keep this choice in trusted server configuration. Resolve the credentials from the host's secret store. Never send them to a browser, log them or select them using request parameters.
+
+```csharp
+var gateway = new StripeGateway(testKey, testEndpointSecret);
+// In a separately configured live deployment only
+var production = StripeGateway.Live(liveKey, liveEndpointSecret);
+```
+
+1. Choose a [Stripe server key](https://docs.stripe.com/keys) scoped to the required operations. Use `sk_test_` or `rk_test_` for test deployments and `sk_live_` or `rk_live_` for live deployments. Each webhook endpoint has its own signing secret. The `whsec_` prefix alone cannot establish the endpoint's mode.
+2. Apply the billing and webhook migrations. Existing `stripe-test` records keep their provider name. The live gateway uses `stripe-live` for entitlements and processed webhook IDs. Never copy test entitlements into live tables. The gateway assumes one Stripe account per mode per database.
+3. Authorize the tenant and resolve the customer, subscription, price, quantity and HTTPS return URLs on the server. Store the intended product, currency and amount separately. Use a new [idempotency key](https://docs.stripe.com/api/idempotent_requests) per operation and persist it for retries. Cashier accepts 1 to 255 printable ASCII characters with no leading or trailing whitespace.
+4. Pass the unmodified request body and Stripe signature to `Receive`. The `linked` callback must verify the customer and subscription against the intended account. The gateway verifies the [Stripe event](https://docs.stripe.com/webhooks), checks the mode, then reads current subscription and invoice state. A duplicate or unrelated event returns `false`. A failed transaction leaves the receipt retryable. Keep fulfillment independently idempotent.
+5. Reconcile existing subscriptions before granting access. Use `Active(customer, subscription)` for product-specific checks. The checkout redirect alone grants no entitlement. Confirm refund status separately before recording a completed refund. If a write response fails validation or times out, reconcile with Stripe before retrying with the original key.
+6. Exercise [the hosted test-mode checks](integration-checks.md#providers) and verify signed delivery, failed renewals and cancellation in a sandbox. Before switching traffic, verify production credentials, endpoint configuration and monitoring. To suspend new billing, stop issuing mutations and keep receiving verified events for reconciliation. Switching to test mode does not undo live operations.
 
 <a name="complete-example"></a>
 
@@ -136,6 +156,8 @@ Task Reconcile(string customer)
 
 ```text
 StripeGateway(string testKey, string signingSecret, Stripe.IHttpClient? transport = null)
+static StripeGateway Live(string liveKey, string signingSecret, Stripe.IHttpClient? transport = null)
+bool IsLive
 Task<Stripe.Checkout.Session> Checkout(string customer, string price, int quantity, Uri success, Uri cancel, string key, CancellationToken token = default)
 Task<Refund> RefundPayment(string customer, string paymentIntent, long amount, string key, CancellationToken token = default)
 Task ChangePrice(string customer, string subscription, string item, string price, bool prorate, string key, CancellationToken token = default)
@@ -163,7 +185,7 @@ To read an existing test subscription, follow the [Stripe test-mode check](integ
 Run the existing [regression test](../tests/SampleApp.Tests/OperationsTest.cs) from the repository root. This command works independently of the example above.
 
 ```shell
-dotnet test tests/SampleApp.Tests --filter FullyQualifiedName~OperationsTest.Billing_rejects
+dotnet test tests/SampleApp.Tests --filter "FullyQualifiedName~OperationsTest.Billing_rejects|FullyQualifiedName~ReleaseTest.Stripe_|FullyQualifiedName~ReleaseTest.Failed_billing|FullyQualifiedName~ReleaseTest.Provider_reconciles"
 ```
 
 [Webhook outbox and retries](webhooks.md) · [Invoice totals and numbering](invoice.md)

@@ -23,6 +23,9 @@ public sealed class WebhookMigration : Migration
 public sealed record Verified<T>(string Id, T Event);
 public sealed class Inbox<T>(string source, Func<byte[], string, Verified<T>?> verify)
 {
+    public static Task<bool> Processed(string source, string id) =>
+        DB.Table("webhook_inbox").Where("source", source).Where("event_key", id).Exists();
+
     public async Task<bool> Receive(byte[] raw, string signature, Func<T, Task> apply)
     {
         var message = verify(raw, signature) ?? throw new AuthorizationException();
@@ -30,7 +33,7 @@ public sealed class Inbox<T>(string source, Func<byte[], string, Verified<T>?> v
         var accepted = false;
         await DB.Transaction(async () =>
         {
-            if (await DB.Table("webhook_inbox").Where("source", source).Where("event_key", message.Id).Exists()) return;
+            if (await Processed(source, message.Id)) return;
             await DB.Table("webhook_inbox").Insert(new { source, event_key = message.Id });
             await apply(message.Event);
             accepted = true;
@@ -51,6 +54,8 @@ public sealed class Delivery
 
 public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpClient? transport = null)
 {
+    const int MaxAttempts = 5;
+    const int LeaseSeconds = 60;
     static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(10) };
     public async Task<List<Delivery>> Recent(string destination, int limit = 25, bool failuresOnly = false)
@@ -66,9 +71,15 @@ public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpCl
     public async Task<int> Drain(int limit = 50)
     {
         if (limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));
-        var due = await DB.Table("webhook_outbox").WhereIn("destination", destinations.Keys)
-            .Where("retry_at", "<=", DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Where("attempts", "<", 5)
-            .Where("result", "<>", "sent").OrderBy("id").Limit(limit).Get<Delivery>();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        TableQuery Due() => DB.Table("webhook_outbox").WhereIn("destination", destinations.Keys)
+            .Where("retry_at", "<=", now).OrderBy("id").Limit(limit);
+        // Exhausted leases still need reconciliation, but never consume a retry slot.
+        var expired = await Due().Where("attempts", ">=", MaxAttempts).Where("result", "sending")
+            .Select("id", "attempts", "retry_at").Get<Delivery>();
+        foreach (var row in expired) await Recover(row);
+        var due = await Due().Where("attempts", "<", MaxAttempts).Where("result", "<>", "sent")
+            .Select("id").Get<Delivery>();
         foreach (var delivery in due) await Send(delivery.Id);
         return due.Count;
     }
@@ -82,6 +93,24 @@ public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpCl
     }
 
     static TableQuery Row(long id) => DB.Table("webhook_outbox").Where("id", id);
+    static TableQuery HistoryRow(long id, int attempt) => DB.Table("webhook_attempts")
+        .Where("delivery_id", id).Where("attempt", attempt);
+
+    static Task Recover(Delivery row) => DB.Transaction(async () =>
+    {
+        // Older workers wrote history and outbox separately. Preserve any known outcome.
+        if (await Row(row.Id).Where("attempts", row.Attempts).Where("result", "sending").Where("retry_at", row.RetryAt)
+            .Update(new { result = "unknown", retry_at = 0L }) != 1) return;
+        var previous = await HistoryRow(row.Id, row.Attempts).Value("result") as string;
+        if (previous == null)
+            await DB.Table("webhook_attempts").Insert(new { delivery_id = row.Id, attempt = row.Attempts,
+                started = Math.Max(0L, row.RetryAt - LeaseSeconds), result = "unknown" });
+        else if (previous == "sending")
+            await HistoryRow(row.Id, row.Attempts).Update(new { result = "unknown" });
+        else
+            await Row(row.Id).Update(new { result = previous });
+    });
+
     Uri Resolve(string name) => destinations.TryGetValue(name, out var uri) && uri.Scheme == "https" && uri.UserInfo == ""
         ? uri : throw new AuthorizationException();
 
@@ -95,11 +124,26 @@ public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpCl
     {
         var row = await Row(id).First<Delivery>() ?? throw new ArgumentException("Unknown delivery.");
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (row.RetryAt > now || !replay && (row.Result == "sent" || row.Attempts >= 5)) return;
+        if (row.RetryAt > now) return;
         var target = Resolve(row.Destination);
+        if (row.Result == "sending")
+        {
+            var expiredAttempt = row.Attempts;
+            await Recover(row);
+            row = await Row(id).First<Delivery>() ?? throw new ArgumentException("Unknown delivery.");
+            if (row.Attempts != expiredAttempt || row.RetryAt > now || row.Result == "sending") return;
+        }
+        if (!replay && (row.Result == "sent" || row.Attempts >= MaxAttempts)) return;
         var attempt = row.Attempts + 1;
-        if (await Row(id).Where("attempts", row.Attempts).Update(new { attempts = attempt, retry_at = now + 60, result = "sending" }) != 1) return;
-        await DB.Table("webhook_attempts").Insert(new { delivery_id = id, attempt, started = now, result = "sending" });
+        var claimed = false;
+        await DB.Transaction(async () =>
+        {
+            if (await Row(id).Where("attempts", row.Attempts).Where("result", row.Result)
+                .Update(new { attempts = attempt, retry_at = now + LeaseSeconds, result = "sending" }) != 1) return;
+            await DB.Table("webhook_attempts").Insert(new { delivery_id = id, attempt, started = now, result = "sending" });
+            claimed = true;
+        });
+        if (!claimed) return;
         string result;
         try
         {
@@ -110,7 +154,11 @@ public sealed class Outbox(IReadOnlyDictionary<string, Uri> destinations, HttpCl
             result = response.IsSuccessStatusCode ? "sent" : ((int)response.StatusCode).ToString();
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException) { result = "unavailable"; }
-        await DB.Table("webhook_attempts").Where("delivery_id", id).Where("attempt", attempt).Update(new { result });
-        await Row(id).Where("attempts", attempt).Update(new { result, retry_at = result == "sent" ? 0L : now + 30 * Math.Min(attempt, 10) });
+        await DB.Transaction(async () =>
+        {
+            if (await Row(id).Where("attempts", attempt).Where("result", "sending")
+                .Update(new { result, retry_at = result == "sent" ? 0L : now + 30 * Math.Min(attempt, 10) }) == 1)
+                await HistoryRow(id, attempt).Update(new { result });
+        });
     }
 }

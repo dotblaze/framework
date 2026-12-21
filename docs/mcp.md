@@ -169,6 +169,7 @@ dotblaze make:mcp-tool WeatherTool
 dotblaze make:mcp-resource WeatherResource
 dotblaze make:mcp-prompt ExplainPrompt
 dotblaze make:mcp-app-resource Dashboard
+dotblaze make:mcp-app WeatherCard
 dotblaze make:mcp-skill HouseStyle
 
 dotnet build
@@ -177,14 +178,27 @@ dotblaze mcp:start weather
 dotnet run --no-build --no-launch-profile -- mcp:start weather
 
 dotblaze mcp:inspector weather
+dotblaze mcp:inspector weather --launch
 dotblaze mcp:inspector mcp/weather --url=https://localhost:5001
 ```
 
-Generators support nested names and `--force`, preserve files by default, and reject unsafe paths. The skill generator creates the class; author its `SKILL.md` separately. Inspector commands print launch instructions rather than installing or executing Node packages automatically.
+Generators support nested names and `--force`, preserve files by default, and reject unsafe paths. The skill generator creates the class; author its `SKILL.md` separately. The `make:mcp-app` generator creates a class in `app/Mcp/Apps` with a linked tool and HTML resource. Register the generated type in both `Server.Tools` and `Server.Resources`. Its methods share a single UI URI. Customize the HTML and set resource permissions in `Configure` as needed.
+
+The Inspector command prints instructions by default. To start it with `--launch`, install Node.js and `@modelcontextprotocol/inspector` locally in the trusted application directory first. The command reads the installed package entry point and waits for the Node process to exit. It never downloads packages. Build the application first for stdio.
 
 For stdio, build first. The CLI skips builds and launch profiles, and the application directs console diagnostics to stderr before provider startup. Do not write directly to the OS stdout stream from application code; it is reserved for MCP frames.
 
 `DotBlaze.Mcp.Testing.TestServer.Create<TServer>(services)` runs the real protocol over in-memory pipes and exposes `.Client`. Dispose it asynchronously. Use normal xUnit assertions against protocol responses; no test-framework dependency is included in the package. For HTTP authentication/Origin checks, use an HTTP test host rather than the in-memory helper.
+
+Use a separate connection per identity to test conditional primitives. The following example assumes a configured `ClaimsPrincipal` and a tool returning a text block. Transport and OAuth checks still need HTTP tests.
+
+```csharp
+await using var server = await DotBlaze.Mcp.Testing.TestServer.ActingAs<WeatherServer>(services, principal);
+var response = await server.Call("weather", new Dictionary<string, object?> { ["city"] = "Jakarta" });
+response.AssertSuccessful().AssertText("Sunny");
+```
+
+Use `AssertError()` for a tool error result and `Result` for the full protocol response. Protocol exceptions propagate to the test.
 
 <a name="parity-status"></a>
 ## Parity status against Laravel MCP v1.3.0
@@ -197,7 +211,7 @@ Differences still requiring work before a full-parity claim:
 
 - No first-party authorization server equivalent to Passport, authorization/consent UI, or inbound dynamic-registration endpoint.
 - No bundled Blade `<x-mcp::app>` component/client SDK, library/CSP automation or complete Apps authoring experience.
-- Inspector prints commands rather than launching the inspector; test helpers expose SDK responses rather than Laravel's full fluent assertion surface or `actingAs` helpers.
+- Fluent assertions currently cover tool success, tool errors and exact text blocks. Use the SDK client directly for resource and prompt assertions.
 - No automatic `routes/ai` publishing, storage-response convenience API, or class/property-based Laravel metadata attributes.
 - No full Laravel conformance comparison for pagination, completion, error shapes, streaming generators, cache-hint precedence, icons, and every conditional primitive type.
 - OAuth linking is single-process and the hosted client-metadata document is application-owned.

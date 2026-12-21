@@ -16,12 +16,77 @@ public sealed class ScoutRemoteTest
 
     static IIndex Driver(string service, HttpClient client) => service switch
     {
+        "meili" => new MeiliIndex(client),
         "typesense" => new TypesenseIndex(client),
         "algolia" => new AlgoliaIndex(client),
         "elasticsearch" => new ElasticsearchIndex(client),
         "opensearch" => new OpenSearchIndex(client),
         _ => throw new ArgumentOutOfRangeException(nameof(service))
     };
+
+    [Theory]
+    [InlineData("meili")]
+    [InlineData("typesense")]
+    [InlineData("algolia")]
+    [InlineData("elasticsearch")]
+    [InlineData("opensearch")]
+    public async Task Paged_search_translates_offsets_and_reloads_only_scoped_ids(string service)
+    {
+        using var http = new HttpClient(new Transport(async request =>
+        {
+            if (service == "typesense")
+            {
+                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(request.RequestUri!.Query);
+                Assert.Equal("3", query["page"].ToString());
+                Assert.Equal("2", query["per_page"].ToString());
+                Assert.Equal("tenant:=t1", query["filter_by"].ToString());
+                return Reply("""{"found":7,"hits":[{"document":{"id":"1_8","tenant":"t1"}},{"document":{"id":"2_5","tenant":"t2"}}]}""");
+            }
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            var body = json.RootElement;
+            if (service is "meili" or "algolia")
+            {
+                Assert.Equal(service == "meili" ? 3 : 2, body.GetProperty("page").GetInt32());
+                Assert.Equal(2, body.GetProperty("hitsPerPage").GetInt32());
+                if (service == "meili")
+                {
+                    Assert.Equal("tenant = 1", body.GetProperty("filter").GetString());
+                    return Reply("""{"totalHits":7,"hits":[{"id":8,"tenant":1},{"id":5,"tenant":2}]}""");
+                }
+                Assert.Equal("tenant:t1", body.GetProperty("filters").GetString());
+                return Reply("""{"nbHits":7,"hits":[{"objectID":"1_8","tenant":"t1"},{"objectID":"2_5","tenant":"t2"}]}""");
+            }
+            Assert.Equal(4, body.GetProperty("from").GetInt32());
+            Assert.Equal(2, body.GetProperty("size").GetInt32());
+            Assert.True(body.GetProperty("track_total_hits").GetBoolean());
+            return Reply("""{"hits":{"total":{"value":7,"relation":"eq"},"hits":[{"_id":"1_8","_source":{"tenant":"t1"}},{"_id":"2_5","_source":{"tenant":"t2"}}]}}""");
+        })) { BaseAddress = new("https://example.test/notes/") };
+        var search = new Search<long>(Driver(service, http), 1, (tenant, ids) =>
+        {
+            Assert.Equal(1, tenant);
+            Assert.Equal([8L], ids);
+            return Task.FromResult<IReadOnlyList<long>>(ids);
+        });
+        var result = await search.Paginate("books", 3, 2);
+        Assert.Equal(8, Assert.Single(result.Items));
+        Assert.Equal((3, 2, 7L, true), (result.Page, result.PerPage, result.Total, result.HasMore));
+    }
+
+    [Fact]
+    public async Task Pagination_is_bounded_cancellable_and_stable_in_memory()
+    {
+        var index = new MemoryIndex();
+        foreach (var id in new[] { 3, 1, 2 }) await index.Save(new(id, 1, "book"));
+        var search = new Search<long>(index, 1, (_, ids) => Task.FromResult<IReadOnlyList<long>>(ids));
+        var last = await search.Paginate("book", 2, 2);
+        Assert.Equal(3, Assert.Single(last.Items));
+        Assert.False(last.HasMore);
+        Assert.Empty((await search.Paginate("book", 3, 2)).Items);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => search.Paginate("book", 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => search.Paginate("book", 1, 101));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => search.Paginate("book", int.MaxValue));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => search.Paginate("book", token: new(true)));
+    }
 
     [Theory]
     [InlineData("typesense", "documents/")]
@@ -205,6 +270,14 @@ public sealed class ScoutRemoteTest
             await Refresh();
             Assert.Empty(await index.Match(1, "Updated"));
             Assert.Equal(1L, Assert.Single(await index.Match(2, "Invoice")));
+            await index.SaveBatch([new(3, 1, "Catalog"), new(4, 1, "Catalog"), new(5, 2, "Catalog")], default);
+            await Refresh();
+            var first = await index.MatchPage(1, "Catalog", new(1, 2));
+            var last = await index.MatchPage(1, "Catalog", new(2, 2));
+            Assert.Equal(3, first.Total);
+            Assert.True(first.HasMore);
+            Assert.False(last.HasMore);
+            Assert.Equal([2L, 3L, 4L], first.Items.Concat(last.Items).Order().ToArray());
         }
         finally
         {

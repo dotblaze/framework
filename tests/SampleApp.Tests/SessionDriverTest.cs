@@ -13,7 +13,7 @@ public sealed class SessionDriverApp(string driver) : BlogApp
         settings["session:driver"] = driver;
         settings["session:lifetime"] = "10";
         settings["session:connection"] = "";
-        settings["database:redis:default:host"] = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") ?? "localhost";
+        if (driver == "redis") settings["database:redis:default:url"] = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS");
         settings["session:prefix"] = $"session-test:{Guid.NewGuid():N}:";
     }
 }
@@ -36,10 +36,9 @@ public class SessionDriverTest
     [InlineData("memory")]
     [InlineData("database")]
     [InlineData("cookie")]
-    [InlineData("redis")]
+    [RedisData]
     public async Task Login_uses_session_and_keeps_data_with_rotation_and_expiry(string driver)
     {
-        if (driver == "redis" && Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") is null) return;
         using var app = new SessionDriverApp(driver);
         await app.InitializeAsync();
         var (browser, cookies) = app.BrowserWithCookies();
@@ -75,10 +74,9 @@ public class SessionDriverTest
     [InlineData("memory")]
     [InlineData("database")]
     [InlineData("cookie")]
-    [InlineData("redis")]
+    [RedisData]
     public async Task Logout_and_password_changes_remove_authentication(string driver)
     {
-        if (driver == "redis" && Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") is null) return;
         using var app = new SessionDriverApp(driver);
         await app.InitializeAsync();
         var (browser, cookies) = app.BrowserWithCookies();
@@ -124,10 +122,9 @@ public class SessionDriverTest
     [InlineData("memory")]
     [InlineData("database")]
     [InlineData("cookie")]
-    [InlineData("redis")]
+    [RedisData]
     public async Task Remember_cookie_restores_a_new_session_and_logout_revokes_it(string driver)
     {
-        if (driver == "redis" && Environment.GetEnvironmentVariable("DOTBLAZE_TEST_REDIS") is null) return;
         using var app = new SessionDriverApp(driver);
         await app.InitializeAsync();
         await app.SignUp("remember-session@example.com");

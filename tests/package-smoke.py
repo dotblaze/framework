@@ -1,6 +1,7 @@
 """Pack -> install templates -> test package -> install NuGet in a fresh official app.
 Run: python tests/package-smoke.py (requires .NET 10; publishes nothing).
 """
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -10,8 +11,9 @@ import uuid
 import zipfile
 from xml.sax.saxutils import escape
 
+from release import prefix, release_version, stage_templates
+
 repo = Path(__file__).resolve().parents[1]
-version = "1.5.0-smoke." + uuid.uuid4().hex
 
 
 def run(*args, cwd, env):
@@ -24,6 +26,11 @@ def run(*args, cwd, env):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--feed", type=Path, help="Use already packed release artifacts")
+    parser.add_argument("--version", default=prefix)
+    options = parser.parse_args()
+    version = release_version(options.version) if options.feed else prefix + "-smoke." + uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix="dotblaze-package-") as temporary:
         root = Path(temporary)
         feed = root / "feed"
@@ -33,27 +40,26 @@ def main():
             '<configuration><packageSources><clear />'
             f'<add key="local" value="{escape(str(feed), {chr(34): "&quot;"})}" />'
             '<add key="nuget" value="https://api.nuget.org/v3/index.json" />'
-            '</packageSources></configuration>', encoding="utf-8")
-        for name in ["DotBlaze", "DotBlaze.Testing", "DotBlaze.UI"]:
-            run("pack", repo / "src" / name, "-c", "Release", f"-p:Version={version}", "-o", feed, cwd=root, env=env)
+            '</packageSources><packageSourceMapping>'
+            '<packageSource key="local"><package pattern="DotBlaze"/><package pattern="DotBlaze.*"/>'
+            '<package pattern="Acme.Courier"/></packageSource>'
+            '<packageSource key="nuget"><package pattern="*"/></packageSource>'
+            '</packageSourceMapping></configuration>', encoding="utf-8")
+        names = ["DotBlaze", "DotBlaze.Testing", "DotBlaze.UI"]
+        if options.feed:
+            env.update(NUGET_PACKAGES=str(root / "packages"), MSBUILDDISABLENODEREUSE="1")
+            for name in [*names, "DotBlaze.Templates"]:
+                shutil.copyfile(options.feed / f"{name}.{version}.nupkg", feed / f"{name}.{version}.nupkg")
+        else:
+            for name in names:
+                run("pack", repo / "src" / name, "-c", "Release", f"-p:Version={version}", "-o", feed, cwd=root, env=env)
+            run("pack", stage_templates(root, version), f"-p:Version={version}", "-o", feed, cwd=root, env=env)
 
         with zipfile.ZipFile(feed / f"DotBlaze.UI.{version}.nupkg") as package:
             expected = {"tools/dotblaze/views/components/ui/" + p.name
                         for p in (repo / "src/DotBlaze.UI/components").glob("*.blade.html")}
             assert expected and expected <= set(package.namelist()), "Missing editor component sources"
 
-        templates = root / "templates"
-        shutil.copytree(repo / "templates", templates,
-                        ignore=shutil.ignore_patterns("bin", "obj", "node_modules", "storage", ".env", "artifacts"))
-        shutil.copyfile(repo / "README.md", root / "README.md")
-        # Do not apply this checkout's source-reference override to the copied templates.
-        (templates / "Directory.Build.targets").unlink()
-        for project in templates.rglob("*.csproj"):
-            text = project.read_text(encoding="utf-8")
-            for name in ["DotBlaze", "DotBlaze.Testing"]:
-                text = text.replace(f'Include="{name}" Version="1.5.0"', f'Include="{name}" Version="{version}"')
-            project.write_text(text, encoding="utf-8")
-        run("pack", templates / "DotBlaze.Templates.csproj", f"-p:Version={version}", "-o", feed, cwd=root, env=env)
         hive = root / "template-hive"
         run("new", "install", feed / f"DotBlaze.Templates.{version}.nupkg", "--debug:custom-hive", hive, cwd=root, env=env)
         run("new", "dotblaze-package", "-n", "Acme.Courier", "-o", "package", "--debug:custom-hive", hive, cwd=root, env=env)
@@ -62,6 +68,7 @@ def main():
         run("pack", "src/Acme.Courier", "-c", "Release", f"-p:Version={version}", "-o", feed, cwd=package_root, env=env)
         run("new", "dotblaze-app", "-n", "Consumer", "-o", "consumer", "--debug:custom-hive", hive, cwd=root, env=env)
         app = root / "consumer"
+        run("build", cwd=app, env=env)
         run("add", "package", "Acme.Courier", "--version", version, cwd=app, env=env)
         project = (app / "Consumer.csproj").read_text(encoding="utf-8")
         assert "ProjectReference" not in project and "Acme.Courier" in project

@@ -1,6 +1,6 @@
 # Package Compatibility
 
-This is the package-author contract for this source line, not a claim that an unreleased artifact exists on NuGet. See the [package directory](package-directory.md) and [package development guide](packages.md).
+This is the package-author contract for this source line, not a claim that an unreleased artifact exists on NuGet. See the [package directory](package-directory.md), [package development guide](packages.md) and [release checks](contributions.md#releasing).
 
 ## Supported versions
 

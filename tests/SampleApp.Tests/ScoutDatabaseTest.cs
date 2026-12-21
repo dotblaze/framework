@@ -66,5 +66,10 @@ public sealed class ScoutDatabaseTest(BlogApp app) : IClassFixture<BlogApp>
         await index.SaveBatch(batch, default);
         await index.SaveBatch(batch, default);
         Assert.Equal(batch.Select(e => e.Id), await index.Match(5, "Catalog"));
+        var last = await index.MatchPage(5, "Catalog", new(6, 100));
+        Assert.Equal(501, last.Total);
+        Assert.Equal(501, Assert.Single(last.Items));
+        Assert.False(last.HasMore);
+        Assert.Empty((await index.MatchPage(6, "Catalog", new(1, 10))).Items);
     });
 }

@@ -194,7 +194,10 @@ public sealed partial class Table<T> : ITable where T : Model<T>, new()
     /// Applies the query modifier, filters, the search box, column searches, the group order and the sort to a query.
     /// keyName (the model key) lets custom search queries combine with the other searchable columns ("or").
     /// </summary>
-    public Query<T> Apply(Query<T> query, TableState state, string? keyName = null)
+    public Query<T> Apply(Query<T> query, TableState state, string? keyName = null) =>
+        ApplyWithKeys(query, state, keyName == null ? [] : [keyName]);
+
+    public Query<T> ApplyWithKeys(Query<T> query, TableState state, IReadOnlyList<string> keyNames)
     {
         if (QueryModifier is not null) query = QueryModifier(query);
         ValidateState(state);
@@ -211,13 +214,13 @@ public sealed partial class Table<T> : ITable where T : Model<T>, new()
                 Expression? match = null;
                 if (column.SearchQuery is not null)
                 {
-                    if (keyName is null) { query = CustomSearch(query, column, search); continue; }
+                    if (keyNames.Count == 0) { query = CustomSearch(query, column, search); continue; }
                     var keys = CustomSearch(Model<T>.Query(), column, search).AsQueryable();
-                    var key = PropertyPath.Access(parameter, keyName);
                     var keyParameter = Expression.Parameter(typeof(T), "match");
-                    var select = Expression.Call(typeof(Queryable), nameof(Queryable.Select), [typeof(T), key.Type], keys.Expression,
-                        Expression.Lambda(PropertyPath.Access(keyParameter, keyName), keyParameter));
-                    match = Expression.Call(typeof(Queryable), nameof(Queryable.Contains), [key.Type], select, key);
+                    var equal = keyNames.Select(name => (Expression)Expression.Equal(PropertyPath.Access(keyParameter, name),
+                        PropertyPath.Access(parameter, name))).Aggregate(Expression.AndAlso);
+                    match = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(T)], keys.Expression,
+                        Expression.Lambda(equal, keyParameter));
                 }
                 else if (column.IsQueryable) match = Contains(parameter, column.Name, search);
                 if (match is not null) predicate = predicate is null ? match : Expression.OrElse(predicate, match);

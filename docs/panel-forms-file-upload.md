@@ -55,13 +55,27 @@ These browser transforms are not server-side dimension/aspect-ratio validation.
 
 FilePond supports progress, cancellation and retry. Live forms upload through the existing signed-snapshot/CSRF-protected endpoint. File count and byte-size constraints are also enforced on the server; size arguments use KB. Live's global temporary-upload limit remains applicable. Server configuration must prevent execution of uploaded files; storage keeps random names with detected raster-image or inert `.bin` extensions.
 
+## Server image rules and storage
+
+```csharp
+FileUpload.Make("Cover")
+    .ImageDimensions(minWidth: 320, minHeight: 180, maxWidth: 3840, maxHeight: 2160)
+    .ImageAspectRatio("16:9")
+    .FileNamePrefixUsing(_ => "cover")
+    .Deletable(false);
+```
+
+Both image rules enable image validation. They check encoded pixel dimensions in PNG, JPEG, GIF or WebP headers on Live and multipart form submissions. The rules run independently of client cropping and EXIF display rotation. They do not decode or verify all pixel data. For direct storage calls, run `ValidateFile` before `Store`.
+
+The prefix callback receives the untrusted original name. Return 1 to 64 ASCII letters, digits, underscores or hyphens. Storage appends a random identifier and chooses the extension from the content. `Deletable(false)` prevents removing stored paths or replacing a stored single file in resource and standalone forms. Multiple uploads can still append files within the count limit.
+
 ## Compatibility with Filament 5
 
 This implements the FilePond UI and image-editor path, **not full Filament 5 API/behavior parity**. Deliberate differences and remaining work:
 
-- Filename preservation/custom naming, separate original-name storage, per-file visibility, `MoveFiles()`, `StoreFiles(false)`, and metadata-fetch controls are not implemented. DotBlaze's current form persistence contract returns string paths, not temporary-upload objects.
+- Exact filename preservation, separate original-name storage, per-file visibility, `MoveFiles()`, `StoreFiles(false)`, and metadata-fetch controls are not implemented. DotBlaze's current form persistence contract returns string paths, not temporary-upload objects.
 - Path-tampering protection stays enabled; there is no unsafe opt-out or additional trusted-path callback.
-- Server image-dimension/aspect-ratio rules and automatic aspect-ratio-mismatch editor opening are not implemented.
+- A ratio mismatch does not automatically open the editor.
 - Options use C# values, not Filament's PHP closure utility injection. Loading placeholders accept text, not custom views.
 - Retained files and new uploads can be reordered within their respective groups; persistence currently appends new files after retained paths. Interleaving the two groups is not preserved.
 - Private disks without usable URLs display file names without image previews. Preview URLs require same-origin access or appropriate CORS.

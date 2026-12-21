@@ -9,7 +9,7 @@ namespace DotBlaze.Panel;
 /// <summary>Shared query, grouping and summaries for Panel and standalone tables.</summary>
 internal static class TableQuery<T> where T : Model<T>, new()
 {
-    internal static async Task<ResourcePage> Read(Table<T> definition, TableState state, Func<Query<T>> source, string keyName,
+    internal static async Task<ResourcePage> Read(Table<T> definition, TableState state, Func<Query<T>> source, IReadOnlyList<string> keyNames,
         Func<T, string> recordKey, Func<T, Task<IReadOnlyList<DotBlaze.Actions.Action>>> allowed)
     {
         var perPage = definition.PerPage(state);
@@ -26,9 +26,11 @@ internal static class TableQuery<T> where T : Model<T>, new()
         }
         else
         {
-            query = definition.Apply(source(), state with { Search = state.Search.Trim() }, keyName);
+            query = definition.ApplyWithKeys(source(), state with { Search = state.Search.Trim() }, keyNames);
             var ordered = definition.IsOrdered(state);
-            var paged = Tables.Table<T>.Order(query, keyName, !ordered, then: ordered);
+            var paged = query;
+            for (var i = 0; i < keyNames.Count; i++)
+                paged = Tables.Table<T>.Order(paged, keyNames[i], !ordered, then: ordered || i > 0);
             if (perPage == 0) { items = (await paged.Take(10000).Get()).ToList(); total = items.Count; }
             else
             {

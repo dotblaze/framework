@@ -42,6 +42,7 @@ public sealed partial class ComponentHost
             var original = field.Paths(State.Original[form].GetValueOrDefault(field.Name, field.DefaultValue));
             if (paths.Any(p => string.IsNullOrWhiteSpace(p) || !original.Contains(p)) || paths.Distinct().Count() != paths.Count) return "Upload a file; stored paths cannot be supplied.";
             var files = Pending(form, field);
+            if (field.ValidateRetention(original, paths, files.Count) is { } retention) return retention;
             var total = !field.IsMultiple && files.Count > 0 ? files.Count : paths.Count + files.Count;
             if (field.ValidateCount(total) is { } countError) return countError;
             foreach (var file in files) if (field.ValidateFile(file) is { } error) return error;

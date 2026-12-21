@@ -7,8 +7,8 @@ namespace DotBlaze.UI;
 /// <summary>Available only in applications referencing DotBlaze.UI.</summary>
 public sealed class UiCommand(IHostEnvironment environment) : Command
 {
-    public override string Signature => "ui {group? : component} {action? : install, list, or add} {name? : Catalog entry} {--force} {--dry-run}";
-    public override string Description => "Install UI assets and copy components from the DotBlaze.UI catalog";
+    public override string Signature => "ui {group? : component, layout or theme} {action? : install, list, or add} {name? : Catalog entry} {--force} {--dry-run}";
+    public override string Description => "Install UI assets and add components, layouts or themes";
 
     public override async Task<int> Handle()
     {
@@ -23,7 +23,7 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
         }
         if (group is not null and not "component")
         {
-            Error($"Unknown UI command group '{group}'. Use dotblaze ui component [install|list|add <name>].");
+            Error($"Unknown UI command group '{group}'. Use dotblaze ui component, dotblaze ui layout or dotblaze ui theme.");
             return 1;
         }
         if (action is null && name is null)
@@ -79,7 +79,7 @@ public sealed class UiCommand(IHostEnvironment environment) : Command
         var relative = layout ? $"resources/views/layouts/{name}.blade.html" : $"resources/css/{name}.css";
         var content = layout
             ? "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><link rel=\"stylesheet\" href=\"/build/app.css\" /></head><body><main>@yield('content')</main></body></html>\n"
-            : ":root { --ui-primary: #0f766e; --ui-font: system-ui; --ui-spacing: 1rem; }\n";
+            : ":root { --ui-accent: #0f766e; --ui-checked: var(--ui-accent); --ui-accent-foreground: white; --ui-ring: var(--ui-accent); }\n";
         content = name switch
         {
             "sidebar" => content.Replace("<main>", "<div class=\"md:grid md:grid-cols-[16rem_1fr]\"><aside>@yield('navigation')</aside><main>").Replace("</main>", "</main></div>"),

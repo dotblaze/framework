@@ -45,36 +45,105 @@ public sealed class Dataset<T>(IAsyncEnumerable<IEnumerable<T>> authorizedPages,
     }
 }
 
+public sealed record PivotRow(string Label, IReadOnlyDictionary<string, decimal> Values, decimal Total);
+
+public sealed class PivotSummary
+{
+    public IReadOnlyList<PivotRow> Rows { get; }
+    public IReadOnlyDictionary<string, decimal> ColumnTotals { get; }
+    public decimal GrandTotal { get; }
+
+    public PivotSummary(IEnumerable<Cell> cells, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var columns = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        var rows = new List<PivotRow>();
+        foreach (var group in cells.GroupBy(c => c.Row))
+        {
+            var values = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            decimal subtotal = 0;
+            foreach (var cell in group)
+            {
+                token.ThrowIfCancellationRequested();
+                values[cell.Column] = values.GetValueOrDefault(cell.Column) + cell.Value;
+                columns[cell.Column] = columns.GetValueOrDefault(cell.Column) + cell.Value;
+                subtotal += cell.Value;
+            }
+            rows.Add(new(group.Key, values, subtotal));
+            GrandTotal += subtotal;
+        }
+        Rows = rows;
+        ColumnTotals = columns;
+    }
+
+    internal IEnumerable<Cell> WithTotals()
+    {
+        var pivot = ColumnTotals.Keys.Any(key => key.Length > 0);
+        foreach (var row in Rows)
+        {
+            foreach (var (column, value) in row.Values) yield return new(row.Label, column, value);
+            if (pivot) yield return new(row.Label, "Subtotal", row.Total);
+        }
+        if (pivot)
+            foreach (var (column, value) in ColumnTotals) yield return new("Column total", column, value);
+        yield return new("Total", "", GrandTotal);
+    }
+}
+
 public static class Renderer
 {
+    static readonly string[] Headers = ["Group", "Column", "Value"];
+
+    static IEnumerable<string[]> Lines(Cell[] cells, CancellationToken token)
+    {
+        foreach (var cell in new PivotSummary(cells, token).WithTotals())
+        {
+            token.ThrowIfCancellationRequested();
+            yield return [cell.Row, cell.Column, cell.Value.ToString("0.00", CultureInfo.InvariantCulture)];
+        }
+    }
+
+    static string Html(IEnumerable<string[]> lines)
+    {
+        var html = new StringBuilder("""
+            <meta charset="utf-8">
+            <style>
+              table { width:100%; border-collapse:collapse }
+              td { padding:4px; border:1px solid #ccc; overflow-wrap:anywhere }
+              td:last-child { text-align:right }
+              tr:first-child { font-weight:bold }
+            </style>
+            <table>
+            """);
+        foreach (var row in lines.Prepend(Headers))
+        {
+            html.Append("<tr>");
+            foreach (var value in row) html.Append("<td>").Append(WebUtility.HtmlEncode(value)).Append("</td>");
+            html.Append("</tr>");
+        }
+        return html.Append("</table>").ToString();
+    }
+
+    public static async Task<ExportFile> ExportPdfAsync(Cell[] cells, HtmlPdf renderer, CancellationToken token = default)
+    {
+        var html = Html(Lines(cells, token));
+        return new(await renderer.Render(html, token), "report.pdf", "application/pdf");
+    }
+
     public static ExportFile Export(Cell[] cells, string format, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        IEnumerable<Cell> WithTotals()
-        {
-            foreach (var group in cells.GroupBy(c => c.Row))
-            {
-                token.ThrowIfCancellationRequested();
-                foreach (var cell in group) yield return cell;
-                if (group.Count() > 1) yield return new(group.Key, "Subtotal", group.Sum(c => c.Value));
-            }
-            yield return new("Total", "", cells.Sum(c => c.Value));
-        }
-        string[] headers = ["Group", "Column", "Value"];
-        var lines = WithTotals()
-            .Select(c => new[] { c.Row, c.Column, c.Value.ToString("0.00", CultureInfo.InvariantCulture) });
-        var table = new[] { headers }.Concat(lines);
+        var lines = Lines(cells, token);
         if (format == "xlsx")
         {
             using var output = new MemoryStream();
-            TabularFile.WriteTo(output, headers, lines, ExportFormat.Xlsx, token);
+            TabularFile.WriteTo(output, Headers, lines, ExportFormat.Xlsx, token);
             return new(output.ToArray(), "report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         }
         return format switch
         {
-            "pdf" => new(TextPdf.Render(table.Select(row => string.Join(" | ", row)), token: token), "report.pdf", "application/pdf"),
-            "html" => new(Encoding.UTF8.GetBytes("<table>" + string.Concat(table.Select(row => "<tr>" +
-                string.Concat(row.Select(v => $"<td>{WebUtility.HtmlEncode(v)}</td>")) + "</tr>")) + "</table>"), "report.html", "text/html"),
+            "pdf" => new(TextPdf.Render(lines.Prepend(Headers).Select(row => string.Join(" | ", row)), token: token), "report.pdf", "application/pdf"),
+            "html" => new(Encoding.UTF8.GetBytes(Html(lines)), "report.html", "text/html"),
             _ => throw new ArgumentException("Unsupported export format.")
         };
     }

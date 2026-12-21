@@ -9,6 +9,51 @@ namespace SampleApp.Tests;
 [Collection("app")]
 public sealed class PanelMapsTest(BlogApp app) : IClassFixture<BlogApp>
 {
+    sealed class UserResource : DotBlaze.Panel.Resources.Resource<User>
+    {
+        protected override IReadOnlyList<string> RecordKeyNames => [nameof(User.Name), nameof(User.Id)];
+        public string RouteKey(User user) => Id(user);
+        public Task<User> Lookup(string key) => Find(key);
+    }
+
+    [Fact]
+    public async Task Composite_record_routes_match_every_key_and_reject_invalid_input()
+    {
+        await app.SignUp("composite@example.test");
+        await app.Run(async () =>
+        {
+            var resource = new UserResource();
+            var user = await User.Where(u => u.Email == "composite@example.test").FirstOrFail();
+            user.Name = "A/B + C";
+            await user.Save();
+            var key = resource.RouteKey(user);
+            Assert.Matches("^[a-zA-Z0-9_-]+$", key);
+            Assert.Equal(user.Id, (await resource.Lookup(key)).Id);
+            await Assert.ThrowsAsync<ModelNotFoundException>(() => resource.Lookup("bad-key"));
+            user.Name = "other";
+            await Assert.ThrowsAsync<ModelNotFoundException>(() => resource.Lookup(resource.RouteKey(user)));
+        });
+    }
+
+    [Fact]
+    public void Nested_maps_hydrate_validate_and_save_only_sibling_coordinates()
+    {
+        var points = Repeater.Make("Points").Schema(TextInput.Make("Lat").Numeric(), TextInput.Make("Lng").Numeric(),
+            MapPicker.Make("Position").LatitudeField("Lat").LongitudeField("Lng"));
+        var route = Repeater.Make("Routes").Schema(points);
+        var row = Assert.Single(points.ReadRows("""[{"Lat":12,"Lng":34}]"""));
+        Assert.Contains("12", row["Position"]);
+        row["Position"] = """{"lat":56,"lng":78}""";
+        string State() => route.WriteRows([new() { ["Points"] = points.WriteRows([row]) }]);
+        Assert.Null(route.Validate(State(), new Dictionary<string, string>()));
+        var result = (string)route.ConvertValue(State(), typeof(string))!;
+        Assert.DoesNotContain("Position", result);
+        Assert.Contains("56", result);
+        Assert.Contains("78", result);
+        row["Position"] = """{"lat":91,"lng":78}""";
+        Assert.NotNull(route.Validate(State(), new Dictionary<string, string>()));
+    }
+
     [Fact]
     public async Task Map_resource_roundtrips_points_geometry_and_previews_and_rejects_invalid_state()
     {

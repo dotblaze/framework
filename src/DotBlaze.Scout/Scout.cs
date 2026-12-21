@@ -8,6 +8,26 @@ public sealed record Entry(long Id, long Tenant, string Text)
     public string Key => RemoteIndex.Key(Tenant, Id);
 }
 
+public sealed record SearchPage<T>(IReadOnlyList<T> Items, int Page, int PerPage, long Total)
+{
+    public bool HasMore => (long)Page * PerPage < Total;
+}
+
+public sealed class PageRequest
+{
+    public int Number { get; }
+    public int Size { get; }
+    public int Offset => (Number - 1) * Size;
+
+    public PageRequest(int number, int size)
+    {
+        if (size is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(size));
+        if (number < 1 || (long)number * size > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(number));
+        Number = number;
+        Size = size;
+    }
+}
+
 public interface IIndex
 {
     Task Save(Entry entry);
@@ -21,6 +41,13 @@ public interface IIndex
     }
     Task Remove(long tenant, long id);
     Task<long[]> Match(long tenant, string text);
+    async Task<SearchPage<long>> MatchPage(long tenant, string text, PageRequest page, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var ids = await Match(tenant, text);
+        token.ThrowIfCancellationRequested();
+        return new(ids.Skip(page.Offset).Take(page.Size).ToArray(), page.Number, page.Size, ids.Length);
+    }
 }
 
 public sealed class MemoryIndex : IIndex
@@ -29,13 +56,13 @@ public sealed class MemoryIndex : IIndex
     public Task Save(Entry entry) { entries[(entry.Tenant, entry.Id)] = entry; return Task.CompletedTask; }
     public Task Remove(long tenant, long id) { entries.TryRemove((tenant, id), out _); return Task.CompletedTask; }
     public Task<long[]> Match(long tenant, string text) => Task.FromResult(entries.Values
-        .Where(e => e.Tenant == tenant && e.Text.Contains(text, StringComparison.OrdinalIgnoreCase)).Select(e => e.Id).ToArray());
+        .Where(e => e.Tenant == tenant && e.Text.Contains(text, StringComparison.OrdinalIgnoreCase)).Select(e => e.Id).Order().ToArray());
 }
 
 /// <summary>Point BaseAddress at an index with filterable tenant and primary key key.</summary>
 public sealed class MeiliIndex(HttpClient http) : IIndex
 {
-    sealed record Results(Entry[] Hits);
+    sealed record Results(Entry[] Hits, long? TotalHits);
     public Task Save(Entry entry) => SaveBatch([entry], default);
     public async Task SaveBatch(IReadOnlyList<Entry> batch, CancellationToken token)
     {
@@ -47,11 +74,21 @@ public sealed class MeiliIndex(HttpClient http) : IIndex
         using var response = await http.DeleteAsync("documents/" + RemoteIndex.Key(tenant, id));
         response.EnsureSuccessStatusCode();
     }
-    public async Task<long[]> Match(long tenant, string text)
+    public async Task<long[]> Match(long tenant, string text) => (await Query(tenant, text, null, default)).Ids;
+    public async Task<SearchPage<long>> MatchPage(long tenant, string text, PageRequest page, CancellationToken token = default)
     {
-        using var response = await http.PostAsJsonAsync("search", new { q = text, filter = $"tenant = {tenant}" });
+        var (ids, total) = await Query(tenant, text, page, token);
+        return new(ids, page.Number, page.Size, total);
+    }
+    async Task<(long[] Ids, long Total)> Query(long tenant, string text, PageRequest? page, CancellationToken token)
+    {
+        var request = new Dictionary<string, object> { ["q"] = text, ["filter"] = $"tenant = {tenant}" };
+        if (page != null) { request["page"] = page.Number; request["hitsPerPage"] = page.Size; }
+        using var response = await http.PostAsJsonAsync("search", request, token);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<Results>())!.Hits.Where(h => h.Tenant == tenant).Select(h => h.Id).ToArray();
+        var result = await response.Content.ReadFromJsonAsync<Results>(token) ?? throw new InvalidDataException("Missing search response.");
+        var ids = result.Hits.Where(h => h.Tenant == tenant).Select(h => h.Id).Distinct().ToArray();
+        return (ids, page == null ? ids.Length : result.TotalHits ?? throw new InvalidDataException("Missing totalHits."));
     }
 }
 
@@ -80,4 +117,14 @@ public sealed class Search<T>(IIndex index, long tenant, Func<long, long[], Task
         if (batch.Count > 0) await Flush();
     }
     public async Task<IReadOnlyList<T>> Find(string query) => await reload(tenant, await index.Match(tenant, query));
+
+    public async Task<SearchPage<T>> Paginate(string query, int page = 1, int perPage = 20, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var result = await index.MatchPage(tenant, query, new PageRequest(page, perPage), token);
+        token.ThrowIfCancellationRequested();
+        var items = await reload(tenant, result.Items.ToArray());
+        token.ThrowIfCancellationRequested();
+        return new(items, page, perPage, result.Total);
+    }
 }

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Security.Cryptography;
 using DotBlaze.Document;
+using DotBlaze.Excel;
+using DotBlaze.Pdf;
 using DotBlaze.Report;
 using DotBlaze.Settings;
 
@@ -8,10 +10,29 @@ namespace DotBlaze.Panel.Operations;
 
 public sealed record ReportSelection(Definition Definition, string Column, string Format, string Source = "published")
 {
+    internal static string? PdfDirectory => Config.Get<string>("operations.report_pdf_directory") is { } directory &&
+        Path.IsPathFullyQualified(directory) ? directory : null;
+
+    internal string? FormatError(Cell[]? cells = null)
+    {
+        if (Format == "pdf-unicode") return PdfDirectory == null ? "Unicode PDF is disabled." : null;
+        if (Format is not ("html" or "pdf" or "xlsx")) return "Invalid report format.";
+        if (Format == "pdf" && cells?.Any(c => !TextPdf.SupportsLine(c.Row) || !TextPdf.SupportsLine(c.Column)) == true)
+            return "PDF (Latin-1) cannot display these labels. Choose HTML, XLSX or PDF (Unicode) if available.";
+        return null;
+    }
+
+    internal Task<ExportFile> Export(Cell[] cells, CancellationToken token = default)
+    {
+        if (Format != "pdf-unicode") return Task.FromResult(Renderer.Export(cells, Format, token));
+        var directory = PdfDirectory ?? throw new InvalidOperationException("Unicode PDF is disabled.");
+        var font = Config.Get<string>("operations.report_pdf_font") ?? "sans-serif";
+        return Renderer.ExportPdfAsync(cells, new HtmlPdf(directory, new(MarginMm: 12, Font: font)), token);
+    }
+
     internal async Task<Cell[]> Evaluate(Documents documents, CancellationToken token = default,
         Func<Task<bool>>? active = null)
     {
-        if (Format is not ("html" or "pdf" or "xlsx")) throw new ArgumentException("Invalid report format.");
         async IAsyncEnumerable<IEnumerable<Revision>> Pages()
         {
             await foreach (var page in documents.ReportPages(Source, Definition.Group, Definition.Filter, token))
@@ -33,7 +54,7 @@ public sealed class ReportJob : Job, IShouldQueue
     public string Ticket { get; set; } = "";
     internal sealed record Request(string Panel, string? Tenant, string User, string Scope, string Actor,
         ReportSelection Selection, DateTimeOffset Expires);
-    internal sealed record Result(string Digest, byte[] Content, string Name, string ContentType);
+    internal sealed record Result(string Digest, byte[] Content, string Name, string ContentType, string? Error = null);
     internal string Key => Guid.TryParseExact(Ticket, "N", out _) ? "ops.report." + Ticket : throw new AuthorizationException();
     internal static string Digest(Cell[] cells) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(cells)));
 
@@ -57,6 +78,7 @@ public sealed class ReportJob : Job, IShouldQueue
 
     internal static async Task<string> Enqueue(string panel, string? tenant, Workspace workspace, ReportSelection selection)
     {
+        if (selection.FormatError() is { } error) throw new ArgumentException(error);
         var job = new ReportJob { Ticket = Guid.NewGuid().ToString("N") };
         var ttl = TimeSpan.FromMinutes(15);
         var request = new Request(panel, tenant, Auth.Id()?.ToString() ?? throw new AuthorizationException(),
@@ -80,10 +102,17 @@ public sealed class ReportJob : Job, IShouldQueue
             try { cells = await Evaluate(request, Cancellation, Active); }
             catch (OperationCanceledException) when (!Cancellation.IsCancellationRequested) { return; }
             if (!await Active()) return;
-            var file = Renderer.Export(cells, request.Selection.Format, Cancellation);
+            Result result;
+            if (request.Selection.FormatError(cells) is { } error)
+                result = new(Digest(cells), [], "", "", error);
+            else
+            {
+                var file = await request.Selection.Export(cells, Cancellation);
+                result = new(Digest(cells), file.Content, file.Name, file.ContentType);
+            }
             var remaining = request.Expires - DateTimeOffset.UtcNow;
             if (remaining > TimeSpan.Zero && await Active())
-                await ReportJob.Store.Put(Key + ".result", new Result(Digest(cells), file.Content, file.Name, file.ContentType), remaining);
+                await ReportJob.Store.Put(Key + ".result", result, remaining);
         }
         // The sync driver runs inside the user's request. Preserve its session and HTTP context.
         if (Auth.Id()?.ToString() == request.User) await Render();
@@ -109,6 +138,7 @@ public sealed partial class OperationsComponent
 
     public async Task QueueReport()
     {
+        if (Selection.FormatError() is { } error) { Message = error; return; }
         ReportTicket = await ReportJob.Enqueue(PanelId, TenantKey, Current, Selection);
         Message = "Report requested. Download within 15 minutes.";
     }
@@ -156,6 +186,7 @@ public sealed partial class OperationsComponent
             Message = "Report expired. Request it again.";
             return;
         }
+        if (result.Error != null) { Message = result.Error; return; }
         Download(result.Content, result.Name, result.ContentType);
     }
 }

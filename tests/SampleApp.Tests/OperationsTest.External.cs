@@ -98,6 +98,22 @@ public sealed partial class OperationsTest
         Assert.Contains(snapshot.Status, new[] { "paid", "cancelled", "failed", "pending" });
     }
 
+    [LiveProviderFact("DBZ_STRIPE_TEST_CHECKOUT", "DBZ_STRIPE_TEST_KEY", "DBZ_STRIPE_CUSTOMER", "DBZ_STRIPE_TEST_PRICE")]
+    public async Task Stripe_test_checkout_reuses_one_session_on_retry()
+    {
+        var gateway = new DotBlaze.Cashier.StripeGateway(Environment.GetEnvironmentVariable("DBZ_STRIPE_TEST_KEY")!,
+            "whsec_unused_for_checkout");
+        var customer = Environment.GetEnvironmentVariable("DBZ_STRIPE_CUSTOMER")!;
+        var price = Environment.GetEnvironmentVariable("DBZ_STRIPE_TEST_PRICE")!;
+        var key = "dbz-checkout-" + Guid.NewGuid().ToString("N");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        Task<Stripe.Checkout.Session> Start() => gateway.Checkout(customer, price, 1,
+            new("https://example.com/done"), new("https://example.com/back"), key, timeout.Token);
+        var first = await Start();
+        Assert.False(first.Livemode);
+        Assert.Equal(first.Id, (await Start()).Id);
+    }
+
     [LiveProviderFact("DBZ_LIVE_GEOCODING")]
     public async Task Live_geocoder_locates_a_public_city()
     {

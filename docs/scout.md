@@ -18,7 +18,7 @@
 
 ## Setup
 
-Scout is a [local preview](package-directory.md#local-previews) for .NET 10. Use matching builds of DotBlaze and DotBlaze.Scout. [SampleApp](../samples/SampleApp/SampleApp.csproj) already references the project. For another application in this checkout, run the following from the repository root, replacing the application path.
+Scout targets .NET 10. Use matching builds of DotBlaze and DotBlaze.Scout. [SampleApp](../samples/SampleApp/SampleApp.csproj) already references the project. For another application in this checkout, run the following from the repository root, replacing the application path.
 
 ```shell
 dotnet add path/to/App.csproj reference src/DotBlaze.Scout/DotBlaze.Scout.csproj
@@ -173,7 +173,19 @@ Blank queries return no IDs. Matches are ordered by ascending record ID. An impo
 
 Create the index or collection before writing. Give each driver its own `HttpClient` with a base address ending in a slash. Use a trusted server-side endpoint, HTTPS for remote connections and credentials restricted to the intended index. Disable automatic redirects when using custom credential headers.
 
-These drivers store note 7 in tenant 1 with the document key `1_7` and a string field `tenant` equal to `t1`. The prefix keeps large numeric tenant IDs intact. The adapters filter by this field and check both the field and document key on returned hits. Continue to authorize the records in `Reload`. A search returns the service's first page in provider order. The current `IIndex` API does not expose provider pagination.
+These drivers store note 7 in tenant 1 with the document key `1_7` and a string field `tenant` equal to `t1`. The prefix keeps large numeric tenant IDs intact. The adapters filter by this field and check both the field and document key on returned hits. Continue to authorize the records in `Reload`. The existing `Find` and `Match` calls keep the provider's default result limit.
+
+### Paginate results
+
+```csharp
+var page = await search.Paginate("invoice", page: 2, perPage: 20);
+var visible = page.Items;
+var showNext = page.HasMore;
+```
+
+Pages start at 1. A page contains 1 to 100 requested hits. `Page`, `PerPage`, `Total` and `HasMore` describe the tenant-filtered index query. The provider's total may be approximate and may include records removed by the authorization callback. Only return reloaded records to users. Avoid exposing search counts where visibility depends on additional permissions.
+
+Meilisearch, Algolia, Typesense, Elasticsearch and OpenSearch request the page on the server. Provider limits on deep pages still apply. The database adapter counts matching rows and loads one page ordered by record ID. `IIndex.MatchPage` defaults to slicing the result of `Match` for memory and custom indexes. Implement it on a custom remote index if `Match` returns a limited set. Pass a cancellation token to `Paginate` to cancel remote requests.
 
 <a name="typesense"></a>
 

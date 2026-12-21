@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 
 namespace DotBlaze.Tests;
 
@@ -111,13 +112,29 @@ public class StorageTest
         });
     }
 
-    /// <summary>Runs only when an S3-compatible server is available (DOTBLAZE_TEST_S3_ENDPOINT, e.g. moto or MinIO); otherwise passes without checking.</summary>
-    [Fact]
+    [Theory]
+    [InlineData(null, "https://assets.s3.ap-southeast-1.amazonaws.com")]
+    [InlineData("https://cdn.example.test/media/", "https://cdn.example.test/media")]
+    public void S3_disk_encodes_root_and_path_without_network_access(string? url, string origin)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["disk:key"] = "test",
+            ["disk:secret"] = "test",
+            ["disk:region"] = "ap-southeast-1",
+            ["disk:bucket"] = "assets",
+            ["disk:root"] = "/team one/",
+            ["disk:url"] = url
+        }).Build();
+        var disk = new Drivers.S3Driver().Create(config.GetSection("disk"), AppContext.BaseDirectory);
+        Assert.Equal($"{origin}/team%20one/files/a%2Bb%23c.txt", disk.Url("/files/a+b#c.txt"));
+    }
+
+    [IntegrationFact("DOTBLAZE_TEST_S3_ENDPOINT")]
     public async Task S3_disk_against_s3_compatible_server()
     {
-        var endpoint = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_S3_ENDPOINT");
-        if (endpoint is null) return;
-
+        var endpoint = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_S3_ENDPOINT")!;
+        var root = $"disk-tests/{Guid.NewGuid():N}";
         var app = await TestApp.Create(new()
         {
             ["filesystems:disks:s3:driver"] = "s3",
@@ -125,18 +142,42 @@ public class StorageTest
             ["filesystems:disks:s3:key"] = "minioadmin",
             ["filesystems:disks:s3:secret"] = "minioadmin",
             ["filesystems:disks:s3:bucket"] = "dotblaze",
+            ["filesystems:disks:s3:root"] = "/" + root + "/",
             ["filesystems:disks:s3:use_path_style_endpoint"] = "true",
         });
         await app.Run(async () =>
         {
             var s3 = Storage.Disk("s3");
-            await s3.Put("docs/hello.txt", "hi");
-            Assert.Equal("hi", await s3.Get("docs/hello.txt"));
-            Assert.True(await s3.Exists("docs/hello.txt"));
-            Assert.Equal(["docs/hello.txt"], await s3.Files("docs"));
-            Assert.Equal("hi", await new HttpClient().GetStringAsync(s3.TemporaryUrl("docs/hello.txt", TimeSpan.FromMinutes(5))));
-            await s3.Delete("docs/hello.txt");
-            Assert.False(await s3.Exists("docs/hello.txt"));
+            const string path = "docs/hello world.txt", nested = "docs/sub/data.bin";
+            try
+            {
+                Assert.False(await s3.Exists(path));
+                await s3.Put(path, "hi");
+                Assert.Equal("hi", await s3.Get(path));
+                Assert.True(await s3.Exists(path));
+                Assert.Equal(2, await s3.Size(path));
+                Assert.Equal($"{endpoint.TrimEnd('/')}/dotblaze/{root}/docs/hello%20world.txt", s3.Url(path));
+                using var http = new HttpClient();
+                Assert.Equal("hi", await http.GetStringAsync(s3.TemporaryUrl(path, TimeSpan.FromMinutes(5))));
+
+                byte[] bytes = [0, 255, 10, 128];
+                using var input = new MemoryStream(bytes);
+                await s3.Put(nested, input);
+                Assert.True(input.CanRead);
+                await using var stream = await s3.ReadStream(nested);
+                var actual = new byte[bytes.Length];
+                await stream.ReadExactlyAsync(actual);
+                Assert.Equal(bytes, actual);
+                Assert.Equal([path], await s3.Files("docs"));
+                Assert.Equal([nested], await s3.Files("docs/sub"));
+            }
+            finally
+            {
+                await s3.Delete(nested);
+                await s3.Delete(path);
+            }
+            Assert.False(await s3.Exists(path));
+            Assert.Empty(await s3.Files("docs/sub"));
         });
     }
 }

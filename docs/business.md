@@ -3,7 +3,7 @@
 - [Calculation and rendering](#calculation-and-rendering)
 - [Scoped state](#scoped-state)
 
-These packages are local previews for .NET 10. Use the same version as the framework. See [integration tests](../tests/SampleApp.Tests/BusinessTest.cs) for executable examples.
+These packages target .NET 10. Use the same version as the framework. See [integration tests](../tests/SampleApp.Tests/BusinessTest.cs) for executable examples.
 
 <a name="calculation-and-rendering"></a>
 

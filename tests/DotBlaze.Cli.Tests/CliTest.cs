@@ -82,6 +82,16 @@ public class GeneratorTest
         Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run", "--", "--watch"], Cli.ServeArguments(project, ["--watch", "--", "--watch"]));
     }
 
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("-V")]
+    public async Task Version_is_local_even_outside_an_application(string flag)
+    {
+        var output = new StringWriter();
+        Assert.Equal(0, await Cli.Execute([flag], Path.GetTempPath(), output, TextWriter.Null));
+        Assert.Matches(@"^DotBlaze CLI \d+\.\d+\.\d+", output.ToString());
+    }
+
     [Fact]
     public async Task Help_documents_hot_reload()
     {

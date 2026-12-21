@@ -105,6 +105,9 @@
             </tbody></table>
         @endif
         <div class="fi-ops-reports"><h2>{{ Model.ReportsHeading }}</h2>
+        @csharp
+            var summary = new DotBlaze.Report.PivotSummary(Model.Preview);
+        @endcsharp
         @if (Model.Step > 1)
             <button live:click="PreviousStep">Previous step</button>
         @endif
@@ -125,35 +128,37 @@
             <label>Exact row filter <input class="fi-input" live:model.live="Filter" /></label>
             <button type="submit" class="fi-btn">Save report</button>
         </form>
-        @csharp
-            var columns = Model.Preview.Select(c => c.Column).Distinct().Order().ToArray();
-        @endcsharp
         <div style="overflow:auto;max-height:26rem">
         <table><thead><tr><th scope="col">{{ Model.Group }}</th>
-            @foreach (var column in columns)
+            @foreach (var column in summary.ColumnTotals.Keys)
                 <th scope="col">{{ column == "" ? Model.Measure : column }}</th>
             @endforeach
             <th scope="col">Subtotal</th></tr></thead><tbody>
-            @foreach (var row in Model.Preview.GroupBy(c => c.Row))
-                <tr><th scope="row">{{ row.Key }}</th>
-                @foreach (var column in columns)
-                    <td>{{ row.Where(c => c.Column == column).Sum(c => c.Value) }}</td>
+            @foreach (var row in summary.Rows)
+                <tr><th scope="row">{{ row.Label }}</th>
+                @foreach (var column in summary.ColumnTotals.Keys)
+                    <td>{{ row.Values.GetValueOrDefault(column) }}</td>
                 @endforeach
-                <td>{{ row.Sum(c => c.Value) }}</td></tr>
+                <td>{{ row.Total }}</td></tr>
             @endforeach
         </tbody><tfoot><tr><th scope="row">Total</th>
-            @foreach (var column in columns)
-                <td>{{ Model.Preview.Where(c => c.Column == column).Sum(c => c.Value) }}</td>
+            @foreach (var total in summary.ColumnTotals.Values)
+                <td>{{ total }}</td>
             @endforeach
-            <td>{{ Model.Preview.Sum(c => c.Value) }}</td></tr></tfoot></table>
+            <td>{{ summary.GrandTotal }}</td></tr></tfoot></table>
         </div>
         @endif
         @if (Model.Step == 3)
         <h3>3. Export</h3>
         @endif
-        <p>Total {{ Model.Preview.Sum(cell => cell.Value) }}</p>
+        <p>Total {{ summary.GrandTotal }}</p>
         @if (Model.Step == 3)
-        <label>Export format <select live:model="Format"><option>xlsx</option><option>html</option><option>pdf</option></select></label>
+        <label>Export format <select live:model="Format"><option>xlsx</option><option>html</option><option value="pdf">PDF (Latin-1)</option>
+            @if (Model.UnicodePdfAvailable)
+                <option value="pdf-unicode">PDF (Unicode)</option>
+            @endif
+        </select></label>
+        <button class="fi-btn" live:click="SaveReport">Save report</button>
         <button class="fi-btn" live:click="Export">Download report</button>
         <button class="fi-btn" live:click="QueueReport">Queue report</button>
         @endif

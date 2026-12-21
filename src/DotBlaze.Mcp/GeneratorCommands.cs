@@ -79,6 +79,35 @@ internal sealed class MakePromptCommand : GeneratorCommand
         """);
 }
 
+internal sealed class MakeAppCommand : GeneratorCommand
+{
+    public override string Signature => "make:mcp-app {name} {--f|force}";
+    public override string Description => "Create a linked MCP tool and self-contained HTML app resource";
+    public override Task<int> Handle() => Generate("app/Mcp/Apps", "Mcp.Apps", (ns, name) => $$"""
+        using System.ComponentModel;
+        using ModelContextProtocol.Extensions.Apps;
+        using ModelContextProtocol.Server;
+
+        namespace {{ns}};
+
+        // Register this class in both Server.Tools and Server.Resources.
+        #pragma warning disable MCPEXP003
+        public sealed class {{name}}
+        {
+            const string AppUri = "ui://{{name.ToLowerInvariant()}}/app.html";
+
+            [McpServerTool(Name = "show_{{name.ToLowerInvariant()}}"), McpAppUi(ResourceUri = AppUri)]
+            [Description("Open the {{name}} app.")]
+            public string Show() => "Open {{name}}";
+
+            [McpServerResource(UriTemplate = AppUri, MimeType = McpApps.HtmlMimeType)]
+            [Description("The {{name}} dashboard.")]
+            public string Dashboard() => "<!doctype html><html lang=\"en\"><title>{{name}}</title><body><main><h1>{{name}}</h1></main></body></html>";
+        }
+        #pragma warning restore MCPEXP003
+        """);
+}
+
 internal sealed class MakeAppResourceCommand : GeneratorCommand
 {
     public override string Signature => "make:mcp-app-resource {name} {--f|force}";

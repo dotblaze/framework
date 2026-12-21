@@ -11,6 +11,53 @@ namespace SampleApp.Tests;
 public sealed class PanelFormsTest(BlogApp app) : IClassFixture<BlogApp>
 {
     static readonly Dictionary<string, string> Empty = new();
+
+    [Theory]
+    [InlineData("89504E470D0A1A0A0000000D494844520000001000000009", "png")]
+    [InlineData("47494638396110000900", "gif")]
+    [InlineData("FFD8FFE000040000FFC0000B080009001001011100", "jpeg")]
+    [InlineData("524946461600000057454250565038580A000000000000000F0000080000", "webp")]
+    [InlineData("5249464616000000574542505650384C050000002F0F000200", "webp")]
+    [InlineData("524946461600000057454250565038200A0000000000009D012A10000900", "webp")]
+    public void Upload_rules_read_encoded_dimensions_and_reject_short_headers(string hex, string type)
+    {
+        var bytes = Convert.FromHexString(hex);
+        using var stream = new MemoryStream(bytes);
+        Microsoft.AspNetCore.Http.FormFile FileOf(int length) => new(stream, 0, length, "Photo", "any.bin")
+            { Headers = new Microsoft.AspNetCore.Http.HeaderDictionary(), ContentType = "image/" + type };
+        var upload = FileUpload.Make("Photo").ImageDimensions(16, 9, 16, 9).ImageAspectRatio("16:9");
+        Assert.Null(upload.ValidateFile(FileOf(bytes.Length)));
+        Assert.NotNull(upload.ValidateFile(FileOf(bytes.Length - 1 - (type == "jpeg" ? 3 : 0))));
+        Assert.NotNull(upload.ImageAspectRatio("1:1").ValidateFile(FileOf(bytes.Length)));
+        Assert.NotNull(upload.ImageAspectRatio("16:9").ImageDimensions(maxWidth: 15).ValidateFile(FileOf(bytes.Length)));
+        Assert.Throws<ArgumentException>(() => upload.ImageDimensions(minWidth: 12, maxWidth: 4));
+    }
+
+    [Fact]
+    public Task Upload_prefix_keeps_generated_names_unique_and_rejects_paths() => app.Run(async () =>
+    {
+        var disk = Storage.Fake();
+        using var bytes = new MemoryStream([1, 2, 3]);
+        var file = new Microsoft.AspNetCore.Http.FormFile(bytes, 0, bytes.Length, "Document", "invoice.exe");
+        var upload = FileUpload.Make("Document").FileNamePrefixUsing(name => Path.GetFileNameWithoutExtension(name));
+        var first = await upload.Store(file);
+        var second = await upload.Store(file);
+        Assert.Matches(@"^panel/invoice-[0-9a-f]{32}\.bin$", first);
+        Assert.NotEqual(first, second);
+        disk.AssertExists(first);
+        disk.AssertExists(second);
+        await Assert.ThrowsAsync<ArgumentException>(() => upload.FileNamePrefixUsing(_ => "../escape").Store(file));
+    });
+
+    [Fact]
+    public void Locked_uploads_allow_appending_but_prevent_loss_of_stored_paths()
+    {
+        var field = FileUpload.Make("Photo").Deletable(false);
+        Assert.NotNull(field.ValidateRetention(["a"], [], 0));
+        Assert.NotNull(field.ValidateRetention(["a"], ["a"], 1));
+        Assert.Null(field.Multiple().ValidateRetention(["a"], ["a"], 1));
+        Assert.NotNull(field.Validate("null", Empty));
+    }
     static string? Check(Field field, string value, Dictionary<string, string>? state = null) => field.Validate(value, state ?? Empty);
 
     [Fact]

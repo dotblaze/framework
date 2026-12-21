@@ -74,6 +74,29 @@ public sealed class McpTest
         await using var server = await DotBlaze.Mcp.Testing.TestServer.Create<TestServer>(provider);
         var result = await server.Client.CallToolAsync("echo", new Dictionary<string, object?> { ["message"] = "test" });
         Assert.Equal("test", ((TextContentBlock)result.Content.Single()).Text);
+        (await server.Call("echo", new Dictionary<string, object?> { ["message"] = "test" })).AssertSuccessful().AssertText("test");
+        (await server.Call("echo")).AssertError();
+    }
+
+    public sealed class MemberServer : Server { public override Type[] Tools => [typeof(MemberTool)]; }
+    public sealed class MemberTool : IConditionalPrimitive
+    {
+        public ValueTask<bool> ShouldRegister(ClaimsPrincipal? user, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(user?.Identity?.Name == "editor");
+        [McpServerTool(Name = "members")]
+        public string Handle() => "allowed";
+    }
+
+    [Fact]
+    public async Task Acting_as_is_scoped_to_one_protocol_connection()
+    {
+        await using var provider = new ServiceCollection().BuildServiceProvider();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "editor")], "test"));
+        await using var member = await DotBlaze.Mcp.Testing.TestServer.ActingAs<MemberServer>(provider, principal);
+        await using var guest = await DotBlaze.Mcp.Testing.TestServer.Create<MemberServer>(provider);
+        Assert.Single(await member.Client.ListToolsAsync());
+        (await member.Call("members")).AssertSuccessful().AssertText("allowed");
+        Assert.Empty(await guest.Client.ListToolsAsync());
     }
 
     [Fact]

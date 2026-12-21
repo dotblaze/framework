@@ -57,6 +57,7 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
     public string Measure { get; set; } = "sum";
     public string Filter { get; set; } = "";
     public string Format { get; set; } = "xlsx";
+    public bool UnicodePdfAvailable => ReportSelection.PdfDirectory != null;
     [Locked] public long ReportVersion { get; set; }
     public string? Message { get; private set; }
     public List<Revision> Items { get; private set; } = [];
@@ -156,15 +157,20 @@ public sealed partial class OperationsComponent(PanelRuntime runtime) : LiveComp
 
     public async Task SaveReport()
     {
-        await Selection.Evaluate(Current.Documents);
-        await Saved.Set(Selection, ReportVersion);
+        var selection = Selection;
+        var cells = await selection.Evaluate(Current.Documents);
+        if (selection.FormatError(cells) is { } error) { Message = error; return; }
+        await Saved.Set(selection, ReportVersion);
         ReportVersion++;
         Message = "Report saved.";
     }
 
     public async Task Export()
     {
-        var result = Renderer.Export(await Selection.Evaluate(Current.Documents), Format);
+        var selection = Selection;
+        var cells = await selection.Evaluate(Current.Documents);
+        if (selection.FormatError(cells) is { } error) { Message = error; return; }
+        var result = await selection.Export(cells);
         Download(result.Content, result.Name, result.ContentType);
     }
 }

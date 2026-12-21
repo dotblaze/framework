@@ -15,7 +15,7 @@ Let an editorial team save a report and collect a queued export. Check what happ
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Panel.Operations
@@ -38,6 +38,10 @@ Follow the [editorial setup](operations.md#run-the-editorial-example) for the pa
 1. Resolve the panel and active team for each action. Save the report definition before calling `ReportJob.ScheduleSaved` with the panel, tenant key and actor.
 2. Queue an immediate report and keep the ticket scoped to its owner. The worker must establish panel context and reauthorize before writing a result.
 3. Collect through the component. Exercise cancellation, expiry and removal of the actor. The direct cache and membership writes below simulate those events in an isolated test database.
+
+**PDF (Latin-1)** uses the built-in text renderer. To enable **PDF (Unicode)**, install Node, Playwright, Chromium and fonts for the languages you export. Set `operations__report_pdf_directory` on the application and each worker to an absolute, trusted directory containing Playwright. Optionally set `operations__report_pdf_font` to an installed font family. The default is `sans-serif`. The saved selection stores only the format `pdf-unicode`. Each host resolves its own renderer settings.
+
+Select the format in step 3 and click **Save report** to use it for the next scheduled run. For the [download test](../tests/SampleApp.Tests/ReportExportTest.cs), set `DBZ_PLAYWRIGHT_DIR` as described in the [PDF setup](pdf.md#setup). The test checks the preview and reads the direct, queued and scheduled PDFs.
 
 <a name="complete-example"></a>
 

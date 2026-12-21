@@ -15,7 +15,7 @@ Deliver an event to a named destination with retry history. Exercise timeout, HT
 
 ## Installation and prerequisites
 
-This package is a [local preview](package-directory.md#local-previews). Use a feed containing matching builds. Target .NET 10 and the DotBlaze 1.5.x line used in this checkout. In an application that does not yet reference this package, run the following from its project directory.
+Target .NET 10 and use the same DotBlaze 1.5.x version for all first-party packages. In an application that does not yet reference this package, run the following from its project directory.
 
 ```shell
 dotnet add package DotBlaze.Webhook
@@ -38,6 +38,8 @@ For a new host, review the [migration setup](migrations.md) and run `dotblaze mi
 1. Enqueue a named destination and a serialized payload with the business change. Keep credentials out of the payload. Workers should use the same destination registry.
 2. Call `Drain` from scheduled work. The example sets retry time to zero only in its disposable database to avoid sleeping between simulated failures.
 3. Inspect `Recent` and `History` before an explicit replay. Let the receiver deduplicate using the idempotency header. Restrict replay to an authorized operator.
+
+Each attempt reserves the delivery for 60 seconds. Keep custom HTTP timeouts below this interval. If a worker stops mid-delivery, the next `Drain` after expiry preserves a recorded outcome or marks the attempt `unknown`. Attempts one through four remain eligible for automatic retry. From the fifth attempt onward, recovery alone does not send another request or increase the count returned by `Drain`.
 
 <a name="complete-example"></a>
 
@@ -150,6 +152,7 @@ Task Send(long id, bool replay = false)
 ## Troubleshooting
 
 - **Drain returns zero.** Check whether retry time has arrived and whether the event is already delivered.
+- **Unknown delivery outcome.** Check `Recent(destination, failuresOnly: true)` and the receiver's records for the idempotency key. The receiver may already have processed the event. Use `Send(id, replay: true)` only after review.
 - **Unknown destination.** Register the symbolic name in the worker and request host. Never accept an arbitrary destination URL from form data.
 
 <a name="verification"></a>
