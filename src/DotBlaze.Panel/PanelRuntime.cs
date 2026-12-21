@@ -150,6 +150,13 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
         var page = route.PageType is null ? null : (Page)ActivatorUtilities.CreateInstance(services, route.PageType);
         return (options, resource, route, page);
     }
+    /// <summary>Where the panel offers deleting a record: the table's record actions and the header actions of its edit and view pages.</summary>
+    internal IReadOnlyList<Actions.Action> DeleteActions(PanelOptions options, Resource resource) =>
+    [
+        .. resource.RecordActionDefinitions,
+        .. options.Routes.Values.Where(r => r.ResourceType == resource.GetType() && r.Operation is "edit" or "view" && r.PageType is not null)
+            .SelectMany(r => ((Page)ActivatorUtilities.CreateInstance(services, r.PageType!)).GetHeaderActions())
+    ];
     internal async Task<PanelView> Build(string panelId, string pageKey = "", string? id = null,
         string search = "", string sort = "", bool descending = false, int page = 1, IReadOnlyDictionary<string, string>? filters = null)
     {
@@ -183,7 +190,7 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
         {
             if (action.Kind == "delete" && id is not null)
             {
-                try { await resource.ConfirmDelete(id); }
+                try { await resource.ConfirmDelete(id, [action]); }
                 catch (AuthorizationException) { continue; }
             }
             headerActions.Add(action);
@@ -194,7 +201,7 @@ public sealed partial class PanelRuntime(IEnumerable<PanelOptions> panels, IServ
             Search = search, Sort = sort, Descending = descending, FilterValues = filters,
             CanCreate = mode == "list" && options.Routes.Values.Any(r => r.ResourceType == resource.GetType() && r.Operation == "create") && await resource.CanCreate(),
             Page = mode == "list" ? await resource.List(search.Trim(), sort, descending, page, filters) : null,
-            Form = mode switch { "create" => await resource.NewForm(), "edit" => await resource.Edit(id!), "delete" => await resource.ConfirmDelete(id!), _ => null },
+            Form = mode switch { "create" => await resource.NewForm(), "edit" => await resource.Edit(id!), "delete" => await resource.ConfirmDelete(id!, DeleteActions(options, resource)), _ => null },
             Entries = mode == "view" ? await resource.ViewRecord(id!) : [],
             Record = mode == "view" ? await resource.ViewedRecord(id!) : null,
             HeaderActions = headerActions

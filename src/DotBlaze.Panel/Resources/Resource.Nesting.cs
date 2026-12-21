@@ -7,7 +7,16 @@ namespace DotBlaze.Panel.Resources;
 public abstract partial class Resource<T>
 {
     internal sealed override Type ModelType => typeof(T);
-    internal sealed override async Task<object> FindParentRecord(string id) => await Find(id);
+    internal sealed override async Task<object> FindParentRecord(string id)
+    {
+        var record = await Find(id);
+        return await CanAccessAsParent(record) ? record : throw new AuthorizationException();
+    }
+    /// <summary>
+    /// Whether nested resources (and relation managers with a RelatedResource) may be opened under this record. Allowed by
+    /// default: a nested resource answers for its own records. Return <c>CanViewRecord(record)</c> to also require the parent's policy.
+    /// </summary>
+    protected virtual Task<bool> CanAccessAsParent(T record) => Task.FromResult(true);
     internal virtual Resource<T>? RelatedDefinition => null;
 
     INavigationBase ParentRelationship()

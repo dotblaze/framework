@@ -40,8 +40,11 @@ public abstract partial class Resource
     internal abstract Task<ResourceForm> NewForm();
     internal abstract Task<ResourceForm> Edit(string id);
     internal abstract Task<ResourceForm> Save(string? id, IFormCollection input, Resources.Pages.Page? page = null, IReadOnlyDictionary<string, LiveFile?>? uploads = null, IReadOnlyDictionary<string, List<LiveFile>>? multipleUploads = null);
-    internal abstract Task<ResourceForm> ConfirmDelete(string id);
-    internal abstract Task Delete(string id);
+    /// <summary>Finds the record for a delete, which one of <paramref name="actions"/> must offer (visible, allowed by the policy and by its own Authorize).</summary>
+    internal abstract Task<ResourceForm> ConfirmDelete(string id, IEnumerable<PanelAction> actions);
+    internal abstract Task Delete(string id, IEnumerable<PanelAction> actions);
+    /// <summary>Whether one of the table's record actions of this kind may run on the record.</summary>
+    internal abstract Task<bool> OffersRecordAction(string kind, string id);
     internal abstract Task DeleteSelected(IReadOnlyList<string> ids);
     internal abstract Task<IReadOnlyList<ResourceEntry>> ViewRecord(string id);
     /// <summary>The record shown on a view page, after authorization.</summary>

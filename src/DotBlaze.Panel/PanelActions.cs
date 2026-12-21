@@ -46,7 +46,7 @@ public static class PanelActions
     public static (string? Href, string? Click) Target(ActionTriggerContext context, PanelAction action)
     {
         var page = context.Page;
-        if (action.UrlResolver is { } url) return (url(context.Record), null);
+        if (action.UrlResolver is { } url) return (SchemaViews.SafeUrl(url(context.Record)), null);
         action = ResolveModal(page.Options, page.Resource!, action);
         if (action.Kind is "create" or "view" or "edit" && !action.OpensInModal)
         {

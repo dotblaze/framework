@@ -109,6 +109,13 @@ breadcrumbs use this same index URL.
 - These checks run again on Live hydration and queued transfer execution, not just the initial GET.
 - Child operations use the child's policy: editing a lesson requires its update permission, **not** the course's
   view/update permission. Opening the course's own view/edit page still requires its normal record permission.
+- To require a permission on the parent record too, override `CanAccessAsParent` in the parent resource. It applies to
+  every nested page and to relation managers with a `RelatedResource`:
+
+  ```csharp
+  protected override Task<bool> CanAccessAsParent(Course record) => CanViewRecord(record);
+  ```
+
 - Every record must belong to the relationship chain in the URL. A valid child ID under the wrong parent is not found.
 - Parent IDs are locked Live state. The complete chain is reloaded; reparenting a record invalidates old page access.
 - Has-many creates/updates assign the parent foreign key on the server. A submitted foreign key cannot move a child.

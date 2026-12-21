@@ -66,13 +66,19 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
     public async Task EditRecord(string id)
     {
         Manager = await Resolve(true);
+        await EnsureOffered("edit", id);
         var form = await Manager.Edit(id);
         if (RelatedUrl("edit", id) is { } url) { Redirect(url); return; }
         Fill(form, Manager); EditingId = id; Operation = "edit"; ResetErrors();
     }
+    // The row buttons are only a view: a request for an action the table does not offer on this record is refused.
+    async Task EnsureOffered(string kind, string id)
+    {
+        if (!await Manager.OffersRecordAction(kind, id)) throw new AuthorizationException();
+    }
     public async Task DeleteRecord(string id)
     {
-        Manager = await Resolve(true); await Manager.ConfirmDelete(id); EditingId = id; Operation = "delete"; ResetErrors();
+        Manager = await Resolve(true); await Manager.ConfirmDelete(id, Manager.RecordActionDefinitions); EditingId = id; Operation = "delete"; ResetErrors();
     }
     public async Task AttachRecord()
     {
@@ -88,10 +94,11 @@ public sealed partial class RelationManagerComponent(PanelRuntime runtime) : Pan
         Manager = await Resolve(true); ResetErrors();
         if (Operation is "create" or "edit")
         {
+            if (Operation == "edit") await EnsureOffered("edit", EditingId!);
             var form = await Manager.Save(Operation == "create" ? null : EditingId, FormInput(), uploads: Uploads, multipleUploads: MultipleUploads);
             if (form.Errors.Count > 0) { foreach (var (key, error) in form.Errors) AddError("Data." + key, error); return; }
         }
-        else if (Operation == "delete") await Manager.Delete(EditingId!);
+        else if (Operation == "delete") await Manager.Delete(EditingId!, Manager.RecordActionDefinitions);
         else if (Operation == "attach") await ((IRelationManager)Manager).Attach(AttachedId);
         else if (Operation == "detach") await ((IRelationManager)Manager).Detach(EditingId!);
         else throw new AuthorizationException();

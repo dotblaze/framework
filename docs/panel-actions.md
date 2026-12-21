@@ -98,6 +98,11 @@ exists; `.Modal(false)` keeps automatic page-or-modal selection. An explicit `.U
 Modal actions require Live components; without Live, only page and URL links are rendered. Removing a page does not
 disable its operation: remove or hide the action, or deny it in the resource policy to restrict access.
 
+A record's `/{record}/delete` page works only while the panel offers the delete: a `DeleteAction` in the table's record
+actions or in the header actions of an edit or view page must be visible for the record and pass its `.Authorize(...)`.
+Relation managers check their `EditAction` and `DeleteAction` the same way, when the dialog opens and when it is confirmed.
+Action, column, and stat URLs must be relative or `http(s)`, `mailto`, or `tel`; others, such as `javascript:`, are not rendered.
+
 `.Authorize(...)` on a prebuilt action narrows its policy. Modal create/edit forms cover the resource's plain fields; file
 uploads and relationship repeaters keep their stored values (use the create and edit pages for those).
 
