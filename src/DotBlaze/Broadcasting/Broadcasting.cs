@@ -146,6 +146,9 @@ internal sealed partial class ChannelRegistry
 
     internal void Add(string pattern, Delegate authorize)
     {
+        var returns = authorize.Method.ReturnType;
+        if (returns == typeof(void) || returns == typeof(Task) || returns == typeof(ValueTask))
+            throw new ArgumentException($"The callback of channel '{pattern}' returns nothing, so it cannot authorize anyone. Return true or false (or the member's data).", nameof(authorize));
         var regex = new Regex("^" + Parameter().Replace(Regex.Escape(pattern).Replace("\\{", "{"), "(?<$1>[^.]+)") + "$");
         lock (channels) channels.Add((regex, authorize));
     }
@@ -192,12 +195,21 @@ internal sealed partial class ChannelRegistry
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inner).Throw();
             throw;
         }
-        if (result is Task task)
-        {
-            await task;
-            result = task.GetType().GetProperty("Result")?.GetValue(task);
-        }
+        result = await Unwrap(result);
         return result is false ? null : result;
+    }
+
+    /// <summary>The value of a Task or ValueTask; null (refused) for one without a value.</summary>
+    static async Task<object?> Unwrap(object? result)
+    {
+        if (result is ValueTask plain) result = plain.AsTask();
+        else if (result?.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(ValueTask<>))
+            result = type.GetMethod(nameof(ValueTask<int>.AsTask))!.Invoke(result, null);
+        if (result is not Task task) return result;
+        await task;
+        var value = task.GetType().GetProperty("Result")?.GetValue(task);
+        // An async method without a result is a Task<VoidTaskResult> at run time.
+        return value?.GetType().FullName == "System.Threading.Tasks.VoidTaskResult" ? null : value;
     }
 
     static async Task<object?> FindModel(Type type, string? id)

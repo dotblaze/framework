@@ -150,7 +150,7 @@ public static class Channels
 }
 ```
 
-Guests, unknown channels, and callbacks that return `false` or `null` are refused: the browser's subscription fails with an error.
+Guests, unknown channels, and callbacks that return `false` or `null` are refused: the browser's subscription fails with an error. A callback may be asynchronous (`Task<bool>` or `ValueTask<bool>`). One that returns nothing, such as a plain `Task`, is an error when it is registered.
 
 <a name="broadcasting-events"></a>
 
