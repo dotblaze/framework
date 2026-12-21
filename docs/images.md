@@ -15,7 +15,7 @@ Image processing is in the optional `DotBlaze.Image` package, backed by Magick.N
 dotnet add package DotBlaze.Image
 ```
 
-The facade lives in the `DotBlaze` namespace. It accepts JPEG, PNG, and WebP images, up to 32 MiB of encoded data and 40 million pixels. Other formats are rejected before decoding. An image document represents a single decoded frame.
+The facade lives in the `DotBlaze` namespace. It accepts JPEG, PNG, and WebP images, up to 32 MiB of encoded data and 40 million pixels. Other formats are rejected before decoding. An image document represents a single decoded frame. All frames of an animated WebP count toward the pixel limit.
 
 <a name="processing-images"></a>
 
