@@ -12,6 +12,7 @@ namespace DotBlaze;
 internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry, PresenceStore presence, ConnectionChannels subscriptions, IServiceProvider services) : Hub
 {
     internal const string NotificationPrefix = "notification:";
+    internal const int MaxChannelLength = 200;
 
     public override async Task OnConnectedAsync()
     {
@@ -26,7 +27,9 @@ internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry
     /// </summary>
     public async Task<List<JsonElement>?> Subscribe(string channel)
     {
+        if (string.IsNullOrEmpty(channel) || channel.Length > MaxChannelLength) throw new HubException($"Channel names have 1 to {MaxChannelLength} characters.");
         if (channel.StartsWith(NotificationPrefix, StringComparison.Ordinal)) throw new HubException("Notification groups cannot be subscribed to.");
+        if (!subscriptions.HasRoom(Context.ConnectionId, channel)) throw new HubException($"A connection can listen on at most {ConnectionChannels.Max} channels.");
         var isPresence = channel.StartsWith("presence-", StringComparison.Ordinal);
         var name = isPresence ? channel["presence-".Length..] : channel.StartsWith("private-", StringComparison.Ordinal) ? channel["private-".Length..] : null;
         JsonElement? member = null;
@@ -59,9 +62,11 @@ internal sealed class BroadcastHub(AuthOptions options, ChannelRegistry registry
 
     public async Task Unsubscribe(string channel)
     {
+        if (string.IsNullOrEmpty(channel)) return;
         if (channel.StartsWith(NotificationPrefix, StringComparison.Ordinal)) throw new HubException("Notification groups cannot be unsubscribed from.");
+        // Only channels this connection joined: anything else would let a guest create cache entries for any name.
+        if (!subscriptions.Remove(Context.ConnectionId, channel)) return;
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, channel);
-        subscriptions.Remove(Context.ConnectionId, channel);
         if (channel.StartsWith("presence-", StringComparison.Ordinal)) await Leave(channel);
     }
 

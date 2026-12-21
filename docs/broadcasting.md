@@ -227,6 +227,8 @@ Broadcast.Channel("online", (User user) => new { id = user.Id, name = user.Name 
 
 Presence channels can carry events too: `Echo.join("chat.1").listen("NewMessage", ...)`, with `new PresenceChannel("chat.1")` in `BroadcastOn`.
 
+A channel name has at most 200 characters, and one connection can listen on at most 500 channels; further subscriptions are refused.
+
 <a name="notifications"></a>
 
 ## Notifications

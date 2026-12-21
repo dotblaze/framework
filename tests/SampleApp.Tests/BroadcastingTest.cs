@@ -151,6 +151,29 @@ public class BroadcastingTest(BlogApp app) : IClassFixture<BlogApp>
     }
 
     [Fact]
+    public async Task Leaving_channels_never_joined_stores_nothing_and_names_and_counts_are_limited()
+    {
+        var (_, cookies, _) = await User("presence-cache@example.com");
+        await using var guest = await Connect();
+        await guest.InvokeAsync("Unsubscribe", "presence-made-up");
+        Assert.False(await app.Run(() => Cache.Has("presence:presence-made-up")));
+        await Assert.ThrowsAsync<HubException>(() => guest.InvokeAsync<List<JsonElement>?>("Subscribe", new string('x', 201)));
+
+        await using var member = await Connect(cookies);
+        await member.InvokeAsync<List<JsonElement>>("Subscribe", "presence-online");
+        Assert.True(await app.Run(() => Cache.Has("presence:presence-online")));
+        await member.InvokeAsync("Unsubscribe", "presence-online");
+        var members = await app.Run(() => Cache.Get<JsonElement>("presence:presence-online"));
+        Assert.True(members.ValueKind == JsonValueKind.Undefined || members.GetArrayLength() > 0);   // no empty list stays behind
+
+        for (var i = 0; i < 500; i++) await guest.InvokeAsync<List<JsonElement>?>("Subscribe", "public-" + i);
+        await guest.InvokeAsync<List<JsonElement>?>("Subscribe", "public-0");
+        await Assert.ThrowsAsync<HubException>(() => guest.InvokeAsync<List<JsonElement>?>("Subscribe", "one-too-many"));
+        await guest.InvokeAsync("Unsubscribe", "public-0");
+        await guest.InvokeAsync<List<JsonElement>?>("Subscribe", "one-too-many");
+    }
+
+    [Fact]
     public async Task The_client_script_is_served()
     {
         var script = await app.Client().Get("/_dotblaze/echo.js");

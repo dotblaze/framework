@@ -265,7 +265,8 @@ internal sealed class PresenceStore
         {
             var members = await Cache.Get<List<Member>>(Key(channel)) ?? [];
             changed = change(members).Changed;
-            await Cache.Put(Key(channel), members, TimeSpan.FromDays(1));
+            if (members.Count == 0) await Cache.Forget(Key(channel));
+            else await Cache.Put(Key(channel), members, TimeSpan.FromDays(1));
             here = members.Select(m => m.Data).DistinctBy(d => d.GetRawText()).ToList();
         });
         return (here, changed);
@@ -275,9 +276,13 @@ internal sealed class PresenceStore
 /// <summary>Which channels each connection subscribed to (this server only), to leave presence channels on disconnect.</summary>
 internal sealed class ConnectionChannels
 {
+    internal const int Max = 500;
     readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> channels = new();
     internal void Add(string connection, string channel) => channels.GetOrAdd(connection, _ => new())[channel] = 0;
-    internal void Remove(string connection, string channel) { if (channels.TryGetValue(connection, out var set)) set.TryRemove(channel, out _); }
+    /// <summary>Whether the connection may add the channel (joining one again is always allowed).</summary>
+    internal bool HasRoom(string connection, string channel) => !channels.TryGetValue(connection, out var set) || set.ContainsKey(channel) || set.Count < Max;
+    /// <summary>False when the connection had not joined the channel.</summary>
+    internal bool Remove(string connection, string channel) => channels.TryGetValue(connection, out var set) && set.TryRemove(channel, out _);
     internal IEnumerable<string> Drop(string connection) => channels.TryRemove(connection, out var set) ? set.Keys : [];
 }
 
