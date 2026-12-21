@@ -9,7 +9,10 @@ public static class Generator
     const string Ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
     public static async Task Generate(string directory, Uri root, IAsyncEnumerable<Page> pages, int size = 10000)
     {
-        if (size is < 1 or > 50000 || root.Scheme is not ("https" or "http")) throw new ArgumentException("Invalid sitemap settings.");
+        if (size is < 1 or > 50000 || !root.IsAbsoluteUri || root.Scheme is not ("https" or "http"))
+            throw new ArgumentException("Invalid sitemap settings.");
+        // A base URI without a trailing slash treats the last path segment as a file.
+        if (!root.AbsolutePath.EndsWith('/')) root = new Uri(root.GetLeftPart(UriPartial.Path) + "/");
         Directory.CreateDirectory(directory);
         var id = Guid.NewGuid().ToString("N");
         var index = Path.Combine(directory, id + ".tmp");

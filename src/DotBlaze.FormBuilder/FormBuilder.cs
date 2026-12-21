@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using DotBlaze.Settings;
 
 namespace DotBlaze.FormBuilder;
@@ -8,7 +10,16 @@ public sealed record Answer(long Revision, Dictionary<string, string> Values);
 
 public sealed class Form(string scope, string name)
 {
-    Setting<Field[]> Version(long revision) => new($"formv.{name}.{revision.ToString(CultureInfo.InvariantCulture)}", [], Valid, scope);
+    // Preserve existing keys. Compact only the derived keys that exceed the Settings limit.
+    string Key(string prefix, string suffix)
+    {
+        var key = $"{prefix}.{name}.{suffix}";
+        if (key.Length <= 128) return key;
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
+        return $"{prefix}-hash.{digest}.{suffix}";
+    }
+
+    Setting<Field[]> Version(long revision) => new(Key("formv", revision.ToString(CultureInfo.InvariantCulture)), [], Valid, scope);
 
     // Older releases stored snapshots under forms.{name}.{revision}. Only a numeric
     // suffix belonging to an actual legacy snapshot needs an alternate publication key.
@@ -48,15 +59,17 @@ public sealed class Form(string scope, string name)
         if (revision is not long number) return current;
         if (number < 1 || number > current.Revision) return new([], 0, false);
         var snapshot = await Version(number).ReadFresh();
-        if (snapshot.Overridden) return snapshot;
+        if (snapshot.Overridden) return snapshot with { Revision = number };
 
-        var legacy = await new Setting<Field[]>($"forms.{name}.{number}", [], Valid, scope).ReadFresh();
+        var legacyKey = $"forms.{name}.{number.ToString(CultureInfo.InvariantCulture)}";
+        if (legacyKey.Length > 128) return snapshot;
+        var legacy = await new Setting<Field[]>(legacyKey, [], Valid, scope).ReadFresh();
         if (legacy.Revision > 1) throw new InvalidDataException("Legacy form history was overwritten. Restore the original schema from backup.");
-        return legacy;
+        return legacy.Overridden ? legacy with { Revision = number } : legacy;
     }
 
     // Hosts authorize reads and submissions before resolving the server-owned scope and form name.
-    Setting<Answer?> Response(Guid id) => new($"answers.{name}.{id:N}", null, scope: scope);
+    Setting<Answer?> Response(Guid id) => new(Key("answers", id.ToString("N")), null, scope: scope);
     public async Task<Guid> Store(long revision, Dictionary<string, string> input)
     {
         var id = Guid.NewGuid();

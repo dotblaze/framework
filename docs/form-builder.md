@@ -32,7 +32,11 @@ Direct project dependencies include [DotBlaze.Settings](../src/DotBlaze.Settings
 
 Apply Settings migrations. Choose an authorized scope and form name. The [form editor](../src/DotBlaze.FormBuilder/editor.js) handles draft changes in the browser. Restrict the publish endpoint to authorized editors.
 
-When upgrading, back up Settings and upgrade all form readers and writers together before publishing again. No schema migration is required. New snapshots use the `formv.` prefix. Existing snapshots under `forms.` remain readable. If a name such as `ticket.1` matches a legacy snapshot of `ticket`, its independent publication uses `formp.`. Older builds cannot read these new keys.
+When upgrading, back up Settings and upgrade all form readers and writers together before publishing again. No schema migration is required.
+
+Names can use up to 122 lowercase ASCII letters, digits, dots, underscores or hyphens. New snapshots normally use the `formv.` prefix. If the full Settings key exceeds 128 characters, FormBuilder stores a digest of the name under `formv-hash.` or `answers-hash.`. Shorter keys stay unchanged. A successful `Read(n)` returns the requested form revision in `Revision` even for legacy snapshots.
+
+Existing snapshots under `forms.` remain readable. If a name such as `ticket.1` matches a legacy snapshot of `ticket`, its independent publication uses `formp.`. Older builds cannot read these new keys.
 
 For a new host, review the [migration setup](migrations.md) and run `dotblaze migrate` (SDK fallback `dotnet run -- migrate`) against a development database. The test host prepares its own schema.
 

@@ -27,7 +27,11 @@ If you are developing against the framework source, choose a project reference i
 dotnet add path/to/App.csproj reference src/DotBlaze.Backup/DotBlaze.Backup.csproj
 ```
 
-Use a separate archive location with restricted access. The fixture creates a temporary directory and an in-memory source. It deletes only its own temporary files at the end of the test.
+Use a separate archive location with restricted access. Restore outside the snapshot directory.
+
+Snapshots preserve empty directories and include a file called `directories.json` in the integrity manifest. Verification compares that list to the stored directory tree. Older snapshots remain readable. Restoring an old snapshot without a file tree creates an empty `files/` directory. Subdirectories omitted by older writers cannot be recovered.
+
+The fixture creates a temporary directory and an in-memory source. It deletes only its own temporary files at the end of the test.
 
 <a name="usage"></a>
 

@@ -46,6 +46,10 @@ For a new host, review the [migration setup](migrations.md) and run `dotblaze mi
 
 ## Stripe modes and rollout
 
+Use `StripeGateway.Reconcile` and `Receive` to update entitlements. Both read the stored subscription revision before fetching Stripe state. Each successful refresh increments that revision, including when upgrading a row that used clock ticks. No schema migration is required. Upgrade all workers together. The read-only `Snapshot` method still returns an observation timestamp in `Sequence`. Do not pass that timestamp to `Billing.Reconcile` to order Stripe writes.
+
+If another worker updates the subscription during the request, the gateway rolls back the conflicting write and its webhook receipt, then fetches current state again. It makes up to three attempts. On continued contention, retry the operation later. Call the gateway outside a database transaction so it can roll back independently. If the caller owns the transaction, propagate the conflict, roll back and retry the entire operation.
+
 The constructor accepts test keys only. Live operations require an explicit call to `StripeGateway.Live`. Keep this choice in trusted server configuration. Resolve the credentials from the host's secret store. Never send them to a browser, log them or select them using request parameters.
 
 ```csharp

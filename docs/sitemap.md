@@ -27,7 +27,7 @@ If you are developing against the framework source, choose a project reference i
 dotnet add path/to/App.csproj reference src/DotBlaze.Sitemap/DotBlaze.Sitemap.csproj
 ```
 
-Choose a public HTTPS origin and a writable output directory served under the corresponding URL. The example creates a temporary directory and cleans up its own files.
+Choose a public HTTPS origin and a writable output directory served under the corresponding URL. The generator treats the base path as a directory. Both `https://example.test/blog` and `https://example.test/blog/` place the part URLs under `/blog/` and exclude sibling paths such as `/blogger/` and `/store/`. The example creates a temporary directory and cleans up its own files.
 
 <a name="usage"></a>
 

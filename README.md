@@ -81,7 +81,7 @@ From `src/DotBlaze.UI`, run `npm ci` followed by `npm run dev` to watch both pac
 
 ## License and release
 
-DotBlaze 1.5.0 is licensed under the [MIT License](https://github.com/dotblaze/framework/blob/1.x/LICENSE).
+DotBlaze 1.5.1 is licensed under the [MIT License](https://github.com/dotblaze/framework/blob/1.x/LICENSE).
 Use matching versions of the framework, drivers, CLI and templates. See the [operations guide](docs/operations.md) for optional packages and test-mode integrations.
 
 ## Tests

@@ -191,11 +191,10 @@ public class MailTest
     }
 
     // Runs against Mailpit in CI (env DOTBLAZE_TEST_SMTP_HOST); skipped locally when it is not set.
-    [Fact]
+    [IntegrationFact("DOTBLAZE_TEST_SMTP_HOST")]
     public async Task Smtp_transport_delivers_to_a_real_server()
     {
-        var host = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_SMTP_HOST");
-        if (string.IsNullOrEmpty(host)) return;
+        var host = Environment.GetEnvironmentVariable("DOTBLAZE_TEST_SMTP_HOST")!;
 
         var subject = "SMTP check " + Guid.NewGuid().ToString("N")[..8];
         var app = await TestApp.Create(new()

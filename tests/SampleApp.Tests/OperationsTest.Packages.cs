@@ -126,6 +126,40 @@ public sealed partial class OperationsTest
     });
 
     [Fact]
+    public Task Form_history_reports_the_requested_revision() => app.Run(async () =>
+    {
+        var form = new Form("history", "ticket");
+        await form.Publish([new("first", "text", true)], 0);
+        await form.Publish([new("second", "text", true)], 1);
+        await form.Publish([new("third", "text", true)], 2);
+        var second = await form.Read(2);
+        Assert.Equal(2, second.Revision);
+        Assert.Equal("second", Assert.Single(second.Value).Name);
+        Assert.Equal(0, (await form.Read(4)).Revision);
+    });
+
+    [Theory]
+    [InlineData(87)]
+    [InlineData(88)]
+    [InlineData(120)]
+    [InlineData(122)]
+    public Task Published_forms_can_store_answers_at_key_boundaries(int length) => app.Run(async () =>
+    {
+        var name = new string('a', length);
+        var form = new Form("boundary", name);
+        await form.Publish([new("title", "text", true)], 0);
+        var id = await form.Store(1, new() { ["title"] = "submitted" });
+        Assert.Equal("submitted", (await form.Find(id))!.Values["title"]);
+        Assert.Null(await new Form("boundary", name[..^1] + "b").Find(id));
+        Assert.Null(await new Form("other", name).Find(id));
+        if (length == 87)
+            Assert.True(await DB.Table("app_settings").Where("setting_key", $"answers.{name}.{id:N}").Exists());
+        for (var n = 1; n < 10; n++) await form.Publish([new($"field{n}", "text", true)], n);
+        Assert.Equal("title", Assert.Single((await form.Read(1)).Value).Name);
+        Assert.Equal("field9", Assert.Single((await form.Read(10)).Value).Name);
+    });
+
+    [Fact]
     public Task Form_legacy_versions_and_numeric_names_survive_upgrade() => app.Run(async () =>
     {
         const string scope = "legacy-forms";
@@ -135,6 +169,13 @@ public sealed partial class OperationsTest
         await Seed("ticket.1", "original");
         await Seed("ticket.2", "separate");
         await Seed("ticket.2.1", "separate");
+        await Seed("old", "first");
+        await Seed("old.1", "first");
+        await new DotBlaze.Settings.Setting<Field[]>("forms.old", [], scope: scope).Set([new("second", "text", true)], 1);
+        await Seed("old.2", "second");
+        var old = await new Form(scope, "old").Read(2);
+        Assert.Equal(2, old.Revision);
+        Assert.Equal("second", Assert.Single(old.Value).Name);
         var plain = new Form(scope, "ticket");
         var alias = new Form(scope, "ticket.1");
         var existing = new Form(scope, "ticket.2");
@@ -233,6 +274,62 @@ public sealed partial class OperationsTest
         }
         await Assert.ThrowsAsync<IOException>(() => Generator.Generate(directory.Path, root, Interrupted(), 1));
         Assert.Equal(published, File.ReadAllBytes(index));
+    }
+
+    [Fact]
+    public async Task Sitemap_treats_the_root_as_a_directory_with_or_without_a_trailing_slash()
+    {
+        using var directory = new Scratch();
+        async IAsyncEnumerable<Page> Pages()
+        {
+            await Task.Yield();
+            yield return new(new("https://example.test/blog/post?q=1"), true, true);
+            yield return new(new("https://example.test/blogger/post"), true, true);
+            yield return new(new("https://example.test/store/item"), true, true);
+            yield return new(new("https://other.test/blog/post"), true, true);
+        }
+        foreach (var path in new[] { "blog", "blog/" })
+        {
+            await Generator.Generate(directory.Path, new("https://example.test/" + path), Pages());
+            var index = XDocument.Load(Path.Combine(directory.Path, "sitemap.xml"));
+            var url = new Uri(index.Root!.Value);
+            Assert.StartsWith("https://example.test/blog/pages-", url.AbsoluteUri);
+            var part = XDocument.Load(Path.Combine(directory.Path, url.Segments.Last()));
+            Assert.Equal("https://example.test/blog/post?q=1", part.Root!.Value);
+        }
+    }
+
+    [Fact]
+    public void Backup_preserves_empty_directories_and_checks_their_integrity()
+    {
+        using var directory = new Scratch();
+        var disk = Path.Combine(directory.Path, "disk");
+        Directory.CreateDirectory(Path.Combine(disk, "nested", "empty"));
+        using var dump = new MemoryStream("database"u8.ToArray());
+        var snapshot = Snapshot.FromDump(dump, disk, Path.Combine(directory.Path, "archive"));
+        var target = Path.Combine(directory.Path, "restored");
+        Snapshot.Restore(snapshot, target);
+        var empty = Path.Combine(target, "files", "nested", "empty");
+        Assert.True(Directory.Exists(empty));
+        Snapshot.Verify(target);
+        Directory.Delete(empty);
+        Assert.Throws<InvalidDataException>(() => Snapshot.Verify(target));
+    }
+
+    [Fact]
+    public void Legacy_dump_without_a_files_directory_restores_an_empty_disk()
+    {
+        using var directory = new Scratch();
+        var snapshot = Directory.CreateDirectory(Path.Combine(directory.Path, "old")).FullName;
+        var dump = "database"u8.ToArray();
+        File.WriteAllBytes(Path.Combine(snapshot, "database.dump"), dump);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dump));
+        File.WriteAllText(Path.Combine(snapshot, "manifest.json"), $"{{\"database.dump\":\"{digest}\"}}");
+        var target = Path.Combine(directory.Path, "target");
+        Assert.Throws<ArgumentException>(() => Snapshot.Restore(snapshot, Path.Combine(snapshot, "nested")));
+        Snapshot.Restore(snapshot, target);
+        Snapshot.Verify(target);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(target, "files")));
     }
 
     [Fact]

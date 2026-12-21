@@ -37,6 +37,8 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
     {
         public int Requests { get; private set; }
         public string SubscriptionStatus { get; set; } = "active";
+        public string Customer { get; init; } = "cus_demo";
+        public Func<Task>? BeforeResponse { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Requests++;
@@ -69,9 +71,11 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
                 else Assert.Contains("cancel_at_period_end=true", payload);
             }
             Assert.Equal("/v1/subscriptions/sub_test", request.RequestUri!.AbsolutePath);
+            var status = SubscriptionStatus;
+            if (BeforeResponse != null) await BeforeResponse();
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "sub_test", @object = "subscription",
-                status = SubscriptionStatus, customer = "cus_demo", livemode = live, items = new { data = new[] { new { id = "si_demo", quantity = 2 } } },
-                latest_invoice = new { id = "in_demo", @object = "invoice", customer = "cus_demo", livemode = invoiceLive ?? live, status = "paid", amount_paid = 123 } }) };
+                status, customer = Customer, livemode = live, items = new { data = new[] { new { id = "si_demo", quantity = 2 } } },
+                latest_invoice = new { id = "in_demo", @object = "invoice", customer = Customer, livemode = invoiceLive ?? live, status = "paid", amount_paid = 123 } }) };
         }
     }
 
@@ -114,14 +118,14 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         Assert.Equal(2, fixture.Requests);
     }
 
-    static (byte[] Bytes, string Signature) SignedSubscription(bool live, bool objectLive)
+    static (byte[] Bytes, string Signature) SignedSubscription(bool live, bool objectLive, string customer = "cus_demo", string eventId = "evt_isolation")
     {
         var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var json = System.Text.Json.JsonSerializer.Serialize(new
         {
-            id = "evt_isolation", @object = "event", type = "customer.subscription.updated",
+            id = eventId, @object = "event", type = "customer.subscription.updated",
             api_version = Stripe.StripeConfiguration.ApiVersion, livemode = live,
-            data = new { @object = new { id = "sub_test", @object = "subscription", customer = "cus_demo", livemode = objectLive } }
+            data = new { @object = new { id = "sub_test", @object = "subscription", customer, livemode = objectLive } }
         });
         var mac = System.Security.Cryptography.HMACSHA256.HashData(Encoding.UTF8.GetBytes("whsec_local"), Encoding.UTF8.GetBytes($"{epoch}.{json}"));
         return (Encoding.UTF8.GetBytes(json), $"t={epoch},v1={Convert.ToHexStringLower(mac)}");
@@ -153,6 +157,60 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
         await live.Reconcile("cus_demo", "sub_test");
         Assert.False(await live.Active("cus_demo", "sub_test"));
         Assert.True(await test.Active("cus_demo", "sub_test"));
+    });
+
+    [Fact]
+    public Task Stripe_refresh_advances_beyond_a_clock_skewed_legacy_sequence() => app.Run(async () =>
+    {
+        const long future = 900000000000000000;
+        await new Billing("stripe-test", (_, _) => null).Reconcile(
+            new Payment("cus_clock", "in_old", 123, future, "paid") { Subscription = "sub_test" });
+        var gateway = new StripeGateway("sk_test_local", "whsec_local", Transport(new() { Customer = "cus_clock", SubscriptionStatus = "past_due" }));
+        await gateway.Reconcile("cus_clock", "sub_test");
+        Assert.False(await gateway.Active("cus_clock", "sub_test"));
+        Assert.Equal(future + 1, Convert.ToInt64(await DB.Table("billing_subscriptions").Where("customer", "cus_clock")
+            .Where("subscription", "sub_test").Value("sequence")));
+    });
+
+    [Fact]
+    public Task Stripe_rechecks_a_stale_webhook_response_before_recording_receipt() => app.Run(async () =>
+    {
+        var slow = new StripeFixture { Customer = "cus_race" };
+        var webhook = new StripeGateway("sk_test_local", "whsec_local", Transport(slow));
+        var worker = new StripeGateway("sk_test_local", "whsec_local", Transport(new() { Customer = "cus_race", SubscriptionStatus = "canceled" }));
+        slow.BeforeResponse = async () =>
+        {
+            slow.BeforeResponse = null;
+            slow.SubscriptionStatus = "canceled";
+            await worker.Reconcile("cus_race", "sub_test");
+        };
+        var evt = SignedSubscription(false, false, "cus_race", "evt_race");
+        Task<bool> Linked(string customer, string subscription) => Task.FromResult(true);
+        Assert.True(await webhook.Receive(evt.Bytes, evt.Signature, Linked));
+        Assert.False(await webhook.Active("cus_race", "sub_test"));
+        Assert.False(await webhook.Receive(evt.Bytes, evt.Signature, Linked));
+        Assert.Equal(2, slow.Requests);
+    });
+
+    [Fact]
+    public Task Stripe_contention_rolls_back_the_receipt_and_allows_a_later_delivery() => app.Run(async () =>
+    {
+        var fixture = new StripeFixture { Customer = "cus_busy" };
+        var gateway = new StripeGateway("sk_test_local", "whsec_local", Transport(fixture));
+        var worker = new StripeGateway("sk_test_local", "whsec_local",
+            Transport(new() { Customer = "cus_busy", SubscriptionStatus = "past_due" }));
+        await worker.Reconcile("cus_busy", "sub_test");
+        fixture.BeforeResponse = () => worker.Reconcile("cus_busy", "sub_test");
+        var evt = SignedSubscription(false, false, "cus_busy", "evt_busy");
+        Task<bool> Deliver() => gateway.Receive(evt.Bytes, evt.Signature, (_, _) => Task.FromResult(true));
+        await Assert.ThrowsAsync<System.Data.DBConcurrencyException>(Deliver);
+        Assert.Equal(3, fixture.Requests);
+        Assert.False(await gateway.Active("cus_busy", "sub_test"));
+        Assert.False(await Inbox<Payment>.Processed("stripe-test", "evt_busy"));
+        fixture.BeforeResponse = null;
+        Assert.True(await Deliver());
+        Assert.True(await gateway.Active("cus_busy", "sub_test"));
+        Assert.False(await Deliver());
     });
 
     [Fact]
@@ -334,6 +392,7 @@ public class ReleaseTest(BlogApp app) : IClassFixture<BlogApp>
             await Assert.ThrowsAsync<InvalidDataException>(() => Replica.Restore(receipt with { Sha256 = "" }, disk, target));
             await Replica.Restore(receipt, disk, target);
             Snapshot.Verify(target);
+            Assert.True(Directory.Exists(Path.Combine(target, "files")));
         }
         finally { root.Delete(true); }
     });

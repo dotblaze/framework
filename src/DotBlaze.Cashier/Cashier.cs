@@ -41,7 +41,13 @@ public sealed class Billing(string provider, Func<byte[], string, Verified<Payme
         await Subscriptions(customer).Where("status", "paid").Exists() ||
         (!await Subscriptions(customer).Exists() && await Account(customer).Where("status", "paid").Exists());
 
-    public Task Reconcile(Payment snapshot) => DB.Transaction(async () =>
+    internal async Task<long> SubscriptionSequence(string customer, string subscription) =>
+        Convert.ToInt64(await Subscriptions(customer).Where("subscription", subscription).Value("sequence"));
+
+    public Task Reconcile(Payment snapshot) => Apply(snapshot, null);
+    internal Task ApplyRefresh(Payment snapshot) => Apply(snapshot, snapshot.Sequence - 1);
+
+    Task Apply(Payment snapshot, long? expected) => DB.Transaction(async () =>
     {
         if (string.IsNullOrWhiteSpace(snapshot.Customer) || snapshot.Customer.Length > 128 ||
             string.IsNullOrWhiteSpace(snapshot.Invoice) || snapshot.Invoice.Length > 255 ||
@@ -52,15 +58,22 @@ public sealed class Billing(string provider, Func<byte[], string, Verified<Payme
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(subscription);
             TableQuery Row() => Subscriptions(snapshot.Customer).Where("subscription", subscription);
-            if (!await Row().Exists()) await DB.Table("billing_subscriptions").Insert(new
+            var valuesToUpdate = new
+            {
+                invoice = snapshot.Invoice, amount = snapshot.Amount, sequence = snapshot.Sequence, status = snapshot.Status
+            };
+            if (expected is > 0)
+            {
+                if (await Row().Where("sequence", expected.Value).Update(valuesToUpdate) != 1)
+                    throw new System.Data.DBConcurrencyException("Subscription changed during refresh.");
+            }
+            else if (!await Row().Exists()) await DB.Table("billing_subscriptions").Insert(new
             {
                 provider, customer = snapshot.Customer, subscription, invoice = snapshot.Invoice,
                 amount = snapshot.Amount, sequence = snapshot.Sequence, status = snapshot.Status
             });
-            else await Row().Where("sequence", "<", snapshot.Sequence).Update(new
-            {
-                invoice = snapshot.Invoice, amount = snapshot.Amount, sequence = snapshot.Sequence, status = snapshot.Status
-            });
+            else if (expected == 0) throw new System.Data.DBConcurrencyException("Subscription created during refresh.");
+            else await Row().Where("sequence", "<", snapshot.Sequence).Update(valuesToUpdate);
             return;
         }
         var values = new { provider, customer = snapshot.Customer, invoice = snapshot.Invoice, amount = snapshot.Amount,

@@ -89,7 +89,7 @@ dotnet test tests/SampleApp.Tests
 
 For a focused check, run `dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~DatabaseDriverTest`. Four cases generate identity and pagination SQL offline. The fifth checks the selected driver against the configured database, including nested transaction rollback, committed upserts and identity preservation.
 
-Redis and S3 disk tests report a skip when their service variable is absent or blank. A configured but unreachable endpoint fails the test. For S3 use a disposable [Moto server and dotblaze bucket](integration-checks.md#local), then run `dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~S3_disk` with `DOTBLAZE_TEST_S3_ENDPOINT` set in the same shell. The SMTP test uses `DOTBLAZE_TEST_SMTP_HOST` for [Mailpit](https://mailpit.axllent.org).
+SMTP, Redis and S3 disk tests report a skip when their service variable is absent or blank. A configured but unreachable endpoint fails the test. For S3 use a disposable [Moto server and dotblaze bucket](integration-checks.md#local), then run `dotnet test tests/DotBlaze.Tests --filter FullyQualifiedName~S3_disk` with `DOTBLAZE_TEST_S3_ENDPOINT` set in the same shell. The SMTP test uses `DOTBLAZE_TEST_SMTP_HOST` for [Mailpit](https://mailpit.axllent.org).
 
 For Redis, `DOTBLAZE_TEST_REDIS` accepts a host or `host:port`. This example uses a private random port and exercises cache isolation, queues, shared keys, sessions and the SignalR backplane.
 
@@ -169,11 +169,11 @@ Omit `-Pack` to verify an existing feed. For a prerelease, pass the same version
 
 The **Publish** workflow runs all three SQLite test projects before packaging. It checks the exact package list, internal dependencies, MIT license, repository metadata, README, XML documentation and symbols. It builds a separate consumer for each library and installs the CLI to check its version. It then tests application package migrations, checks the regression report and builds an app with a generated package from the same feed. Only verified artifacts proceed to upload.
 
-Use **Actions > Publish > Run workflow** for a dry run. Manual runs use `<VersionPrefix>-ci.<run>.<attempt>` and never publish, even when run on a tag. Only a pushed tag matching the source version can publish. Both `v1.5.0` and `v1.5.0-beta.1` are valid for a source version of `1.5.0`.
+Use **Actions > Publish > Run workflow** for a dry run. Manual runs use `<VersionPrefix>-ci.<run>.<attempt>` and never publish, even when run on a tag. Only a pushed tag matching the source version can publish. Both `v1.5.1` and `v1.5.1-beta.1` are valid for a source version of `1.5.1`.
 
 Publishing uses [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), not a stored API key. The nuget.org policy for the `DotBlaze` owner trusts the workflow file `publish.yml` in `dotblaze/framework`. On a tag, `NuGet/login` exchanges GitHub's OIDC token for an API key that is valid for one hour. Do not rename the workflow file, because the policy names it.
 
-To publish a new version, push a tag, for example `git tag v1.5.0 && git push origin v1.5.0`. The version comes from the tag, and new applications created from the template reference that same version.
+To publish a new version, push a tag, for example `git tag v1.5.1 && git push origin v1.5.1`. The version comes from the tag, and new applications created from the template reference that same version.
 
 The one-time setup is done: the repository secret `NUGET_USER` holds the nuget.org profile name (not the email address) of the account that created the policy, and the `DotBlaze` organization has a confirmed email address. Without either, `NuGet/login` fails with HTTP 400 and nothing is pushed.
 
