@@ -27,7 +27,7 @@ internal static class ToolCatalog
             {
                 var tool = item.Tool.ProtocolTool;
                 if (terms.All(term => $"{tool.Name} {tool.Description} {tool.InputSchema}".Contains(term, StringComparison.OrdinalIgnoreCase)) &&
-                    await PrimitivePermissions.Allowed(item.Type, request.Services!, request.User, ct)) found.Add(tool);
+                    await PrimitivePermissions.Allowed(item.Tool, item.Type, request.Services!, request.User, ct)) found.Add(tool);
             }
             var result = Responses.Structured(new { tools = found });
             return Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(result)) > definition.MaxToolOutputBytes
@@ -40,7 +40,7 @@ internal static class ToolCatalog
             // Validate the whole batch before any tool can produce side effects.
             foreach (var call in calls)
                 if (call is null || !tools.TryGetValue(call.Name, out var item) ||
-                    !await PrimitivePermissions.Allowed(item.Type, request.Services!, request.User, ct) ||
+                    !await PrimitivePermissions.Allowed(item.Tool, item.Type, request.Services!, request.User, ct) ||
                     !PrimitivePermissions.Valid(item.Tool.ProtocolTool.InputSchema, JsonSerializer.SerializeToElement(call.Arguments)))
                     return Responses.Error("A catalog call is unavailable or its arguments are invalid.");
             var results = new List<CallToolResult>();
