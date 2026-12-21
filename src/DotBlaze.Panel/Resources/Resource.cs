@@ -159,6 +159,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
         var record = id is null ? NewModel() : await Find(id);
         if (!(id is null ? await CanCreate() : await CanEdit(record))) throw new AuthorizationException();
         using var formContext = FormContext.Enter(id is null ? null : record);
+        using var formRelations = FormContext.UseRelations((owner, field) => RelationshipRepeater.Records(owner, field, Connection));
         var values = Fields.ToDictionary(f => f.Name, f => input[f.Name].ToString());
         var original = id is null ? await NewForm() : await ReadForm(record, id);
         foreach (var field in Fields.Where(f => f is FileUpload or Repeater && !input.ContainsKey(f.Name)))
@@ -179,7 +180,7 @@ public abstract partial class Resource<T> : global::DotBlaze.Panel.Resource wher
             }
             if (field is Repeater { RelationshipName: not null } related)
             {
-                if (related.Validate(values[field.Name], values) is { } problem) errors[field.Name] = problem;
+                if (await related.ValidateAsync(values[field.Name], values) is { } problem) errors[field.Name] = problem;
                 continue;
             }
             var properties = PropertyPath.Resolve(typeof(T), field.Name);

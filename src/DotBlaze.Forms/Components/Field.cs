@@ -139,5 +139,16 @@ public static class FormContext
         current.Value = record;
         return new Scope(() => current.Value = previous);
     }
+
+    static readonly AsyncLocal<Func<object, Repeater, Task<IReadOnlyDictionary<string, object>>>?> relations = new();
+    /// <summary>How the items of relationship repeaters are found: the records of a repeater of an owner, by key.</summary>
+    internal static IDisposable UseRelations(Func<object, Repeater, Task<IReadOnlyDictionary<string, object>>> find)
+    {
+        var previous = relations.Value;
+        relations.Value = find;
+        return new Scope(() => relations.Value = previous);
+    }
+    internal static async Task<IReadOnlyDictionary<string, object>> Related(Repeater repeater) =>
+        Record is { } owner && relations.Value is { } find ? await find(owner, repeater) : new Dictionary<string, object>();
     sealed class Scope(System.Action restore) : IDisposable { public void Dispose() => restore(); }
 }
