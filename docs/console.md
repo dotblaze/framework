@@ -307,6 +307,7 @@ Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Contr
 
 - `app/Http/Controllers/AuthController.cs`, `PasswordResetController.cs`, and `EmailVerificationController.cs`
 - `app/Http/Requests/LoginRequest.cs`, `RegisterRequest.cs`, `ForgotPasswordRequest.cs`, and `ResetPasswordRequest.cs`
+- `SocialiteController.cs`, with the `SocialAccount` model and `CreateSocialAccountsTable` migration for [social login](socialite.md); run `dotblaze migrate` afterwards
 - `resources/views/auth/Login.blade.html`, `Register.blade.html`, `ForgotPassword.blade.html`, `ResetPassword.blade.html`, `VerifyEmail.blade.html`, `ConfirmPassword.blade.html`, `TwoFactorChallenge.blade.html`, and the `_Field.blade.html` partial ([Blade views](blade.md))
 - `routes/auth.cs`, whose `AuthRoutes.Map()` is added after `Web.Map()` in `RouteServiceProvider`
 

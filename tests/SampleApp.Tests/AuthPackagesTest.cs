@@ -156,7 +156,7 @@ public class SocialiteTest(SocialBlogApp app) : IClassFixture<SocialBlogApp>
     {
         var http = Http.Fake(new()
         {
-            ["login.microsoftonline.com/common/oauth2/v2.0/token"] = Http.Response(new { access_token = "ms_token" }),
+            ["login.microsoftonline.com/common/oauth2/v2.0/token"] = Http.Response(new { access_token = "ms_token", id_token = IdToken("microsoft@example.com", verified: true) }),
             ["graph.microsoft.com/v1.0/me"] = Http.Response(new { id = "microsoft-user-id", displayName = "Microsoft User", mail = "microsoft@example.com", userPrincipalName = "other@example.com" }),
         });
         var browser = app.Client();
@@ -165,7 +165,7 @@ public class SocialiteTest(SocialBlogApp app) : IClassFixture<SocialBlogApp>
         var redirect = (await browser.Get("/auth/microsoft/redirect"))
             .AssertRedirectContains("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=ms-client");
         Assert.Contains("redirect_uri=http%3A%2F%2Flocalhost%2Fauth%2Fmicrosoft%2Fcallback", redirect.Location);
-        Assert.Contains("scope=User.Read", redirect.Location);
+        Assert.Equal("openid email User.Read", Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(redirect.Location!).Query)["scope"].ToString());
 
         (await browser.Get("/auth/microsoft/callback?code=abc&state=forged")).AssertRedirect("/login").AssertSessionHasErrors("Email");
         http.AssertSentCount(0);
@@ -196,5 +196,105 @@ public class SocialiteTest(SocialBlogApp app) : IClassFixture<SocialBlogApp>
         (await browser.Get($"/auth/microsoft/callback?code=abc&state={state}")).AssertRedirect("/login").AssertSessionHasErrors("Email");
         (await browser.Get("/posts")).AssertRedirect("/login");
         await app.AssertDatabaseMissing("users", new { name = "No Email" });
+    }
+
+    static string IdToken(string email, bool verified) => "e30." + Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { tid = "11111111-2222-3333-4444-555555555555", email, xms_edov = verified })) + ".signature";
+
+    static void FakeGitHub(int id, string? email) => Http.Fake(new()
+    {
+        ["github.com/login/oauth/access_token"] = Http.Response(new { access_token = "gho_token" }),
+        ["api.github.com/user"] = Http.Response(new { id, login = "someone", name = "Someone", email }),
+        ["api.github.com/user/emails"] = Http.Response(Array.Empty<object>()),
+    });
+
+    static async Task<TestResponse> LogIn(TestClient browser, string provider)
+    {
+        var redirect = await browser.Get($"/auth/{provider}/redirect");
+        var state = Regex.Match(redirect.Location!, "state=([^&]+)").Groups[1].Value;
+        return await browser.Get($"/auth/{provider}/callback?code=abc&state={state}");
+    }
+
+    [Fact]
+    public async Task Another_tenants_microsoft_user_cannot_take_over_an_account_with_its_email()
+    {
+        var victim = await app.Run(() => User.Factory().Create());
+        Http.Fake(new()
+        {
+            ["login.microsoftonline.com/common/oauth2/v2.0/token"] = Http.Response(new { access_token = "ms_token", id_token = IdToken(victim.Email, verified: false) }),
+            ["graph.microsoft.com/v1.0/me"] = Http.Response(new { id = "attacker", displayName = "Attacker", mail = victim.Email, userPrincipalName = victim.Email }),
+        });
+        var browser = app.Client();
+        (await LogIn(browser, "microsoft")).AssertRedirect("/login").AssertSessionHasErrors("Email");
+        (await browser.Get("/posts")).AssertRedirect("/login");
+        await app.AssertDatabaseMissing("social_accounts", new { user_id = victim.Id });
+    }
+
+    [Fact]
+    public async Task A_provider_account_is_recognized_by_its_id_whatever_its_email()
+    {
+        FakeGitHub(7001, "first@example.com");
+        (await LogIn(app.Client(), "github")).AssertRedirect("/posts");
+        var user = await app.Run(() => User.Where(u => u.Email == "first@example.com").FirstOrFail());
+        await app.AssertDatabaseHas("social_accounts", new { user_id = user.Id, provider = "github", provider_id = "7001" });
+
+        // The address at the provider changed to someone else's, then disappeared: still the same user.
+        var other = await app.Run(() => User.Factory().Create());
+        foreach (var email in new[] { other.Email, null })
+        {
+            FakeGitHub(7001, email);
+            var browser = app.Client();
+            (await LogIn(browser, "github")).AssertRedirect("/posts");
+            (await browser.GetJson("/api/user")).AssertOk().AssertJsonPath("id", user.Id);
+        }
+        await app.AssertDatabaseMissing("social_accounts", new { user_id = other.Id });
+    }
+
+    [Fact]
+    public async Task A_verified_user_keeps_their_password_when_a_provider_is_linked()
+    {
+        var user = await app.Run(() => User.Factory().Create());
+        Assert.NotNull(user.EmailVerifiedAt);
+        FakeGitHub(7002, user.Email);
+        (await LogIn(app.Client(), "github")).AssertRedirect("/posts");
+        await app.AssertDatabaseHas("social_accounts", new { user_id = user.Id, provider_id = "7002" });
+        Assert.Equal(user.Password, (await app.Run(() => User.FindOrFail(user.Id))).Password);
+    }
+
+    // Someone registers with the victim's address and waits for the victim to log in with a provider.
+    [Fact]
+    public async Task Linking_an_unverified_account_removes_every_way_in_its_creator_had()
+    {
+        var user = await app.Run(async () =>
+        {
+            var u = await User.Factory().Create();
+            u.EmailVerifiedAt = null;
+            await u.Save();
+            await TwoFactor.Enable(u);
+            u.TwoFactorConfirmedAt = DateTime.UtcNow;
+            await u.Save();
+            await new SocialAccount { UserId = u.Id, Provider = "github", ProviderId = "attacker" }.Save();
+            return u;
+        });
+        var token = await app.Run(async () => (await user.CreateToken("attacker")).PlainTextToken);
+        var attacker = app.Client().ActingAs(user);
+        (await attacker.GetJson("/api/user")).AssertOk();
+
+        FakeGitHub(7003, user.Email);
+        var victim = app.Client();
+        (await LogIn(victim, "github")).AssertRedirect("/posts");
+        (await victim.GetJson("/api/user")).AssertOk().AssertJsonPath("id", user.Id);
+
+        (await attacker.GetJson("/api/user")).AssertUnauthorized();
+        (await app.Client().WithHeader("Authorization", "Bearer " + token).GetJson("/api/user")).AssertUnauthorized();
+        await app.Run(async () =>
+        {
+            var now = await User.FindOrFail(user.Id);
+            Assert.NotNull(now.EmailVerifiedAt);
+            Assert.False(Hash.Check("password", now.Password));
+            Assert.NotEqual(user.RememberToken, now.RememberToken);
+            Assert.False(TwoFactor.Enabled(now));
+            Assert.Equal("7003", (await SocialAccount.Where(a => a.UserId == user.Id).Get()).Single().ProviderId);
+        });
     }
 }

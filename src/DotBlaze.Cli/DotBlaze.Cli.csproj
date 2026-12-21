@@ -33,6 +33,8 @@
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/ConfirmablePasswordController.cs" LogicalName="auth/app/Http/Controllers/ConfirmablePasswordController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/TwoFactorChallengeController.cs" LogicalName="auth/app/Http/Controllers/TwoFactorChallengeController.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Controllers/SocialiteController.cs" LogicalName="auth/app/Http/Controllers/SocialiteController.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/app/Models/SocialAccount.cs" LogicalName="auth/app/Models/SocialAccount.cs" />
+    <EmbeddedResource Include="../../samples/SampleApp/database/migrations/CreateSocialAccountsTable.cs" LogicalName="auth/database/migrations/CreateSocialAccountsTable.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/LoginRequest.cs" LogicalName="auth/app/Http/Requests/LoginRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/RegisterRequest.cs" LogicalName="auth/app/Http/Requests/RegisterRequest.cs" />
     <EmbeddedResource Include="../../samples/SampleApp/app/Http/Requests/ForgotPasswordRequest.cs" LogicalName="auth/app/Http/Requests/ForgotPasswordRequest.cs" />
