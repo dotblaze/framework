@@ -65,6 +65,6 @@ public sealed partial class Query<T>
         return row.Model;
     }
 
-    async Task<List<T>> Materialize(IQueryable<T> query) => aggregates.Count == 0 ? await query.ToListAsync() :
-        (await ProjectAggregates(query).ToListAsync()).Select(AggregateModel).ToList();
+    async Task<List<T>> Materialize(IQueryable<T> query) => aggregates.Count == 0 ? await Locked(query).ToListAsync() :
+        (await ProjectAggregates(Locked(query)).ToListAsync()).Select(AggregateModel).ToList();
 }

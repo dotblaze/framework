@@ -21,6 +21,7 @@
 - [Update Statements](#update-statements)
     - [Increment and Decrement](#increment-and-decrement)
 - [Delete Statements](#delete-statements)
+- [Pessimistic Locking](#pessimistic-locking)
 - [Debugging](#debugging)
 - [Model Queries](#model-queries)
 
@@ -322,6 +323,45 @@ await DB.Table("users").Truncate();   // every row
 > `Update` and `Delete` without a `Where` affect the whole table.
 
 `DB.Table` queries go straight to the database. They do not fire [model events](models.md#events), set timestamps, or respect soft deletes.
+
+<a name="pessimistic-locking"></a>
+
+## Pessimistic Locking
+
+`LockForUpdate()` locks the rows a query returns until the transaction ends. Another transaction that locks or changes the same rows waits, so both cannot act on the same old value:
+
+```csharp
+await DB.Transaction(async () =>
+{
+    var account = await Account.Query().LockForUpdate().FindOrFail(id);
+    if (account.Balance < amount) throw new InsufficientFunds();
+    account.Balance -= amount;
+    await account.Save();
+});
+```
+
+It works the same on `DB.Table`:
+
+```csharp
+var seat = await DB.Table("seats").Where("status", "free").OrderBy("id").LockForUpdate().First();
+```
+
+`SharedLock()` only keeps the rows from being changed; several transactions can hold a shared lock on the same rows.
+
+- Both need a transaction, and throw an `InvalidOperationException` without one: the lock would be released as soon as the query ends.
+- A locked model query always returns new instances with the current values, even for models loaded earlier in the request. Unsaved changes stay on the earlier instance.
+- Do not rely on `With` to lock the related rows: only MySQL sometimes locks them too. Aggregates such as `Count()` never lock.
+- Lock rows in the same order everywhere (for example, by ID) to avoid deadlocks.
+
+| Database | `LockForUpdate()` | `SharedLock()` |
+|---|---|---|
+| PostgreSQL | `FOR UPDATE` (with joins: only the main table) | `FOR SHARE` |
+| MySQL | `FOR UPDATE` (with joins: also the joined rows) | `LOCK IN SHARE MODE` |
+| SQL Server | `WITH (ROWLOCK, UPDLOCK)` | `WITH (ROWLOCK, HOLDLOCK)` |
+| Oracle | `FOR UPDATE`. A limited query (`First`, `Find`, `Take`) cannot be combined with `With`, joins, or grouping. | Not available |
+| SQLite | No row locks: a transaction locks the whole database for other writers. | Same |
+
+On SQL Server, a shared lock and an update lock can be held on the same row by two transactions; the change itself still waits for the shared lock.
 
 <a name="debugging"></a>
 

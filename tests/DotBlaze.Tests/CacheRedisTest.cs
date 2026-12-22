@@ -87,6 +87,78 @@ public class CacheTest
         await Cache.Lock("report", TimeSpan.FromSeconds(10)).Block(TimeSpan.FromSeconds(1), () => Task.CompletedTask);
     }
 
+    static async Task ExerciseTags()
+    {
+        var both = Cache.Tags("posts", "users");
+        await both.Put("list", "both", TimeSpan.FromMinutes(5));
+        await Cache.Tags("users").Put("list", "users");
+        await Cache.Put("list", "untagged");
+
+        Assert.Equal("both", await Cache.Tags("users", "posts", "users").Get<string>("list"));   // any order
+        Assert.Equal("users", await Cache.Tags("users").Get<string>("list"));
+        Assert.Equal("untagged", await Cache.Get<string>("list"));
+        Assert.True(await Cache.Tags("posts").Missing("list"));
+
+        await Cache.Tags("posts").Flush();
+        Assert.False(await both.Has("list"));
+        Assert.Equal("users", await Cache.Tags("users").Get<string>("list"));
+        Assert.Equal("untagged", await Cache.Get<string>("list"));
+
+        Assert.True(await both.Add("once", 1));
+        Assert.False(await both.Add("once", 2));
+        Assert.Equal(3, await both.Increment("hits", 3));
+        Assert.Equal(1, await both.Pull<int>("once"));
+        Assert.True(await both.Forget("hits"));
+
+        // A value computed from data that changed meanwhile must not survive the flush.
+        Assert.Equal("old", await both.Remember("slow", TimeSpan.FromMinutes(5), async () =>
+        {
+            await Cache.Tags("users").Flush();
+            return "old";
+        }));
+        Assert.Equal("new", await both.Remember("slow", TimeSpan.FromMinutes(5), () => Task.FromResult("new")));
+
+        Assert.Throws<ArgumentException>(() => Cache.Tags());
+        Assert.Throws<ArgumentException>(() => Cache.Tags(" "));
+    }
+
+    [Fact]
+    public async Task Tags_on_the_memory_and_database_stores()
+    {
+        var app = await TestApp.Create(new() { ["cache:stores:database:driver"] = "database", ["cache:prefix"] = "test:" });
+        await app.Run(ExerciseTags);
+        app = await TestApp.Create(new() { ["cache:default"] = "database", ["cache:stores:database:driver"] = "database", ["cache:prefix"] = "test:" });
+        await app.Run(ExerciseTags);
+        // Processes that use a new tag at the same time agree on its ID.
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => app.Run(() => Cache.Tags("fresh").Put($"item{i}", i))));
+        for (var i = 0; i < 8; i++) Assert.Equal(i, await app.Run(() => Cache.Tags("fresh").Get<int?>($"item{i}")));
+    }
+
+    [Fact]
+    public async Task Tags_on_the_memory_store_do_not_keep_expired_items_after_a_flush()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            var store = (MemoryCacheStore)Cache.Fake().Raw;
+            var now = DateTimeOffset.UtcNow;
+            Date.Freeze(now);
+            await Cache.Tags("posts").Put("list", 1, TimeSpan.FromMinutes(5));
+            await Cache.Tags("posts").Flush();
+            Assert.Equal(2, store.Count);   // the tag's ID and the unreachable item
+            Date.Freeze(now.AddMinutes(6));
+            await Cache.Put("other", 1);
+            Assert.Equal(2, store.Count);   // the tag's ID and "other"
+        });
+    }
+
+    [IntegrationFact("DOTBLAZE_TEST_REDIS")]
+    public async Task Tags_on_the_redis_store()
+    {
+        var app = await TestApp.Create(RedisTestSettings.For());
+        await app.Run(ExerciseTags);
+    }
+
     public sealed record CachedUser(string Name, int Posts);
 
     [Fact]

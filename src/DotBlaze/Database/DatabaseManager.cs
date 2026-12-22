@@ -104,7 +104,7 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
         var builder = new DbContextOptionsBuilder<DotBlazeDbContext>();
         driver.Configure(builder, section, env.ContentRootPath);
         builder.ReplaceService<IModelCacheKeyFactory, DotBlazeModelCacheKeyFactory>();
-        builder.AddInterceptors(new QueryInstrumentation(n));
+        builder.AddInterceptors(RowLocks.Instance, new QueryInstrumentation(n));
         builder.AddInterceptors(ModelMaterialization.Instance);
         return (builder.Options, driver);
     });

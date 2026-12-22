@@ -164,7 +164,7 @@ The 45 C# fixture examples were compiled and run in the framework test project. 
 - Topic pages start with a `# Title`, followed by a bullet list linking to their sections. Each `##`/`###` heading is preceded by `<a name="slug"></a>` so links stay stable when a heading changes. `documentation.md` is the site's navigation manifest and retains its list format.
 - Link to other pages with relative links, e.g. `[queues](queues.md#dispatching-jobs)`.
 - Use `dotblaze <command>` in application command examples and `dotblaze serve` to start the app. Explain direct `dotnet run -- ...` usage as a CLI fallback; published applications use `dotnet App.dll ...`.
-- Document only what the code does today. Features that are not built yet go in a short "Not Yet Available" note; larger gaps are listed on the roadmap (`roadmap.md#known-gaps`).
+- Document only what the code does today. Features that are not built yet go in a short "Not Yet Available" note; larger gaps are listed on the roadmap (`roadmap.md#not-built-yet`).
 - Code samples must compile against the current API. Prefer examples from `samples/SampleApp`.
 - A complete sample supplies filenames, imports, custom types, registration, configuration, inputs, execution commands, and expected results. Label a method-body excerpt as an excerpt.
 - Name prerequisites explicitly: template files, earlier tutorial sections, optional packages, a migrated database, worker processes, or a running external service.

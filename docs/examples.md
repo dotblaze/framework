@@ -424,4 +424,4 @@ Read in this order when implementing a feature:
 5. [Responses](responses.md), [views](views.md), and [Blade](blade.md): render or serialize the result.
 6. [Testing](testing.md), [HTTP tests](http-tests.md), and [database tests](database-testing.md): verify success, invalid input, missing rows, and a different user's access.
 
-For an unfamiliar method, inspect its public signature under [`src`](../src), its use in [`samples/SampleApp`](../samples/SampleApp), and its behavior in [`tests`](../tests). Laravel similarity is a guide to concepts, not proof that a PHP method or package exists in DotBlaze. Check [known gaps](roadmap.md#known-gaps) and each optional package's installation section before generating code.
+For an unfamiliar method, inspect its public signature under [`src`](../src), its use in [`samples/SampleApp`](../samples/SampleApp), and its behavior in [`tests`](../tests). Laravel similarity is a guide to concepts, not proof that a PHP method or package exists in DotBlaze. Check [what is not built yet](roadmap.md#not-built-yet) and each optional package's installation section before generating code.

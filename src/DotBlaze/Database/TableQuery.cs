@@ -30,6 +30,7 @@ public sealed class TableQuery
     readonly List<string> orders = [];
     readonly List<object?> orderBindings = [];
     bool distinct;
+    RowLock rowLock;
     int? limit, offset;
 
     internal TableQuery(DatabaseConnection connection, string table)
@@ -242,10 +243,26 @@ public sealed class TableQuery
     public TableQuery Skip(int count) => Offset(count);
     public TableQuery ForPage(int page, int perPage = 15) => Offset((Math.Max(1, page) - 1) * perPage).Limit(perPage);
 
+    // ---- locking ----
+
+    /// <summary>
+    /// Lock the returned rows until the current <see cref="DB.Transaction"/> ends (<c>SELECT ... FOR UPDATE</c>): other
+    /// transactions wait before they lock or change them. Aggregates such as Count() do not lock.
+    /// SQLite locks the whole database instead of rows.
+    /// </summary>
+    public TableQuery LockForUpdate() { rowLock = RowLock.Update; return this; }
+
+    /// <summary>
+    /// Keep the returned rows from being changed until the current <see cref="DB.Transaction"/> ends; several transactions
+    /// can hold a shared lock on the same rows. Not available on Oracle.
+    /// </summary>
+    public TableQuery SharedLock() { rowLock = RowLock.Share; return this; }
+
     // ---- reading ----
 
     public async Task<List<Dictionary<string, object?>>> Get()
     {
+        if (rowLock != RowLock.None) RowLocks.RequireTransaction(connection.Context);
         var (sql, bindings) = SelectSql();
         var rows = new List<Dictionary<string, object?>>();
         await connection.Read(sql, bindings, reader =>
@@ -261,6 +278,7 @@ public sealed class TableQuery
     /// <summary>Rows mapped to <typeparamref name="T"/> by column name (snake_case or PascalCase).</summary>
     public async Task<List<T>> Get<T>() where T : new()
     {
+        if (rowLock != RowLock.None) RowLocks.RequireTransaction(connection.Context);
         var (sql, bindings) = SelectSql();
         return await connection.Select<T>(sql, bindings);
     }
@@ -472,7 +490,7 @@ public sealed class TableQuery
 
     TableQuery Clone()
     {
-        var copy = new TableQuery(connection, table) { distinct = distinct, limit = limit, offset = offset };
+        var copy = new TableQuery(connection, table) { distinct = distinct, limit = limit, offset = offset, rowLock = rowLock };
         copy.columns.AddRange(columns);
         copy.columnBindings.AddRange(columnBindings);
         copy.joins.AddRange(joins);
@@ -495,6 +513,7 @@ public sealed class TableQuery
         orders.Clear();
         orderBindings.Clear();
         limit = offset = null;
+        rowLock = RowLock.None;   // databases refuse row locks on aggregates
         return this;
     }
 
@@ -503,7 +522,17 @@ public sealed class TableQuery
         var bindings = new List<object?>();
         var sb = new StringBuilder("SELECT ");
         if (distinct) sb.Append("DISTINCT ");
-        sb.Append(columns.Count > 0 ? Number(string.Join(", ", columns), bindings, columnBindings) : "*").Append(" FROM ").Append(Table(table));
+        sb.Append(columns.Count > 0 ? Number(string.Join(", ", columns), bindings, columnBindings) : "*").Append(" FROM ").Append(Table(table))
+            .Append(RowLocks.TableHint(connection.Dialect, rowLock));
+        // Oracle refuses FOR UPDATE together with FETCH: select the page's ROWIDs in a subquery and lock those rows.
+        var lockPage = connection.Dialect == "oracle" && rowLock != RowLock.None && (limit is not null || offset is not null);
+        if (lockPage)
+        {
+            if (joins.Count > 0 || groups.Count > 0 || distinct)
+                throw new NotSupportedException("Oracle cannot lock rows in a limited query with joins, grouping, or DISTINCT.");
+            RowLocks.Suffix(connection.Dialect, rowLock);   // rejects shared locks
+            sb.Append(" WHERE ROWID IN (SELECT ROWID FROM ").Append(Table(table));
+        }
         foreach (var join in joins) sb.Append(' ').Append(join);
 
         if (wheres.Count > 0)
@@ -536,6 +565,14 @@ public sealed class TableQuery
                 if (offset is > 0) sb.Append($" OFFSET {offset}");
             }
         }
+        if (lockPage)
+        {
+            sb.Append(')');
+            if (orders.Count > 0) sb.Append(" ORDER BY ").Append(Number(string.Join(", ", orders), bindings, orderBindings));
+        }
+        // PostgreSQL: with joins, lock only this table's rows (the name after "as", or the table without its schema).
+        var name = joins.Count > 0 ? Q(table.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1].Split('.')[^1]) : null;
+        sb.Append(RowLocks.Suffix(connection.Dialect, rowLock, name));
         return (sb.ToString(), [.. bindings]);
     }
 
