@@ -13,10 +13,10 @@ public abstract partial class Resource<T>
         return await CanAccessAsParent(record) ? record : throw new AuthorizationException();
     }
     /// <summary>
-    /// Whether nested resources (and relation managers with a RelatedResource) may be opened under this record. Allowed by
-    /// default: a nested resource answers for its own records. Return <c>CanViewRecord(record)</c> to also require the parent's policy.
+    /// Whether nested resources (and relation managers with a RelatedResource) may be opened under this record. By default
+    /// the user must be allowed to view it. Return true to let nested resources answer for their own records only.
     /// </summary>
-    protected virtual Task<bool> CanAccessAsParent(T record) => Task.FromResult(true);
+    protected virtual Task<bool> CanAccessAsParent(T record) => CanViewRecord(record);
     internal virtual Resource<T>? RelatedDefinition => null;
 
     INavigationBase ParentRelationship()

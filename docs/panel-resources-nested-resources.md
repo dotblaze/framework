@@ -107,15 +107,18 @@ breadcrumbs use this same index URL.
 
 - The child and **every ancestor resource** must allow `CanView()` (by default the model policy's `viewAny`).
 - These checks run again on Live hydration and queued transfer execution, not just the initial GET.
-- Child operations use the child's policy: editing a lesson requires its update permission, **not** the course's
-  view/update permission. Opening the course's own view/edit page still requires its normal record permission.
-- To require a permission on the parent record too, override `CanAccessAsParent` in the parent resource. It applies to
-  every nested page and to relation managers with a `RelatedResource`:
+- Every parent record in the URL must allow `CanViewRecord()` (by default the model policy's `view`). This also applies to
+  relation managers with a `RelatedResource`.
+- Child operations use the child's policy: editing a lesson requires its update permission and permission to **view** the
+  course, **not** to update it.
+- To let nested resources answer for their own records only, override `CanAccessAsParent` in the parent resource:
 
   ```csharp
-  protected override Task<bool> CanAccessAsParent(Course record) => CanViewRecord(record);
+  protected override Task<bool> CanAccessAsParent(Course record) => Task.FromResult(true);
   ```
 
+  Before this check existed, nested pages opened without the parent's `view` permission. If they now answer 403, allow
+  `view` in the parent's policy or use this override.
 - Every record must belong to the relationship chain in the URL. A valid child ID under the wrong parent is not found.
 - Parent IDs are locked Live state. The complete chain is reloaded; reparenting a record invalidates old page access.
 - Has-many creates/updates assign the parent foreign key on the server. A submitted foreign key cannot move a child.

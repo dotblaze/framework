@@ -54,9 +54,8 @@ public sealed class SecureUsers(SecurityRules rules) : DotBlaze.Panel.Resources.
     public override string Slug => "users";
     public override Query<User> GetQuery() => User.Where(u => u.Id == (long)Auth.Id()!);
     public override Task<bool> CanView() => Task.FromResult(true);
-    protected override Task<bool> CanViewRecord(User record) => Task.FromResult(true);
+    protected override Task<bool> CanViewRecord(User record) => Task.FromResult(rules.ParentAllowed);
     protected override Task<bool> CanEdit(User record) => Task.FromResult(true);
-    protected override Task<bool> CanAccessAsParent(User record) => Task.FromResult(rules.ParentAllowed);
     public override Schema Form(Schema schema) => schema.Components(TextInput.Make("Name"), Repeater.Make("Posts").Relationship()
         .Schema(TextInput.Make("Title").Required().Unique<Post>(ignoreRecord: true), TextInput.Make("Body").Required()));
     public override IReadOnlyDictionary<string, PageRegistration> GetPages() => new Dictionary<string, PageRegistration>
@@ -167,14 +166,16 @@ public sealed class PanelSecurityTest(PanelSecurityApp app) : IClassFixture<Pane
     }
 
     [Fact]
-    public async Task A_parent_can_require_its_own_policy_for_nested_resources()
+    public async Task Nested_resources_require_view_permission_on_the_parent_record()
     {
         var (browser, user, post) = await Start("sec-parent");
         app.Rules.ParentAllowed = true;
         Assert.Contains(post.Title, await browser.GetStringAsync($"/secure/users/{user.Id}/nested"));
+        var manager = await LiveDriver.Find(browser, $"/secure/users/{user.Id}/nested", "panel::relation-manager");
         app.Rules.ParentAllowed = false;
         try
         {
+            Assert.Equal(HttpStatusCode.Forbidden, (await manager.Call("ApplySearch")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync($"/secure/users/{user.Id}/nested")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync($"/secure/users/{user.Id}/nested-posts")).StatusCode);
         }
