@@ -27,6 +27,15 @@ public static class Http
     public static Task<HttpResponse> Patch(string url, object? data = null) => New().Patch(url, data);
     public static Task<HttpResponse> Delete(string url, object? data = null) => New().Delete(url, data);
 
+    /// <summary>
+    /// Send several requests at the same time and wait for all of them:
+    /// <c>await Http.Pool(pool => [pool.Get("https://a.test"), pool.As("b").Get("https://b.test")])</c>.
+    /// A connection error or timeout does not affect the other requests, see <see cref="HttpPoolResponses"/>.
+    /// </summary>
+    /// <param name="concurrency">At most this many requests at a time; null = no limit.</param>
+    public static Task<HttpPoolResponses> Pool(Func<HttpPool, IEnumerable<Task<HttpResponse>>> requests, int? concurrency = null) =>
+        new HttpPool(concurrency).Send(requests);
+
     /// <summary>Fake responses per URL pattern ("api.example.com/*", "*"). Unmatched URLs get an empty 200.</summary>
     public static HttpFake Fake(Dictionary<string, FakeResponse>? stubs = null)
     {
@@ -48,6 +57,10 @@ public static class Http
 
 public sealed class PendingRequest(HttpClient client)
 {
+    internal PendingRequest(HttpClient client, HttpPool pool, string? name) : this(client) { this.pool = pool; poolName = name; }
+    readonly HttpPool? pool;
+    readonly string? poolName;
+
     readonly Dictionary<string, string> headers = [];
     string? baseUrl;
     TimeSpan timeout = TimeSpan.FromSeconds(30);
@@ -79,7 +92,10 @@ public sealed class PendingRequest(HttpClient client)
     static string WithQuery(string url, object? query) => query is null ? url
         : QueryHelpers.AddQueryString(url, Naming.ToDictionary(query).Select(kv => KeyValuePair.Create(kv.Key, kv.Value?.ToString())));
 
-    async Task<HttpResponse> Send(HttpMethod method, string url, object? data)
+    Task<HttpResponse> Send(HttpMethod method, string url, object? data) =>
+        pool is null ? SendNow(method, url, data) : pool.Add(poolName, () => SendNow(method, url, data));
+
+    async Task<HttpResponse> SendNow(HttpMethod method, string url, object? data)
     {
         var target = baseUrl is not null && !Uri.IsWellFormedUriString(url, UriKind.Absolute) ? $"{baseUrl}/{url.TrimStart('/')}" : url;
         for (var attempt = 1; ; attempt++)

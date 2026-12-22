@@ -11,6 +11,7 @@
     - [Retries](#retries)
     - [Error Handling](#error-handling)
 - [Responses](#responses)
+- [Concurrent Requests](#concurrent-requests)
 - [Requests in Queued Jobs](#requests-in-queued-jobs)
 - [Testing](#testing)
     - [Faking Responses](#faking-responses)
@@ -168,6 +169,51 @@ response.Failed();            // 4xx or 5xx
 response.ClientError();       // 4xx
 response.ServerError();       // 5xx
 ```
+
+<a name="concurrent-requests"></a>
+
+## Concurrent Requests
+
+`Http.Pool` sends several requests at the same time and waits for all of them. Return the requests from the callback; the responses have the same order:
+
+```csharp
+var responses = await Http.Pool(pool =>
+[
+    pool.Get("https://api.example.com/users"),
+    pool.WithToken(token).Timeout(5).Get("https://api.example.com/orders"),
+]);
+
+var users = responses[0].Json<List<UserDto>>();
+```
+
+Name requests with `As` to read them by name:
+
+```csharp
+var responses = await Http.Pool(pool =>
+[
+    pool.As("users").Get("https://api.example.com/users"),
+    pool.As("orders").Get("https://api.example.com/orders"),
+]);
+
+var orders = responses["orders"];
+```
+
+To send many requests, limit how many are in progress. Waiting for a turn does not count toward a request's timeout:
+
+```csharp
+var responses = await Http.Pool(pool => ids.Select(id => pool.Get($"https://api.example.com/users/{id}")), concurrency: 5);
+```
+
+A connection error or timeout does not affect the other requests. `Exception` returns it, and reading that request's response throws it:
+
+```csharp
+if (responses.Exception("orders") is { } error) Log.Warning("Orders are unavailable: {Reason}", error.Message);
+else Show(responses["orders"]);
+
+responses.Successful();   // true if every request got a 2xx response
+```
+
+An error status such as `500` is a normal response, as [elsewhere](#error-handling). `Http.Fake()` works with pools too.
 
 <a name="requests-in-queued-jobs"></a>
 
