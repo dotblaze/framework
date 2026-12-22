@@ -15,7 +15,7 @@ public sealed partial class Query<T> where T : Model<T>, new()
     internal Query(DotBlazeDbContext db) : this(db, db.Set<T>()) { }
     internal Query(DotBlazeDbContext db, IQueryable<T> source) { this.db = db; this.source = source; }
 
-    Query<T> With(IQueryable<T> next) => new(db, next) { aggregates = new(aggregates), defaults = new(defaults), ignoredScopes = new(ignoredScopes) };
+    Query<T> With(IQueryable<T> next) => new(db, next) { aggregates = new(aggregates), defaults = new(defaults), ignoredScopes = new(ignoredScopes), rowLock = rowLock };
 
     public Query<T> Where(Expression<Func<T, bool>> predicate) => With(source.Where(predicate));
     public Query<T> OrderBy<TKey>(Expression<Func<T, TKey>> key) => With(source.OrderBy(key));

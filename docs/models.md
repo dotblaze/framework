@@ -181,6 +181,7 @@ var books = await Book.Where(b => b.Price < 20)
 | `With(b => b.Author)` / `With("Posts.Comments")` | Eager load relationships, see [Eager Loading](models-relationships.md#eager-loading). |
 | `Scope(Post.Latest)` | Apply a [query scope](#query-scopes). |
 | `AsNoTracking()` | Read without change tracking. |
+| `LockForUpdate()` / `SharedLock()` | Lock the rows until the transaction ends, see [Pessimistic Locking](queries.md#pessimistic-locking). |
 | `WithTrashed()` / `OnlyTrashed()` | Include or select [soft deleted](#querying-soft-deleted-models) rows. |
 
 These methods run it:

@@ -48,6 +48,16 @@ public class DatabaseDriverTest
         Assert.DoesNotContain(name, sql);
         Assert.Contains("{0}", sql);
         Assert.EndsWith(dialect is "oracle" or "sqlsrv" ? "OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY" : "LIMIT 5 OFFSET 5", sql);
+
+        var (locked, lockedBindings) = connection.Table("products").Where("name", name).OrderBy("id").Limit(1).LockForUpdate().ToSql();
+        Assert.Equal(name, Assert.Single(lockedBindings));
+        Assert.Equal(dialect switch
+        {
+            "mysql" => "SELECT * FROM `products` WHERE `name` = {0} ORDER BY `id` ASC LIMIT 1 FOR UPDATE",
+            "pgsql" => "SELECT * FROM products WHERE name = {0} ORDER BY id ASC LIMIT 1 FOR UPDATE",
+            "sqlsrv" => "SELECT * FROM [products] WITH (ROWLOCK, UPDLOCK) WHERE [name] = {0} ORDER BY [id] ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
+            _ => "SELECT * FROM \"products\" WHERE ROWID IN (SELECT ROWID FROM \"products\" WHERE \"name\" = {0} ORDER BY \"id\" ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) ORDER BY \"id\" ASC FOR UPDATE",
+        }, locked);
     }
 
     [Fact]

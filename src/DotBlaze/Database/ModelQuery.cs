@@ -134,9 +134,9 @@ public sealed partial class Query<T>
     {
         if (aggregates.Count == 0)
         {
-            await foreach (var model in source.AsNoTracking().AsAsyncEnumerable()) yield return model;
+            await foreach (var model in Locked(source.AsNoTracking()).AsAsyncEnumerable()) yield return model;
         }
-        else await foreach (var row in ProjectAggregates(source.AsNoTracking()).AsAsyncEnumerable()) yield return AggregateModel(row);
+        else await foreach (var row in ProjectAggregates(Locked(source.AsNoTracking())).AsAsyncEnumerable()) yield return AggregateModel(row);
     }
 
     public async IAsyncEnumerable<T> Lazy(int count = 1000)
