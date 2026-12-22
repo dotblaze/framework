@@ -55,6 +55,8 @@ public static class Cache
     public static Task<long> Decrement(string key, long by = 1) => Store().Decrement(key, by);
     public static Task<bool> Forget(string key) => Store().Forget(key);
     public static Task Flush() => Store().Flush();
+    /// <summary>Items that can be removed together: <c>Cache.Tags("posts", "users").Put(...)</c>, then <c>Cache.Tags("posts").Flush()</c>.</summary>
+    public static TaggedCache Tags(params string[] tags) => Store().Tags(tags);
     /// <summary>An atomic lock, e.g. to run something on only one server at a time.</summary>
     public static CacheLock Lock(string name, TimeSpan ttl, string? owner = null) => Store().Lock(name, ttl, owner);
 
@@ -143,6 +145,8 @@ public sealed class CacheRepository(ICacheStore store, string name = "default")
     }
 
     public Task Flush() => store.Flush();
+    /// <summary>Items that can be removed together, see <see cref="Cache.Tags"/>.</summary>
+    public TaggedCache Tags(params string[] tags) => new(this, tags);
     public CacheLock Lock(string name, TimeSpan ttl, string? owner = null) => new(store, name, ttl, owner ?? Str.Random(16));
 
     static byte[] Encode<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
@@ -228,6 +232,19 @@ public sealed class MemoryCacheStore : ICacheStore
 {
     readonly ConcurrentDictionary<string, (byte[] Value, DateTimeOffset? Expires)> items = new();
     readonly object gate = new();
+    DateTimeOffset swept = Date.UtcNow;
+
+    internal int Count => items.Count;
+
+    // Reading an expired key removes it, but some are never read again (items of a flushed tag). Called inside the gate.
+    void Sweep()
+    {
+        var now = Date.UtcNow;
+        if (now - swept < TimeSpan.FromMinutes(1)) return;
+        swept = now;
+        foreach (var (key, item) in items)
+            if (item.Expires <= now) items.TryRemove(key, out _);
+    }
 
     bool TryRead(string key, out byte[] value)
     {
@@ -250,7 +267,11 @@ public sealed class MemoryCacheStore : ICacheStore
 
     public Task Put(string key, byte[] value, TimeSpan? ttl)
     {
-        lock (gate) items[key] = (value, Expiry(ttl));
+        lock (gate)
+        {
+            Sweep();
+            items[key] = (value, Expiry(ttl));
+        }
         return Task.CompletedTask;
     }
 
@@ -258,6 +279,7 @@ public sealed class MemoryCacheStore : ICacheStore
     {
         lock (gate)
         {
+            Sweep();
             if (TryRead(key, out _)) return Task.FromResult(false);
             items[key] = (value, Expiry(ttl));
             return Task.FromResult(true);

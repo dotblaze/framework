@@ -11,6 +11,7 @@
     - [Incrementing and Decrementing](#incrementing-decrementing-values)
     - [Removing Items](#removing-items-from-the-cache)
     - [Accessing Multiple Stores](#accessing-multiple-cache-stores)
+- [Cache Tags](#cache-tags)
 - [Atomic Locks](#atomic-locks)
 - [Testing](#testing)
 - [Custom Drivers](#custom-drivers)
@@ -187,6 +188,31 @@ await Cache.Flush();   // every key of the store's prefix
 var value = await Cache.Store("redis").Get<string>("key");
 await Cache.Store("memory").Put("key", "value", TimeSpan.FromSeconds(30));
 ```
+
+<a name="cache-tags"></a>
+
+## Cache Tags
+
+Tags remove related items together, without knowing their keys. They work with every store:
+
+```csharp
+await Cache.Tags("posts", "users").Put("posts:by:1", posts, TimeSpan.FromMinutes(10));
+var stats = await Cache.Tags("posts").Remember("post-stats", TimeSpan.FromMinutes(10), () => PostStats());
+
+var posts = await Cache.Tags("posts", "users").Get<List<PostDto>>("posts:by:1");
+
+await Cache.Tags("posts").Flush();   // removes both items
+```
+
+`Tags` returns a `TaggedCache` with the methods above, except `Lock`. For another store, use `Cache.Store("redis").Tags(...)`.
+
+- Read an item with the same tags it was stored with. Their order does not matter, unlike in Laravel. `Cache.Get("posts:by:1")` and `Cache.Tags("posts").Get(...)` do not find the item above.
+- `Flush` removes the items that have **at least one** of the given tags.
+- If a tag is flushed while `Remember` computes a value, the value is returned but not kept, so data from before the flush does not come back.
+- Each operation first reads one small key per tag (`tag:{name}:id`).
+
+> [!NOTE]
+> `Flush` makes the items unreachable; the store frees their space when they expire. Give tagged items a ttl: a tagged `Forever` item keeps its space until the whole store is flushed. The `database` store deletes an expired row only when its key is read, so with tags, delete expired rows on a [schedule](scheduling.md): `DB.Table("cache").Where("expiration", "<=", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Delete()`.
 
 <a name="atomic-locks"></a>
 
