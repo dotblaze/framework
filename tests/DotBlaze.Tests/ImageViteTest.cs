@@ -47,6 +47,20 @@ public class ImageViteTest
     }
 
     [Fact]
+    public void Every_frame_of_an_animated_webp_counts_toward_the_pixel_limit()
+    {
+        static byte[] Animation(int frames, uint size)
+        {
+            using var images = new MagickImageCollection();
+            for (var i = 0; i < frames; i++) images.Add(new MagickImage(new MagickColor((byte)(i * 9), 0, 0), size, size) { AnimationDelay = 10 });
+            return images.ToByteArray(MagickFormat.WebP);
+        }
+        using var small = Image.Read(Animation(3, 50));
+        Assert.Equal(50, small.Width);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Image.Read(Animation(12, 2000)));   // 48 million pixels, 4 million per frame
+    }
+
+    [Fact]
     public async Task Vite_uses_dev_server_then_manifest_with_imports_css_deduplication_and_pathbase()
     {
         var directory = Directory.CreateTempSubdirectory("dotblaze-vite-").FullName;

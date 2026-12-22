@@ -67,6 +67,8 @@ Use `[McpServerTool(UseStructuredContent = true)]` for SDK-generated output sche
 
 Implement `IConditionalPrimitive.ShouldRegister(user, cancellationToken)` to conditionally hide a type. Both listing and invocation check the condition. Hidden tools cannot be called by guessing the name. The condition should be side-effect-free; its instance is separately constructed and disposed.
 
+ASP.NET Core's `[Authorize]` (roles and policies) and `[AllowAnonymous]` work on tool, resource, and prompt classes and methods, including catalog tools. They are checked against the request's user for listing, searching, and invocation, together with `IConditionalPrimitive`; a primitive the user may not use is hidden and unavailable. Local (stdio) servers have no user, so they refuse primitives with `[Authorize]`.
+
 ## Responses and streaming
 
 Handlers may return SDK protocol types directly. `Responses` supplies conveniences:

@@ -43,6 +43,10 @@ public sealed record SocialiteUser
     public required string Id { get; init; }
     public string? Name { get; init; }
     public string? Nickname { get; init; }
+    /// <summary>
+    /// An address the provider vouches for, or null. Applications find existing users with it, so a provider must never
+    /// return one its user or their administrator could have typed in. Identify a returning user by <see cref="Id"/>.
+    /// </summary>
     public string? Email { get; init; }
     public string? Avatar { get; init; }
     public required string Token { get; init; }
@@ -189,7 +193,7 @@ public sealed class GoogleProvider(IConfigurationSection config) : SocialiteProv
         {
             Id = user["sub"]!.GetValue<string>(),
             Name = user["name"]?.GetValue<string>(),
-            Email = user["email_verified"]?.GetValue<bool>() == false ? null : user["email"]?.GetValue<string>(),
+            Email = user["email_verified"]?.GetValue<bool>() == true ? user["email"]?.GetValue<string>() : null,
             Avatar = user["picture"]?.GetValue<string>(),
             Token = token,
             Raw = user,
@@ -197,19 +201,23 @@ public sealed class GoogleProvider(IConfigurationSection config) : SocialiteProv
     }
 }
 
+/// <summary>
+/// Microsoft Entra ID and personal accounts. Any Entra administrator can put any address in a user's <c>mail</c>, so with a
+/// shared tenant (common, organizations, consumers) <see cref="SocialiteUser.Email"/> is only set when Microsoft vouches for
+/// it: a personal account, or the <c>xms_edov</c> optional claim. With one tenant configured, its directory is trusted.
+/// </summary>
 public sealed class MicrosoftProvider(IConfigurationSection config) : SocialiteProvider(config)
 {
     string Tenant => Config["tenant"] is { Length: > 0 } tenant ? Uri.EscapeDataString(tenant) : "common";
     protected override string AuthorizeUrl => $"https://login.microsoftonline.com/{Tenant}/oauth2/v2.0/authorize";
     protected override string TokenUrl => $"https://login.microsoftonline.com/{Tenant}/oauth2/v2.0/token";
-    protected override IEnumerable<string> DefaultScopes => ["User.Read"];
+    protected override IEnumerable<string> DefaultScopes => ["openid", "email", "User.Read"];
 
     protected override async Task<SocialiteUser> UserFromToken(string token, JsonNode tokenResponse)
     {
         var user = (await Http.WithToken(token).AcceptJson().Get("https://graph.microsoft.com/v1.0/me")).Throw().Json()!;
-        var email = user["mail"]?.GetValue<string>();
         var principal = user["userPrincipalName"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(email)) email = principal;
+        var email = SharedTenant ? VerifiedEmail(tokenResponse) : DirectoryEmail(user["mail"]?.GetValue<string>(), principal);
         return new SocialiteUser
         {
             Id = user["id"]!.GetValue<string>(),
@@ -219,5 +227,25 @@ public sealed class MicrosoftProvider(IConfigurationSection config) : SocialiteP
             Token = token,
             Raw = user,
         };
+    }
+
+    const string PersonalAccounts = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+    bool SharedTenant => Tenant.ToLowerInvariant() is "common" or "organizations" or "consumers" or PersonalAccounts;
+
+    /// <summary>A guest's address comes from another directory, so it is not the tenant's to vouch for.</summary>
+    static string? DirectoryEmail(string? mail, string? principal) =>
+        principal?.Contains("#EXT#", StringComparison.OrdinalIgnoreCase) == true ? null
+        : string.IsNullOrWhiteSpace(mail) ? principal : mail;
+
+    /// <summary>The ID token's email, when its domain owner is verified. It came straight from Microsoft over TLS, so its signature needs no check.</summary>
+    static string? VerifiedEmail(JsonNode tokenResponse)
+    {
+        if (tokenResponse["id_token"]?.GetValue<string>().Split('.') is not [_, var payload, _]) return null;
+        JsonNode? claims;
+        try { claims = JsonNode.Parse(Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(payload)); }
+        catch (Exception e) when (e is FormatException or System.Text.Json.JsonException) { return null; }
+        var verified = claims?["tid"]?.ToString() == PersonalAccounts || claims?["xms_edov"]?.ToString() is "1" or "true" or "True";
+        return verified ? claims!["email"]?.ToString() : null;
     }
 }

@@ -21,6 +21,9 @@ public static class Image
         var settings = new MagickReadSettings { Format = format };
         var info = new MagickImageInfo(contents, settings);
         CheckSize(info.Width, info.Height);
+        // Every frame of an animated WebP is decoded to a full canvas, so all of them count toward the pixel limit.
+        if (format == MagickFormat.WebP && (long)info.Width * info.Height * contents.AsSpan().Count("ANMF"u8) > MaxPixels)
+            throw new ArgumentOutOfRangeException(nameof(contents), "Animated images must have at most 40 million pixels over all frames.");
         var image = new MagickImage(contents, settings);
         try
         {

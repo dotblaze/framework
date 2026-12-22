@@ -67,7 +67,7 @@ public sealed class LiveFile
         "image/jpeg" => ".jpg",
         "image/gif" => ".gif",
         "image/webp" => ".webp",
-        _ => Extension.Length is > 1 and <= 10 && Extension[1..].All(char.IsAsciiLetterOrDigit) ? Extension : "",
+        _ => FilesystemExtensions.SafeExtension(Name),
     };
 }
 

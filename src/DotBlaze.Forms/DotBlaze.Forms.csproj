@@ -6,6 +6,9 @@
     <Description>Forms for declarative DotBlaze applications.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DotBlaze.Panel" />
+  </ItemGroup>
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../DotBlaze.Schemas/DotBlaze.Schemas.csproj" />
   </ItemGroup>

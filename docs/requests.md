@@ -117,7 +117,7 @@ You may also take an `IFormFile` action parameter. Remember that the form needs 
 
 ### Storing Uploaded Files
 
-`Store` saves the file on a [disk](filesystem.md) under a random 40-character name (keeping a safe extension) and returns its path relative to the disk:
+`Store` saves the file on a [disk](filesystem.md) under a random 40-character name (keeping a short, safe extension; web pages such as `.html` become `.txt`) and returns its path relative to the disk:
 
 ```csharp
 var path = await Request.File("avatar")!.Store("avatars", disk: "public");

@@ -150,7 +150,7 @@ public static class Channels
 }
 ```
 
-Guests, unknown channels, and callbacks that return `false` or `null` are refused: the browser's subscription fails with an error.
+Guests, unknown channels, and callbacks that return `false` or `null` are refused: the browser's subscription fails with an error. A callback may be asynchronous (`Task<bool>` or `ValueTask<bool>`). One that returns nothing, such as a plain `Task`, is an error when it is registered.
 
 <a name="broadcasting-events"></a>
 
@@ -226,6 +226,8 @@ Broadcast.Channel("online", (User user) => new { id = user.Id, name = user.Name 
 ```
 
 Presence channels can carry events too: `Echo.join("chat.1").listen("NewMessage", ...)`, with `new PresenceChannel("chat.1")` in `BroadcastOn`.
+
+A channel name has at most 200 characters, and one connection can listen on at most 500 channels; further subscriptions are refused.
 
 <a name="notifications"></a>
 

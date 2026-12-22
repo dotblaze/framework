@@ -74,7 +74,14 @@ public Task<IActionResult> ToMicrosoft() => Socialite.Driver("microsoft").Redire
 var microsoft = await Socialite.Driver("microsoft").User();
 ```
 
-The driver uses Microsoft identity platform v2 endpoints and the delegated `User.Read` permission to retrieve the profile from Microsoft Graph `/v1.0/me`. `Id` is the Graph user ID, `Name` is `displayName`, `Nickname` is `userPrincipalName`, and `Email` uses `mail`, falling back to `userPrincipalName`. Graph does not return a public avatar URL, so `Avatar` is null.
+The driver uses Microsoft identity platform v2 endpoints, the `openid` and `email` scopes, and the delegated `User.Read` permission to retrieve the profile from Microsoft Graph `/v1.0/me`. `Id` is the Graph user ID, `Name` is `displayName`, `Nickname` is `userPrincipalName`, and `Email` is described below. Graph does not return a public avatar URL, so `Avatar` is null.
+
+**`Email` is null unless it can be trusted.** The administrator of any Entra tenant can put any address in a user's `mail`, so matching accounts with it would let them log in as your users:
+
+- With a shared tenant (`common`, `organizations`, or `consumers`), `Email` is the ID token's address, and only for a personal Microsoft account or when the token has a true `xms_edov` claim ("email domain owner verified"). To accept work and school accounts, add the optional claims `email` and `xms_edov` to the ID token in your app registration. Without them these users have no `Email`, and the generated controller refuses their first login.
+- With one tenant ID or domain, you trust that directory: `Email` is `mail`, falling back to `userPrincipalName`. Guests (`#EXT#`) have no `Email`.
+
+The unchecked values stay available in `Raw`, for display only.
 
 Add `.Scopes("offline_access")` when you need Microsoft to issue a refresh token. `RefreshToken` and `ExpiresIn` are populated from the token response; tokens are not refreshed automatically.
 
@@ -109,23 +116,19 @@ public async Task<IActionResult> Callback(string provider)
 
 ### Authentication and Storage
 
-Find or create your user and log them in. From the sample app:
+Identify a returning user by the provider's `Id`, not by email: an address can change hands, and not every provider checks it. `make:auth` adds a `social_accounts` table (`provider`, `provider_id`, `user_id`) for this. From the sample app:
 
 ```csharp
-var user = await User.Where(u => u.Email == social.Email).First()
-           ?? await User.Create(new { Name = social.Name ?? social.Nickname ?? social.Email, social.Email, Password = Str.Random(40) });
-if (user.EmailVerifiedAt is null)
+var account = await SocialAccount.Where(a => a.Provider == provider && a.ProviderId == social.Id).First();
+var user = account is null ? null : await User.Find(account.UserId);
+if (user is null)
 {
-    user.EmailVerifiedAt = DateTime.UtcNow;   // the provider verified the address
-    await user.Save();
+    if (social.Email is null) return RedirectRoute("login").WithErrors(new { Email = "Your account has no verified email address." });
+    user = await Link(provider, social, account ?? new SocialAccount());   // find or create the user by the verified email, and save the link
 }
-if (user is ITwoFactorAuthenticatable twoFactor && TwoFactor.Enabled(twoFactor))
-{
-    await TwoFactor.Challenge(twoFactor, remember: true);
-    return RedirectRoute("two-factor.login");
-}
-await Auth.Login(user, remember: true);
 ```
+
+The email is only used on the first login. When it belongs to an existing account whose own address was **never verified**, someone else may have registered it in advance, so `Link` first replaces the password and remember token (which ends existing sessions) and removes API tokens, two-factor authentication, and other linked accounts. The owner can set a password again with "forgot password". An account with a verified email keeps everything.
 
 Users with [two-factor authentication](two-factor.md) should still get the challenge, as the sample's controller does.
 
@@ -139,7 +142,7 @@ return await Socialite.Driver("github").SetScopes("read:user").Redirect();      
 return await Socialite.Driver("google").With(new { prompt = "select_account" }).Redirect();
 ```
 
-GitHub asks for `user:email` by default (to read a private address), Google for `openid profile email`, and Microsoft for `User.Read`.
+GitHub asks for `user:email` by default (to read a private address), Google for `openid profile email`, and Microsoft for `openid email User.Read`.
 
 <a name="stateless-authentication"></a>
 
@@ -151,13 +154,13 @@ GitHub asks for `user:email` by default (to read a private address), Google for 
 
 ## Retrieving User Details
 
-`SocialiteUser` has `Id`, `Name`, `Nickname`, `Email` (nullable), `Avatar`, `Token`, `RefreshToken`, `ExpiresIn`, and `Raw`, the provider's own JSON.
+`SocialiteUser` has `Id`, `Name`, `Nickname`, `Email` (null when the provider does not vouch for it), `Avatar`, `Token`, `RefreshToken`, `ExpiresIn`, and `Raw`, the provider's own JSON.
 
 <a name="other-providers"></a>
 
 ## Other Providers
 
-Subclass `SocialiteProvider` with the provider's URLs and how to read its user, and register it:
+Subclass `SocialiteProvider` with the provider's URLs and how to read its user, and register it. Return an `Email` only if the provider verified it; otherwise leave it null:
 
 ```csharp
 public sealed class GitLabProvider(IConfigurationSection config) : SocialiteProvider(config)

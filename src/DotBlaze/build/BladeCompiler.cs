@@ -78,14 +78,31 @@ namespace DotBlaze.Build
         bool extends;
         bool layout;
 
-        BladeCompiler(string source, string viewPath)
+        // Positions of an @ that starts an attribute name (Alpine's and Vue's @click); empty without component tags.
+        readonly HashSet<int> attributeNames;
+
+        BladeCompiler(string source, string viewPath, bool componentTags)
         {
             src = source.Replace("\r\n", "\n");
             this.viewPath = viewPath;
+            attributeNames = componentTags ? FindAttributeNames(src) : new HashSet<int>();
         }
 
-        /// <summary>Translate a Blade template to Razor. <paramref name="viewPath"/> (e.g. resources/views/post/Show.blade.html) keys @once blocks.</summary>
-        public static string Compile(string source, string viewPath = "view") => new BladeCompiler(source, viewPath).Run();
+        /// <summary>What an attribute name starts with instead of @ on an element with a tag helper; ComponentTagHelper restores the @.</summary>
+        public const string AttributeAt = "&#64;";
+
+        static readonly Regex ComponentTagHelpers = new Regex(@"^[ \t]*@addTagHelper[ \t]+""?(\*|DotBlaze\.(\*|ComponentTagHelper))[ \t]*,[ \t]*DotBlaze""?[ \t;]*\r?$", RegexOptions.Multiline);
+
+        /// <summary>Whether a view (or a _ViewImports file) enables DotBlaze's component tags with <c>@addTagHelper *, DotBlaze</c>.</summary>
+        public static bool AddsComponentTags(string source) => ComponentTagHelpers.IsMatch(source);
+
+        /// <summary>
+        /// Translate a Blade template to Razor. <paramref name="viewPath"/> (e.g. resources/views/post/Show.blade.html) keys @once blocks.
+        /// <paramref name="componentTags"/>: the view has DotBlaze's tag helpers (from _ViewImports). Razor drops an attribute
+        /// that starts with an escaped @ from an element with a tag helper, so those get another prefix.
+        /// </summary>
+        public static string Compile(string source, string viewPath = "view", bool componentTags = false) =>
+            new BladeCompiler(source, viewPath, componentTags || AddsComponentTags(source)).Run();
 
         /// <summary>Validate without throwing or emitting files. Returns the first strict compiler error with original UTF-16 offsets.</summary>
         public static (int Start, int Length, string Message)? Validate(string source, string viewPath = "view")
@@ -278,7 +295,75 @@ namespace DotBlaze.Build
         {
             if (Top is { Kind: "switch", CaseOpen: false } && !char.IsWhiteSpace(c))
                 throw Error("Only @case and @default may appear directly inside @switch.", pos);
-            o.Append(c == '@' ? "@@" : c.ToString());
+            o.Append(c == '@' ? EscapedAt(pos) : c.ToString());
+        }
+
+        string EscapedAt(int at) => attributeNames.Contains(at) ? AttributeAt : "@@";
+
+        /// <summary>Find each @ that starts an attribute name in a start tag, outside values, echoes, directive arguments, comments and scripts.</summary>
+        HashSet<int> FindAttributeNames(string s)
+        {
+            var found = new HashSet<int>();
+            var i = 0;
+            // Skip what is not markup at i: Blade comments, echoes, C# blocks and directive arguments. False when there is none.
+            bool SkipBlade()
+            {
+                int To(string close, int from) { var end = s.IndexOf(close, from, StringComparison.Ordinal); return end < 0 ? s.Length : end + close.Length; }
+                if (string.CompareOrdinal(s, i, "{{--", 0, 4) == 0) { i = To("--}}", i + 4); return true; }
+                if (string.CompareOrdinal(s, i, "{!!", 0, 3) == 0) { i = To("!!}", i + 3); return true; }
+                if (string.CompareOrdinal(s, i, "{{", 0, 2) == 0) { var end = FindClose(i + 2, "}}"); i = end < 0 ? s.Length : end + 2; return true; }
+                if (s[i] != '@' || (i > 0 && (IsWord(s[i - 1]) || s[i - 1] == '@'))) return false;
+                var nameEnd = i + 1;
+                while (nameEnd < s.Length && IsWord(s[nameEnd])) nameEnd++;
+                if (nameEnd == i + 1) return false;
+                var name = s.Substring(i + 1, nameEnd - i - 1);
+                var args = nameEnd;
+                while (args < s.Length && (s[args] == ' ' || s[args] == '\t')) args++;
+                if (args < s.Length && s[args] == '(') { var end = FindClose(args + 1, ")"); i = end < 0 ? s.Length : end + 1; return true; }
+                if (name == "csharp" || name == "php") { i = To("@end" + name, nameEnd); return true; }
+                return false;
+            }
+
+            while (i < s.Length)
+            {
+                if (SkipBlade()) continue;
+                if (string.CompareOrdinal(s, i, "<!--", 0, 4) == 0) { var end = s.IndexOf("-->", i + 4, StringComparison.Ordinal); i = end < 0 ? s.Length : end + 3; continue; }
+                if (s[i] != '<' || i + 1 >= s.Length || !char.IsLetter(s[i + 1])) { i++; continue; }
+
+                var tagStart = ++i;
+                while (i < s.Length && !char.IsWhiteSpace(s[i]) && s[i] != '>' && s[i] != '/') i++;
+                var tag = s.Substring(tagStart, i - tagStart).ToLowerInvariant();
+                while (i < s.Length && s[i] != '>')
+                {
+                    // @@click is the escaped form of @click.
+                    if (s[i] == '@' && char.IsWhiteSpace(s[i - 1]))
+                    {
+                        var name = i + (i + 1 < s.Length && s[i + 1] == '@' ? 2 : 1);
+                        if (name < s.Length && IsWord(s[name])) found.Add(i);
+                    }
+                    if (SkipBlade()) continue;
+                    if (s[i] == '=')
+                    {
+                        i++;
+                        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+                        if (i < s.Length && (s[i] == '"' || s[i] == '\''))
+                        {
+                            var quote = s[i++];
+                            // Quotes inside an echo or a directive's arguments do not end the value.
+                            while (i < s.Length && s[i] != quote) if (!SkipBlade()) i++;
+                            i++;
+                        }
+                        continue;
+                    }
+                    i++;
+                }
+                if (tag == "script" || tag == "style")
+                {
+                    var end = s.IndexOf("</" + tag, Math.Min(i, s.Length), StringComparison.OrdinalIgnoreCase);
+                    i = end < 0 ? s.Length : end;
+                }
+            }
+            return found;
         }
 
         Block? Top => blocks.Count == 0 ? null : blocks[blocks.Count - 1];
@@ -308,7 +393,7 @@ namespace DotBlaze.Build
         {
             var at = pos;
             // @@ escapes a directive: @@if prints @if.
-            if (At("@@")) { o.Append("@@"); pos += 2; return; }
+            if (At("@@")) { o.Append(EscapedAt(pos)); pos += 2; return; }
             // @{{ ... }} prints the braces for a JavaScript framework.
             if (At("@{{")) { o.Append("{{"); pos += 3; return; }
 
@@ -637,7 +722,7 @@ namespace DotBlaze.Build
                     {
                         var end = src.IndexOf("@endverbatim", pos, StringComparison.Ordinal);
                         if (end < 0) throw Error("@verbatim is never closed (expected @endverbatim).", at);
-                        o.Append(src.Substring(pos, end - pos).Replace("@", "@@"));
+                        for (var i = pos; i < end; i++) o.Append(src[i] == '@' ? EscapedAt(i) : src[i].ToString());
                         pos = end + "@endverbatim".Length;
                         return true;
                     }
@@ -942,6 +1027,12 @@ namespace DotBlaze.Build
             var code = new List<Microsoft.Build.Framework.ITaskItem>();
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // Folders whose _ViewImports adds DotBlaze's tag helpers; it applies to every view below.
+            var componentFolders = new List<string>();
+            foreach (var imports in ImportFiles())
+                if (BladeCompiler.AddsComponentTags(File.ReadAllText(imports)))
+                    componentFolders.Add(Path.GetDirectoryName(Path.GetFullPath(imports))!.TrimEnd('/', '\\') + Path.DirectorySeparatorChar);
+
             foreach (var source in Sources)
             {
                 var full = source.GetMetadata("FullPath");
@@ -959,7 +1050,7 @@ namespace DotBlaze.Build
                 {
                     var split = BladeCompiler.SplitLiveComponent(File.ReadAllText(full), relative, RootNamespace, full);
                     csharp = split.CSharp;
-                    razor = BladeCompiler.Compile(split.Blade, relative);
+                    razor = BladeCompiler.Compile(split.Blade, relative, componentFolders.Exists(f => Path.GetFullPath(full).StartsWith(f, StringComparison.OrdinalIgnoreCase)));
                 }
                 catch (BladeException e)
                 {
@@ -993,6 +1084,20 @@ namespace DotBlaze.Build
             Generated = generated.ToArray();
             GeneratedCode = code.ToArray();
             return !Log.HasLoggedErrors;
+        }
+
+        // _ViewImports.blade.html among the sources, and _ViewImports.cshtml in the folders above them.
+        IEnumerable<string> ImportFiles()
+        {
+            var root = Path.GetFullPath(ProjectDirectory).TrimEnd('/', '\\');
+            var folders = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var source in Sources)
+            {
+                var full = Path.GetFullPath(source.GetMetadata("FullPath"));
+                if (Path.GetFileName(full) == "_ViewImports.blade.html") yield return full;
+                for (var folder = Path.GetDirectoryName(full); folder != null && folder.StartsWith(root, StringComparison.OrdinalIgnoreCase) && folders.Add(folder); folder = Path.GetDirectoryName(folder))
+                    if (File.Exists(Path.Combine(folder, "_ViewImports.cshtml"))) yield return Path.Combine(folder, "_ViewImports.cshtml");
+            }
         }
 
         // Only rewrite changed files, so incremental builds stay incremental.

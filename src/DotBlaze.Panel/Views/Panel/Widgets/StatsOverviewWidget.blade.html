@@ -15,7 +15,7 @@
         {{ new Microsoft.AspNetCore.Html.HtmlContentBuilder().AppendHtml("<section class=\"card fi-stat fi-wi-stats-overview-stat fi-color-").Append(color).AppendHtml(stat.ChartValues.Count > 1 ? " fi-has-chart\"" : "\"").AppendHtml(PanelViews.Attributes(stat.ExtraAttributeValues)).AppendHtml(">") }}
             <div class="fi-wi-stats-overview-stat-content">
                 <p class="fi-stat-label fi-wi-stats-overview-stat-label-ctn">{{ PanelIcons.Optional(stat.IconName, "fi-icon fi-wi-stats-overview-stat-icon") }}<span class="fi-wi-stats-overview-stat-label">{{ stat.Label }}</span></p>
-                <strong class="stat-value fi-wi-stats-overview-stat-value">@if (stat.UrlValue is not null)  <a href="{{ stat.UrlValue }}" target="{{ stat.OpensUrlInNewTab ? "_blank" : null }}">{{ stat.Value }}</a> @else  {{ stat.Value }} @endif </strong>
+                <strong class="stat-value fi-wi-stats-overview-stat-value">@if (SchemaViews.SafeUrl(stat.UrlValue) is { } statUrl)  <a href="{{ statUrl }}" target="{{ stat.OpensUrlInNewTab ? "_blank" : null }}">{{ stat.Value }}</a> @else  {{ stat.Value }} @endif </strong>
                 @if (stat.DescriptionText is not null)
 
                     <p class="fi-stat-description fi-wi-stats-overview-stat-description">@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "before")  {{ PanelIcons.Svg(stat.DescriptionIconName, "fi-icon") }} @endif <span>{{ stat.DescriptionText }}</span>@if (stat.DescriptionIconName is not null && stat.DescriptionIconPosition == "after")  {{ PanelIcons.Svg(stat.DescriptionIconName, "fi-icon") }} @endif </p>

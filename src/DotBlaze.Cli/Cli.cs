@@ -111,12 +111,21 @@ internal static partial class Cli
           dotblaze <command> [args]    Run an application command, e.g. migrate, queue:work, route:list
         """;
 
-    /// <summary>Runs <c>dotnet</c> with the console attached and returns its exit code.</summary>
-    static async Task<int> Run(string cwd, string[] args)
+    /// <summary>How <c>dotnet</c> is started, also for the watcher.</summary>
+    internal static ProcessStartInfo StartInfo(string cwd, string[] args)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = cwd };
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        using var process = Process.Start(start)!;
+        // Some SDKs kill `dotnet run` right away on a restart. The app then keeps running, holds the port and serves the old
+        // views, so give it time to stop.
+        if (args is ["watch", ..]) start.Environment.TryAdd("DOTNET_WATCH_PROCESS_CLEANUP_TIMEOUT_MS", "5000");
+        return start;
+    }
+
+    /// <summary>Runs <c>dotnet</c> with the console attached and returns its exit code.</summary>
+    static async Task<int> Run(string cwd, string[] args)
+    {
+        using var process = Process.Start(StartInfo(cwd, args))!;
         // The child gets Ctrl+C itself (same console); stay alive until it has finished its shutdown.
         ConsoleCancelEventHandler ignore = (_, e) => e.Cancel = true;
         Console.CancelKeyPress += ignore;

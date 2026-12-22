@@ -351,4 +351,129 @@ public sealed class McpTest
         [McpServerPrompt(Name = "greeting")]
         public GetPromptResult Handle(string name) => new() { Messages = [Responses.Message("Hi " + name)] };
     }
+
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "admin")]
+    public sealed class AdminTool
+    {
+        [McpServerTool(Name = "admin")] public string Admin() => "admin ran";
+        [McpServerTool(Name = "open"), Microsoft.AspNetCore.Authorization.AllowAnonymous] public string Open() => "open ran";
+    }
+    public sealed class AdminCatalogTool
+    {
+        [McpServerTool(Name = "purge"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "admin")] public string Purge() => "purge ran";
+    }
+    public sealed class AdminResource
+    {
+        [McpServerResource(Name = "any", UriTemplate = "files://{name}")] public string Any(string name) => "public " + name;
+        [McpServerResource(Name = "secret", UriTemplate = "files://secret"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "admin")]
+        public string Secret() => "top secret";
+    }
+    public sealed class HiddenResource : IConditionalPrimitive
+    {
+        public ValueTask<bool> ShouldRegister(ClaimsPrincipal? user, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+        [McpServerResource(Name = "hidden", UriTemplate = "files://hidden")] public string Hidden() => "hidden";
+    }
+    public sealed class AdminPrompt
+    {
+        [McpServerPrompt(Name = "admin-prompt"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "admin")]
+        public GetPromptResult Handle() => new() { Messages = [Responses.Message("admin prompt")] };
+    }
+    public sealed class AdminServer : Server
+    {
+        public override Type[] Tools => [typeof(AdminTool)];
+        public override Type[] Resources => [typeof(AdminResource), typeof(HiddenResource)];
+        public override Type[] Prompts => [typeof(AdminPrompt)];
+        public override Type[] SearchableTools => [typeof(AdminCatalogTool)];
+    }
+
+    static async Task AssertAdminAccess(McpClient client, bool admin)
+    {
+        static Dictionary<string, object?> Purge() => new() { ["calls"] = new[] { new { name = "purge", arguments = new { } } } };
+        static string Text(CallToolResult result) => ((TextContentBlock)result.Content.First()).Text;
+
+        Assert.Equal(admin, (await client.ListToolsAsync()).Any(t => t.Name == "admin"));
+        Assert.Contains(await client.ListToolsAsync(), t => t.Name == "open");
+        Assert.Equal(admin, (await client.ListPromptsAsync()).Any());
+        Assert.Equal(admin, (await client.ListResourcesAsync()).Any(r => r.Uri == "files://secret"));
+        Assert.DoesNotContain(await client.ListResourcesAsync(), r => r.Uri == "files://hidden");
+        Assert.Equal("open ran", Text(await client.CallToolAsync("open")));
+        Assert.Equal("public readme", ((TextResourceContents)(await client.ReadResourceAsync("files://readme")).Contents.Single()).Text);
+        // The template registered first also matches this one.
+        foreach (var uri in new[] { "files://hidden", "files://HIDDEN", "FILES://hidden", "files://hidden/" })
+            Assert.NotEqual("hidden", await Read(uri));
+        Assert.Equal(admin, Text(await client.CallToolAsync("search_tools", new Dictionary<string, object?> { ["query"] = "purge" })).Contains("purge"));
+        var executed = await client.CallToolAsync("execute_tools", Purge());
+        Assert.Equal(admin, executed.IsError != true && Text(executed).Contains("purge ran"));
+        if (admin)
+        {
+            Assert.Equal("admin ran", Text(await client.CallToolAsync("admin")));
+            Assert.Equal("top secret", ((TextResourceContents)(await client.ReadResourceAsync("files://secret")).Contents.Single()).Text);
+            Assert.Single((await client.GetPromptAsync("admin-prompt")).Messages);
+            return;
+        }
+        await Assert.ThrowsAnyAsync<McpException>(async () => await client.CallToolAsync("admin"));
+        foreach (var uri in new[] { "files://secret", "files://SECRET", "FILES://secret", "files://secret/" })
+            Assert.NotEqual("top secret", await Read(uri));
+        await Assert.ThrowsAnyAsync<McpException>(async () => await client.ReadResourceAsync("files://secret"));
+        await Assert.ThrowsAnyAsync<McpException>(async () => await client.GetPromptAsync("admin-prompt"));
+
+        async Task<string?> Read(string uri)
+        {
+            try { return ((TextResourceContents)(await client.ReadResourceAsync(uri)).Contents.Single()).Text; }
+            catch (McpException) { return null; }
+        }
+    }
+
+    static ClaimsPrincipal Role(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
+
+    [Fact]
+    public async Task Authorize_attributes_are_enforced_in_process()
+    {
+        await using var provider = new ServiceCollection().AddLogging().AddAuthorization().BuildServiceProvider();
+        await using var guest = await DotBlaze.Mcp.Testing.TestServer.Create<AdminServer>(provider);
+        await AssertAdminAccess(guest.Client, admin: false);
+        await using var member = await DotBlaze.Mcp.Testing.TestServer.ActingAs<AdminServer>(provider, Role("member"));
+        await AssertAdminAccess(member.Client, admin: false);
+        await using var admin = await DotBlaze.Mcp.Testing.TestServer.ActingAs<AdminServer>(provider, Role("admin"));
+        await AssertAdminAccess(admin.Client, admin: true);
+
+        // Without the authorization services the attribute cannot be checked: refused, not ignored.
+        await using var bare = new ServiceCollection().BuildServiceProvider();
+        await using var unchecked_ = await DotBlaze.Mcp.Testing.TestServer.ActingAs<AdminServer>(bare, Role("admin"));
+        await Assert.ThrowsAnyAsync<McpException>(async () => await unchecked_.Client.CallToolAsync("admin"));
+    }
+
+    [Fact]
+    public async Task Authorize_attributes_and_application_filters_are_enforced_over_http()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        new McpServiceProvider().Register(builder.Services, builder.Configuration);
+        var filtered = 0;
+        builder.Services.AddMcpServer().WithRequestFilters(f => f.AddCallToolFilter(next => (request, token) =>
+        {
+            Interlocked.Increment(ref filtered);
+            return next(request, token);
+        }));
+        await using var app = builder.Build();
+        app.Use((context, next) =>
+        {
+            if (context.Request.Headers["X-Role"].ToString() is { Length: > 0 } role) context.User = Role(role);
+            return next(context);
+        });
+        McpRoutes.Web<AdminServer>(app, "/mcp/admin");
+        await app.StartAsync();
+
+        foreach (var role in new[] { "", "member", "admin" })
+        {
+            await using var client = await McpClient.CreateAsync(new HttpClientTransport(new()
+            {
+                Endpoint = new Uri(Address(app) + "/mcp/admin"),
+                AdditionalHeaders = new Dictionary<string, string> { ["X-Role"] = role },
+            }));
+            await AssertAdminAccess(client, admin: role == "admin");
+        }
+        Assert.True(filtered > 0);
+    }
 }

@@ -81,6 +81,9 @@ Storage.Disk("public").Url("avatars/1.jpg");   // "/storage/avatars/1.jpg"
 > [!NOTE]
 > The files are served only when the `public` disk uses the `local` driver and its `url` is a relative path such as `/storage`. An absolute `url` (for example a CDN) is not served by the application; it is only used to build URLs.
 
+> [!IMPORTANT]
+> Files on this disk may be uploads, so they are served with `X-Content-Type-Options: nosniff`, and HTML, SVG, and XML files also get a `Content-Security-Policy` with `sandbox`: opened directly they cannot run scripts or load resources, while an SVG in an `<img>` works as usual. Put pages that need scripts in `wwwroot`. Files on S3 or behind another web server do not get these headers; serve uploads from a separate domain there.
+
 <a name="amazon-s3-and-minio"></a>
 
 ### Amazon S3 and MinIO
@@ -184,7 +187,7 @@ await Storage.Disk("public").Put("avatars/1.jpg", new byte[] { 1, 2, 3 });
 
 ### File Uploads
 
-Uploaded files (`IFormFile`) have `Store` and `StoreAs` methods. `Store` generates a random 40-character file name and keeps the original extension only when it is short and alphanumeric, so a malicious client file name cannot influence the path. Both return the path relative to the disk:
+Uploaded files (`IFormFile`) have `Store` and `StoreAs` methods. `Store` generates a random 40-character file name and keeps the original extension only when it is short and alphanumeric, so a malicious client file name cannot influence the path. Web page extensions (`.html`, `.xhtml`, `.mhtml`, ...) are stored as `.txt`. Both return the path relative to the disk:
 
 ```csharp
 public async Task<IActionResult> UpdateAvatar()

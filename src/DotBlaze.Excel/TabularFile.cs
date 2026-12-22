@@ -1,8 +1,6 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
-using Microsoft.VisualBasic.FileIO;
-
 
 namespace DotBlaze.Excel;
 
@@ -13,24 +11,21 @@ public static partial class TabularFile
     public static CsvData ReadCsv(Stream stream, int maximumRows = 1000)
     {
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        using var parser = new TextFieldParser(reader) { HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = false };
-        parser.SetDelimiters(",");
+        var parser = new CsvReader(reader);
         try
         {
-            var headers = parser.ReadFields() ?? throw new FormatException("The CSV is empty.");
+            var headers = parser.Read() ?? throw new FormatException("The CSV is empty.");
             if (headers.Length > 100 || headers.Any(string.IsNullOrWhiteSpace) || headers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != headers.Length)
                 throw new FormatException("Use at most 100 unique, non-empty column headers.");
             var rows = new List<string[]>();
-            while (!parser.EndOfData)
+            while (parser.Read() is { } row)
             {
                 if (rows.Count >= maximumRows) throw new FormatException($"Import at most {maximumRows} rows per file.");
-                var row = parser.ReadFields()!;
                 if (row.Length != headers.Length) throw new FormatException($"Row {rows.Count + 2} does not match the column count.");
                 rows.Add(row);
             }
             return new(headers, rows);
         }
-        catch (MalformedLineException e) { throw new FormatException($"Invalid CSV quoting near line {e.LineNumber}.", e); }
         catch (DecoderFallbackException e) { throw new FormatException("Upload a UTF-8 CSV file.", e); }
     }
     public static ExportFile Write(string name, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string>> rows, ExportFormat format)

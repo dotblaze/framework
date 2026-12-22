@@ -146,6 +146,9 @@ internal sealed partial class ChannelRegistry
 
     internal void Add(string pattern, Delegate authorize)
     {
+        var returns = authorize.Method.ReturnType;
+        if (returns == typeof(void) || returns == typeof(Task) || returns == typeof(ValueTask))
+            throw new ArgumentException($"The callback of channel '{pattern}' returns nothing, so it cannot authorize anyone. Return true or false (or the member's data).", nameof(authorize));
         var regex = new Regex("^" + Parameter().Replace(Regex.Escape(pattern).Replace("\\{", "{"), "(?<$1>[^.]+)") + "$");
         lock (channels) channels.Add((regex, authorize));
     }
@@ -192,12 +195,21 @@ internal sealed partial class ChannelRegistry
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inner).Throw();
             throw;
         }
-        if (result is Task task)
-        {
-            await task;
-            result = task.GetType().GetProperty("Result")?.GetValue(task);
-        }
+        result = await Unwrap(result);
         return result is false ? null : result;
+    }
+
+    /// <summary>The value of a Task or ValueTask; null (refused) for one without a value.</summary>
+    static async Task<object?> Unwrap(object? result)
+    {
+        if (result is ValueTask plain) result = plain.AsTask();
+        else if (result?.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(ValueTask<>))
+            result = type.GetMethod(nameof(ValueTask<int>.AsTask))!.Invoke(result, null);
+        if (result is not Task task) return result;
+        await task;
+        var value = task.GetType().GetProperty("Result")?.GetValue(task);
+        // An async method without a result is a Task<VoidTaskResult> at run time.
+        return value?.GetType().FullName == "System.Threading.Tasks.VoidTaskResult" ? null : value;
     }
 
     static async Task<object?> FindModel(Type type, string? id)
@@ -253,7 +265,8 @@ internal sealed class PresenceStore
         {
             var members = await Cache.Get<List<Member>>(Key(channel)) ?? [];
             changed = change(members).Changed;
-            await Cache.Put(Key(channel), members, TimeSpan.FromDays(1));
+            if (members.Count == 0) await Cache.Forget(Key(channel));
+            else await Cache.Put(Key(channel), members, TimeSpan.FromDays(1));
             here = members.Select(m => m.Data).DistinctBy(d => d.GetRawText()).ToList();
         });
         return (here, changed);
@@ -263,9 +276,13 @@ internal sealed class PresenceStore
 /// <summary>Which channels each connection subscribed to (this server only), to leave presence channels on disconnect.</summary>
 internal sealed class ConnectionChannels
 {
+    internal const int Max = 500;
     readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> channels = new();
     internal void Add(string connection, string channel) => channels.GetOrAdd(connection, _ => new())[channel] = 0;
-    internal void Remove(string connection, string channel) { if (channels.TryGetValue(connection, out var set)) set.TryRemove(channel, out _); }
+    /// <summary>Whether the connection may add the channel (joining one again is always allowed).</summary>
+    internal bool HasRoom(string connection, string channel) => !channels.TryGetValue(connection, out var set) || set.ContainsKey(channel) || set.Count < Max;
+    /// <summary>False when the connection had not joined the channel.</summary>
+    internal bool Remove(string connection, string channel) => channels.TryGetValue(connection, out var set) && set.TryRemove(channel, out _);
     internal IEnumerable<string> Drop(string connection) => channels.TryRemove(connection, out var set) ? set.Keys : [];
 }
 

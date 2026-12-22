@@ -114,6 +114,7 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
     {
         var tag = output.TagName;
         if (tag is null) return;
+        RestoreAttributeNames(output);
         if (tag.StartsWith("x-slot", StringComparison.Ordinal)) await Slot(context, output);
         else if (tag.StartsWith("x-", StringComparison.Ordinal)) await Render(context, output, tag[2..]);
         else if (tag.StartsWith("live:", StringComparison.Ordinal)) await RenderLive(output, tag[5..]);
@@ -205,6 +206,14 @@ public sealed class ComponentTagHelper(IHtmlHelper html) : TagHelper
             else if (existing is null)
                 output.Attributes.Add(value is null ? new TagHelperAttribute(name) : new TagHelperAttribute(name, value));
         }
+    }
+
+    // The Blade compiler writes @click as &#64;click, because Razor drops @@click from an element with a tag helper.
+    static void RestoreAttributeNames(TagHelperOutput output)
+    {
+        for (var i = 0; i < output.Attributes.Count; i++)
+            if (output.Attributes[i] is { } attribute && attribute.Name.StartsWith(Build.BladeCompiler.AttributeAt, StringComparison.Ordinal))
+                output.Attributes[i] = new TagHelperAttribute("@" + attribute.Name[Build.BladeCompiler.AttributeAt.Length..], attribute.Value, attribute.ValueStyle);
     }
 
     // An element targeted by a tag helper loses Razor's conditional attributes: keep them (false/null removes the

@@ -606,7 +606,7 @@ string text = template.RenderText(new { user, order });    // plain text: nothin
 
 For mail, `new MailMessage().Template(body, data, subject: ...)` does both; see [templates from the database](mail.md#templates-from-the-database).
 
-String templates run in a **sandbox**. Unlike a Blade view, whose expressions are C#, a string template can only read the data you pass it: no method calls, no `new`, no types, no `@csharp`. So it is safe to let users write them; the worst a template can do is show data you gave it, or fail. Within that data:
+String templates run in a **sandbox**. Unlike a Blade view, whose expressions are C#, a string template can only read the data you pass it: no method calls, no `new`, no types, no `@csharp`. So it is safe to let users write them; the worst a template can do is show data you gave it, or fail. Nesting is limited (100 levels), and a rendering that produces more than `BladeTemplate.MaxCharacters` (20 million) or takes more than `BladeTemplate.MaxOperations` steps (5 million) throws a `BladeTemplateException`; lower these for templates from people you do not trust. Within the data:
 
 - Properties marked `[Hidden]` (such as a model's password) cannot be read.
 - Values such as `Type`, `Assembly`, delegates, `Task`, `Stream`, and `IServiceProvider` cannot be reached.
@@ -668,7 +668,7 @@ Format a value with `|` and a filter, optionally with arguments; filters chain f
 | `upper`, `lower`, `title`, `trim` | Changes the text. |
 | `limit(n, end = '...')` | The first `n` characters, then `end`. |
 | `default(value)` | `value` when the input is `null` or empty. |
-| `number(decimals = 0)` | A number with thousands separators, in the current culture. |
+| `number(decimals = 0)` | A number with thousands separators, in the current culture (at most 28 decimals). |
 | `date(format = 'd')` | A date in a .NET [format](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings), in the current culture. |
 | `count` | The number of items (or characters). |
 | `join(separator = ', ')` | The items as text. |

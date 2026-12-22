@@ -79,6 +79,23 @@ public static class ItemsState
         catch (Exception e) when (e is JsonException or FormatException or ArgumentException) { return "Enter a valid list of items."; }
     }
 
+    /// <summary>The database rules (unique, exists, async custom rules) of the item fields, for rows that passed <see cref="ValidateRows"/>.</summary>
+    internal static async Task<string?> ValidateRowsAsync(IItemsField field, string value)
+    {
+        var rows = field.ReadRows(value);
+        // Items of a relationship are records of their own: unique(ignoreRecord: true) must skip the item, not its owner.
+        var related = field is Repeater { RelationshipName: not null } repeater ? await FormContext.Related(repeater) : null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            using var context = related is null ? null : FormContext.Enter(related.GetValueOrDefault(rows[i].GetValueOrDefault("__key", "")));
+            var schema = global::DotBlaze.Schemas.Schema.Make().Components(field.SchemaFor(rows[i]).ToArray());
+            SplitCoordinates.Apply(schema, rows[i]);
+            foreach (var child in schema.Visible(rows[i]).OfType<Field>())
+                if (await child.ValidateAsync(rows[i].GetValueOrDefault(child.Name, child.DefaultValue), rows[i]) is { } error) return $"Item {i + 1}: {error}";
+        }
+        return null;
+    }
+
     internal static string Label(Func<IReadOnlyDictionary<string, string>, string?>? label, IReadOnlyDictionary<string, string> row, string fallback)
     {
         try { return label?.Invoke(row) is { Length: > 0 } text ? text : fallback; }
@@ -162,6 +179,8 @@ public sealed class Repeater : Field<Repeater>, IItemsField
     };
     public override string? Validate(string value, IReadOnlyDictionary<string, string> state) =>
         ItemsState.ValidateRows(this, value, IsRequired) ?? base.Validate(value, state);
+    public override async Task<string?> ValidateAsync(string value, IReadOnlyDictionary<string, string> state) =>
+        await base.ValidateAsync(value, state) ?? await ItemsState.ValidateRowsAsync(this, value);
     public override string ReadValue(object? value) => value is string text ? text : JsonSerializer.Serialize(value ?? new object[0]);
     public override object? ConvertValue(string value, Type type)
     {

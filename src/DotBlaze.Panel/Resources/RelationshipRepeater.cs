@@ -23,6 +23,12 @@ internal static class RelationshipRepeater
     public static Task Save(object owner, Repeater field, string value, string? connection) =>
         (Task)typeof(RelationshipRepeater).GetMethod(nameof(SaveTyped), BindingFlags.Static | BindingFlags.NonPublic)!
             .MakeGenericMethod(Navigation(owner, field, connection).TargetEntityType.ClrType).Invoke(null, [owner, field, value, connection])!;
+    /// <summary>The owner's records of the relationship, by key.</summary>
+    public static Task<IReadOnlyDictionary<string, object>> Records(object owner, Repeater field, string? connection) =>
+        (Task<IReadOnlyDictionary<string, object>>)typeof(RelationshipRepeater).GetMethod(nameof(RecordsTyped), BindingFlags.Static | BindingFlags.NonPublic)!
+            .MakeGenericMethod(Navigation(owner, field, connection).TargetEntityType.ClrType).Invoke(null, [owner, field, connection])!;
+    static async Task<IReadOnlyDictionary<string, object>> RecordsTyped<TChild>(object owner, Repeater field, string? connection) where TChild : Model<TChild>, new() =>
+        (await Query<TChild>(owner, field, connection).Get()).ToDictionary(r => PropertyPath.Format(r.GetKey()), r => (object)r);
     static Query<TChild> Query<TChild>(object owner, Repeater field, string? connection) where TChild : Model<TChild>, new()
     {
         var nav = Navigation(owner, field, connection);

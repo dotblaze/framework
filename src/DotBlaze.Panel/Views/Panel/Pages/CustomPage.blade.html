@@ -13,7 +13,7 @@
                 <nav class="fi-breadcrumbs breadcrumbs" aria-label="Breadcrumbs"><ol class="fi-breadcrumbs-list">
                 @foreach (var (url, label) in breadcrumbs)
 
-                    <li class="fi-breadcrumbs-item">@if (url != breadcrumbs.Keys.First())  {{ PanelIcons.Svg(PanelIconAlias.BreadcrumbsSeparator, "fi-icon fi-breadcrumbs-item-separator") }} @endif <a class="fi-breadcrumbs-item-label" href="{{ url }}">{{ label }}</a></li>
+                    <li class="fi-breadcrumbs-item">@if (url != breadcrumbs.Keys.First())  {{ PanelIcons.Svg(PanelIconAlias.BreadcrumbsSeparator, "fi-icon fi-breadcrumbs-item-separator") }} @endif <a class="fi-breadcrumbs-item-label" href="{{ SchemaViews.SafeUrl(url) }}">{{ label }}</a></li>
                 @endforeach
                 </ol></nav>
             @endif
@@ -26,7 +26,7 @@
                 {{ options.RenderHook(PanelsRenderHook.PageHeaderActionsBefore) }}
                 @foreach (var action in actions)
 
-                    <a class="fi-btn{{ (action.ColorName ?? "primary") switch { "primary" => " fi-btn-primary", "danger" => " fi-btn-danger", _ => "" } }}" href="{{ action.UrlResolver!(null) }}" target="{{ action.OpensUrlInNewTab ? "_blank" : null }}">{{ PanelIcons.Optional(action.IconName) }}{{ action.LabelText }}</a>
+                    <a class="fi-btn{{ (action.ColorName ?? "primary") switch { "primary" => " fi-btn-primary", "danger" => " fi-btn-danger", _ => "" } }}" href="{{ SchemaViews.SafeUrl(action.UrlResolver!(null)) }}" target="{{ action.OpensUrlInNewTab ? "_blank" : null }}">{{ PanelIcons.Optional(action.IconName) }}{{ action.LabelText }}</a>
                 @endforeach
                 {{ options.RenderHook(PanelsRenderHook.PageHeaderActionsAfter) }}
             </div>

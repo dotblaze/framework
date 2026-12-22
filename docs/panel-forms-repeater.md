@@ -28,6 +28,6 @@ Repeater.Make("Links")
     .AddActionLabel("Add link").MinItems(1).MaxItems(5);
 ```
 
-Rows are saved as a JSON array of objects. Fields inside an item are validated per row, and errors show under the field in that row.
+Rows are saved as a JSON array of objects. Fields inside an item are validated per row, and errors show under the field in that row. `Unique` and `Exists` run for every row too, also in nested repeaters and builders. In a relationship repeater `Unique<T>(ignoreRecord: true)` ignores the row's own record. Rules compare with the database, not with the other submitted rows: add a unique index when duplicates matter.
 
 [View FormShowcaseResource.cs in SampleApp](https://github.com/dotblaze/framework/blob/1.x/samples/SampleApp/app/Panel/Resources/Showcase/Forms/FormShowcaseResource.cs)

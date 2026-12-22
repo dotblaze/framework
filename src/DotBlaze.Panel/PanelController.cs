@@ -41,7 +41,7 @@ public sealed class PanelController(PanelRuntime runtime) : BaseController
         var (options, resource, route, page) = await runtime.Resolve(current.Panel, current.Page);
         if (route.Operation == "delete")
         {
-            await resource.Delete(record ?? throw new ArgumentException("A record is required."));
+            await resource.Delete(record ?? throw new ArgumentException("A record is required."), runtime.DeleteActions(options, resource));
             return RedirectTo(Url.Content("~" + options.ResourceUrl(resource))).With("panel.status", "Record deleted.");
         }
         if (route.Operation is not ("create" or "edit") || !Request.HasFormContentType) return BadRequest();

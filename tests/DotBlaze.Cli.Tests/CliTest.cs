@@ -74,6 +74,9 @@ public class GeneratorTest
         const string project = "app with spaces/Blog.csproj";
         Assert.Equal(["run", "--project", project], Cli.ServeArguments(project, []));
         Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run"], Cli.ServeArguments(project, ["--watch"]));
+        // The watcher waits for the app to stop before it starts the next one.
+        Assert.Equal("5000", Cli.StartInfo(".", Cli.ServeArguments(project, ["--watch"])).Environment["DOTNET_WATCH_PROCESS_CLEANUP_TIMEOUT_MS"]);
+        Assert.False(Cli.StartInfo(".", Cli.ServeArguments(project, [])).Environment.ContainsKey("DOTNET_WATCH_PROCESS_CLEANUP_TIMEOUT_MS"));
         Assert.Equal(["run", "--project", project, "--urls", "http://localhost:5050"],
             Cli.ServeArguments(project, ["--urls", "http://localhost:5050"]));
         Assert.Equal(["watch", "--no-hot-reload", "--project", project, "run", "--no-launch-profile", "--", "--urls", "http://localhost:5050"],

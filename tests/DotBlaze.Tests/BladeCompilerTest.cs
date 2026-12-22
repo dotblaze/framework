@@ -99,6 +99,25 @@ public class BladeCompilerTest
         Assert.Equal("@foreach (var message in Blade.ErrorFor(\"email\")) {<text>@(message)</text>}", Body("@error('email'){{ message }}@enderror"));
     }
 
+    [Theory]
+    [InlineData("<button @click=\"open = true\">", "<button &#64;click=\"open = true\">")]
+    [InlineData("<b a='>' @click.away='x' @@keydown>", "<b a='>' &#64;click.away='x' &#64;keydown>")]
+    [InlineData("<b a=\"{{ x[\"k\"] > 1 }}\" b={{ y > 1 }} @click>", "<b a=\"@(x[\"k\"] > 1)\" b=@(y > 1) &#64;click>")]
+    [InlineData("<input @checked(a > b) @input=\"x\">", "<input checked=\"@(a > b)\" &#64;input=\"x\">")]
+    [InlineData("@if (a < b) @click <i title=\"a @b\">@c</i>@endif", "@if (a < b) {<text> @@click <i title=\"a @@b\">@@c</i></text>}")]
+    [InlineData("<!-- <b @a> --><script>x < y @b</script><b @c>", "<!-- <b @@a> --><script>x < y @@b</script><b &#64;c>")]
+    [InlineData("@verbatim<b @click=\"{{ a }}\">@c</b>@endverbatim", "<b &#64;click=\"{{ a }}\">@@c</b>")]
+    public void Attributes_starting_with_at_get_another_prefix_with_component_tags(string blade, string razor) =>
+        Assert.Equal(razor + NoLayout, BladeCompiler.Compile(blade, "resources/views/test.blade.html", componentTags: true));
+
+    [Theory]
+    [InlineData("@addTagHelper *, DotBlaze", true)]
+    [InlineData("@using X\r\n@addTagHelper \"*, DotBlaze\"\r\n", true)]
+    [InlineData("@addTagHelper DotBlaze.ComponentTagHelper, DotBlaze", true)]
+    [InlineData("@addTagHelper *, DotBlaze.Other", false)]
+    [InlineData("@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers", false)]
+    public void Component_tags_are_detected(string imports, bool enabled) => Assert.Equal(enabled, BladeCompiler.AddsComponentTags(imports));
+
     [Fact]
     public void Keeps_line_numbers()
     {

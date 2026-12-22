@@ -205,17 +205,24 @@ public abstract partial class Resource<T>
     }
 
     // Compatibility with the original action API.
-    internal sealed override async Task<ResourceForm> ConfirmDelete(string id)
+    internal sealed override async Task<ResourceForm> ConfirmDelete(string id, IEnumerable<PanelAction> actions) =>
+        await ReadForm(await FindFor("delete", id, actions), id);
+    internal sealed override async Task Delete(string id, IEnumerable<PanelAction> actions) =>
+        await (await FindFor("delete", id, actions)).Delete();
+    internal sealed override async Task<bool> OffersRecordAction(string kind, string id) =>
+        await Offers(kind, await Find(id), RecordActionDefinitions);
+
+    async Task<T> FindFor(string kind, string id, IEnumerable<PanelAction> actions)
     {
         var record = await Find(id);
-        if (!await CanDelete(record)) throw new AuthorizationException();
-        return await ReadForm(record, id);
+        return await Offers(kind, record, actions) ? record : throw new AuthorizationException();
     }
-    internal sealed override async Task Delete(string id)
+    // An action in a hidden group is hidden too.
+    async Task<bool> Offers(string kind, T record, IEnumerable<PanelAction> actions)
     {
-        var record = await Find(id);
-        if (!await CanDelete(record)) throw new AuthorizationException();
-        await record.Delete();
+        foreach (var action in actions.Where(a => a is not ActionGroup || a.IsVisibleFor(record)).SelectMany(a => a.Flatten()).Where(a => a.Kind == kind))
+            if (await ActionAllowed(action, record)) return true;
+        return false;
     }
     internal sealed override async Task DeleteSelected(IReadOnlyList<string> ids)
     {

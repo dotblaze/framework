@@ -142,6 +142,8 @@ public sealed class Builder : Field<Builder>, IItemsField
             return block.MaximumItems is { } max && counts[block.Name] > max ? $"Add at most {max} {block.LabelText} blocks." : null;
         }) ?? base.Validate(value, state);
     }
+    public override async Task<string?> ValidateAsync(string value, IReadOnlyDictionary<string, string> state) =>
+        await base.ValidateAsync(value, state) ?? await ItemsState.ValidateRowsAsync(this, value);
     public override string ReadValue(object? value) => value switch
     {
         null => "[]",

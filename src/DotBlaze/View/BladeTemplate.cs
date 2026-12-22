@@ -31,6 +31,8 @@ public sealed class BladeTemplateException(string message, int line, int column)
 public sealed class BladeTemplate
 {
     const int CacheLimit = 500;
+    // Parsing, evaluating, and writing recurse: these keep the deepest template far from the end of a thread's stack.
+    const int NestingLimit = 100, DepthLimit = 500;
     static readonly ConcurrentDictionary<string, BladeTemplate> Cache = new();
     static readonly ConcurrentDictionary<string, Func<object?, object?[], object?>> CustomFilters = new(StringComparer.OrdinalIgnoreCase);
     static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
@@ -44,6 +46,12 @@ public sealed class BladeTemplate
     }
 
     public string Source { get; }
+
+    /// <summary>The most characters one rendering may produce, including text it only builds along the way. Default 20 million.</summary>
+    public static long MaxCharacters { get; set; } = 20_000_000;
+
+    /// <summary>The most steps (nodes, loop items, and parts of expressions) one rendering may take. Default 5 million.</summary>
+    public static long MaxOperations { get; set; } = 5_000_000;
 
     /// <summary>
     /// Parse a template, or take it from the cache. Throws <see cref="BladeTemplateException"/> for a syntax error, so
@@ -88,20 +96,33 @@ public sealed class BladeTemplate
         public readonly bool Html = html;
         public readonly List<(string Name, object? Value)> Locals = [];
         public readonly Stack<BladeLoop> Loops = new();
+        long characters, operations;
         public BladeTemplateException Error(string message, int at) => template.ErrorAt(message, at);
+
+        public void Count(int at)
+        {
+            if (++operations > MaxOperations) throw Error("The template takes too long to render.", at);
+        }
+
+        public void Produce(long length, int at)
+        {
+            if ((characters += length) > MaxCharacters) throw Error("The template produces too much text.", at);
+        }
     }
 
     static Flow Write(List<Node> list, Context c)
     {
         foreach (var node in list)
         {
+            c.Count(0);
             switch (node)
             {
                 case TextNode t:
+                    c.Produce(t.Text.Length, 0);
                     c.Output.Append(t.Text);
                     break;
                 case EchoNode e:
-                    WriteValue(e.Value.Eval(c), e.Raw, c);
+                    WriteValue(e.Value.Eval(c), e.Raw, e.Value.At, c);
                     break;
                 case IfNode i:
                     foreach (var (condition, body) in i.Branches)
@@ -131,6 +152,7 @@ public sealed class BladeTemplate
                         {
                             foreach (var item in list2)
                             {
+                                c.Count(f.Items.At);
                                 loop.Advance();
                                 c.Locals[^1] = (f.Variable, item);
                                 if (Write(f.Body, c) == Flow.Break) break;
@@ -151,17 +173,19 @@ public sealed class BladeTemplate
         return Flow.Normal;
     }
 
-    static void WriteValue(object? value, bool raw, Context c)
+    static void WriteValue(object? value, bool raw, int at, Context c)
     {
         value = Unwrap(value);
         if (value is IHtmlContent content)
         {
             using var writer = new StringWriter();
             content.WriteTo(writer, Encoder);
+            c.Produce(writer.GetStringBuilder().Length, at);
             c.Output.Append(writer);
             return;
         }
         var text = Format(value);
+        c.Produce(text.Length, at);
         c.Output.Append(raw || !c.Html ? text : Encoder.Encode(text));
     }
 
@@ -325,7 +349,12 @@ public sealed class BladeTemplate
     {
         a = Unwrap(a);
         b = Unwrap(b);
-        if (op == "+" && (a is string || b is string)) return Format(a) + Format(b);
+        if (op == "+" && (a is string || b is string))
+        {
+            string left = Format(a), right = Format(b);
+            c.Produce(left.Length + (long)right.Length, at);
+            return left + right;
+        }
         if (a == null || b == null) return null;
         if (!IsNumber(a) || !IsNumber(b)) throw c.Error($"Cannot use {op} on {Describe(a)} and {Describe(b)}.", at);
         if (a is double or float || b is double or float)
@@ -342,6 +371,13 @@ public sealed class BladeTemplate
     }
 
     static object? ApplyFilter(string name, object? value, object?[] args, int at, Context c)
+    {
+        var result = Filtered(name, value, args, at, c);
+        if (result is string text) c.Produce(text.Length, at);
+        return result;
+    }
+
+    static object? Filtered(string name, object? value, object?[] args, int at, Context c)
     {
         value = Unwrap(value);
         string Arg(int i, string fallback) => args.Length > i && args[i] != null ? Format(args[i]) : fallback;
@@ -365,12 +401,26 @@ public sealed class BladeTemplate
                     _ => throw c.Error($"count needs a list, but got {Describe(value)}.", at),
                 };
             case "join":
-                return value is IEnumerable items and not string
-                    ? string.Join(Arg(0, ", "), items.Cast<object?>().Select(Format))
-                    : Format(value);
+                {
+                    if (value is not IEnumerable items || value is string) return Format(value);
+                    var separator = Arg(0, ", ");
+                    var joined = new StringBuilder();
+                    var first = true;
+                    foreach (var item in items)
+                    {
+                        // Counted before it is appended: a long separator between many items grows fast.
+                        var part = Format(item);
+                        c.Count(at);
+                        c.Produce(part.Length + (first ? 0L : separator.Length), at);
+                        if (!first) joined.Append(separator);
+                        joined.Append(part);
+                        first = false;
+                    }
+                    return joined.ToString();
+                }
             case "number":
                 return IsNumber(value)
-                    ? Convert.ToDecimal(value, CultureInfo.InvariantCulture).ToString("N" + IntArg(0, 0), CultureInfo.CurrentCulture)
+                    ? Convert.ToDecimal(value, CultureInfo.InvariantCulture).ToString("N" + Math.Clamp(IntArg(0, 0), 0, 28), CultureInfo.CurrentCulture)   // a decimal has no more digits
                     : Format(value);
             case "date":
                 {
@@ -408,30 +458,37 @@ public sealed class BladeTemplate
     }
     sealed class JumpNode(bool @continue, Expr? condition) : Node { public readonly bool Continue = @continue; public readonly Expr? Condition = condition; }
 
-    abstract class Expr(int at)
+    abstract class Expr(int at, params IEnumerable<Expr> parts)
     {
         public readonly int At = at;
-        public abstract object? Eval(Context c);
+        /// <summary>How deeply evaluating it recurses.</summary>
+        public readonly int Depth = 1 + parts.Select(p => p.Depth).DefaultIfEmpty().Max();
+        public object? Eval(Context c)
+        {
+            c.Count(At);
+            return Value(c);
+        }
+        protected abstract object? Value(Context c);
     }
 
-    sealed class Literal(object? value, int at) : Expr(at) { public override object? Eval(Context c) => value; }
-    sealed class Name(string name, int at) : Expr(at) { public override object? Eval(Context c) => Variable(name, At, c); }
-    sealed class MemberExpr(Expr target, string name, int at) : Expr(at)
+    sealed class Literal(object? value, int at) : Expr(at) { protected override object? Value(Context c) => value; }
+    sealed class Name(string name, int at) : Expr(at) { protected override object? Value(Context c) => Variable(name, At, c); }
+    sealed class MemberExpr(Expr target, string name, int at) : Expr(at, target)
     {
-        public override object? Eval(Context c) => Member(target.Eval(c), name, At, c);
+        protected override object? Value(Context c) => Member(target.Eval(c), name, At, c);
     }
-    sealed class IndexExpr(Expr target, Expr index, int at) : Expr(at)
+    sealed class IndexExpr(Expr target, Expr index, int at) : Expr(at, target, index)
     {
-        public override object? Eval(Context c) => Index(target.Eval(c), index.Eval(c), At, c);
+        protected override object? Value(Context c) => Index(target.Eval(c), index.Eval(c), At, c);
     }
-    sealed class Not(Expr operand, int at) : Expr(at) { public override object? Eval(Context c) => !Truthy(operand.Eval(c)); }
-    sealed class Negate(Expr operand, int at) : Expr(at)
+    sealed class Not(Expr operand, int at) : Expr(at, operand) { protected override object? Value(Context c) => !Truthy(operand.Eval(c)); }
+    sealed class Negate(Expr operand, int at) : Expr(at, operand)
     {
-        public override object? Eval(Context c) => Arithmetic("-", 0L, operand.Eval(c), At, c);
+        protected override object? Value(Context c) => Arithmetic("-", 0L, operand.Eval(c), At, c);
     }
-    sealed class Binary(string op, Expr left, Expr right, int at) : Expr(at)
+    sealed class Binary(string op, Expr left, Expr right, int at) : Expr(at, left, right)
     {
-        public override object? Eval(Context c)
+        protected override object? Value(Context c)
         {
             switch (op)
             {
@@ -459,13 +516,13 @@ public sealed class BladeTemplate
             }
         }
     }
-    sealed class Conditional(Expr condition, Expr then, Expr otherwise, int at) : Expr(at)
+    sealed class Conditional(Expr condition, Expr then, Expr otherwise, int at) : Expr(at, condition, then, otherwise)
     {
-        public override object? Eval(Context c) => Truthy(condition.Eval(c)) ? then.Eval(c) : otherwise.Eval(c);
+        protected override object? Value(Context c) => Truthy(condition.Eval(c)) ? then.Eval(c) : otherwise.Eval(c);
     }
-    sealed class FilterExpr(Expr value, string name, List<Expr> args, int at) : Expr(at)
+    sealed class FilterExpr(Expr value, string name, List<Expr> args, int at) : Expr(at, args.Prepend(value))
     {
-        public override object? Eval(Context c) => ApplyFilter(name, value.Eval(c), args.Select(a => a.Eval(c)).ToArray(), At, c);
+        protected override object? Value(Context c) => ApplyFilter(name, value.Eval(c), args.Select(a => a.Eval(c)).ToArray(), At, c);
     }
 
     // ---------- parser ----------
@@ -496,6 +553,12 @@ public sealed class BladeTemplate
         int pos;
 
         List<Node> Current => frames[^1].Body;
+
+        void Open(Frame frame)
+        {
+            if (frames.Count > NestingLimit) throw Error(src, $"Blocks are nested too deeply (at most {NestingLimit} levels).", frame.At);
+            frames.Add(frame);
+        }
 
         public List<Node> Parse()
         {
@@ -607,7 +670,7 @@ public sealed class BladeTemplate
                         var body = new List<Node>();
                         node.Branches.Add((condition, body));
                         Current.Add(node);
-                        frames.Add(new Frame(name, at, body, node));
+                        Open(new Frame(name, at, body, node));
                         return true;
                     }
                 case "elseif":
@@ -657,7 +720,7 @@ public sealed class BladeTemplate
                         Block(at);
                         var node = new ForeachNode(match.Groups["name"].Value, items);
                         Current.Add(node);
-                        frames.Add(new Frame(name, at, node.Body, node));
+                        Open(new Frame(name, at, node.Body, node));
                         return true;
                     }
                 case "empty" when frames[^1] is { Kind: "forelse", ElseSeen: false }:
@@ -775,7 +838,7 @@ public sealed class BladeTemplate
     {
         readonly string src;
         readonly int end;
-        int pos;
+        int pos, nesting;
 
         public ExpressionParser(string src, int start, int end)
         {
@@ -789,6 +852,16 @@ public sealed class BladeTemplate
             var expr = Filtered();
             Skip();
             if (pos < end) throw Parser.Error(src, $"Unexpected \"{src[pos]}\".", pos);
+            if (expr.Depth > DepthLimit) throw Parser.Error(src, "The expression is too long.", expr.At);
+            return expr;
+        }
+
+        /// <summary>Parses something nested in the current expression; every way for the parser to recurse goes through here.</summary>
+        Expr Nested(Func<Expr> parse)
+        {
+            if (++nesting > NestingLimit) throw Parser.Error(src, $"The expression is nested too deeply (at most {NestingLimit} levels).", pos);
+            var expr = parse();
+            nesting--;
             return expr;
         }
 
@@ -839,13 +912,13 @@ public sealed class BladeTemplate
                 {
                     if (!Accept(")"))
                     {
-                        do args.Add(Ternary()); while (Accept(","));
+                        do args.Add(Nested(Ternary)); while (Accept(","));
                         Expect(")");
                     }
                 }
                 else if (Accept(":"))
                 {
-                    do args.Add(Ternary()); while (Accept(","));
+                    do args.Add(Nested(Ternary)); while (Accept(","));
                 }
                 expr = new FilterExpr(expr, name, args, at);
             }
@@ -859,9 +932,9 @@ public sealed class BladeTemplate
             {
                 var at = pos;
                 pos++;
-                var then = Ternary();
+                var then = Nested(Ternary);
                 Expect(":");
-                return new Conditional(condition, then, Ternary(), at);
+                return new Conditional(condition, then, Nested(Ternary), at);
             }
             return condition;
         }
@@ -953,9 +1026,9 @@ public sealed class BladeTemplate
         {
             Skip();
             var at = pos;
-            if (Peek("!") && !Peek("!=")) { pos++; return new Not(Unary(), at); }
-            if (AcceptWord("not")) return new Not(Unary(), at);
-            if (Accept("-")) return new Negate(Unary(), at);
+            if (Peek("!") && !Peek("!=")) { pos++; return new Not(Nested(Unary), at); }
+            if (AcceptWord("not")) return new Not(Nested(Unary), at);
+            if (Accept("-")) return new Negate(Nested(Unary), at);
             return Postfix(Primary());
         }
 
@@ -974,7 +1047,7 @@ public sealed class BladeTemplate
                 }
                 else if (Accept("["))
                 {
-                    var index = Ternary();
+                    var index = Nested(Ternary);
                     Expect("]");
                     expr = new IndexExpr(expr, index, at);
                 }
@@ -1001,7 +1074,7 @@ public sealed class BladeTemplate
             if (c == '(')
             {
                 pos++;
-                var inner = Filtered();
+                var inner = Nested(Filtered);
                 Expect(")");
                 return inner;
             }

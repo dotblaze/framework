@@ -42,6 +42,7 @@ public sealed class NestedUser(NestedAccess access) : DotBlaze.Panel.Resources.R
     public override Task<bool> CanView() => Task.FromResult(access.ParentAllowed);
     protected override Task<bool> CanViewRecord(User record) => Task.FromResult(false);
     protected override Task<bool> CanEdit(User record) => Task.FromResult(false);
+    protected override Task<bool> CanAccessAsParent(User record) => Task.FromResult(true);
     public override IReadOnlyDictionary<string, PageRegistration> GetPages()
     {
         var pages = new Dictionary<string, PageRegistration>
@@ -99,7 +100,7 @@ public sealed class NestedTag : DotBlaze.Panel.Resources.Resource<Tag>
 public sealed class PanelNestedAuthorizationTest
 {
     [Fact]
-    public async Task Ancestor_view_any_is_enforced_on_live_without_requiring_parent_record_permissions()
+    public async Task Ancestor_view_any_is_enforced_on_live_when_the_parent_opts_out_of_record_permissions()
     {
         await using var app = new NestedAuthorizationApp(); await app.InitializeAsync();
         var browser = await app.SignUp("nest-auth@example.test");

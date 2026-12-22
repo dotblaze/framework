@@ -166,7 +166,7 @@ public sealed partial class ResourcePageComponent
         var deletedHere = RecordId is not null && action.Kind is "delete" or "force-delete";
         CancelAction(); SelectedRecords.Clear();
         Status = outcome.Notification ?? (deletedHere ? "Deleted" : null); StatusColor = "success";
-        var redirect = outcome.RedirectUrl ?? (outcome.RedirectOperation is { } operation && HasPage(options, resource, operation) ? Local(options.ResourceUrl(resource, operation, outcome.RedirectId)) : null);
+        var redirect = SchemaViews.SafeUrl(outcome.RedirectUrl) ?? (outcome.RedirectOperation is { } operation && HasPage(options, resource, operation) ? Local(options.ResourceUrl(resource, operation, outcome.RedirectId)) : null);
         if (redirect is null && deletedHere) redirect = Local(options.ResourceUrl(resource));
         if (redirect is not null)
         {
