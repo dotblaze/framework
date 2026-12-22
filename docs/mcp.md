@@ -155,7 +155,7 @@ Personal access tokens use existing DotBlaze middleware. OAuth uses the official
 2. In provider Register, call `services.AddMcpOAuth(resourceUri, authorizationServerUri, bearerScheme)`.
 3. Apply `.RequireOAuth()` to the MCP endpoint. It requires authentication and the `mcp:use` scope.
 
-The authorization server supplies consent, PKCE, token issuance and optional dynamic client registration. DotBlaze does **not** ship a Passport-equivalent authorization server or mint tokens itself. Use a standards-compliant authorization server; protect public dynamic registration against abuse there.
+The authorization server supplies consent, PKCE, token issuance and optional dynamic client registration. This package does not mint tokens itself. Use any standards-compliant authorization server, and protect public dynamic registration against abuse there. [`DotBlaze.Passport`](passport.md) is one for clients that you register yourself: it covers the authorization code flow with PKCE, consent and revocation, but not dynamic client registration. The two packages are not wired together, and the combination has no automated tests.
 
 For outbound OAuth, pass `ClientOAuthOptions` to `Client.Web`. The SDK handles discovery, PKCE S256, state/issuer validation, dynamic registration, client metadata documents, token exchange and refresh.
 
@@ -211,7 +211,7 @@ Implemented and covered by focused tests: HTTP and real-process stdio, server is
 
 Differences still requiring work before a full-parity claim:
 
-- No first-party authorization server equivalent to Passport, authorization/consent UI, or inbound dynamic-registration endpoint.
+- No built-in integration with the authorization server in [`DotBlaze.Passport`](passport.md), and no inbound dynamic-registration endpoint.
 - No bundled Blade `<x-mcp::app>` component/client SDK, library/CSP automation or complete Apps authoring experience.
 - Fluent assertions currently cover tool success, tool errors and exact text blocks. Use the SDK client directly for resource and prompt assertions.
 - No automatic `routes/ai` publishing, storage-response convenience API, or class/property-based Laravel metadata attributes.

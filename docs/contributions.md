@@ -147,7 +147,7 @@ When code takes a deliberate shortcut with a known limit, it is marked with a co
 
 ## Documentation
 
-The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Missing features get a short "Not Yet Available" note; larger gaps are listed on the [roadmap](roadmap.md#known-gaps). Prefer code samples taken from `samples/SampleApp` or the tests.
+The rules for these pages are in [docs/readme.md](readme.md). In short: one topic per file, a `# Title` followed by a list of links to the sections, an `<a name="..."></a>` anchor before every `##`/`###` heading, and **only what the code does today**. Missing features get a short "Not Yet Available" note; larger gaps are listed on the [roadmap](roadmap.md#not-built-yet). Prefer code samples taken from `samples/SampleApp` or the tests.
 
 <a name="releasing"></a>
 

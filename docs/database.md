@@ -110,7 +110,7 @@ DB_PASSWORD=your-password
 
 `DB_DATABASE` is the Oracle **service name**, not the SID or schema. The schema belongs to the connecting user. For a TNS alias, wallet, or full connect descriptor, set `connection_string` instead (for example through `database__connections__oracle__connection_string`). The managed driver does not require Oracle Instant Client.
 
-The provider uses Oracle 19c SQL compatibility, including numeric booleans (`NUMBER(1)`), identity columns, and `OFFSET … FETCH` pagination. Newer Oracle servers use the same compatibility level. Table queries support `InsertGetId` through `RETURNING … INTO`, multi-row inserts, and `Upsert` through `MERGE`. Oracle cannot update the columns listed in `uniqueBy`; omit those from the upsert update list.
+The provider uses Oracle 19c SQL compatibility, including numeric booleans (`NUMBER(1)`), identity columns, and `OFFSET â€¦ FETCH` pagination. Newer Oracle servers use the same compatibility level. Table queries support `InsertGetId` through `RETURNING â€¦ INTO`, multi-row inserts, and `Upsert` through `MERGE`. Oracle cannot update the columns listed in `uniqueBy`; omit those from the upsert update list.
 
 Oracle-specific considerations:
 

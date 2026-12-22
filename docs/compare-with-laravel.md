@@ -10,7 +10,7 @@
 
 ## Introduction
 
-DotBlaze follows Laravel's structure, so its concepts, facades, and most method names carry over. The table below shows the same task in both frameworks. Features marked **Not Yet** are not built in DotBlaze. The [roadmap](roadmap.md) lists what may come next.
+DotBlaze follows Laravel's structure, so its concepts, facades, and most method names carry over. The table below shows the same task in both frameworks. The [roadmap](roadmap.md#not-built-yet) lists Laravel features that are not built yet.
 
 <a name="feature-comparison"></a>
 
@@ -22,6 +22,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Authentication](authentication.md) | `Auth::login($user)` | `await Auth.Login(user)` |
 | [Authorization](authorization.md) | `Gate::authorize('update', $post)` | `await Gate.Authorize("update", post)` |
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
+| [Cache Tags](cache.md#cache-tags) | `Cache::tags(['posts'])->flush()` | `await Cache.Tags("posts").Flush()` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
 | [Cookies](cookies.md) | `Cookie::queue('theme', 'dark')` | `Cookie.Queue("theme", "dark")` |
@@ -38,6 +39,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Hashing](hashing.md) | `Hash::make('password')` | `Hash.Make("password")` |
 | [Helpers](helpers.md) | `Str::slug('Hello World')` | `Str.Slug("Hello World")` |
 | [HTTP Client](http-client.md) | `Http::get('https://example.com')` | `await Http.Get("https://example.com")` |
+| [Concurrent Requests](http-client.md#concurrent-requests) | `Http::pool(fn ($pool) => [$pool->get($url)])` | `await Http.Pool(pool => [pool.Get(url)])` |
 | [Live Components](live.md) (Livewire) | `<livewire:counter />` | `<live:counter />` |
 | [Persistent Middleware](live.md#persistent-middleware) | `Livewire::addPersistentMiddleware([...])` | Automatic for every route middleware and `.Can` check |
 | [Logging](logging.md) | `Log::info('message')` | `Log.Info("message")` |
@@ -52,6 +54,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |
 | [Find or Create](models.md#finding-or-creating) | `User::firstOrCreate([...], [...])` | `await User.FirstOrCreate(new { ... }, new { ... })` |
+| [Pessimistic Locking](queries.md#pessimistic-locking) | `User::lockForUpdate()->find(1)` | `await User.Query().LockForUpdate().Find(1)` |
 | [Global Model Scopes](models.md#global-scopes) | `Post::addGlobalScope(...)` | `Post.AddGlobalScope("published", p => p.Published)` |
 | [Relationship Aggregates](models-relationships.md#relationship-aggregates) | `Author::withCount('books')->get()` | `await Author.Query().WithCount(a => a.Books).Get()` |
 | [Pivot Operations](models-relationships.md#updating-many-to-many-relationships) | `$book->tags()->sync($ids)` | `await book.ManyToMany(b => b.Tags).Sync(ids)` |
@@ -105,7 +108,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Horizon](horizon.md) | `php artisan horizon`, `/horizon` | `dotblaze queue:manager`, `/horizon` (`DotBlaze.Horizon`) |
 | [Telescope](telescope.md) | `/telescope`, `Telescope::filter(...)` | `/telescope`, `Telescope.Filter(...)` (`DotBlaze.Telescope`) |
 | [Pulse](pulse.md) | `php artisan pulse:check`, `/pulse` | `dotblaze pulse:check`, `/pulse` (`DotBlaze.Pulse`) |
-| Scout (full-text search) | `Post::search('term')` | **Not Yet** |
+| [Scout](scout.md) | `Post::search('term')` | `await new Search<Post>(index, tenant, reload).Find("term")` (`DotBlaze.Scout`) |
 
 <a name="ai-sdk-comparison"></a>
 
@@ -136,7 +139,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Fakes](ai-sdk.md#testing) | Agent and generation fakes | `SalesCoach.Fake(...)`, per-feature fakes, prompt/generation assertions |
 | [Generators](console.md) | `make:agent`, `make:tool` | `dotblaze make:agent`, `dotblaze make:tool` |
 
-Additional capabilities documented in DotBlaze include estimated context-token budgets with optional summarization, provider-specific reasoning controls, and OpenAI remote history/background polling and stream resumption through `Ai.Chat()`. These do not imply identical Laravel APIs. Queue callbacks use handler classes rather than serialized closures; classification probabilities are model estimates, not calibrated confidence. The planned MCP server package is separate from the external MCP tools already usable by agents.
+Additional capabilities documented in DotBlaze include estimated context-token budgets with optional summarization, provider-specific reasoning controls, and OpenAI remote history/background polling and stream resumption through `Ai.Chat()`. These do not imply identical Laravel APIs. Queue callbacks use handler classes rather than serialized closures; classification probabilities are model estimates, not calibrated confidence. MCP servers are in a separate package, [`DotBlaze.Mcp`](mcp.md); agents can also use the tools of external MCP servers.
 
 <a name="only-in-dotblaze"></a>
 
