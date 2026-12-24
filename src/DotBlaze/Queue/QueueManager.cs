@@ -59,12 +59,16 @@ public interface IQueueConnector
 }
 
 /// <summary>Picks the driver from config/Queue.cs: <c>new { @default = "database", connections = new { ... } }</c>.</summary>
-internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IServiceProvider services) : IQueue
+internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IServiceProvider services, ILogger<QueueManager> log) : IQueue
 {
     public string DefaultConnection => config["queue:default"] ?? "sync";
 
     public Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null)
     {
+        // Again after Queue.Push, for chains and batches, which come here directly.
+        var route = Route(job.RoutedType);
+        queue ??= route.Queue;
+        connection ??= route.Connection;
         var metadata = Context.Snapshot();
         async Task Send()
         {
@@ -81,15 +85,55 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
     /// <summary>Push a serialized job and emit <see cref="JobQueued"/> (not for the sync driver, which runs it right away).</summary>
     internal async Task PushPayload(string payload, string? connection, string queue, TimeSpan? delay)
     {
-        var driver = Driver(connection);
-        await driver.Push(payload, queue, delay);
-        if (driver is SyncQueue) return;
-        Instrumentation.Emit(() =>
+        if (Failover(connection ?? DefaultConnection) is { } connections)
         {
-            var envelope = JobSerializer.Read(payload);
-            return new JobQueued(envelope.Uuid, envelope.DisplayName, connection ?? DefaultConnection, queue, payload, delay);
-        });
+            foreach (var candidate in connections[..^1])
+            {
+                try { await Driver(candidate).Push(payload, queue, delay); }
+                // The sync driver runs the job: when that throws, the job failed, not the queue.
+                catch (Exception e) when (e is not OperationCanceledException && !IsSync(candidate))
+                {
+                    var name = JobSerializer.Read(payload).DisplayName;
+                    log.LogError(e, "{Job} could not be pushed to queue connection [{Connection}]; using the next one", name, candidate);
+                    try { await Event.Dispatch(new QueueFailedOver(candidate, queue, name, e)); }
+                    catch (Exception listener) { log.LogError(listener, "A QueueFailedOver listener threw an exception"); }
+                    continue;
+                }
+                Queued(candidate);
+                return;
+            }
+            connection = connections[^1];
+        }
+        await Driver(connection).Push(payload, queue, delay);
+        Queued(connection ?? DefaultConnection);
+
+        void Queued(string pushedTo)
+        {
+            if (IsSync(pushedTo)) return;
+            Instrumentation.Emit(() =>
+            {
+                var envelope = JobSerializer.Read(payload);
+                return new JobQueued(envelope.Uuid, envelope.DisplayName, pushedTo, queue, payload, delay);
+            });
+        }
     }
+
+    bool IsSync(string connection) => (config[$"queue:connections:{connection}:driver"] ?? connection) == "sync";
+
+    /// <summary>The connections of a "failover" connection, in order; null for any other driver.</summary>
+    string[]? Failover(string connection)
+    {
+        var section = config.GetSection($"queue:connections:{connection}");
+        if (section["driver"] != "failover") return null;
+        var connections = section.GetSection("connections").Get<string[]>() ?? [];
+        if (connections.Length == 0)
+            throw new InvalidOperationException($"Queue connection '{connection}' uses the failover driver, so it needs a list of connections: connections = new[] {{ \"redis\", \"database\" }}.");
+        if (connections.FirstOrDefault(c => c == connection || config[$"queue:connections:{c}:driver"] == "failover") is { } nested)
+            throw new InvalidOperationException($"Queue connection '{connection}' cannot fail over to '{nested}', which is a failover connection too.");
+        return connections;
+    }
+
+    internal (string? Queue, string? Connection) Route(Type type) => services.GetRequiredService<QueueRoutes>().For(type);
 
     public string DefaultQueue(string? connection) =>
         config[$"queue:connections:{connection ?? DefaultConnection}:queue"] ?? "default";
@@ -112,11 +156,14 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
             "sync" => throw new InvalidOperationException(
                 $"Queue connection '{name}' uses the 'sync' driver: its jobs already run when they are dispatched. " +
                 "Set queue.default or --connection to a database or redis connection."),
+            "failover" => throw new InvalidOperationException(
+                $"Queue connection '{name}' uses the 'failover' driver, which only dispatches jobs. Use its connections by name instead: " +
+                $"{string.Join(", ", Failover(name)!)}."),
             "database" => new DatabaseQueue(db.Context(section["connection"]), section.GetValue("retry_after", 90)),
             _ => services.GetKeyedService<IQueueConnector>(driver)?.Connect(name, section)
                  ?? throw new InvalidOperationException(driver == "redis"
                      ? "The redis queue driver requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
-                     : $"Unknown queue driver '{driver}' (options: sync, database, redis)."),
+                     : $"Unknown queue driver '{driver}' (options: sync, database, redis, failover)."),
         };
     }
 

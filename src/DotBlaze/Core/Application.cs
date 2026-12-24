@@ -135,6 +135,7 @@ public sealed class Application
 
         services.AddSingleton<IEventDispatcher, EventDispatcher>();
         services.AddScoped<QueueManager>();
+        services.AddSingleton<QueueRoutes>();
         services.AddScoped<IQueue>(sp => sp.GetRequiredService<QueueManager>());
         services.AddScoped<IBus, BusDispatcher>();
         services.AddScoped<BatchRepository>();

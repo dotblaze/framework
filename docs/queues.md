@@ -11,6 +11,7 @@
 - [Dispatching Jobs](#dispatching-jobs)
     - [Delayed Dispatching](#delayed-dispatching)
     - [Customizing the Queue and Connection](#customizing-the-queue-and-connection)
+    - [Queue Routing](#queue-routing)
     - [Jobs That Run Immediately](#jobs-that-run-immediately)
     - [Max Attempts and Backoff](#max-attempts-and-backoff)
     - [Timeouts](#timeouts)
@@ -131,7 +132,8 @@ public class QueueConfig : ConfigFile
 | `default` | The queue connection used when none is given. Defaults to `sync`. |
 | `worker` | `true` runs a worker inside the web app, see [below](#running-the-worker-inside-the-web-app). |
 | `worker_queues` | Comma-separated queues for that in-app worker. Defaults to `default`. |
-| `connections.*.driver` | `sync`, `database`, or `redis` (package `DotBlaze.Redis`, see [Redis](redis.md#queues)). Defaults to the connection name. |
+| `connections.*.driver` | `sync`, `database`, `redis` (package `DotBlaze.Redis`, see [Redis](redis.md#queues)), or [`failover`](#queue-failover). Defaults to the connection name. |
+| `connections.*.connections` | For `failover`: the connections to try, in order. |
 | `connections.*.queue` | The queue jobs go to when none is given. Defaults to `default`. |
 | `connections.*.retry_after` | Seconds after which a reserved job counts as abandoned and is handed out again. Defaults to `90`. |
 | `connections.*.connection` | `database`: the [database connection](database.md#configuration) holding the `jobs` table (default: the default connection). `redis`: the [Redis connection](redis.md#configuration) (default: `default`). |
@@ -196,6 +198,26 @@ public class CreateJobsTable : Migration
 ```
 
 Workers claim a job with a conditional `UPDATE` rather than `SELECT ... FOR UPDATE`, preventing competing workers from claiming the same available reservation on every supported database including SQLite. Delivery is still at least once: a crash or expired reservation can cause a retry after side effects have already occurred. Make jobs idempotent.
+
+<a name="queue-failover"></a>
+
+#### Failover
+
+The `failover` driver pushes a job to the first of its connections that accepts it:
+
+```csharp
+@default = "failover",
+connections = new
+{
+    failover = new { driver = "failover", connections = new[] { "redis", "database" } },
+    redis = new { driver = "redis", connection = "default" },
+    database = new { driver = "database" },
+},
+```
+
+When a push fails, the error is logged, a `QueueFailedOver` event is dispatched, and the next connection gets the job. If the last one fails too, its exception is thrown.
+
+`failover` only dispatches. Run a worker for **each** of its connections, by name: `dotblaze queue:work redis` and `dotblaze queue:work database`. A connection to `sync` runs the job at once; a job that throws there is a failed job and is not pushed again.
 
 <a name="creating-jobs"></a>
 
@@ -297,6 +319,19 @@ await new SendWelcomeEmail { User = user, Subject = "Hi" }
     .OnQueue("emails")
     .OnConnection("database");
 ```
+
+<a name="queue-routing"></a>
+
+### Queue Routing
+
+`Queue.Route` sets the queue, the connection, or both for a job class in one place. Call it in the `Boot` method of a [service provider](providers.md):
+
+```csharp
+Queue.Route<ProcessPodcast>(queue: "podcasts", connection: "redis");
+Queue.Route<IReportJob>(queue: "reports");
+```
+
+A base class or an interface routes every job that extends or implements it. The job's own class comes first, then the nearest base class, then interfaces in the order they were registered. Queued listeners, mailables, and notifications can be routed the same way. A queue or connection given at dispatch wins, also for a chain or a batch.
 
 <a name="jobs-that-run-immediately"></a>
 

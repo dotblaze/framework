@@ -229,6 +229,7 @@ public sealed class SendQueuedMailable : Job, IShouldQueue
     public required MailRecipients Recipients { get; init; }
     public string? Mailer { get; init; }
     internal override bool Encrypted => IsEncrypted(MailableType);
+    internal override Type RoutedType => Type.GetType(MailableType) ?? GetType();
 
     internal static SendQueuedMailable For(Mailable mailable, MailRecipients recipients, string? mailer) => new()
     {

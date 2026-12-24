@@ -169,7 +169,8 @@ internal static class JobRunner
             meta.ChainConnection = job.Meta.ChainConnection;
             meta.ChainCatch = job.Meta.ChainCatch;
             var payload = JsonSerializer.Serialize(envelope with { Meta = meta }, JobSerializer.Options);
-            await PushPayload(payload, job.Meta.ChainQueue, job.Meta.ChainConnection);
+            var route = Type.GetType(envelope.Job) is { } type ? ((QueueManager)ServiceScope.Current.GetRequiredService<IQueue>()).Route(type) : default;
+            await PushPayload(payload, job.Meta.ChainQueue ?? route.Queue, job.Meta.ChainConnection ?? route.Connection);
         }
     }
 

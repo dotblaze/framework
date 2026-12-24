@@ -94,6 +94,7 @@ public abstract class Job
 
     // Wrapper jobs (a queued listener, mailable, or notification) answer for the class they wrap.
     internal virtual bool Encrypted => this is IShouldBeEncrypted;
+    internal virtual Type RoutedType => GetType();
     internal static bool IsEncrypted(string type) => Type.GetType(type) is { } t && t.IsAssignableTo(typeof(IShouldBeEncrypted));
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), bool> declared = new();
@@ -167,8 +168,18 @@ public interface IQueue
 
 public static class Queue
 {
-    public static Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null) =>
-        Facade.Resolve<IQueue>().Push(job, queue, delay, connection);
+    public static Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null)
+    {
+        var route = Facade.Resolve<QueueRoutes>().For(job.RoutedType);
+        return Facade.Resolve<IQueue>().Push(job, queue ?? route.Queue, delay, connection ?? route.Connection);
+    }
+
+    /// <summary>
+    /// The default queue and connection of a job class, or of every job that extends a class or implements an interface:
+    /// <c>Queue.Route&lt;ProcessPodcast>(queue: "podcasts", connection: "redis")</c>. Also for queued listeners, mailables, and
+    /// notifications. A queue or connection given at dispatch wins. Call it in a provider's <c>Boot</c>.
+    /// </summary>
+    public static void Route<T>(string? queue = null, string? connection = null) => Facade.Resolve<QueueRoutes>().Add(typeof(T), queue, connection);
 
     public static Task Later(TimeSpan delay, Job job, string? queue = null) => Push(job, queue, delay);
 
