@@ -135,33 +135,11 @@ public sealed class StripeGateway
     }
 
     public Task Reconcile(string customer, string subscription, CancellationToken token = default) =>
-        Refresh(customer, subscription, async payment =>
+        Accounts.Refresh(customer, subscription, sequence => Fetch(customer, subscription, sequence, token), async payment =>
         {
             await Accounts.ApplyRefresh(payment);
             return true;
         }, token);
-
-    // Read before the network call. A competing commit invalidates the response and
-    // the inbox receipt together, so retry with a fresh provider read.
-    async Task<bool> Refresh(string customer, string subscription, Func<Payment, Task<bool>> commit, CancellationToken token)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            token.ThrowIfCancellationRequested();
-            var previous = await Accounts.SubscriptionSequence(customer, subscription);
-            var payment = await Fetch(customer, subscription, checked(previous + 1), token);
-            try { return await commit(payment); }
-            catch (System.Data.DBConcurrencyException) when (attempt < 3 && DB.Connection().Context.Database.CurrentTransaction == null)
-            {
-                // The failed transaction has rolled back. Never retry inside a caller's transaction.
-            }
-            catch (System.Data.Common.DbException) when (previous == 0 && attempt < 3 && DB.Connection().Context.Database.CurrentTransaction == null)
-            {
-                // Two first-time refreshes can race on the unique subscription key.
-                if (await Accounts.SubscriptionSequence(customer, subscription) == 0) throw;
-            }
-        }
-    }
 
     Billing Accounts => new(Provider, (_, _) => null);
     public Task<bool> Active(string customer, string subscription) => Accounts.Active(customer, subscription);
@@ -186,7 +164,7 @@ public sealed class StripeGateway
         if (!await linked(customer, subscription)) throw new AuthorizationException();
         if (await Inbox<Payment>.Processed(Provider, message.Id)) return false;
         // Refresh authoritative state instead of trusting a delayed event's status.
-        return await Refresh(customer, subscription, snapshot =>
+        return await Accounts.Refresh(customer, subscription, sequence => Fetch(customer, subscription, sequence, token), snapshot =>
             new Inbox<Payment>(Provider, (_, _) => new(message.Id, snapshot)).Receive(raw, signature, Accounts.ApplyRefresh), token);
     }
 }

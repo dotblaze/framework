@@ -8,6 +8,8 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Cli | Application CLI and generators | [Source](../src/DotBlaze.Cli), [DotBlaze CLI](cli.md) |
 | DotBlaze.Templates | Application and tested package templates | [Source](../templates), [Application, package and Panel templates](templates.md) |
 | DotBlaze.Testing | Small-host HTTP, database and live testing | [Source](../src/DotBlaze.Testing), [testing](testing.md) |
+| DotBlaze.Dusk | Browser tests in Chromium | [Source](../src/DotBlaze.Dusk), [Dusk](dusk.md) |
+| DotBlaze.Boost | MCP server, guidelines and skills for coding agents | [Source](../src/DotBlaze.Boost), [Boost](boost.md) |
 | DotBlaze.Database.MySql | MySQL driver | [Source](../src/DotBlaze.Database.MySql), [MySQL driver](database-mysql.md) |
 | DotBlaze.Database.Oracle | Oracle Database 19c+ driver | [Source](../src/DotBlaze.Database.Oracle), [Oracle Database driver](database-oracle.md) |
 | DotBlaze.Database.Postgres | PostgreSQL driver | [Source](../src/DotBlaze.Database.Postgres), [PostgreSQL driver](database-postgres.md) |
@@ -19,6 +21,9 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Panel.Teams | Membership, invitations and ownership | [Source](../src/DotBlaze.Panel.Teams), [Teams and invitations](panel-teams.md) |
 | DotBlaze.Panel.SavedFilters | Private table views | [Source](../src/DotBlaze.Panel.SavedFilters), [Private table views](panel-saved-filters.md) |
 | DotBlaze.Storage.S3 | S3-compatible storage | [Source](../src/DotBlaze.Storage.S3), [S3 object storage](storage-s3.md) |
+| DotBlaze.Storage.Azure | Azure Blob Storage disk | [Source](../src/DotBlaze.Storage.Azure), [Azure Blob Storage](filesystem.md#azure-blob-storage) |
+| DotBlaze.Storage.Sftp | SFTP disk | [Source](../src/DotBlaze.Storage.Sftp), [SFTP](filesystem.md#sftp) |
+| DotBlaze.Aws | SQS queue driver and SES mail transport | [Source](../src/DotBlaze.Aws), [SQS](queues.md#sqs-driver), [SES](mail.md#api-transports) |
 | DotBlaze.Panel | Resource-based admin framework and Live runtime | [Source](../src/DotBlaze.Panel), [Panel](panel.md) |
 | DotBlaze.Permission | Scoped roles and permissions | [Source](../src/DotBlaze.Permission), [Scoped roles and permissions](permission.md) |
 | DotBlaze.ActivityLog | Transactional activity history | [Source](../src/DotBlaze.ActivityLog), [Transactional activity history](activity-log.md) |
@@ -70,6 +75,7 @@ Review the [per-package checks and NuGet installation test](package-readiness.md
 | DotBlaze.Cashier | Billing simulation, Stripe test mode and opt-in live billing | [Source](../src/DotBlaze.Cashier), [Subscription billing and reconciliation](cashier.md) |
 | DotBlaze.Pennant | Feature rollout | [Source](../src/DotBlaze.Pennant), [Feature flags and gradual rollout](pennant.md) |
 | DotBlaze.Backup | Snapshots and restore | [Source](../src/DotBlaze.Backup), [Snapshots and restore checks](backup.md) |
+| DotBlaze.Passkeys | Login with a fingerprint, face or security key | [Source](../src/DotBlaze.Passkeys), [Passkeys](passkeys.md) |
 | DotBlaze.Impersonate | Read-only support sessions | [Source](../src/DotBlaze.Impersonate), [Read-only support sessions](impersonation.md) |
 | DotBlaze.LocalizationManager | Translation overrides and fallback | [Source](../src/DotBlaze.LocalizationManager), [Translation overrides](localization-manager.md) |
 | DotBlaze.Sitemap | Public page indexes | [Source](../src/DotBlaze.Sitemap), [Publishing a sitemap](sitemap.md) |

@@ -1,0 +1,23 @@
+@extends('layouts.app')
+
+@section('title', __('Log in with a passkey'))
+
+@section('content')
+    <h1 class="mb-6 text-2xl font-bold">@lang('Log in with a passkey')</h1>
+    <form id="passkey-login">
+        @csrf
+        <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">@lang('Use a passkey')</button>
+        <p class="mt-2 text-sm text-red-600" role="alert"></p>
+    </form>
+    <a href="{{ Route('login') }}" class="mt-4 inline-block text-sm text-indigo-600">@lang('Use your password')</a>
+    <script src="/_dotblaze/passkeys.js"></script>
+    <script>
+        document.getElementById('passkey-login').addEventListener('submit', async event => {
+            event.preventDefault();
+            const alert = event.target.querySelector('[role=alert]');
+            alert.textContent = '';
+            try { location.assign((await Passkeys.verify()).redirect); }
+            catch (error) { alert.textContent = error.message; }
+        });
+    </script>
+@endsection

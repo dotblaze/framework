@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Configuration](#configuration)
+    - [Replacing the Key](#replacing-the-key)
 - [Using the Encrypter](#using-the-encrypter)
     - [Encrypting a Value](#encrypting-a-value)
     - [Decrypting a Value](#decrypting-a-value)
@@ -32,7 +33,7 @@ dotblaze key:generate
 A key is `base64:` followed by 32 random bytes, or any string of at least 32 characters. Every server and worker with the same `APP_KEY` can decrypt each other's values. The same key also protects the authentication cookie, CSRF tokens, sessions, flash data, signed URLs, and live components.
 
 > [!WARNING]
-> Keep `APP_KEY` secret and out of source control. Changing it logs every user out and makes values encrypted with the old key unreadable. `key:generate` therefore refuses to replace a key unless you pass `--force`.
+> Keep `APP_KEY` secret and out of source control. Replacing it without [keeping the old one](#replacing-the-key) logs every user out and makes values encrypted with the old key unreadable. `key:generate` therefore refuses to replace a key unless you pass `--force`.
 
 Under the hood, DotBlaze derives an ASP.NET Core [Data Protection](https://learn.microsoft.com/aspnet/core/security/data-protection/introduction) key from `APP_KEY` and uses `app.name` as the application name. Without an `APP_KEY`, Data Protection creates and rotates its own keys and stores them in `storage/framework/keys` (change the folder with `app.keys_path`); several servers then have to share that folder.
 
@@ -50,6 +51,26 @@ public class AppServiceProvider : Provider
     }
 }
 ```
+
+<a name="replacing-the-key"></a>
+
+### Replacing the Key
+
+Put the old key in `APP_PREVIOUS_KEYS` (several keys are separated by commas) and set a new `APP_KEY`:
+
+```ini
+APP_KEY=base64:new...
+APP_PREVIOUS_KEYS=base64:old...
+```
+
+New values are encrypted with `APP_KEY`; values made with a previous key can still be read, so users stay logged in and signed URLs keep working. `config/App.cs` reads the variable, which you need to add in applications created before this option existed:
+
+```csharp
+key = Env("APP_KEY"),
+previous_keys = Env("APP_PREVIOUS_KEYS"),
+```
+
+Give every server and worker the same keys. While you deploy, servers that do not have the new key yet cannot read values made with it. Remove a previous key once nothing encrypted with it is left: it stays valid until then, so if a key has **leaked**, do not list it here.
 
 <a name="using-the-encrypter"></a>
 

@@ -58,3 +58,41 @@ public sealed class Skip(Func<Task<bool>> condition) : IJobMiddleware
         if (!await condition()) await next();
     }
 }
+
+/// <summary>
+/// Protects an unreliable service: after <paramref name="maxAttempts"/> exceptions within <paramref name="decaySeconds"/>, jobs
+/// with the same key wait until that window ends instead of running. An exception releases the job instead of failing it, and
+/// every release counts as an attempt, so give such jobs enough <c>Tries</c>. A success resets the count.
+/// </summary>
+public sealed class ThrottlesExceptions(int maxAttempts = 10, int decaySeconds = 600) : IJobMiddleware
+{
+    string? key;
+    int backoff;
+    bool report;
+    Func<Exception, bool>? when;
+
+    /// <summary>Jobs with the same key share the count (default: the job's class).</summary>
+    public ThrottlesExceptions By(string value) { key = value; return this; }
+    /// <summary>Seconds to wait before trying again after an exception, while the limit is not reached (default 0).</summary>
+    public ThrottlesExceptions Backoff(int seconds) { backoff = seconds; return this; }
+    /// <summary>Only count these exceptions; others fail the attempt as usual.</summary>
+    public ThrottlesExceptions When(Func<Exception, bool> condition) { when = condition; return this; }
+    /// <summary>Also report the exceptions, which are otherwise only counted.</summary>
+    public ThrottlesExceptions Report() { report = true; return this; }
+
+    public async Task Handle(Job job, Func<Task> next)
+    {
+        var limiterKey = "job-exceptions:" + (key ?? job.GetType().FullName);
+        if (await RateLimiter.TooManyAttempts(limiterKey, maxAttempts))
+            throw new JobReleasedException(Math.Max(1, await RateLimiter.AvailableIn(limiterKey)));
+        try { await next(); }
+        catch (Exception e) when (e is not JobReleasedException && !job.Cancellation.IsCancellationRequested && when?.Invoke(e) != false)
+        {
+            if (report && ServiceScope.Current.GetService<ExceptionHandler>() is { } handler)
+                await handler.Report(e, (logger, level) => logger.Log(level, e, "{Job} threw an exception", job.GetType().Name));
+            var count = await RateLimiter.Hit(limiterKey, decaySeconds);
+            throw new JobReleasedException(count >= maxAttempts ? Math.Max(1, await RateLimiter.AvailableIn(limiterKey)) : backoff);
+        }
+        await RateLimiter.Clear(limiterKey);
+    }
+}

@@ -58,6 +58,65 @@ public class HttpClientTest
 }
 
 [Collection("database")]
+public class HttpClientRequestTest
+{
+    [Fact]
+    public async Task Attachments_are_sent_as_multipart_and_survive_a_retry()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            Http.Fake(new() { ["*"] = Http.Sequence().PushStatus(503).Push(new { ok = true }) });
+            var response = await Http.Attach("photo", [1, 2, 3], "me.png", "image/png").Attach("note", "hello").Retry(2).Post("https://a.test/upload", new { album = 7 });
+            Assert.True(response.Ok());
+            Http.AssertSentCount(2);
+            Http.AssertSent(r => r.Headers["Content-Type"].StartsWith("multipart/form-data") && r.Body.Contains("name=album") && r.Body.Contains("7")
+                && r.Body.Contains("filename=me.png") && r.Body.Contains("Content-Type: image/png") && r.Body.Contains("hello"));
+            var bodies = ((HttpFake)Facade.Resolve<IHttpClientFactory>()).Sent.Select(r => r.Body.Length).ToList();
+            Assert.Equal(bodies[0], bodies[1]);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Http.Attach("a", "b").Post("https://a.test", "text"));
+        });
+    }
+
+    [Fact]
+    public async Task Basic_auth_and_query_parameters()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            Http.Fake();
+            await Http.WithBasicAuth("ali", "p:ä").WithQueryParameters(new { api_version = 2, q = "a&b" }).Post("https://a.test/x?y=1", new { z = 1 });
+            var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("ali:p:ä"));
+            Http.AssertSent(r => r.Url == "https://a.test/x?y=1&api_version=2&q=a%26b" && r.Headers["Authorization"] == expected && r.Body == """{"z":1}""");
+        });
+    }
+
+    [Fact]
+    public async Task Sequences_and_stray_requests()
+    {
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            Http.Fake(new()
+            {
+                ["a.test/"] = Http.Sequence().Push("1").PushStatus(404),
+                ["b.test/"] = Http.Sequence().Push("1").WhenEmpty(Http.Response("last")),
+                ["a.test/x*"] = Http.Response("known"),
+            });
+            Assert.Equal("1", (await Http.Get("https://a.test")).Body);
+            Assert.Equal(404, (await Http.Get("https://a.test")).Status);
+            Assert.Contains("more requests", (await Assert.ThrowsAsync<InvalidOperationException>(() => Http.Retry(3).Get("https://a.test"))).Message);
+            Assert.Equal(["1", "last", "last"], new[] { (await Http.Get("https://b.test")).Body, (await Http.Get("https://b.test")).Body, (await Http.Get("https://b.test")).Body });
+
+            Assert.True((await Http.Get("https://stray.test")).Ok());
+            Http.PreventStrayRequests();
+            Assert.Equal("known", (await Http.Get("https://a.test/x")).Body);
+            Assert.Contains("https://stray.test", (await Assert.ThrowsAsync<InvalidOperationException>(() => Http.Get("https://stray.test"))).Message);
+        });
+    }
+}
+
+[Collection("database")]
 public class StorageTest
 {
     [Fact]
@@ -78,6 +137,74 @@ public class StorageTest
 
             await Storage.Delete("notes/a.txt");
             Assert.False(await Storage.Exists("notes/a.txt"));
+        });
+    }
+
+    // The same checks run against the local disk and an S3-compatible server.
+    internal static async Task Files_can_be_moved_listed_and_described(IFilesystem disk, bool visibilities = true)
+    {
+        await disk.Put("a/one.txt", "1");
+        await disk.Copy("a/one.txt", "a/b/two.txt");
+        await disk.Copy("a/one.txt", "a/b/c/three.txt");
+        await disk.Copy("a/one.txt", "/a/one.txt");   // onto itself: nothing is lost
+        await disk.Move("a/one.txt", "a/one.txt");
+        Assert.Equal("1", await disk.Get("a/one.txt"));
+
+        Assert.Equal(["a/one.txt"], await disk.Files("a"));
+        Assert.Equal(["a/b/c/three.txt", "a/b/two.txt", "a/one.txt"], (await disk.AllFiles("a")).Order(StringComparer.Ordinal));
+        Assert.Equal(["a/b"], await disk.Directories("a"));
+        Assert.Equal(["a/b", "a/b/c"], await disk.AllDirectories("a"));
+        Assert.Empty(await disk.AllFiles("missing"));
+
+        await disk.Put("target.txt", "old");
+        await disk.Move("a/one.txt", "target.txt");
+        Assert.False(await disk.Exists("a/one.txt"));
+        Assert.Equal("1", await disk.Get("target.txt"));
+        await Assert.ThrowsAnyAsync<Exception>(() => disk.Move("missing.txt", "target.txt"));
+        Assert.Equal("1", await disk.Get("target.txt"));
+
+        await disk.Append("log.txt", "b");
+        await disk.Append("log.txt", "c");
+        await disk.Prepend("log.txt", "a", separator: "|");
+        Assert.Equal("a|b\nc", await disk.Get("log.txt"));
+
+        Assert.InRange(await disk.LastModified("log.txt"), DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(2));
+        Assert.Equal("text/plain", await disk.MimeType("log.txt"));
+        if (!visibilities) await Assert.ThrowsAsync<NotSupportedException>(() => disk.GetVisibility("log.txt"));
+        else foreach (var visibility in new[] { Visibility.Public, Visibility.Private })
+        {
+            await disk.SetVisibility("log.txt", visibility);
+            Assert.Equal(visibility, await disk.GetVisibility("log.txt"));
+        }
+
+        var download = await disk.Download("log.txt", "report.txt");
+        Assert.Equal(("report.txt", "text/plain"), (download.FileDownloadName, download.ContentType));
+        await using (download.FileStream) Assert.Equal('a', download.FileStream.ReadByte());
+        Assert.Equal(404, (await Assert.ThrowsAsync<HttpException>(() => disk.Download("missing.txt"))).StatusCode);
+
+        await disk.Put("ab/keep.txt", "x");   // starts with "a" too
+        await disk.DeleteDirectory("a");
+        await disk.DeleteDirectory("missing");
+        Assert.Empty(await disk.AllFiles("a"));
+        foreach (var root in new[] { "", "/" }) await Assert.ThrowsAsync<ArgumentException>(() => disk.DeleteDirectory(root));
+        Assert.Equal(["ab/keep.txt", "log.txt", "target.txt"], (await disk.AllFiles()).Order(StringComparer.Ordinal));
+        await disk.DeleteDirectory("ab");
+        await disk.Delete("log.txt");
+        await disk.Delete("target.txt");
+    }
+
+    [Fact]
+    public async Task Local_disk_moves_lists_and_describes_files()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var app = await TestApp.Create();
+        await app.Run(async () =>
+        {
+            await Files_can_be_moved_listed_and_described(Storage.Disk());
+            await Assert.ThrowsAsync<ArgumentException>(() => Storage.DeleteDirectory("a/.."));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Storage.DeleteDirectory("../other"));
+            await Storage.MakeDirectory("empty");
+            Assert.Equal(["empty"], await Storage.Directories());
         });
     }
 
@@ -170,6 +297,8 @@ public class StorageTest
                 Assert.Equal(bytes, actual);
                 Assert.Equal([path], await s3.Files("docs"));
                 Assert.Equal([nested], await s3.Files("docs/sub"));
+                await s3.DeleteDirectory("docs");
+                await Files_can_be_moved_listed_and_described(s3);
             }
             finally
             {

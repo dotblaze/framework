@@ -30,6 +30,10 @@ public sealed partial class Query<T> where T : Model<T>, new()
     public Query<T> Scope(Func<Query<T>, Query<T>> scope) => scope(this);
     /// <summary>No change tracking: faster for large read-only queries.</summary>
     public Query<T> AsNoTracking() => With(source.AsNoTracking());
+    /// <summary>
+    /// Read from the write server, when the connection has separate read servers: they can be a moment behind.
+    /// </summary>
+    public Query<T> OnWriteConnection() => With(source.TagWith(ReadReplicaRouting.WriteTag));
     public Query<T> WithTrashed() => WithoutGlobalScope("SoftDeletes");
     public Query<T> WithoutGlobalScope(string name)
     {

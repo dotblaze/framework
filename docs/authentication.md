@@ -14,6 +14,8 @@
     - [Remembering Users](#remembering-users)
     - [Logging In a User Instance](#logging-in-a-user-instance)
 - [Logging Out](#logging-out)
+    - [Logging Out Other Devices](#logging-out-other-devices)
+- [Several Guards](#several-guards)
 - [Password Confirmation](#password-confirmation)
 - [More Authentication Features](#more-authentication-features)
 
@@ -54,6 +56,7 @@ public class AuthConfig : ConfigFile
 | `verification.expire` | `60` | Lifetime of email verification links in minutes. |
 | `password_timeout` | `10800` | Seconds a [password confirmation](#password-confirmation) lasts. |
 | `model` | (auto) | Full type name of the user model, only needed if several types implement `IAuthenticatable`. |
+| `guard`, `guards` | `web`, (none) | The name of the default guard, and [more guards](#several-guards) with their own user model. |
 
 Login uses the [session driver](session.md#configuration) in `config/Session.cs`: `memory`, `redis`, `database`, or `cookie`. The session cookie defaults to `.dotblaze.session`; the "remember me" cookie is `.dotblaze.remember`. `session.lifetime` controls the sliding lifetime of both session data and login. There is no separate `.dotblaze.auth` ticket. See [session upgrading notes](session.md#authentication-and-upgrading) when migrating an existing app.
 
@@ -94,7 +97,7 @@ public class Member : Model<Member>, IAuthenticatable
 }
 ```
 
-DotBlaze finds the user type automatically when exactly one type in your application implements `IAuthenticatable`. With more than one, set `model` in `config/Auth.cs` to the full type name (for example `model = "DotBlazeApp.Models.User"`).
+DotBlaze finds the user type automatically when exactly one type in your application implements `IAuthenticatable`. With more than one, set `model` in `config/Auth.cs` to the full type name (for example `model = "DotBlazeApp.Models.User"`), and give the others a [guard](#several-guards).
 
 <a name="authentication-quickstart"></a>
 
@@ -313,6 +316,61 @@ Logging out also deletes the "remember me" cookie, replaces the user's remember 
 </form>
 ```
 
+<a name="logging-out-other-devices"></a>
+
+### Logging Out Other Devices
+
+`Auth.LogoutOtherDevices` ends the user's logins in every other browser, "remember me" cookies included, and keeps this one. Ask for the current password; the method returns `false` when it is wrong:
+
+```csharp
+if (!await Auth.LogoutOtherDevices(request.Password))
+    return Back().WithErrors(new { Password = "The provided password is incorrect." });
+```
+
+It hashes the same password again, so the fingerprint in the other logins no longer matches. [API tokens](api-tokens.md) keep working; revoke them separately. A model that stores its hash in a property not named `Password` must also implement `SetAuthPassword(string hash)`.
+
+<a name="several-guards"></a>
+
+## Several Guards
+
+An application can have separate logins for different kinds of users, for example customers and staff. Each login is a guard with its own user model. The settings outside `guards` belong to the default guard, which is called `web`; add the others in `config/Auth.cs`:
+
+```csharp
+home = "/",
+login = "/login",
+model = "DotBlazeApp.Models.User",
+guards = new
+{
+    staff = new { model = "DotBlazeApp.Models.Employee", login = "/staff/login", home = "/staff" },
+},
+```
+
+`model` is required for every guard except the default; `login` and `home` fall back to the default guard's. To give the default guard another name, set `guard = "customers"`.
+
+Name the guard in the `auth` and `guest` [middleware](middleware.md#built-in-middleware):
+
+```csharp
+Route.Middleware("guest:staff").Group(() =>
+{
+    Route.Get<StaffLoginController>("/staff/login", c => c.Show);
+    Route.Post<StaffLoginController>("/staff/login", c => c.Login);
+});
+Route.Middleware("auth:staff").Group(() => Route.Get<StaffController>("/staff", c => c.Index));
+```
+
+The middleware also makes that guard the current one, so `Auth.User<Employee>()`, `Auth.Attempt(...)`, `Auth.Logout()`, `password.confirm`, and the [Gate](authorization.md) use it for the rest of the request. `auth:staff,web` accepts either login and uses the first guard that has a user. Use `Auth.Guard` for a guard that is not the current one, or `Auth.ShouldUse("staff")` to switch yourself:
+
+```csharp
+var employee = Auth.Guard("staff").User<Employee>();
+await Auth.Guard("staff").Login(employee);
+await Auth.Guard("staff").Logout();
+```
+
+A visitor can be logged in with several guards at once. They share one session: logging out of one guard removes only its login, and logging out of the last one clears the session. Each guard has its own "remember me" cookie. In tests, pass the guard to [`ActingAs`](testing.md): `app.Client().ActingAs(employee, "staff")`.
+
+> [!NOTE]
+> [Password resets](passwords.md) look for the email address with the current guard, so put the reset routes of another guard in a `guest:staff` group. [Panels](panel.md), [broadcasting](broadcasting.md) channels, and ASP.NET Core's `HttpContext.User` always use the default guard.
+
 <a name="password-confirmation"></a>
 
 ## Password Confirmation
@@ -345,6 +403,7 @@ To send users to another route, name it: `password.confirm:account.confirm`.
 
 - [API tokens](api-tokens.md) for scripts and mobile apps (`Authorization: Bearer`), with abilities.
 - [Two-factor authentication](two-factor.md) with authenticator apps and recovery codes.
+- [Passkeys](passkeys.md): log in with a fingerprint, face, or security key.
 - [Social login](socialite.md) with GitHub, Google, Microsoft, and other OAuth providers.
 
 <a name="complete-example"></a>

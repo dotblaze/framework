@@ -18,7 +18,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
             t))
         .OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
 
-    DatabaseConnection Repository => new(databases.Context());
+    DatabaseConnection Repository => new DatabaseConnection(databases.Context()).OnWriteConnection();
 
     /// <summary>Run pending migrations. Returns the names of the migrations that ran.</summary>
     public async Task<List<string>> Migrate()
@@ -84,13 +84,25 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
         var migration = (Migration)Activator.CreateInstance(entry.Type)!;
         var db = databases.Context(migration.Connection);
         var connection = new DatabaseConnection(db);
-        var operations = Schema.Record(db.Driver, connection.Quote, up ? migration.Up : migration.Down);
+        var operations = Schema.Record(db.Driver, connection.Quote, up ? migration.Up : migration.Down, db);
         await Execute(db, operations);
+    }
+
+    /// <summary>Run schema changes on the default connection without recording a migration (tests).</summary>
+    internal Task Execute(Action migration)
+    {
+        var db = databases.Context();
+        return Execute(db, Schema.Record(db.Driver, new DatabaseConnection(db).Quote, migration, db));
     }
 
     static async Task Execute(DotBlazeDbContext db, IReadOnlyList<MigrationOperation> operations)
     {
         if (operations.Count == 0) return;
+        if (operations.OfType<SqliteRebuild>().Any())
+        {
+            await SqliteRebuild.Execute(db, operations);
+            return;
+        }
         var commands = db.GetService<IMigrationsSqlGenerator>().Generate(operations);
         await db.GetService<IMigrationCommandExecutor>().ExecuteNonQueryAsync(commands, db.GetService<IRelationalConnection>());
     }

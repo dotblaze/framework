@@ -12,6 +12,8 @@ public static class Api
         {
             Route.Get<Controllers.Api.PostController>("/posts", c => c.Index).Name("posts.index");
             Route.Get<Controllers.Api.PostController>("/posts/{post}", c => c.Show).Name("posts.show").Middleware("cache.headers:public;max_age=60;etag");
+            Route.Get<Controllers.Api.JsonApiPostController>("/json/posts", c => c.Index).Name("json.posts.index");
+            Route.Get<Controllers.Api.JsonApiPostController>("/json/posts/{post}", c => c.Show).Name("json.posts.show");
 
             if (Config.Get<string>("app.env") == "Testing")
             {

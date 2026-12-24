@@ -46,6 +46,36 @@
             </form>
         @endif
     </section>
+    <section class="mb-6 rounded border bg-white p-6">
+        <h2 class="text-lg font-semibold">@lang('Passkeys')</h2>
+        <p class="mt-1 text-sm text-gray-600">@lang('Log in with your fingerprint, face or a security key instead of your password.')</p>
+        <ul class="mt-2" data-passkeys>
+            @foreach (var passkey in await DotBlaze.Passkeys.Passkeys.For(Model))
+                <li class="flex items-center justify-between py-1">
+                    <span>{{ passkey.Name }}</span>
+                    <form method="post" action="{{ Route('passkeys.destroy', new { id = passkey.Id }) }}">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="text-sm text-red-700">@lang('Delete')</button>
+                    </form>
+                </li>
+            @endforeach
+        </ul>
+        <form id="add-passkey" class="mt-4 flex gap-2">
+            @csrf
+            <input name="name" required maxlength="255" class="rounded border p-2" placeholder="@lang('Name, for example My phone')" />
+            <button type="submit" class="rounded bg-indigo-600 px-4 py-2 text-white">@lang('Add a passkey')</button>
+        </form>
+        <p id="passkey-error" class="mt-2 text-sm text-red-600" role="alert"></p>
+        <script src="/_dotblaze/passkeys.js"></script>
+        <script>
+            document.getElementById('add-passkey').addEventListener('submit', async event => {
+                event.preventDefault();
+                try { await Passkeys.register({ name: event.target.elements.name.value }); location.reload(); }
+                catch (error) { document.getElementById('passkey-error').textContent = error.message; }
+            });
+        </script>
+    </section>
     <x-card class="border-red-200" data-danger-zone>
         <x-slot:title>@lang('Delete account')</x-slot:title>
         <p class="mt-1 text-sm text-gray-600">@lang('Deleting your account also deletes your :count posts.', new { count = Model.Posts.Count })</p>

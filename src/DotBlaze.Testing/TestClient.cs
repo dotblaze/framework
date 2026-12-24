@@ -15,6 +15,7 @@ public sealed class TestClient
     readonly HttpClient http;
     readonly Dictionary<string, string> headers = new(StringComparer.OrdinalIgnoreCase);
     IAuthenticatable? actingAs;
+    string? actingGuard;
     bool csrf = true, followRedirects;
 
     TestClient(HttpClient http, IServiceProvider services, Func<Func<Task>, Task> run)
@@ -29,10 +30,11 @@ public sealed class TestClient
     /// <summary>The underlying client, for anything not wrapped here.</summary>
     public HttpClient Http => http;
 
-    /// <summary>Log this browser in as <paramref name="user"/> (a saved model) before the next request.</summary>
-    public TestClient ActingAs(IAuthenticatable user)
+    /// <summary>Log this browser in as <paramref name="user"/> (a saved model) before the next request, with the default guard or the one named.</summary>
+    public TestClient ActingAs(IAuthenticatable user, string? guard = null)
     {
         actingAs = user;
+        actingGuard = guard;
         return this;
     }
 
@@ -99,7 +101,7 @@ public sealed class TestClient
         if (actingAs is { } user)
         {
             actingAs = null;
-            var login = await http.GetAsync($"{TestingEndpoints.Login}?type={Uri.EscapeDataString(user.GetType().AssemblyQualifiedName!)}&id={Uri.EscapeDataString(user.GetAuthIdentifier().ToString()!)}");
+            var login = await http.GetAsync(TestingEndpoints.LoginUrl(user, actingGuard));
             if (!login.IsSuccessStatusCode) throw new InvalidOperationException("ActingAs failed: " + await login.Content.ReadAsStringAsync());
         }
 

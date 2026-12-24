@@ -4,6 +4,7 @@
 - [Complete Example: Typed Response and Fake](#complete-example)
 - [Making Requests](#making-requests)
     - [Request Data](#request-data)
+    - [Uploading Files](#uploading-files)
     - [Headers](#headers)
     - [Authentication](#authentication)
     - [Base URL](#base-url)
@@ -15,6 +16,8 @@
 - [Requests in Queued Jobs](#requests-in-queued-jobs)
 - [Testing](#testing)
     - [Faking Responses](#faking-responses)
+    - [Response Sequences](#response-sequences)
+    - [Preventing Stray Requests](#preventing-stray-requests)
     - [Inspecting Requests](#inspecting-requests)
 
 <a name="introduction"></a>
@@ -55,6 +58,8 @@ await Http.Get("https://api.example.com/users", new { page = 2, sort = "name" })
 // GET https://api.example.com/users?page=2&sort=name
 ```
 
+`WithQueryParameters(new { api_version = 2 })` adds to the query string for every method.
+
 For `POST`, `PUT`, `PATCH`, and `DELETE`, the second argument is the body. Objects are sent as JSON by default:
 
 ```csharp
@@ -70,7 +75,21 @@ await Http.AsForm().Post("https://api.example.com/users", new { name = "Ali" });
 
 A `string` body is sent as `text/plain`, and an `HttpContent` (for example `MultipartFormDataContent`) is sent as is.
 
-Raw `HttpContent` is disposed with its request. Do not combine that same content instance with `Retry`; use a fresh multipart/content instance for each explicit upload attempt.
+Raw `HttpContent` is disposed with its request. Do not combine that same content instance with `Retry`; use a fresh content instance for each attempt, or [`Attach`](#uploading-files) for files.
+
+<a name="uploading-files"></a>
+
+### Uploading Files
+
+`Attach` sends files as `multipart/form-data`. The object given to `Post` becomes the other form fields:
+
+```csharp
+await Http.Attach("photo", bytes, "me.jpg", "image/jpeg")
+    .Attach("caption", "A text file", "caption.txt")
+    .Post("https://api.example.com/photos", new { album = 7 });
+```
+
+The contents are a `byte[]` or a `string`; the file name and content type are optional. `Retry` works, because the contents are kept in memory.
 
 <a name="headers"></a>
 
@@ -246,6 +265,34 @@ Http.Fake(new()
 - A URL that matches no pattern gets an empty `200` response. `Http.Fake()` with no stubs answers every request that way.
 
 The fake only affects the current test (async flow), so tests running in parallel do not interfere.
+
+<a name="response-sequences"></a>
+
+### Response Sequences
+
+`Http.Sequence()` answers each request to a pattern with the next response:
+
+```csharp
+Http.Fake(new()
+{
+    ["api.example.com/*"] = Http.Sequence()
+        .PushStatus(503)
+        .Push(new { ok = true }),
+});
+```
+
+A request after the last response throws, unless you add `.WhenEmpty(Http.Response(...))`.
+
+<a name="preventing-stray-requests"></a>
+
+### Preventing Stray Requests
+
+Make a test fail when it sends a request that no pattern matches, instead of answering it with an empty `200`:
+
+```csharp
+Http.Fake(new() { ["api.example.com/*"] = Http.Response(new { ok = true }) });
+Http.PreventStrayRequests();
+```
 
 <a name="inspecting-requests"></a>
 

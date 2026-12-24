@@ -18,6 +18,12 @@ public interface IShouldBeUnique;
 public interface IShouldBeUniqueUntilProcessing : IShouldBeUnique;
 
 /// <summary>
+/// The job's data is encrypted with the application key while it is on the queue and in <c>failed_jobs</c>. Also works on a
+/// queued listener, mailable, or notification. The class name, chain, and <see cref="Context"/> data stay readable.
+/// </summary>
+public interface IShouldBeEncrypted;
+
+/// <summary>
 /// Job. Payload = public properties with a setter/init (serialized to JSON).
 /// Models inside the payload are stored as ids and re-fetched when run (like SerializesModels).
 /// Services are obtained through facades or <see cref="Service{TService}"/>.
@@ -85,6 +91,11 @@ public abstract class Job
     internal virtual bool DeclaresTries => Declares(GetType(), nameof(Tries), typeof(Job));
     internal virtual bool DeclaresBackoff => Declares(GetType(), nameof(Backoff), typeof(Job));
     internal virtual bool DeclaresTimeout => Declares(GetType(), nameof(Timeout), typeof(Job));
+
+    // Wrapper jobs (a queued listener, mailable, or notification) answer for the class they wrap.
+    internal virtual bool Encrypted => this is IShouldBeEncrypted;
+    internal virtual Type RoutedType => GetType();
+    internal static bool IsEncrypted(string type) => Type.GetType(type) is { } t && t.IsAssignableTo(typeof(IShouldBeEncrypted));
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), bool> declared = new();
 
@@ -157,10 +168,47 @@ public interface IQueue
 
 public static class Queue
 {
-    public static Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null) =>
-        Facade.Resolve<IQueue>().Push(job, queue, delay, connection);
+    public static Task Push(Job job, string? queue = null, TimeSpan? delay = null, string? connection = null)
+    {
+        var route = Facade.Resolve<QueueRoutes>().For(job.RoutedType);
+        return Facade.Resolve<IQueue>().Push(job, queue ?? route.Queue, delay, connection ?? route.Connection);
+    }
+
+    /// <summary>
+    /// The default queue and connection of a job class, or of every job that extends a class or implements an interface:
+    /// <c>Queue.Route&lt;ProcessPodcast>(queue: "podcasts", connection: "redis")</c>. Also for queued listeners, mailables, and
+    /// notifications. A queue or connection given at dispatch wins. Call it in a provider's <c>Boot</c>.
+    /// </summary>
+    public static void Route<T>(string? queue = null, string? connection = null) => Facade.Resolve<QueueRoutes>().Add(typeof(T), queue, connection);
 
     public static Task Later(TimeSpan delay, Job job, string? queue = null) => Push(job, queue, delay);
+
+    static (string Connection, string Queue) Target(string? queue, string? connection)
+    {
+        var config = ServiceScope.Current.GetRequiredService<IConfiguration>();
+        connection ??= config["queue:default"] ?? "sync";
+        return (connection, queue ?? config[$"queue:connections:{connection}:queue"] ?? "default");
+    }
+
+    /// <summary>Workers finish their current job and take no new ones from the queue, until <see cref="Resume"/> or for <paramref name="duration"/>.</summary>
+    public static Task Pause(string? queue = null, string? connection = null, TimeSpan? duration = null)
+    {
+        var target = Target(queue, connection);
+        return QueueControl.Pause(target.Connection, target.Queue, duration);
+    }
+
+    /// <summary>Undo <see cref="Pause"/> (not <c>queue:pause --all</c>).</summary>
+    public static Task Resume(string? queue = null, string? connection = null)
+    {
+        var target = Target(queue, connection);
+        return QueueControl.Resume(target.Connection, target.Queue);
+    }
+
+    public static Task<bool> IsPaused(string? queue = null, string? connection = null)
+    {
+        var target = Target(queue, connection);
+        return QueueControl.IsPaused(target.Connection, target.Queue);
+    }
 
     public static QueueFake Fake()
     {
@@ -222,6 +270,8 @@ internal static class JobSerializer
     internal sealed record Envelope(string Uuid, string DisplayName, string Job, int? MaxTries, int[]? Backoff, JsonElement Data)
     {
         public JobMeta? Meta { get; init; }
+        /// <summary>Data is a string encrypted with Crypt.</summary>
+        public bool Encrypted { get; init; }
     }
 
     internal static string Serialize(Job job, Dictionary<string, JsonElement>? context = null)
@@ -231,7 +281,9 @@ internal static class JobSerializer
         Guid.NewGuid().ToString(), job.GetType().Name, job.GetType().AssemblyQualifiedName!,
         job.DeclaresTries ? Math.Max(1, job.Tries) : null,
         job.DeclaresBackoff ? (job.Backoff.Length > 0 ? job.Backoff : [0]) : null,
-        JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = metadata }, Options);
+        job.Encrypted
+            ? JsonSerializer.SerializeToElement(Crypt.Encrypt(JsonSerializer.Serialize(job, job.GetType(), Options)))
+            : JsonSerializer.SerializeToElement(job, job.GetType(), Options)) { Meta = metadata, Encrypted = job.Encrypted }, Options);
     }
 
     internal static Envelope Read(string payload) => JsonSerializer.Deserialize<Envelope>(payload, Options)!;
@@ -240,7 +292,9 @@ internal static class JobSerializer
     internal static Job Restore(Envelope envelope, int attempts)
     {
         var type = Type.GetType(envelope.Job, throwOnError: true)!;
-        var job = (Job)envelope.Data.Deserialize(type, Options)!;
+        var job = (Job)(envelope.Encrypted
+            ? JsonSerializer.Deserialize(Crypt.Decrypt<string>(envelope.Data.GetString()!)!, type, Options)
+            : envelope.Data.Deserialize(type, Options))!;
         job.Attempts = attempts;
         job.Meta = envelope.Meta ?? new();
         return job;

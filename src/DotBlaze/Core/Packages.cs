@@ -21,6 +21,11 @@ internal static class Packages
     /// </summary>
     public static void Register(IServiceCollection services, IConfiguration config)
     {
+        // Only listed drivers too: without the package, the sqs connection or ses mailer fails when it is used.
+        if (config.GetSection("queue:connections").GetChildren().Any(c => (c["driver"] ?? c.Key) == "sqs")
+            || config.GetSection("mail:mailers").GetChildren().Any(m => (m["transport"] ?? m.Key) == "ses") || config["mail:default"] == "ses")
+            Load("DotBlaze.Aws")?.Register(services, config);
+
         static bool Redis(string? value) => value == "redis";
         var required = Redis(config["app:keys_driver"]) || Redis(config["broadcasting:driver"]) || Redis(config["session:driver"]);
         var listed = config.GetSection("queue:connections").GetChildren().Any(c => Redis(c["driver"]))

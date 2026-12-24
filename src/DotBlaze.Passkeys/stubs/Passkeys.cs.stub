@@ -1,0 +1,18 @@
+using DotBlaze;
+
+namespace {{RootNamespace}}.Configuration;
+
+public class PasskeysConfig : ConfigFile
+{
+    public override object Values() => new
+    {
+        // The domain the passkeys belong to. Null: the host of app.url. Changing it makes existing passkeys unusable.
+        relying_party_id = (string?)null,
+        // The origins whose pages may use them. Null: the origin of app.url.
+        allowed_origins = (string[]?)null,
+        // Milliseconds the browser may take.
+        timeout = 60000,
+        // Ask for the password before passkeys are added or deleted.
+        confirm_password = true,
+    };
+}

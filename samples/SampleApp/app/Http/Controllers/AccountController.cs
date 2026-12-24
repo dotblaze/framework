@@ -12,6 +12,7 @@ public class AccountController : BaseController
     {
         var user = Auth.User<User>()!;
         await Auth.Logout();
+        await DotBlaze.Passkeys.Passkeys.DeleteAll(user);
         await user.Delete();   // their posts are deleted with them (cascade)
         return RedirectTo("/").With("status", __("Your account has been deleted."));
     }

@@ -204,7 +204,12 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `queue:manager:terminate` | Stop the queue managers after their workers finish the current job (run after a deploy). |
 | `queue:failed` | List failed jobs. |
 | `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
+| `queue:forget <id>` | Delete one failed job. |
 | `queue:flush` | Delete all failed jobs. |
+| `queue:restart` | Stop every `queue:work` process after its current job, for a [deploy](queues.md#restarting-workers). |
+| `queue:pause <queue>`, `queue:continue <queue>` | [Pause and resume](queues.md#pausing-queues) a queue, or all of them with `--all`. |
+| `queue:clear [connection]` | Delete every job from a queue (`--queue=name`). |
+| `queue:monitor <queues>` | Show queue sizes and dispatch `QueueBusy` for long ones (`--max=1000`). |
 | `queue:prune-batches` | Delete finished [batches](queues.md#job-batching) older than `--hours=24`; `--unfinished=72` also deletes unfinished ones older than that. |
 
 The dashboard packages add their own commands:
@@ -229,6 +234,8 @@ The dashboard packages add their own commands:
 | `schedule:work` | Run the scheduler every minute until stopped (instead of a cron entry). |
 | `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
 | `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
+| `schedule:pause`, `schedule:continue` | [Pause and resume](scheduling.md#pausing-the-scheduler) every scheduled task. |
+| `schedule:interrupt` | End [sub-minute tasks](scheduling.md#sub-minute-tasks) for the current minute, after a deploy. |
 
 <a name="auth-commands"></a>
 
@@ -237,6 +244,7 @@ The dashboard packages add their own commands:
 | Command | Description |
 |---|---|
 | `tokens:prune-expired` | Delete [API tokens](api-tokens.md#token-expiration) that expired more than `--hours=24` ago. |
+| `model:prune` | Delete the rows that [prunable models](models.md#pruning-models) no longer need. |
 
 <a name="maintenance-commands"></a>
 
@@ -255,6 +263,8 @@ The dashboard packages add their own commands:
 |---|---|
 | `key:generate` | Write a new `APP_KEY` to `.env` (from `.env.example` if there is no `.env` yet). Refuses to replace a key without `--force`; `--show` only prints a key. See [Encryption](encryption.md#configuration). |
 | `route:list` | List all registered routes with their HTTP methods, URI, name, controller action, and middleware. |
+| `wayfinder:generate` | Write a [TypeScript function](wayfinder.md) for each route. |
+| `boost:install`, `boost:update` | Set up [coding agents](boost.md), with DotBlaze.Boost installed. |
 
 <a name="cache-commands"></a>
 
@@ -295,9 +305,20 @@ Core generators run in the CLI. Package-specific generators are discovered from 
 | `make:notification Name` | `app/Notifications` | `--sync`: not queued. See [Notifications](notifications.md). |
 | `make:policy Name` | `app/Policies` | `--model=Post`: the model (inferred from `PostPolicy`). See [Authorization](authorization.md). |
 | `make:command Name` | `app/Commands` | `--command=app:name`: the command name; by default `SendEmailsCommand` becomes `app:send-emails`. |
+| `make:test Name` | `../<App>.Tests` | `--unit`: a plain test that does not start the application. Creates the [test project](testing.md#creating-a-test-project) if there is none next to the application. |
+| `make:observer Name` | `app/Observers` | `--model=Post`: the model (inferred from `PostObserver`). See [Observers](models.md#observers). |
+| `make:resource Name` | `app/Http/Resources` | `--model=Post`: the model (inferred from `PostResource`); `--json-api`: a [JSON:API resource](json-api.md). The fields of a model that an [API](operations.md) returns. |
+| `make:rule Name` | `app/Rules` | A [validation](validation.md) rule: `r.Field(x => x.Title).Uppercase()`. |
+| `make:cast Name` | `app/Casts` | A [value converter](models-mutators.md#value-converter-casts); `--set`: an `ISetCast`. |
+| `make:exception Name` | `app/Exceptions` | `--render`: makes its own response; `--report`: reports itself. See [Error Handling](errors.md). |
+| `make:job-middleware Name` | `app/Jobs/Middleware` | See [Job Middleware](queues.md#job-middleware). |
+| `make:view Name` | `resources/views` | `make:view posts/Index` writes `posts/Index.blade.html`. |
+| `make:component Name` | `resources/views/components` | `Forms/TextInput` becomes `<x-forms.text-input>`. See [Components](views.md#components). |
+| `make:enum Name` | `app/Enums` | |
+| `make:class Name`, `make:interface Name` | `app` | `Services/PaymentGateway` writes `app/Services/PaymentGateway.cs`. |
 | `make:auth` | Login, registration, password reset, email verification | See below. |
 
-Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade.
+Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade. For the same reason exceptions are in `Blog.Errors`.
 
 <a name="authentication-scaffolding"></a>
 

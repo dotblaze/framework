@@ -17,7 +17,12 @@
 - [Inline Validation](#inline-validation)
 - [Manually Adding Errors](#manually-adding-errors)
 - [Available Validation Rules](#available-validation-rules)
+- [Validating Files](#validating-files)
+- [Validating Passwords](#validating-passwords)
+- [Unique and Exists](#unique-and-exists)
 - [Localization](#localization)
+
+To show the errors while the user types, see [Precognition](precognition.md).
 
 <a name="complete-example"></a>
 
@@ -345,9 +350,68 @@ Every FluentValidation validator is available, for example:
 | `in:draft,published` | `.Must(v => new[] { "draft", "published" }.Contains(v))` |
 | `regex:/^\d+$/` | `.Matches(@"^\d+$")` |
 | `same:password` | `.Equal(x => x.Password)` |
-| `unique:users,email` | `.MustAsync(async (email, _) => !await User.Where(u => u.Email == email).Exists())` |
+| `unique:users,email` | [`.Unique((User u) => u.Email)`](#unique-and-exists) |
+| `exists:categories,id` | [`.Exists((Category c) => c.Id)`](#unique-and-exists) |
+| `image`, `mimes:jpg,pdf`, `max:2048` (file) | [`.Image()`, `.Mimes("jpg", "pdf")`, `.MaxKilobytes(2048)`](#validating-files) |
+| `Password::min(12)->mixedCase()` | [`.MinimumLength(12).MixedCase()`](#validating-passwords) |
 
 Refer to the [FluentValidation documentation](https://docs.fluentvalidation.net/en/latest/built-in-validators.html) for the full list, conditions (`When`), and custom validators.
+
+<a name="validating-files"></a>
+
+## Validating Files
+
+These rules work on an `IFormFile` property of a form request, and on a [`LiveFile`](live.md) in a live component:
+
+```csharp
+public class AvatarRequest : FormRequest<AvatarRequest>
+{
+    public IFormFile? Avatar { get; set; }
+
+    public override void Rules(RuleSet<AvatarRequest> r) =>
+        r.Field(x => x.Avatar).NotNull().Image().MaxKilobytes(2048).Dimensions(minWidth: 200, minHeight: 200);
+}
+```
+
+| Rule | Description |
+|---|---|
+| `Image()` | JPEG, PNG, GIF, BMP, or WebP. SVG is refused, because it can contain scripts. |
+| `Mimes("jpg", "pdf", ...)` | One of these types. |
+| `Extensions("csv", ...)` | The file's name has one of these extensions. The contents are not checked. |
+| `MaxKilobytes(n)`, `MinKilobytes(n)` | Size limits, in units of 1024 bytes. |
+| `Dimensions(...)` | Image size in pixels: `width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, and `ratio` (width divided by height). |
+
+- `Image` and `Mimes` check both the extension and the first bytes, so `virus.exe` renamed to `photo.png` is refused. They do not check that the rest of the file is intact or harmless.
+- `Mimes` knows common image, document, audio, video, and archive types. Text formats such as csv have no recognizable first bytes: `Mimes("csv")` throws, use `Extensions`.
+- A missing file passes; add `NotNull()` to require one. For a list of files, use `r.RuleForEach(x => x.Photos).Image()`.
+- Kestrel refuses request bodies over about 28 MB before validation runs.
+
+<a name="validating-passwords"></a>
+
+## Validating Passwords
+
+```csharp
+r.Field(x => x.Password).NotEmpty().MinimumLength(12).Letters().MixedCase().Numbers().Symbols().Uncompromised();
+```
+
+`Uncompromised()` refuses passwords that appear in known data leaks, using [haveibeenpwned.com](https://haveibeenpwned.com/Passwords). Only the first five characters of the password's SHA-1 hash are sent. If the service cannot be reached within 5 seconds, the password is accepted. `Uncompromised(3)` allows up to three appearances. In tests, fake the request with [`Http.Fake`](http-client.md#faking-responses).
+
+<a name="unique-and-exists"></a>
+
+## Unique and Exists
+
+Name the model in the lambda:
+
+```csharp
+r.Field(x => x.Email).Unique((User u) => u.Email);
+r.Field(x => x.Email).Unique((User u) => u.Email, ignore: Auth.Id());                       // editing your own profile
+r.Field(x => x.CategoryId).Exists((Category c) => c.Id, where: q => q.Where(c => c.IsActive));
+```
+
+- `ignore` is the key of the record being updated. Take it from a record you have authorized, not from the form.
+- `Unique` also counts [soft-deleted](models.md#soft-deleting) rows, as a unique index does; `Exists` does not. Other global scopes of the model apply to both.
+- `null` passes both rules.
+- Two requests at the same time can both pass `Unique`, so keep a unique index on the column.
 
 <a name="localization"></a>
 

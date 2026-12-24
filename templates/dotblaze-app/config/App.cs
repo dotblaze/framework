@@ -8,6 +8,7 @@ public class AppConfig : ConfigFile
         env = EnvironmentName, // Resolved from APP_ENV before the host starts.
         url = Env("APP_URL"),
         key = Env("APP_KEY"),
+        previous_keys = Env("APP_PREVIOUS_KEYS"), // Comma separated; still accepted after APP_KEY was replaced.
         locale = "en",
         fallback_locale = "en",
         timezone = "UTC",

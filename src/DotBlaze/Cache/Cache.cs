@@ -17,6 +17,13 @@ public interface ICacheStore
     /// <summary>Add to an integer value (a missing key counts as 0) atomically; the expiry is kept. Returns the new value.</summary>
     Task<long> Increment(string key, long by);
     Task<bool> Forget(string key);
+    /// <summary>Give an existing key a new expiry (null = forever). False if it does not exist.</summary>
+    async Task<bool> Touch(string key, TimeSpan? ttl)
+    {
+        if (await Get(key) is not { } value) return false;
+        await Put(key, value, ttl);
+        return true;
+    }
     /// <summary>Remove every key of this store (its prefix).</summary>
     Task Flush();
     /// <summary>Take a lock for <paramref name="owner"/> if nobody holds it (atomic).</summary>
@@ -54,6 +61,8 @@ public static class Cache
     public static Task<long> Increment(string key, long by = 1) => Store().Increment(key, by);
     public static Task<long> Decrement(string key, long by = 1) => Store().Decrement(key, by);
     public static Task<bool> Forget(string key) => Store().Forget(key);
+    /// <summary>Let an existing item live for <paramref name="ttl"/> from now (null = forever), without reading it. False if there is none.</summary>
+    public static Task<bool> Touch(string key, TimeSpan? ttl = null) => Store().Touch(key, ttl);
     public static Task Flush() => Store().Flush();
     /// <summary>Items that can be removed together: <c>Cache.Tags("posts", "users").Put(...)</c>, then <c>Cache.Tags("posts").Flush()</c>.</summary>
     public static TaggedCache Tags(params string[] tags) => Store().Tags(tags);
@@ -144,6 +153,9 @@ public sealed class CacheRepository(ICacheStore store, string name = "default")
         return removed;
     }
 
+    /// <summary>Let an existing item live for <paramref name="ttl"/> from now (null = forever), without reading it. False if there is none.</summary>
+    public Task<bool> Touch(string key, TimeSpan? ttl = null) => store.Touch(key, ttl);
+
     public Task Flush() => store.Flush();
     /// <summary>Items that can be removed together, see <see cref="Cache.Tags"/>.</summary>
     public TaggedCache Tags(params string[] tags) => new(this, tags);
@@ -218,12 +230,23 @@ public sealed class CacheManager
         {
             "memory" or "array" => new MemoryCacheStore(),
             "database" => new DatabaseCacheStore(section["connection"], section["table"] ?? "cache", section["lock_table"] ?? "cache_locks", prefix),
+            "failover" => Failover(name, section),
             _ => services!.GetKeyedService<ICacheConnector>(driver)?.Connect(name, section, prefix)
                  ?? throw new InvalidOperationException(driver == "redis"
                      ? "The redis cache store requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
-                     : $"Unknown cache driver '{driver}' (options: memory, database, redis)."),
+                     : $"Unknown cache driver '{driver}' (options: memory, database, redis, failover)."),
         };
         return new CacheRepository(store, name);
+    }
+
+    FailoverCacheStore Failover(string name, IConfigurationSection section)
+    {
+        var names = section.GetSection("stores").Get<string[]>() ?? [];
+        if (names.Length == 0) throw new InvalidOperationException($"Cache store '{name}' uses the failover driver, so it needs a list of stores: stores = new[] {{ \"redis\", \"database\" }}.");
+        if (names.FirstOrDefault(n => config![$"cache:stores:{n}:driver"] == "failover" || n == name) is { } nested)
+            throw new InvalidOperationException($"Cache store '{name}' cannot fail over to '{nested}', which is a failover store too.");
+        // Created when first used: connecting to a store that is down must not stop the others.
+        return new(names, n => Store(n).Raw, services!.GetRequiredService<ILogger<FailoverCacheStore>>());
     }
 }
 
@@ -304,6 +327,16 @@ public sealed class MemoryCacheStore : ICacheStore
     }
 
     public Task<bool> Forget(string key) => Task.FromResult(items.TryRemove(key, out _));
+
+    public Task<bool> Touch(string key, TimeSpan? ttl)
+    {
+        lock (gate)
+        {
+            if (!TryRead(key, out var value)) return Task.FromResult(false);
+            items[key] = (value, Expiry(ttl));
+            return Task.FromResult(true);
+        }
+    }
 
     public Task Flush()
     {

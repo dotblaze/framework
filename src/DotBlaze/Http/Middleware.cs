@@ -8,7 +8,8 @@ using Microsoft.Extensions.Primitives;
 namespace DotBlaze;
 
 /// <summary>
-/// Middleware "csrf" (in the <c>web</c> group): unsafe requests (POST, PUT, PATCH, DELETE) must carry a valid antiforgery
+/// Middleware "csrf" (in the <c>web</c> group): unsafe requests (POST, PUT, PATCH, DELETE) must come from the
+/// application's own pages. The browser says so in the <c>Sec-Fetch-Site</c> header, or the request carries a valid antiforgery
 /// token, in the <c>__RequestVerificationToken</c> field or the <c>RequestVerificationToken</c> header. Otherwise <c>419</c>.
 /// Actions or controllers with <c>[IgnoreAntiforgeryToken]</c> are not checked.
 /// </summary>
@@ -20,13 +21,13 @@ public sealed class ValidateCsrfToken(IAntiforgery antiforgery) : IRouteMiddlewa
         var safe = HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method);
         var ignored = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.ViewFeatures.IAntiforgeryPolicy>()
             is Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute;
-        if (safe || ignored || await antiforgery.IsRequestValidAsync(context))
+        if (safe || ignored || await RequestForgery.Check(context, antiforgery) is not { } error)
         {
             await next();
             return;
         }
 
-        await ExceptionHandler.WriteError(context, new HttpException(419, "CSRF token mismatch."));
+        await ExceptionHandler.WriteError(context, error);
     }
 }
 
@@ -34,7 +35,7 @@ public sealed class ValidateCsrfToken(IAntiforgery antiforgery) : IRouteMiddlewa
 public sealed class ValidateApiCsrfToken(IAntiforgery antiforgery) : IRouteMiddleware
 {
     public Task Handle(HttpContext context, Func<Task> next) =>
-        Auth.Check() && ApiTokens.Current is null
+        context.RequestServices.GetRequiredService<AuthManager>().AnySessionUser
             ? new ValidateCsrfToken(antiforgery).Handle(context, next)
             : next();
 }

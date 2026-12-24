@@ -174,6 +174,18 @@ public sealed class WorkspaceTest(BlogApp app) : IClassFixture<BlogApp>
                 Assert.Equal("Alpha", await Tenant.Disk("local").Get("doc.txt"));
                 Assert.Equal("Alpha", await Tenant.Get<string>("name"));
                 await Assert.ThrowsAsync<ArgumentException>(() => Tenant.Disk("local").Get("../doc.txt"));
+                var disk = Tenant.Disk("local");
+                await disk.Copy("doc.txt", "sub/copy.txt");
+                Assert.Equal(["doc.txt", "sub/copy.txt"], await disk.AllFiles());
+                Assert.Equal(["sub"], await disk.AllDirectories());
+                await disk.Move("sub/copy.txt", "sub/moved.txt");
+                await disk.Append("sub/moved.txt", "more");
+                Assert.Equal("Alpha\nmore", await disk.Get("sub/moved.txt"));
+                await Assert.ThrowsAsync<ArgumentException>(() => disk.Copy("doc.txt", $"../{ids[1]}/doc.txt"));
+                await Assert.ThrowsAsync<ArgumentException>(() => disk.DeleteDirectory(""));
+                await Assert.ThrowsAsync<ArgumentException>(() => disk.DeleteDirectory($"../{ids[1]}"));
+                await disk.DeleteDirectory("sub");
+                Assert.Equal(["doc.txt"], await disk.AllFiles());
                 await Assert.ThrowsAsync<AuthorizationException>(() => new TeamNote { TenantId = ids[1], Title = "Forbidden", Slug = "other" }.Save());
             });
         });

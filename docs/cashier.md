@@ -7,6 +7,7 @@ Exercise subscription activation, failed renewals and duplicate payment events w
 - [Installation and prerequisites](#setup)
 - [Integration steps](#usage)
 - [Stripe modes and rollout](#stripe-modes)
+- [Paddle](#paddle)
 - [Complete example](#complete-example)
 - [API reference](#api)
 - [Troubleshooting](#troubleshooting)
@@ -64,6 +65,52 @@ var production = StripeGateway.Live(liveKey, liveEndpointSecret);
 4. Pass the unmodified request body and Stripe signature to `Receive`. The `linked` callback must verify the customer and subscription against the intended account. The gateway verifies the [Stripe event](https://docs.stripe.com/webhooks), checks the mode, then reads current subscription and invoice state. A duplicate or unrelated event returns `false`. A failed transaction leaves the receipt retryable. Keep fulfillment independently idempotent.
 5. Reconcile existing subscriptions before granting access. Use `Active(customer, subscription)` for product-specific checks. The checkout redirect alone grants no entitlement. Confirm refund status separately before recording a completed refund. If a write response fails validation or times out, reconcile with Stripe before retrying with the original key.
 6. Exercise [the hosted test-mode checks](integration-checks.md#providers) and verify signed delivery, failed renewals and cancellation in a sandbox. Before switching traffic, verify production credentials, endpoint configuration and monitoring. To suspend new billing, stop issuing mutations and keep receiving verified events for reconciliation. Switching to test mode does not undo live operations.
+
+<a name="paddle"></a>
+
+## Paddle
+
+`PaddleGateway` works with Paddle Billing and keeps the same records as the Stripe gateway. Paddle is the merchant of record: it collects the sales tax.
+
+```csharp
+var gateway = new PaddleGateway(sandboxKey, notificationSecret);
+// In a separately configured live deployment only
+var production = PaddleGateway.Live(liveKey, notificationSecret);
+```
+
+Create a customer and send them to the checkout. Set a default payment link in Paddle first; the checkout URL opens there.
+
+```csharp
+var customer = await gateway.Customer(user.Email, user.Name);   // finds an existing one too: store the ctm_ id
+var checkout = await gateway.Checkout(customer, "pri_monthly", customData: new { user = user.Id });
+return Redirect(checkout.Url!.ToString());
+```
+
+Subscribe a notification destination to `subscription.*` and `transaction.*`, and pass its requests on. Exclude the route from [CSRF protection](csrf.md).
+
+```csharp
+await gateway.Receive(body, Request.Headers["Paddle-Signature"].ToString(),
+    async (customer, subscription) => await Team.Where(t => t.PaddleId == customer).Exists());
+```
+
+The gateway checks the signature and its age (five minutes), then reads the current subscription from Paddle, so late and repeated events do no harm. `linked` must check that the customer is one of yours. Afterwards `gateway.Active(customer)` answers from your database.
+
+```csharp
+await gateway.ChangePrice(customer, subscription, from: "pri_monthly", to: "pri_yearly", prorate: true);
+await gateway.ChangeQuantity(customer, subscription, "pri_seat", 5, prorate: false);
+await gateway.CancelAtPeriodEnd(customer, subscription);
+await gateway.KeepSubscription(customer, subscription);   // take the cancellation back
+await gateway.PauseAtPeriodEnd(customer, subscription);
+var portal = await gateway.Portal(customer, subscription);   // change the payment method, see invoices
+var refund = await gateway.RefundPayment(customer, "txn_...", "Ordered twice");
+```
+
+- `Active` is true for the Paddle status `active` only. A trial is recorded as `pending`; past due and paused subscriptions as `failed`.
+- Paddle has no idempotency keys. After a timeout, look at the state in Paddle before you repeat a checkout or refund.
+- Paddle approves most refunds later. Listen for `adjustment.updated` to learn the result; `Receive` returns `false` for it.
+- In tests, `Http.Fake()` stands in for Paddle.
+
+The gateway is tested against recorded response shapes, not against Paddle's own servers. Run a purchase, a renewal, and a cancellation in the [Paddle sandbox](https://developer.paddle.com/build/tools/sandbox) before going live.
 
 <a name="complete-example"></a>
 
@@ -167,6 +214,32 @@ Task<Refund> RefundPayment(string customer, string paymentIntent, long amount, s
 Task ChangePrice(string customer, string subscription, string item, string price, bool prorate, string key, CancellationToken token = default)
 Task CancelAtPeriodEnd(string customer, string subscription, string key, CancellationToken token = default)
 Task<Payment> Snapshot(string customer, string subscription, CancellationToken token = default)
+Task Reconcile(string customer, string subscription, CancellationToken token = default)
+Task<bool> Active(string customer, string subscription)
+Task<bool> Active(string customer)
+Task<bool> Receive(byte[] raw, string signature, Func<string, string, Task<bool>> linked, CancellationToken token = default)
+```
+
+<a name="api-paddlegateway"></a>
+
+### [`PaddleGateway`](../src/DotBlaze.Cashier/PaddleGateway.cs)
+
+```text
+PaddleGateway(string sandboxKey, string signingSecret)
+static PaddleGateway Live(string liveKey, string signingSecret)
+bool IsLive
+Task<string> Customer(string email, string? name = null)
+Task<PaddleCheckout> Checkout(string customer, string price, int quantity = 1, object? customData = null)
+Task<Uri> Portal(string customer, params string[] subscriptions)
+Task<string> RefundPayment(string customer, string transaction, string reason, long? amount = null, string? item = null)
+Task ChangePrice(string customer, string subscription, string from, string to, bool prorate)
+Task ChangeQuantity(string customer, string subscription, string price, int quantity, bool prorate)
+Task CancelAtPeriodEnd(string customer, string subscription)
+Task CancelNow(string customer, string subscription)
+Task PauseAtPeriodEnd(string customer, string subscription)
+Task Resume(string customer, string subscription)
+Task KeepSubscription(string customer, string subscription)
+Task<Payment> Snapshot(string customer, string subscription)
 Task Reconcile(string customer, string subscription, CancellationToken token = default)
 Task<bool> Active(string customer, string subscription)
 Task<bool> Active(string customer)

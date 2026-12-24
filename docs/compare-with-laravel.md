@@ -20,9 +20,11 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 |---|---|---|
 | [Console Commands](console.md) | `php artisan migrate` | `dotblaze migrate` |
 | [Authentication](authentication.md) | `Auth::login($user)` | `await Auth.Login(user)` |
+| [Several Guards](authentication.md#several-guards) | `Auth::guard('admin')->user()`, `auth:admin` | `Auth.Guard("admin").User<Admin>()`, `auth:admin` |
 | [Authorization](authorization.md) | `Gate::authorize('update', $post)` | `await Gate.Authorize("update", post)` |
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Cache Tags](cache.md#cache-tags) | `Cache::tags(['posts'])->flush()` | `await Cache.Tags("posts").Flush()` |
+| [Cache Failover](cache.md#cache-failover) | `'driver' => 'failover'` | `driver = "failover"` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
 | [Cookies](cookies.md) | `Cookie::queue('theme', 'dark')` | `Cookie.Queue("theme", "dark")` |
@@ -30,8 +32,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Dates](dates.md) | `Date::now()` | `Date.Now`, `Date.Freeze(instant)` |
 | [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
-| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@csrf`, `419 Page Expired` |
+| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired`, origin check | `@csrf`, `419 Page Expired`, origin check |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
+| [Read and Write Connections](database.md#read-and-write-connections) | `'read' => [...], 'write' => [...], 'sticky' => true` | `read = new { ... }, write = new { ... }, sticky = true` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
 | [Framework Events](events.md#framework-events) | `DB::listen(fn ($query) => ...)` | `Instrumentation.Listen<QueryExecuted>(q => ...)` |
@@ -53,6 +56,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Migrations](migrations.md) | `Schema::create('posts', ...)` | `Schema.Create("posts", t => ...)` |
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |
+| [Pruning Models](models.md#pruning-models) | `Prunable`, `MassPrunable` | `IPrunable<T>`, `IMassPrunable<T>` |
+| [Encrypted Casts](models-mutators.md#encrypted-casting) | `'encrypted', 'encrypted:array'` | `Cast(typeof(Encrypted))`, `Cast(typeof(Encrypted<T>))` |
 | [Find or Create](models.md#finding-or-creating) | `User::firstOrCreate([...], [...])` | `await User.FirstOrCreate(new { ... }, new { ... })` |
 | [Pessimistic Locking](queries.md#pessimistic-locking) | `User::lockForUpdate()->find(1)` | `await User.Query().LockForUpdate().Find(1)` |
 | [Global Model Scopes](models.md#global-scopes) | `Post::addGlobalScope(...)` | `Post.AddGlobalScope("published", p => p.Published)` |
@@ -65,6 +70,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Pagination](pagination.md) | `Post::paginate(10)` | `await Post.Query().Paginate(10)` |
 | [Password Reset](passwords.md) | `Password::sendResetLink($credentials)` | `await Password.SendResetLink(...)` |
 | [Queues](queues.md) | `SendEmail::dispatch()` | `await new SendEmail { ... }.Dispatch()` |
+| [Queue Routing](queues.md#queue-routing) | `Queue::route(ProcessPodcast::class, queue: 'podcasts')` | `Queue.Route<ProcessPodcast>(queue: "podcasts")` |
+| [JSON:API Resources](json-api.md) | `class PostResource extends JsonApiResource` | `class PostResource : JsonApiResource<Post>` |
 | [Rate Limiting](rate-limiting.md) | `RateLimiter::tooManyAttempts($key, 5)` | `await RateLimiter.TooManyAttempts(key, 5)` |
 | [Redis](redis.md) | `Redis::get('key')` | `await Redis.Connection().StringGetAsync("key")` |
 | [Responses](responses.md) | `return back()->with('status', '...')` | `return Back().With("status", "...")` |
@@ -97,6 +104,11 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Calling Commands](console.md#calling-other-commands) | `Artisan::call('route:list')` | `await Artisan.Call("route:list")` |
 | [Images](images.md) | `Image` | `Image.Read(bytes).Resize(1200, 800)` (`DotBlaze.Image`) |
 | [AI SDK](ai-sdk.md) | `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` (`DotBlaze.AI`; see the provider matrix) |
+| [Precognition](precognition.md) | `HandlePrecognitiveRequests::class` | `.Middleware("precognitive")` |
+| [Wayfinder](wayfinder.md) | `php artisan wayfinder:generate` | `dotblaze wayfinder:generate` |
+| [Sail](sail.md) | `php artisan sail:install`, `sail up` | `dotblaze sail:install`, `dotblaze sail up` |
+| [Dusk](dusk.md) | `$this->browse(...)` | `await app.Browse(...)` |
+| [Boost](boost.md) | `php artisan boost:install` | `dotblaze boost:install` |
 | [Vite](vite.md) | `@vite('resources/js/app.js')` | `{{ Vite.Assets("resources/js/app.js") }}` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |
@@ -104,6 +116,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Testing Helpers](http-tests.md) | `$this->actingAs($user)->post(...)->assertRedirect()` | `(await client.ActingAs(user).Post(...)).AssertRedirect()` |
 | [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
+| [Passkeys](passkeys.md) (Fortify) | `Features::passkeys()`, `PasskeyUser` | `Passkeys.Routes()`, `IPasskeyUser` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
 | [Horizon](horizon.md) | `php artisan horizon`, `/horizon` | `dotblaze queue:manager`, `/horizon` (`DotBlaze.Horizon`) |
 | [Telescope](telescope.md) | `/telescope`, `Telescope::filter(...)` | `/telescope`, `Telescope.Filter(...)` (`DotBlaze.Telescope`) |

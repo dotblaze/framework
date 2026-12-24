@@ -46,7 +46,7 @@ public sealed partial class RouteDefinition
 {
     internal bool IsFallback { get; set; }
     internal Func<StaticRouteController, IActionResult>? Render { get; set; }
-    internal sealed record Binding(string Token, Func<string, Task<object>> Find, Func<object, string> Format);
+    internal sealed record Binding(string Token, string Column, Func<string, Task<object>> Find, Func<object, string> Format);
     internal Dictionary<string, Binding> Bindings { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal string MatchPattern => Bindings.Aggregate(Pattern, (path, b) => path.Replace(b.Value.Token, "{" + b.Key + "}"));
 
@@ -59,7 +59,7 @@ public sealed partial class RouteDefinition
         var token = "{" + parameter + ":" + property.Name.ToLowerInvariant() + "}";
         if (!Pattern.Contains(token)) throw new ArgumentException($"Missing route token {token}.");
         var read = column.Compile();
-        Bindings.Add(parameter, new(token, async value =>
+        Bindings.Add(parameter, new(token, property.Name, async value =>
         {
             var predicate = Expression.Lambda<Func<T, bool>>(Expression.Equal(column.Body, Expression.Constant(value)), column.Parameters);
             var matches = await Model<T>.Where(predicate).Take(2).Get();

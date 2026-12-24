@@ -15,6 +15,10 @@
     - [Marking Notifications as Read](#marking-notifications-as-read)
 - [Broadcast Notifications](#broadcast-notifications)
     - [Listening in the Browser](#listening-in-the-browser)
+- [SMS Notifications](#sms-notifications)
+- [Slack Notifications](#slack-notifications)
+    - [Slack Routes](#slack-routes)
+    - [Buttons and Interactivity](#slack-interactivity)
 - [Custom Channels](#custom-channels)
 - [Testing Notifications](#testing-notifications)
 
@@ -22,7 +26,7 @@
 
 ## Introduction
 
-A notification is a short message sent over one or more **channels**: `mail` ([Mail](mail.md)), `database` (a row in the `notifications` table, for an in-app list), and `broadcast` (pushed to the browser with SignalR). Each notification is a class, like in Laravel.
+A notification is a short message sent over one or more **channels**: `mail` ([Mail](mail.md)), `database` (a row in the `notifications` table, for an in-app list), `broadcast` (pushed to the browser with SignalR), `slack`, and `vonage` (SMS). Each notification is a class, like in Laravel.
 
 <a name="generating-notifications"></a>
 
@@ -216,6 +220,104 @@ Use DotBlaze's [broadcasting client](broadcasting.md#client-side-installation); 
 ```
 
 The sample's `npm run build` copies `signalr.min.js` from `node_modules/@microsoft/signalr` to `wwwroot/build`.
+
+<a name="sms-notifications"></a>
+
+## SMS Notifications
+
+The `vonage` channel sends text messages through [Vonage](https://www.vonage.com). Set the keys in `config/Services.cs`:
+
+```csharp
+vonage = new { key = Env("VONAGE_KEY"), secret = Env("VONAGE_SECRET"), sms_from = Env("VONAGE_SMS_FROM") },
+```
+
+Name the channel in `Via`, override `ToVonage`, and return the phone number from the notifiable:
+
+```csharp
+public class OrderShipped : Notification
+{
+    public override string[] Via(object notifiable) => ["vonage"];
+
+    public override VonageMessage ToVonage(object notifiable) =>
+        new VonageMessage("Your order is on its way.").ClientReference("orders");
+}
+
+public class User : Model<User>, INotifiable
+{
+    public object? RouteNotificationFor(string channel, Notification? notification) => channel switch
+    {
+        "mail" => Email,
+        "database" => this,
+        "vonage" => Phone,   // international format, e.g. 6281234567890
+        _ => null,
+    };
+}
+```
+
+A notifiable without a number is skipped. `From("Shop")` changes the sender of one message, and `Unicode()` is needed for text outside the SMS alphabet, such as emoji. When Vonage refuses a message, the channel throws.
+
+<a name="slack-notifications"></a>
+
+## Slack Notifications
+
+Create a [Slack app](https://api.slack.com/apps) with the `chat:write` and `chat:write.public` scopes (and `chat:write.customize` to change the sender's name or picture), install it in your workspace, and put its bot token in `config/Services.cs`:
+
+```csharp
+slack = new { notifications = new { bot_user_oauth_token = Env("SLACK_BOT_USER_OAUTH_TOKEN"), channel = "#orders" } },
+```
+
+`ToSlack` builds the message with Slack's [Block Kit](https://api.slack.com/block-kit):
+
+```csharp
+public override string[] Via(object notifiable) => ["slack"];
+
+public override SlackMessage ToSlack(object notifiable) => new SlackMessage()
+    .Text("One of your invoices has been paid!")   // shown in the notification on phones
+    .HeaderBlock("Invoice Paid")
+    .ContextBlock(b => b.Text("Customer #1234"))
+    .SectionBlock(b =>
+    {
+        b.Text("An invoice has been paid.");
+        b.Field("*Invoice No:*\n1000").Markdown();
+        b.Field($"*Recipient:*\n{SlackText.Escape(name)}").Markdown();
+    })
+    .DividerBlock()
+    .ImageBlock("https://example.com/chart.png", "Sales this week");
+```
+
+Text is plain unless you call `Markdown()`. Put text from users in Markdown only through `SlackText.Escape`; otherwise `<!channel>` in a name notifies everyone.
+
+`UsingBlockKitTemplate(json)` takes a message made in the [Block Kit Builder](https://app.slack.com/block-kit-builder), and `PreviewUrl()` gives a link that opens your blocks there. `ThreadTimestamp(ts)` replies in a thread.
+
+<a name="slack-routes"></a>
+
+### Slack Routes
+
+What `RouteNotificationFor("slack")` returns decides where the message goes:
+
+| Value | Destination |
+|---|---|
+| `null` | The channel from `To("#channel")` on the message, or else the `channel` in `config/Services.cs`. |
+| `"#support"` | That channel. |
+| `new SlackRoute("#support", token)` | A channel in another workspace, with that workspace's bot token. |
+| `"https://hooks.slack.com/..."` | An [incoming webhook](https://api.slack.com/messaging/webhooks), which needs no token. |
+
+Slack's errors, such as `channel_not_found`, become an exception.
+
+<a name="slack-interactivity"></a>
+
+### Buttons and Interactivity
+
+```csharp
+.ActionsBlock(b =>
+{
+    b.Button("View invoice").Url(url);
+    b.Button("Acknowledge").Primary().Value("1000").Confirm("Acknowledge the payment?");
+    b.Button("Deny").Danger().Id("deny_invoice");
+})
+```
+
+A button without `Url` makes Slack post to the Request URL of your app, with the button's id (`button_acknowledge` by default) and value. Your route must [verify that the request comes from Slack](https://api.slack.com/authentication/verifying-requests-from-slack) before it acts on it.
 
 <a name="custom-channels"></a>
 

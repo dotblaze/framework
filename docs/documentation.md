@@ -10,6 +10,7 @@
     - [Frontend](/docs/{{version}}/frontend)
     - [Inertia with Vue and React](/docs/{{version}}/inertia)
     - [Vite](/docs/{{version}}/vite)
+    - [Wayfinder](/docs/{{version}}/wayfinder)
     - [Deployment](/docs/{{version}}/deployment)
 - ## Architecture Concepts
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
@@ -31,6 +32,7 @@
     - [Session](/docs/{{version}}/session)
     - [Cookies](/docs/{{version}}/cookies)
     - [Validation](/docs/{{version}}/validation)
+    - [Precognition](/docs/{{version}}/precognition)
     - [Error Handling](/docs/{{version}}/errors)
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper
@@ -57,6 +59,7 @@
     - [Authentication](/docs/{{version}}/authentication)
     - [API Authentication](/docs/{{version}}/api-tokens)
     - [Two-Factor Authentication](/docs/{{version}}/two-factor)
+    - [Passkeys](/docs/{{version}}/passkeys)
     - [Social Login](/docs/{{version}}/socialite)
     - [Authorization](/docs/{{version}}/authorization)
     - [Roles, permissions and activity history](/docs/{{version}}/permissions-and-activity)
@@ -93,6 +96,9 @@
     - [Telescope](/docs/{{version}}/telescope)
 - ## Developer tools
     - [DotBlaze CLI](/docs/{{version}}/cli)
+    - [Sail](/docs/{{version}}/sail)
+    - [Dusk](/docs/{{version}}/dusk)
+    - [Boost](/docs/{{version}}/boost)
     - [Application, package and Panel templates](/docs/{{version}}/templates)
     - [Interactive C# with Tinker](/docs/{{version}}/tinker)
     - [Property paths and scalar values](/docs/{{version}}/support)

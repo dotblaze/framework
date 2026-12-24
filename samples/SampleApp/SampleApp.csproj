@@ -21,6 +21,7 @@
     <ProjectReference Include="../../src/DotBlaze.Health/DotBlaze.Health.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Icon/DotBlaze.Icon.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Passkeys/DotBlaze.Passkeys.csproj" />
     <ProjectReference Include="../../src/DotBlaze.AI.Panel/DotBlaze.AI.Panel.csproj" />
     <ProjectReference Include="../../src/DotBlaze.LocalizationManager/DotBlaze.LocalizationManager.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Panel.Operations/DotBlaze.Panel.Operations.csproj" />

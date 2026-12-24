@@ -70,6 +70,39 @@ public sealed class OracleDriver : IDatabaseDriver
         return decimal.ToInt64(((OracleDecimal)id.Value).Value);
     }
 
+    public IEnumerable<string> ChangeColumn(ColumnChange c)
+    {
+        var (table, column) = (c.Quote(c.Table), c.Quote(c.Column));
+        var defaultSql = c.AutoIncrement ? "" : $" DEFAULT {c.Default ?? "NULL"}";
+        static string Literal(string value) => $"'{value.Replace("'", "''")}'";
+        string Execute(string sql) => $"EXECUTE IMMEDIATE {Literal(sql)};";
+
+        // Oracle cannot turn a string column into a large object (ORA-22858): copy it to a new column that takes its name.
+        var temporary = c.Quote("dotblaze_new");
+        var change = c.Type is "NCLOB" or "CLOB" or "BLOB"
+            ? $"""
+              IF kind = '{c.Type}' THEN {Execute($"ALTER TABLE {table} MODIFY ({column}{defaultSql})")}
+              ELSE
+                {Execute($"ALTER TABLE {table} ADD ({temporary} {c.Type}{defaultSql})")}
+                {Execute($"UPDATE {table} SET {temporary} = {column}")}
+                {Execute($"ALTER TABLE {table} DROP COLUMN {column}")}
+                {Execute($"ALTER TABLE {table} RENAME COLUMN {temporary} TO {column}")}
+              END IF;
+              """
+            : Execute($"ALTER TABLE {table} MODIFY ({column} {c.Type}{defaultSql})");
+        // Setting NULL or NOT NULL on a column that already has it is an error (ORA-01451, ORA-01442).
+        var where = $"table_name = {Literal(c.Table)} AND column_name = {Literal(c.Column)}";
+        yield return $"""
+            DECLARE kind VARCHAR2(128); required VARCHAR2(1);
+            BEGIN
+              SELECT data_type INTO kind FROM user_tab_columns WHERE {where};
+              {change}
+              SELECT nullable INTO required FROM user_tab_columns WHERE {where};
+              IF required = '{(c.Nullable ? "N" : "Y")}' THEN {Execute($"ALTER TABLE {table} MODIFY ({column} {(c.Nullable ? "NULL" : "NOT NULL")})")} END IF;
+            END;
+            """;
+    }
+
     public string DropTableIfExists(string quotedTable) =>
         $"BEGIN EXECUTE IMMEDIATE 'DROP TABLE {quotedTable.Replace("'", "''")}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;";
 

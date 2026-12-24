@@ -35,6 +35,7 @@ public sealed class TaggedCache
     public async Task<T?> Pull<T>(string key, T? fallback = default) => await (await Items()).Pull(key, fallback);
     public async Task<long> Increment(string key, long by = 1) => await (await Items()).Increment(key, by);
     public async Task<long> Decrement(string key, long by = 1) => await (await Items()).Decrement(key, by);
+    public async Task<bool> Touch(string key, TimeSpan? ttl = null) => await (await Items()).Touch(key, ttl);
     public async Task<bool> Forget(string key) => await (await Items()).Forget(key);
 
     /// <summary>Remove every item that has at least one of these tags.</summary>
@@ -75,6 +76,7 @@ public sealed class TaggedCache
         public Task<bool> Add(string key, byte[] value, TimeSpan? ttl) => store.Add(prefix + key, value, ttl);
         public Task<long> Increment(string key, long by) => store.Increment(prefix + key, by);
         public Task<bool> Forget(string key) => store.Forget(prefix + key);
+        public Task<bool> Touch(string key, TimeSpan? ttl) => store.Touch(prefix + key, ttl);
         // Not reachable through TaggedCache, which flushes by tag and has no locks.
         public Task Flush() => throw new NotSupportedException();
         public Task<bool> AcquireLock(string name, string owner, TimeSpan ttl) => throw new NotSupportedException();

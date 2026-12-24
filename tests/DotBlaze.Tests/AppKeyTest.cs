@@ -27,6 +27,35 @@ public class AppKeyTest
     }
 
     [Fact]
+    public async Task Previous_keys_still_decrypt_and_the_current_key_encrypts()
+    {
+        string old = AppKey.Generate(), older = AppKey.Generate();
+        var before = await TestApp.Create(new() { ["app:key"] = old });
+        var secret = await before.Run(() => Task.FromResult(Crypt.Encrypt("hello")));
+
+        // Several random keys: which one encrypts must not depend on their order or IDs.
+        for (var i = 0; i < 5; i++)
+        {
+            var current = AppKey.Generate();
+            var rotated = await TestApp.Create(new() { ["app:key"] = current, ["app:previous_keys"] = $"{older}, {old},{current}" });
+            Assert.Equal("hello", await rotated.Run(() => Task.FromResult(Crypt.Decrypt<string>(secret))));
+            var fresh = await rotated.Run(() => Task.FromResult(Crypt.Encrypt("new")));
+            var after = await TestApp.Create(new() { ["app:key"] = current });
+            Assert.Equal("new", await after.Run(() => Task.FromResult(Crypt.Decrypt<string>(fresh))));
+        }
+
+        var list = await TestApp.Create(new() { ["app:key"] = AppKey.Generate(), ["app:previous_keys:0"] = old });
+        Assert.Equal("hello", await list.Run(() => Task.FromResult(Crypt.Decrypt<string>(secret))));
+
+        var invalid = await TestApp.Create(new() { ["app:key"] = AppKey.Generate(), ["app:previous_keys"] = "short" });
+        await invalid.Run(() =>
+        {
+            Assert.Contains("APP_PREVIOUS_KEYS", Assert.ThrowsAny<Exception>(() => Crypt.Encrypt(1)).ToString());
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
     public async Task A_plain_key_of_32_characters_works_and_a_short_one_fails_with_a_clear_message()
     {
         var plain = await TestApp.Create(new() { ["app:key"] = new string('k', 32) });

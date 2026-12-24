@@ -778,13 +778,5 @@ internal static class LiveEndpoints
         });
     }
 
-    static async Task<bool> Csrf(HttpContext context, IAntiforgery antiforgery)
-    {
-        try
-        {
-            await antiforgery.ValidateRequestAsync(context);
-            return true;
-        }
-        catch (AntiforgeryValidationException) { return false; }
-    }
+    static async Task<bool> Csrf(HttpContext context, IAntiforgery antiforgery) => await RequestForgery.Check(context, antiforgery) is null;
 }

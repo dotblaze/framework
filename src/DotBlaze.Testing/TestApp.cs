@@ -159,10 +159,15 @@ public class TestApp<TProgram> : WebApplicationFactory<TProgram> where TProgram 
     }
 }
 
-/// <summary>Endpoints only the test application has: log a user in, and hand out a CSRF token.</summary>
+/// <summary>Endpoints only the test application has: log a user in, tell who is logged in, and hand out a CSRF token.</summary>
 internal sealed class TestingEndpoints : IStartupFilter
 {
-    public const string Login = "/_dotblaze/testing/login", Csrf = "/_dotblaze/testing/csrf";
+    public const string Login = "/_dotblaze/testing/login", Csrf = "/_dotblaze/testing/csrf", User = "/_dotblaze/testing/user";
+
+    public static string LoginUrl(IAuthenticatable user, string? guard) =>
+        $"{Login}?type={Uri.EscapeDataString(user.GetType().AssemblyQualifiedName!)}&id={Uri.EscapeDataString(user.GetAuthIdentifier().ToString()!)}&guard={guard}";
+
+    public static string Describe(IAuthenticatable user) => $"{user.GetType().FullName} {user.GetAuthIdentifier()}";
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
@@ -175,13 +180,22 @@ internal sealed class TestingEndpoints : IStartupFilter
             await task;
             var user = task.GetType().GetProperty("Result")!.GetValue(task) as IAuthenticatable
                 ?? throw new InvalidOperationException($"ActingAs: no {type.Name} with id {context.Request.Query["id"]}.");
-            await Auth.Login(user);
+            await (context.Request.Query["guard"].ToString() is { Length: > 0 } guard ? Auth.Guard(guard).Login(user) : Auth.Login(user));
         })));
         app.UseWhen(c => c.Request.Path == Csrf, branch =>
         {
             branch.UseAuthentication();   // the token is bound to the logged-in user
             branch.Run(context => context.Response.WriteAsync(
                 context.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(context).RequestToken!));
+        });
+        app.UseWhen(c => c.Request.Path == User, branch =>
+        {
+            branch.UseAuthentication();
+            branch.Run(context => ServiceScope.Use(context.RequestServices, async () =>
+            {
+                var user = context.Request.Query["guard"].ToString() is { Length: > 0 } guard ? Auth.Guard(guard).User<IAuthenticatable>() : Auth.User<IAuthenticatable>();
+                await context.Response.WriteAsync(user is null ? "" : Describe(user));
+            }));
         });
         next(app);
     };

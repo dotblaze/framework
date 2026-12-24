@@ -13,7 +13,7 @@ internal sealed class DatabaseCacheStore(string? connection, string table, strin
     static long Now => Date.UtcNow.ToUnixTimeMilliseconds();
     static long Expiry(TimeSpan? ttl) => ttl is { } t ? Now + (long)Math.Ceiling(t.TotalMilliseconds) : Forever;
 
-    TableQuery Table(string name) => DB.Connection(connection).Table(name);
+    TableQuery Table(string name) => DB.Connection(connection).OnWriteConnection().Table(name);
     string Key(string key) => prefix + key;
 
     public async Task<byte[]?> Get(string key)
@@ -71,6 +71,11 @@ internal sealed class DatabaseCacheStore(string? connection, string table, strin
     }
 
     public async Task<bool> Forget(string key) => await Table(table).Where("key", Key(key)).Delete() > 0;
+
+    // Some providers count only rows that changed, so an unchanged expiry needs the second look.
+    public async Task<bool> Touch(string key, TimeSpan? ttl) =>
+        await Table(table).Where("key", Key(key)).Where("expiration", ">", Now).Update(new { expiration = Expiry(ttl) }) > 0
+        || await Table(table).Where("key", Key(key)).Where("expiration", ">", Now).First() is not null;
 
     public Task Flush() => prefix.Length == 0
         ? Table(table).Delete()

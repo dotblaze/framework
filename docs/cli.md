@@ -91,6 +91,7 @@ The valid command prints 42 and exits with zero. The invalid input prints a vali
 | --- | --- | --- |
 | Create a Vue or React app | `dotblaze new Catalog --spa=inertia-vue` | Use an empty destination. Choose `inertia-vue` or `inertia-react` for [Inertia](inertia.md#installation), or `vue` or `react` for [DotBlaze Visit](operations.md#spa-starters). |
 | Inspect available commands | `dotblaze list` | Run in the app. Check the registered signature before generating or invoking a command. |
+| Develop in Docker | `dotblaze sail:install`, then `dotblaze sail up` | See [Sail](sail.md). |
 | Collect diagnostics | `dotblaze doctor --json` | Run in the app. Inspect the reported checks. Add `--connect` only when the intended database is configured. |
 | Run the development server | `dotblaze serve --watch` | Run in the app. The process stays active and watches changes including Blade files. |
 | Run the compiled command | `dotnet run --no-build -- stock:boxes 7` | Run in the app after a successful build. Rebuild after changing the command source. |

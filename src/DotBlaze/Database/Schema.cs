@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DotBlaze;
 
@@ -23,11 +25,11 @@ public static class Schema
 {
     static readonly AsyncLocal<SchemaContext?> current = new();
 
-    internal sealed record SchemaContext(List<MigrationOperation> Operations, IDatabaseDriver Driver, Func<string, string> Quote);
+    internal sealed record SchemaContext(List<MigrationOperation> Operations, IDatabaseDriver Driver, Func<string, string> Quote, DotBlazeDbContext? Db);
 
-    internal static List<MigrationOperation> Record(IDatabaseDriver driver, Func<string, string> quote, Action migration)
+    internal static List<MigrationOperation> Record(IDatabaseDriver driver, Func<string, string> quote, Action migration, DotBlazeDbContext? db = null)
     {
-        var context = new SchemaContext([], driver, quote);
+        var context = new SchemaContext([], driver, quote, db);
         var previous = current.Value;
         current.Value = context;
         try { migration(); }
@@ -49,7 +51,37 @@ public static class Schema
     {
         var blueprint = new Blueprint(table);
         define(blueprint);
-        Context.Operations.AddRange(blueprint.ToAlter(Context.Driver, Context.Quote));
+        Context.Operations.AddRange(blueprint.ToAlter(Context));
+    }
+
+    /// <summary>
+    /// Whether the table exists on the migration's connection. It looks at the database, so it does not see changes that this
+    /// same migration has only described so far.
+    /// </summary>
+    public static bool HasTable(string table) => Columns(table) is not null;
+
+    /// <summary>Whether the table exists and has all of these columns, see <see cref="HasTable"/>.</summary>
+    public static bool HasColumn(string table, params string[] columns) =>
+        Columns(table) is { } existing && columns.All(c => existing.Contains(c, StringComparer.OrdinalIgnoreCase));
+
+    static List<string>? Columns(string table)
+    {
+        var (context, db) = (Context, Context.Db ?? throw new InvalidOperationException("No database connection."));
+        db.Database.OpenConnection();   // outside the try: a failed connection is not a missing table
+        try
+        {
+            using var command = db.Database.GetDbConnection().CreateCommand();
+            context.Driver.ConfigureCommand(command);
+            command.CommandText = $"SELECT * FROM {context.Quote(table)} WHERE 1 = 0";
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            try
+            {
+                using var reader = command.ExecuteReader();
+                return Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToList();
+            }
+            catch (System.Data.Common.DbException) { return null; }
+        }
+        finally { db.Database.CloseConnection(); }
     }
 
     public static void Drop(string table) => Context.Operations.Add(new DropTableOperation { Name = table });
@@ -77,7 +109,8 @@ public sealed class Blueprint(string table)
 {
     readonly List<ColumnDefinition> columns = [];
     readonly List<(string[] Columns, bool Unique, string? Name)> indexes = [];
-    readonly List<string> drops = [];
+    readonly List<string> drops = [], dropIndexes = [], dropForeigns = [];
+    readonly List<(string From, string To)> renames = [];
     string[]? primary;
 
     public string TableName => table;
@@ -130,8 +163,33 @@ public sealed class Blueprint(string table)
     public void Unique(params string[] names) => indexes.Add((names, true, null));
     public void DropColumn(params string[] names) => drops.AddRange(names);
 
+    /// <summary>Rename a column. Indexes and foreign keys keep their names.</summary>
+    public void RenameColumn(string from, string to) => renames.Add((from, to));
+
+    /// <summary>Drop the index on these columns (named <c>{table}_{columns}_index</c>).</summary>
+    public void DropIndex(params string[] columns) => dropIndexes.Add(IndexName(columns, unique: false));
+    /// <summary>Drop the unique index on these columns (named <c>{table}_{columns}_unique</c>).</summary>
+    public void DropUnique(params string[] columns) => dropIndexes.Add(IndexName(columns, unique: true));
+    /// <summary>Drop an index, unique or not, by its own name.</summary>
+    public void DropIndexNamed(string name) => dropIndexes.Add(name);
+
+    /// <summary>Drop the foreign key of a column (named <c>{table}_{column}_foreign</c>). The column stays.</summary>
+    public void DropForeign(string column) => dropForeigns.Add($"{table}_{column}_foreign");
+    /// <summary>Drop a foreign key by its own name.</summary>
+    public void DropForeignNamed(string name) => dropForeigns.Add(name);
+    /// <summary>Drop a column together with its foreign key.</summary>
+    public void DropConstrainedForeignId(string column)
+    {
+        DropForeign(column);
+        DropColumn(column);
+    }
+
+    string IndexName(string[] columns, bool unique) => $"{table}_{string.Join("_", columns)}_{(unique ? "unique" : "index")}";
+
     internal IEnumerable<MigrationOperation> ToCreate(IDatabaseDriver driver)
     {
+        if (columns.Any(c => c.IsChange) || drops.Count + renames.Count + dropIndexes.Count + dropForeigns.Count > 0)
+            throw new InvalidOperationException($"Change, rename, and drop only work on an existing table: use Schema.Table(\"{table}\", ...).");
         var create = new CreateTableOperation { Name = table };
         foreach (var c in columns) create.Columns.Add(c.ToOperation(table, driver));
 
@@ -143,15 +201,36 @@ public sealed class Blueprint(string table)
         return [create, .. IndexOperations(driver)];
     }
 
-    internal IEnumerable<MigrationOperation> ToAlter(IDatabaseDriver driver, Func<string, string> quote)
+    // Drops first, then renames, so one Schema.Table can replace a column: drop or rename "title", then add a new "title".
+    internal IEnumerable<MigrationOperation> ToAlter(Schema.SchemaContext context)
     {
+        var (driver, quote) = (context.Driver, context.Quote);
+        var sqlite = driver is SqliteDriver;
+        static SqlOperation Sql(string sql) => new() { Sql = sql };
+
+        if (sqlite && dropForeigns.Count > 0) yield return new SqliteRebuild(table) { DropForeignKeys = dropForeigns };
+        else foreach (var name in dropForeigns) yield return Sql(driver.DropForeignKey(quote(table), quote(name)));
+        foreach (var name in dropIndexes) yield return Sql(driver.DropIndex(quote(table), quote(name)));
         // EF's SQLite rebuild requires a model. DotBlaze migrations operate without one.
         foreach (var name in drops)
-            yield return driver is SqliteDriver
-                ? new SqlOperation { Sql = $"ALTER TABLE {quote(table)} DROP COLUMN {quote(name)}" }
+            yield return sqlite
+                ? Sql($"ALTER TABLE {quote(table)} DROP COLUMN {quote(name)}")
                 : new DropColumnOperation { Table = table, Name = name };
-        foreach (var c in columns) yield return c.ToOperation(table, driver);
-        foreach (var c in columns.Where(c => c.Foreign is not null)) yield return c.ToForeignKey(table);
+        foreach (var (from, to) in renames) yield return Sql(driver.RenameColumn(quote(table), quote(from), quote(to)));
+
+        foreach (var c in columns.Where(c => !c.IsChange)) yield return c.ToOperation(table, driver);
+        var foreign = columns.Where(c => c.Foreign is not null).Select(c => c.ToForeignKey(table)).ToList();
+        if (sqlite)
+        {
+            var changes = columns.Where(c => c.IsChange).Select(c => c.ToOperation(table, driver)).ToList();
+            if (changes.Count + foreign.Count > 0) yield return new SqliteRebuild(table) { Columns = changes, AddForeignKeys = foreign };
+        }
+        else
+        {
+            foreach (var c in columns.Where(c => c.IsChange))
+                foreach (var sql in driver.ChangeColumn(c.ToChange(table, context))) yield return Sql(sql);
+            foreach (var key in foreign) yield return key;
+        }
         foreach (var op in IndexOperations(driver)) yield return op;
     }
 
@@ -165,7 +244,7 @@ public sealed class Blueprint(string table)
             var index = new CreateIndexOperation
             {
                 Table = table,
-                Name = name ?? $"{table}_{string.Join("_", names)}_{(unique ? "unique" : "index")}",
+                Name = name ?? IndexName(names, unique),
                 Columns = names,
                 IsUnique = unique,
             };
@@ -197,6 +276,13 @@ public sealed class ColumnDefinition(string name, Type type)
     public ColumnDefinition DefaultSql(string sql) { defaultSql = sql; return this; }
     public ColumnDefinition Unique() { IndexKind = true; return this; }
     public ColumnDefinition Index() { IndexKind = false; return this; }
+
+    /// <summary>
+    /// Give an existing column this definition: <c>t.String("title", 500).Nullable().Change()</c>. The definition is complete:
+    /// a default or <see cref="Nullable"/> that is not repeated is removed. Indexes and foreign keys stay.
+    /// </summary>
+    public ColumnDefinition Change() { IsChange = true; return this; }
+    internal bool IsChange { get; private set; }
     public ColumnDefinition Length(int value) { length = value; return this; }
     public ColumnDefinition Precision(int p, int s) { precision = p; scale = s; return this; }
     internal ColumnDefinition AutoIncrement() { IsAutoIncrement = true; return this; }
@@ -217,6 +303,16 @@ public sealed class ColumnDefinition(string name, Type type)
         if (Foreign is not { } f) throw new InvalidOperationException("Call Constrained() first.");
         Foreign = f with { OnDelete = action };
         return this;
+    }
+
+    internal ColumnChange ToChange(string table, Schema.SchemaContext context)
+    {
+        var op = ToOperation(table, context.Driver);
+        var types = (context.Db ?? throw new InvalidOperationException("No database connection.")).GetService<IRelationalTypeMappingSource>();
+        var store = op.ColumnType ?? types.FindMapping(type: type, storeTypeName: null, size: length, precision: precision, scale: scale)?.StoreType
+            ?? throw new NotSupportedException($"No database type for {type.Name}.");
+        var sql = defaultSql ?? (defaultValue is null ? null : types.GetMappingForValue(defaultValue).GenerateSqlLiteral(defaultValue));
+        return new(table, name, store, type, op.IsNullable, sql, IsAutoIncrement, context.Quote);
     }
 
     internal AddColumnOperation ToOperation(string table, IDatabaseDriver driver)

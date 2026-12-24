@@ -6,12 +6,14 @@ namespace DotBlaze;
 
 /// <summary>
 /// A user that can log in. Uses the Id and Password properties by default; override if yours are named differently.
-/// Only one such type is allowed in the app (or choose one with the auth.model config).
+/// With several such types in the app, name the default one in the auth.model config and give the others a guard.
 /// </summary>
 public interface IAuthenticatable
 {
     object GetAuthIdentifier() => GetType().GetProperty("Id")!.GetValue(this)!;
     string GetAuthPassword() => (string)GetType().GetProperty("Password")!.GetValue(this)!;
+    /// <summary>Set the password's hash, for <see cref="Auth.LogoutOtherDevices"/>.</summary>
+    void SetAuthPassword(string hash) => GetType().GetProperty("Password")!.SetValue(this, hash);
 
     /// <summary>The "remember me" token: the RememberToken property (remember_token column).</summary>
     string? GetRememberToken() => (string?)RememberTokenProperty().GetValue(this);
@@ -25,6 +27,21 @@ public interface IAuthenticatable
 public static class Auth
 {
     static AuthManager Manager => Facade.Resolve<AuthManager>();
+
+    /// <summary>
+    /// Authenticate with a guard from <c>auth.guards</c>: <c>Auth.Guard("admin").User&lt;Admin>()</c>. The other methods of
+    /// this class use the current guard: the one the <c>auth:admin</c> middleware chose, otherwise the default.
+    /// </summary>
+    public static Guard Guard(string name) => new(Manager.For(name));
+
+    /// <summary>Make a guard the current one for the rest of this request.</summary>
+    public static void ShouldUse(string guard) => Manager.Use(guard);
+
+    /// <summary>
+    /// Log the user out everywhere but here: other browsers and remembered devices. Needs the current password, which is hashed
+    /// again; logins made with the old hash end. False if the password is wrong. API tokens stay valid.
+    /// </summary>
+    public static Task<bool> LogoutOtherDevices(string password) => Manager.LogoutOtherDevices(password);
 
     /// <summary>Check credentials (e.g. new { Email, Password }) and log in if they match.</summary>
     public static Task<bool> Attempt(object credentials, bool remember = false) => Manager.Attempt(credentials, remember);
@@ -41,7 +58,7 @@ public static class Auth
     /// Record that the user just confirmed their password, so <c>password.confirm</c> routes let them through for
     /// <c>auth.password_timeout</c> seconds (default 3 hours).
     /// </summary>
-    public static Task PasswordConfirmed() => Session.Put(RequirePassword.SessionKey, Date.UtcNow.ToUnixTimeSeconds());
+    public static Task PasswordConfirmed() => Session.Put(Manager.Key(RequirePassword.SessionKey), Date.UtcNow.ToUnixTimeSeconds());
     public static Task Logout() => Manager.Logout();
     /// <summary>Run trusted background work as a freshly loaded user, without creating a login session.</summary>
     public static Task RunAs(string identifier, Func<Task> work) => Manager.RunAs(identifier, work);
@@ -53,12 +70,44 @@ public static class Auth
 
 public sealed class AuthOptions(AppAssembly app, IConfiguration config)
 {
-    public Type UserType { get; } = config["auth:model"] is { } name
-        ? app.Assembly.GetType(name, throwOnError: true)!
-        : app.Types(typeof(IAuthenticatable)).SingleOrDefault() ?? typeof(IAuthenticatable);
+    /// <summary>The name of the default guard (auth.guard, default "web").</summary>
+    public string DefaultGuard { get; } = config["auth:guard"] is { Length: > 0 } guard ? guard : "web";
 
-    public string Home => config["auth:home"] ?? "/";
-    public string LoginPath => config["auth:login"] ?? "/login";
+    /// <summary>The user model of the default guard.</summary>
+    public Type UserType => Guard(DefaultGuard).UserType;
+
+    readonly Lazy<Dictionary<string, GuardOptions>> guards = new(() =>
+    {
+        var standard = config["auth:guard"] is { Length: > 0 } named ? named : "web";
+        var found = new Dictionary<string, GuardOptions>(StringComparer.Ordinal);
+        foreach (var section in config.GetSection("auth:guards").GetChildren().Where(s => s.Key != standard))
+            found[section.Key] = new(section.Key, Model(app, section["model"] ?? throw new InvalidOperationException($"The guard '{section.Key}' needs a model in config/Auth.cs: model = \"App.Models.Admin\".")),
+                section["home"] ?? config["auth:home"] ?? "/", section["login"] ?? config["auth:login"] ?? "/login");
+
+        // Without a configured model: the only one that no other guard uses.
+        var own = config.GetSection($"auth:guards:{standard}");
+        var model = own["model"] ?? config["auth:model"];
+        found[standard] = new(standard, model is not null ? Model(app, model)
+                : (app.Types(typeof(IAuthenticatable)).ToList() is { Count: > 1 } all ? all.FindAll(t => found.Values.All(g => g.UserType != t)) : app.Types(typeof(IAuthenticatable)).ToList()) switch
+                {
+                    [] => typeof(IAuthenticatable),
+                    [var only] => only,
+                    var several => throw new InvalidOperationException($"Several models can log in ({string.Join(", ", several.Select(t => t.Name))}). Name the default one in config/Auth.cs with model = \"...\", and give the others a guard."),
+                },
+            own["home"] ?? config["auth:home"] ?? "/", own["login"] ?? config["auth:login"] ?? "/login");
+        return found;
+    });
+
+    static Type Model(AppAssembly app, string name) => app.Assembly.GetType(name) ?? app.Types(typeof(IAuthenticatable)).FirstOrDefault(t => t.FullName == name)
+        ?? throw new InvalidOperationException($"The model '{name}' in config/Auth.cs does not exist.");
+
+    internal IReadOnlyCollection<GuardOptions> Guards => guards.Value.Values;
+
+    public GuardOptions Guard(string name) => guards.Value.GetValueOrDefault(name)
+        ?? throw new InvalidOperationException($"The guard '{name}' is not defined in config/Auth.cs (auth.guards).");
+
+    public string Home => Guard(DefaultGuard).Home;
+    public string LoginPath => Guard(DefaultGuard).LoginPath;
     /// <summary>How long the "remember me" cookie lasts (auth.remember_days, default 400: the most browsers allow).</summary>
     public TimeSpan RememberFor => TimeSpan.FromDays(config.GetValue("auth:remember_days", 400));
 
@@ -68,6 +117,24 @@ public sealed class AuthOptions(AppAssembly app, IConfiguration config)
 
 internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions options, IDataProtectionProvider protection)
 {
+    // Null: whichever guard is current, see Use.
+    string? fixedGuard;
+    const string GuardKey = "dotblaze.auth.guard";
+
+    public string GuardName => fixedGuard ?? accessor.HttpContext?.Items[GuardKey] as string ?? options.DefaultGuard;
+    public GuardOptions Guard => options.Guard(GuardName);
+
+    public AuthManager For(string guard) => new(accessor, options, protection) { fixedGuard = options.Guard(guard).Name };
+
+    /// <summary>Make a guard current: its user is the user of the request.</summary>
+    public void Use(string guard) => Context.Items[GuardKey] = options.Guard(guard).Name;
+
+    /// <summary>The name of a session value or cookie for this guard. The default guard's names have no suffix.</summary>
+    public string Key(string name) => GuardName == options.DefaultGuard ? name : $"{name}.{GuardName}";
+
+    /// <summary>Is anyone logged in with the session, with any guard?</summary>
+    public bool AnySessionUser => accessor.HttpContext is { } context && ApiTokens.Current is null && options.Guards.Any(g => context.Items[Item(g.Name)] is not null);
+
     const string UserKey = "dotblaze.auth.user";
     internal const string SessionUserKey = "auth.user_id";
     const string PasswordStampKey = "auth.password_stamp";
@@ -79,7 +146,8 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     HttpContext Context => accessor.HttpContext ?? throw new InvalidOperationException("Auth can only be used inside an HTTP request.");
 
-    public IAuthenticatable? User => accessor.HttpContext?.Items[UserKey] as IAuthenticatable;
+    static string Item(string guard) => $"{UserKey}.{guard}";
+    public IAuthenticatable? User => accessor.HttpContext?.Items[Item(GuardName)] as IAuthenticatable;
 
     public async Task<IAuthenticatable?> Validate(object credentials)
     {
@@ -109,35 +177,52 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     public async Task Login(IAuthenticatable user, bool remember)
     {
+        if (Guard.UserType != typeof(IAuthenticatable) && !Guard.UserType.IsInstanceOfType(user))
+            throw new InvalidOperationException($"The guard '{GuardName}' logs in {Guard.UserType.Name} models, not {user.GetType().Name}. Use Auth.Guard(...) with that model's guard.");
         await SignIn(user);
-        if (remember)
+        if (remember) await Remember(user);
+    }
+
+    async Task Remember(IAuthenticatable user)
+    {
+        if (string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
+        Context.Response.Cookies.Append(Key(RememberCookie), rememberProtector.Protect(RememberValue(user)), new CookieOptions
         {
-            if (string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
-            Context.Response.Cookies.Append(RememberCookie, rememberProtector.Protect(RememberValue(user)), new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = Context.Request.IsHttps,
-                SameSite = SameSiteMode.Lax,
-                Expires = Date.UtcNow.Add(options.RememberFor),
-                IsEssential = true,
-            });
-        }
+            HttpOnly = true,
+            Secure = Context.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Expires = Date.UtcNow.Add(options.RememberFor),
+            IsEssential = true,
+        });
+    }
+
+    public async Task<bool> LogoutOtherDevices(string password)
+    {
+        if (User is not { } user || ApiTokens.Current is not null || !Hash.Check(password, user.GetAuthPassword())) return false;
+        if (user is not IModel model) throw new InvalidOperationException($"{user.GetType().Name} is not a model.");
+        user.SetAuthPassword(Hash.Make(password));
+        await model.SaveQuietly();
+        await Session.Put(Key(PasswordStampKey), PasswordStamp(user));
+        if (Context.Request.Cookies.ContainsKey(Key(RememberCookie))) await Remember(user);
+        return true;
     }
 
     async Task SignIn(IAuthenticatable user)
     {
         await Session.Regenerate();
-        await Session.Put(SessionUserKey, user.GetAuthIdentifier().ToString()!);
-        await Session.Put(PasswordStampKey, PasswordStamp(user));
+        await Session.Put(Key(SessionUserKey), user.GetAuthIdentifier().ToString()!);
+        await Session.Put(Key(PasswordStampKey), PasswordStamp(user));
         SetUser(user);
     }
 
     void SetUser(IAuthenticatable user)
     {
-        Context.User = new ClaimsPrincipal(new ClaimsIdentity([
+        Context.Items[Item(GuardName)] = user;
+        // ASP.NET Core's principal is always the default guard's user: an id alone does not say whose it is, and CSRF tokens
+        // are bound to it before a route's middleware chooses a guard.
+        if (GuardName == options.DefaultGuard) Context.User = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, user.GetAuthIdentifier().ToString()!),
         ], "Session"));
-        Context.Items[UserKey] = user;
     }
 
     // Evaluate an access policy in the real request before issuing a session or remember cookie.
@@ -150,8 +235,8 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         finally
         {
             context.User = principal;
-            if (previous is null) context.Items.Remove(UserKey);
-            else context.Items[UserKey] = previous;
+            if (previous is null) context.Items.Remove(Item(GuardName));
+            else context.Items[Item(GuardName)] = previous;
         }
     }
 
@@ -173,38 +258,60 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     {
         // Like Laravel: a new token on logout invalidates "remember me" cookies on every device.
         if (User is { } user && HasRememberToken(user) && !string.IsNullOrEmpty(user.GetRememberToken())) await CycleRememberToken(user);
-        Context.User = new ClaimsPrincipal(new ClaimsIdentity());
-        Context.Response.Cookies.Delete(RememberCookie);
-        Context.Items.Remove(UserKey);
-        if (Context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
+        Context.Response.Cookies.Delete(Key(RememberCookie));
+        await End(Context);
+    }
+
+    /// <summary>End this guard's login: the whole session, or only its part when another guard is logged in too.</summary>
+    async Task End(HttpContext context)
+    {
+        context.Items.Remove(Item(GuardName));
+        if (GuardName == options.DefaultGuard) context.User = new ClaimsPrincipal(new ClaimsIdentity());
+        if (context.RequestServices.GetService<SessionManager>() is not { Exists: true } session) return;
+        var others = false;
+        foreach (var guard in options.Guards)
+            if (guard.Name != GuardName && await Session.Get<string>(For(guard.Name).Key(SessionUserKey)) is not null) others = true;
+        if (!others) { await session.Invalidate(); return; }
+        await Session.Forget(Key(SessionUserKey), Key(PasswordStampKey), Key(RequirePassword.SessionKey));
+        await Session.Regenerate();
     }
 
     /// <summary>Middleware: load the user from the session cookie, or log in again from the "remember me" cookie.</summary>
     internal async Task LoadUser(HttpContext context)
     {
-        var id = await Session.Get<string>(SessionUserKey);
+        var session = false;
+        foreach (var guard in options.Guards) session |= await For(guard.Name).LoadSessionUser(context);
+        if (session) return;
+
+        // API clients: Authorization: Bearer {token} (models implementing IHasApiTokens).
+        foreach (var guard in options.Guards)
+        {
+            var manager = For(guard.Name);
+            if (await ApiTokens.Authenticate(context, guard.UserType, id => manager.FindBy(null, id)) is not { } user) continue;
+            context.Items[Item(guard.Name)] = user;
+            return;
+        }
+    }
+
+    /// <summary>True if the session or the cookie named a user, even one that is no longer valid.</summary>
+    async Task<bool> LoadSessionUser(HttpContext context)
+    {
+        var id = await Session.Get<string>(Key(SessionUserKey));
         if (id is not null)
         {
             var user = await FindBy(null, id);
-            if (user is not null && await Session.Get<string>(PasswordStampKey) is { } stamp && FixedEquals(stamp, PasswordStamp(user)))
+            if (user is not null && await Session.Get<string>(Key(PasswordStampKey)) is { } stamp && FixedEquals(stamp, PasswordStamp(user)))
                 SetUser(user);
-            else
-            {
-                // Old tickets or changed credentials must not remain authenticated (including ASP.NET authorization).
-                context.User = new ClaimsPrincipal(new ClaimsIdentity());
-                if (context.RequestServices.GetService<SessionManager>() is { Exists: true } session) await session.Invalidate();
-            }
-            return;
+            else await End(context);   // old tickets or changed credentials must not remain authenticated
+            return true;
         }
 
-        if (context.Request.Cookies[RememberCookie] is { Length: > 0 } cookie)
+        if (context.Request.Cookies[Key(RememberCookie)] is { Length: > 0 } cookie)
         {
-            if (await FromRememberCookie(cookie) is { } remembered) { await SignIn(remembered); return; }
-            context.Response.Cookies.Delete(RememberCookie);
+            if (await FromRememberCookie(cookie) is { } remembered) { await SignIn(remembered); return true; }
+            context.Response.Cookies.Delete(Key(RememberCookie));
         }
-
-        // API clients: Authorization: Bearer {token} (models implementing IHasApiTokens).
-        if (await ApiTokens.Authenticate(context, options, userId => FindBy(null, userId)) is { } tokenUser) context.Items[UserKey] = tokenUser;
+        return false;
     }
 
     async Task<IAuthenticatable?> FromRememberCookie(string cookie)
@@ -214,13 +321,15 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
         catch (System.Security.Cryptography.CryptographicException) { return null; }
 
         var parts = value.Split('|');
-        if (parts.Length != 3 || await FindBy(null, parts[0]) is not { } user || !HasRememberToken(user)) return null;
+        if (parts.Length < 3 || await FindBy(null, parts[0]) is not { } user || !HasRememberToken(user)) return null;
         // The password hash is part of the cookie, so changing the password logs out remembered devices.
         return FixedEquals(value, RememberValue(user)) ? user : null;
     }
 
     string RememberValue(IAuthenticatable user) =>
-        $"{user.GetAuthIdentifier()}|{user.GetRememberToken()}|{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())))[..16]}";
+        $"{user.GetAuthIdentifier()}|{user.GetRememberToken()}|{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(user.GetAuthPassword())))[..16]}" +
+        // A cookie of one guard is not valid for another.
+        (GuardName == options.DefaultGuard ? "" : $"|{GuardName}");
 
     static bool FixedEquals(string a, string b) => System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
         System.Text.Encoding.UTF8.GetBytes(a), System.Text.Encoding.UTF8.GetBytes(b));
@@ -241,10 +350,10 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
 
     Task<IAuthenticatable?> FindBy(Dictionary<string, object?>? where, object? id = null)
     {
-        if (options.UserType == typeof(IAuthenticatable))
+        if (Guard.UserType == typeof(IAuthenticatable))
             throw new InvalidOperationException("No model implements IAuthenticatable (or set the auth.model config).");
         var method = typeof(AuthManager).GetMethod(nameof(FindTyped), BindingFlags.NonPublic | BindingFlags.Static)!
-            .MakeGenericMethod(options.UserType);
+            .MakeGenericMethod(Guard.UserType);
         return (Task<IAuthenticatable?>)method.Invoke(null, [where, id])!;
     }
 
@@ -267,12 +376,17 @@ internal sealed class AuthManager(IHttpContextAccessor accessor, AuthOptions opt
     sealed record Box(object? Value);
 }
 
-/// <summary>Middleware "auth": not logged in → redirect to the login page (or 401 for JSON).</summary>
-public sealed class Authenticate(AuthOptions options, ITempDataDictionaryFactory tempData) : IRouteMiddleware
+/// <summary>
+/// Middleware "auth": not logged in → redirect to the login page (or 401 for JSON). With guards (<c>auth:admin,web</c>), the
+/// first one with a user becomes the current guard; without a user, the first one's login page is used.
+/// </summary>
+public sealed class Authenticate(AuthOptions options, ITempDataDictionaryFactory tempData) : IParameterizedRouteMiddleware
 {
-    public async Task Handle(HttpContext context, Func<Task> next)
+    public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
     {
-        if (Auth.Check()) { await next(); return; }
+        foreach (var guard in parameters)
+            if (Auth.Guard(guard).Check()) { Auth.ShouldUse(guard); await next(); return; }
+        if (parameters.Length == 0 && Auth.Check()) { await next(); return; }
 
         if (context.Request.WantsJson()) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
 
@@ -282,18 +396,26 @@ public sealed class Authenticate(AuthOptions options, ITempDataDictionaryFactory
             data[Flash.Intended] = context.Request.Path + context.Request.QueryString;
             data.Save();
         }
-        context.Response.Redirect(options.LoginPath);
+        context.Response.Redirect(options.Guard(parameters.FirstOrDefault() ?? options.DefaultGuard).LoginPath);
     }
 }
 
-/// <summary>Middleware "guest": already logged in → redirect to home (auth.home config).</summary>
-public sealed class RedirectIfAuthenticated(AuthOptions options) : IRouteMiddleware
+/// <summary>
+/// Middleware "guest": already logged in → redirect to home (auth.home config). With a guard (<c>guest:admin</c>), only a login
+/// with that guard counts, and it becomes the current guard, so the page logs in there.
+/// </summary>
+public sealed class RedirectIfAuthenticated(AuthOptions options) : IParameterizedRouteMiddleware
 {
-    public Task Handle(HttpContext context, Func<Task> next)
+    public Task Handle(HttpContext context, Func<Task> next, string[] parameters)
     {
-        if (!Auth.Check()) return next();
-        context.Response.Redirect(options.Home);
-        return Task.CompletedTask;
+        var user = parameters.Length == 0 ? (Auth.Check() ? options.DefaultGuard : null) : parameters.FirstOrDefault(g => Auth.Guard(g).Check());
+        if (user is not null)
+        {
+            context.Response.Redirect(options.Guard(user).Home);
+            return Task.CompletedTask;
+        }
+        if (parameters.Length > 0) Auth.ShouldUse(parameters[0]);
+        return next();
     }
 }
 
@@ -308,7 +430,7 @@ public sealed class RequirePassword(IConfiguration config, ITempDataDictionaryFa
 
     public async Task Handle(HttpContext context, Func<Task> next, string[] parameters)
     {
-        var confirmedAt = await Session.Get<long>(SessionKey);
+        var confirmedAt = await Session.Get<long>(context.RequestServices.GetRequiredService<AuthManager>().Key(SessionKey));
         var timeout = config.GetValue("auth:password_timeout", 10800);
         if (confirmedAt > 0 && Date.UtcNow.ToUnixTimeSeconds() - confirmedAt < timeout) { await next(); return; }
 

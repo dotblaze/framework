@@ -13,12 +13,16 @@
     - [Creating Tables](#creating-tables)
     - [Updating Tables](#updating-tables)
     - [Renaming and Dropping Tables](#renaming-and-dropping-tables)
+    - [Checking for Tables and Columns](#checking-for-tables-and-columns)
 - [Columns](#columns)
     - [Available Column Types](#available-column-types)
     - [Column Modifiers](#column-modifiers)
+    - [Changing Columns](#changing-columns)
+    - [Renaming Columns](#renaming-columns)
     - [Dropping Columns](#dropping-columns)
 - [Indexes](#indexes)
     - [Creating Indexes](#creating-indexes)
+    - [Dropping Indexes](#dropping-indexes)
     - [Foreign Key Constraints](#foreign-key-constraints)
 - [Database Differences](#database-differences)
 
@@ -191,7 +195,7 @@ Schema.Table("users", t =>
 });
 ```
 
-There is no way to change an existing column's type or rename a column yet.
+The closure can also [change](#changing-columns), [rename](#renaming-columns), and [drop](#dropping-columns) columns. Whatever order you write them in, one `Schema.Table` call first drops foreign keys, indexes, and columns, then renames columns, and then adds and changes columns, foreign keys, and indexes.
 
 <a name="renaming-and-dropping-tables"></a>
 
@@ -203,6 +207,17 @@ Schema.Rename("posts", "articles");
 Schema.Drop("users");
 Schema.DropIfExists("users");
 ```
+
+<a name="checking-for-tables-and-columns"></a>
+
+### Checking for Tables and Columns
+
+```csharp
+if (!Schema.HasTable("tags")) Schema.Create("tags", t => { /* ... */ });
+if (Schema.HasColumn("users", "phone", "nickname")) { /* the table has all of these columns */ }
+```
+
+Both look at the database. Changes described earlier in the same migration have not run yet, so they are not seen.
 
 <a name="columns"></a>
 
@@ -264,6 +279,40 @@ t.String("title").Index();
 | `.Length(n)` | Maximum length. |
 | `.Precision(p, s)` | Precision and scale. |
 
+<a name="changing-columns"></a>
+
+### Changing Columns
+
+End a definition with `Change()` to apply it to an existing column:
+
+```csharp
+Schema.Table("posts", t =>
+{
+    t.String("title", 500).Change();
+    t.Integer("votes").Nullable().Default(0).Change();
+});
+```
+
+The definition is complete, as in Laravel: a default or `Nullable()` that you do not repeat is removed. Indexes and foreign keys stay. Existing values are converted, and the migration fails if a value does not fit.
+
+| Database | Notes |
+|---|---|
+| PostgreSQL | Values are cast to the new type, for example text to a number. |
+| MySQL | Runs `MODIFY COLUMN`. |
+| SQL Server | Drop the indexes on the column first, and create them again after the change. |
+| Oracle | A column that has values can only get longer or change from a string to `Text`; its indexes are then dropped. |
+| SQLite | The table is [rebuilt](#database-differences). Lengths are not enforced. |
+
+<a name="renaming-columns"></a>
+
+### Renaming Columns
+
+```csharp
+Schema.Table("posts", t => t.RenameColumn("body", "content"));
+```
+
+Indexes and foreign keys on the column keep working and keep their names.
+
 <a name="dropping-columns"></a>
 
 ### Dropping Columns
@@ -271,6 +320,8 @@ t.String("title").Index();
 ```csharp
 Schema.Table("users", t => t.DropColumn("phone", "nickname"));
 ```
+
+`DropConstrainedForeignId("user_id")` drops a column together with its [foreign key](#foreign-key-constraints).
 
 SQLite uses [native DROP COLUMN](https://sqlite.org/lang_altertable.html#alter_table_drop_column). Remove dependent indexes, triggers and other schema references before dropping a column.
 
@@ -296,9 +347,26 @@ t.Index("author_id", "published_at");
 t.Unique("account_id", "email");
 ```
 
-Indexes are named `{table}_{columns}_index` or `{table}_{columns}_unique`, like Laravel. There is no `DropIndex` yet.
+Indexes are named `{table}_{columns}_index` or `{table}_{columns}_unique`, like Laravel.
 
 For a provider-specific index on the default connection, check `DB.Connection().Dialect` and call `Schema.Sql` with a fixed DDL statement inside `Up` or `Down`. The migrator records the statement in order alongside the schema operations. Use only trusted SQL literals. The [Scout database driver](../src/DotBlaze.Scout/DatabaseIndex.cs) shows how to select the appropriate full-text index and remove it on rollback.
+
+<a name="dropping-indexes"></a>
+
+### Dropping Indexes
+
+Name the columns of the index. Use `DropIndexNamed` for an index with another name, for example one created before its column was renamed:
+
+```csharp
+Schema.Table("posts", t =>
+{
+    t.DropIndex("author_id", "published_at");
+    t.DropUnique("slug");
+    t.DropIndexNamed("posts_search");
+});
+```
+
+MySQL keeps an index that a foreign key needs: drop the foreign key first.
 
 <a name="foreign-key-constraints"></a>
 
@@ -321,11 +389,20 @@ t.ForeignId("editor_id").Nullable().Constrained("users").NullOnDelete();
 
 Without either, the database refuses to delete a parent that still has children. `CascadeOnDelete` and `NullOnDelete` must come after `Constrained`. Foreign keys are named `{table}_{column}_foreign`.
 
+Add a foreign key to an existing column with `Change()`, and drop one with `DropForeign`, or `DropForeignNamed` if it has another name:
+
+```csharp
+Schema.Table("posts", t => t.ForeignId("user_id").Constrained().Change());
+Schema.Table("posts", t => t.DropForeign("user_id"));
+```
+
 <a name="database-differences"></a>
 
 ## Database Differences
 
-The same migration runs everywhere, but each database still has its own limits. In particular, SQLite cannot alter existing tables in many ways: EF Core's SQLite provider refuses some operations on existing tables, such as adding a foreign key constraint with `Schema.Table`. Put foreign keys in `Schema.Create`, or create a new table and copy the data.
+The same migration runs everywhere, but each database still has its own limits. In particular, SQLite cannot change a column, or add or drop a foreign key, on an existing table. DotBlaze then creates a new table, copies the rows, and gives it the old name. The whole migration runs in one transaction, and fails if rows would be left without their parent. Indexes, triggers, `CHECK` constraints, and generated columns are kept. This takes time on a large table, and cannot run inside a transaction you opened yourself.
+
+On MySQL and Oracle, a failed migration can be partly applied: these databases commit after every schema change.
 
 `Schema.DropIfExists` runs `DROP TABLE IF EXISTS`, which every supported database understands.
 

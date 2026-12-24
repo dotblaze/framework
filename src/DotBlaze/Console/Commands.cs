@@ -114,6 +114,7 @@ internal sealed class QueueWorkCommand : Command
             Tries = Option("tries") is { } tries ? int.Parse(tries) : null,
             Backoff = Option("backoff") is { } backoff ? [.. backoff.Split(',').Select(int.Parse)] : null,
             Timeout = Option("timeout") is { } timeout && int.Parse(timeout) > 0 ? TimeSpan.FromSeconds(int.Parse(timeout)) : null,
+            StopOnRestart = true,
             JobProcessed = supervised ? SupervisedWorker.Report(Out) : null,
         };
 
@@ -244,7 +245,7 @@ internal sealed class KeyGenerateCommand(IHostEnvironment env, IConfiguration co
         var existing = index >= 0 ? lines[index].Split('=', 2)[1].Trim().Trim('"', '\'') : "";
         if (existing.Length > 0 && !Flag("force"))
         {
-            Error("APP_KEY is already set. A new key logs every user out and makes data encrypted with Crypt unreadable.");
+            Error("APP_KEY is already set. To replace it, first add the current key to APP_PREVIOUS_KEYS, so that logins and encrypted data stay valid, and then use --force.");
             Error("To replace it anyway, run `key:generate --force`.");
             return 1;
         }

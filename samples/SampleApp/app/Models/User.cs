@@ -1,6 +1,6 @@
 namespace SampleApp.Models;
 
-public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable, DotBlaze.Panel.IPanelEmailMfa, DotBlaze.Panel.Contracts.IHasTenants
+public class User : Model<User>, IAuthenticatable, INotifiable, ICanResetPassword, IMustVerifyEmail, IHasApiTokens, ITwoFactorAuthenticatable, DotBlaze.Passkeys.IPasskeyUser, DotBlaze.Panel.IPanelEmailMfa, DotBlaze.Panel.Contracts.IHasTenants
 {
     public long Id { get; set; }
     [Fillable] public string Name { get; set; } = "";

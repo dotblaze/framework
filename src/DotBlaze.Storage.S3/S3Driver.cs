@@ -65,17 +65,74 @@ public sealed class S3Filesystem(IAmazonS3 client, string bucket, string? root, 
 
     public async Task<IReadOnlyList<string>> Files(string directory = "")
     {
-        var prefix = Key(directory).TrimEnd('/');
-        var request = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix.Length > 0 ? prefix + "/" : null, Delimiter = "/" };
         var files = new List<string>();
+        await foreach (var page in List(directory, recursive: false)) files.AddRange(FilesOf(page));
+        return files;
+    }
+
+    public async Task<IReadOnlyList<string>> AllFiles(string directory = "")
+    {
+        var files = new List<string>();
+        await foreach (var page in List(directory, recursive: true)) files.AddRange(FilesOf(page));
+        return files;
+    }
+
+    public async Task<IReadOnlyList<string>> Directories(string directory = "")
+    {
+        var directories = new List<string>();
+        await foreach (var page in List(directory, recursive: false)) directories.AddRange((page.CommonPrefixes ?? []).Select(p => Relative(p).TrimEnd('/')));
+        return directories;
+    }
+
+    public Task MakeDirectory(string directory) => Task.CompletedTask;
+
+    public async Task DeleteDirectory(string directory)
+    {
+        if (directory.Trim('/').Length == 0) throw new ArgumentException("Refusing to delete the root of the disk.", nameof(directory));
+        await foreach (var page in List(directory, recursive: true))   // a page has at most 1000 objects, which is also the limit of a delete
+            if (page.S3Objects is { Count: > 0 } objects)
+                await client.DeleteObjectsAsync(new DeleteObjectsRequest { BucketName = bucket, Objects = [.. objects.Select(o => new KeyVersion { Key = o.Key })] });
+    }
+
+    public async Task Copy(string from, string to)
+    {
+        if (Key(from) == Key(to)) return;
+        await client.CopyObjectAsync(new CopyObjectRequest { SourceBucket = bucket, SourceKey = Key(from), DestinationBucket = bucket, DestinationKey = Key(to) });
+    }
+
+    public async Task<DateTimeOffset> LastModified(string path) =>
+        new(DateTime.SpecifyKind((await client.GetObjectMetadataAsync(bucket, Key(path))).LastModified!.Value.ToUniversalTime(), DateTimeKind.Utc));
+
+    public async Task<string> MimeType(string path) => (await client.GetObjectMetadataAsync(bucket, Key(path))).Headers.ContentType;
+
+    public async Task<Visibility> GetVisibility(string path)
+    {
+        var acl = await client.GetObjectAclAsync(new GetObjectAclRequest { BucketName = bucket, Key = Key(path) });
+        return (acl.Grants ?? []).Any(g => g.Grantee?.URI == "http://acs.amazonaws.com/groups/global/AllUsers" && (g.Permission == S3Permission.READ || g.Permission == S3Permission.FULL_CONTROL))
+            ? Visibility.Public : Visibility.Private;
+    }
+
+    public Task SetVisibility(string path, Visibility visibility) => client.PutObjectAclAsync(new PutObjectAclRequest
+    {
+        BucketName = bucket, Key = Key(path), ACL = visibility == Visibility.Public ? S3CannedACL.PublicRead : S3CannedACL.Private,
+    });
+
+    string Relative(string key) => string.IsNullOrEmpty(root) ? key : key[(root.Length + 1)..];
+
+    // Tools such as the AWS console mark an empty folder with an object whose name ends in "/".
+    IEnumerable<string> FilesOf(ListObjectsV2Response page) => (page.S3Objects ?? []).Where(o => !o.Key.EndsWith('/')).Select(o => Relative(o.Key));
+
+    async IAsyncEnumerable<ListObjectsV2Response> List(string directory, bool recursive)
+    {
+        var prefix = Key(directory).TrimEnd('/');
+        var request = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix.Length > 0 ? prefix + "/" : null, Delimiter = recursive ? null : "/" };
         ListObjectsV2Response response;
         do
         {
             response = await client.ListObjectsV2Async(request);
-            files.AddRange((response.S3Objects ?? []).Select(o => string.IsNullOrEmpty(root) ? o.Key : o.Key[(root.Length + 1)..]));
+            yield return response;
             request.ContinuationToken = response.NextContinuationToken;
         } while (response.IsTruncated == true);
-        return files;
     }
 
     public string Url(string path)

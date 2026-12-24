@@ -24,6 +24,7 @@
 - [Deleting Models](#deleting-models)
     - [Soft Deleting](#soft-deleting)
     - [Querying Soft Deleted Models](#querying-soft-deleted-models)
+    - [Pruning Models](#pruning-models)
 - [Query Scopes](#query-scopes)
     - [Global Scopes](#global-scopes)
 - [Events](#events)
@@ -517,6 +518,40 @@ var all = await Book.WithTrashed().Get();          // live and trashed
 var trashed = await Book.OnlyTrashed().Get();      // trashed only
 var book = await Book.WithTrashed().Find(id);
 ```
+
+<a name="pruning-models"></a>
+
+### Pruning Models
+
+A model that implements `IPrunable<T>` says which of its rows are no longer needed:
+
+```csharp
+public class Upload : Model<Upload>, IPrunable<Upload>
+{
+    // ...
+    public Query<Upload> Prunable() => Where(u => u.CreatedAt < DateTime.UtcNow.AddMonths(-1));
+
+    // Optional: called for each model before it is deleted.
+    public Task Pruning() => Storage.Delete(Path);
+}
+```
+
+`dotblaze model:prune` deletes those rows. [Schedule](scheduling.md) it:
+
+```csharp
+Schedule.Command("model:prune").Daily();
+```
+
+| Option | |
+|---|---|
+| `--model=Upload,Visit` | Only these models |
+| `--except=Upload` | All but these models |
+| `--chunk=1000` | How many models to load at a time |
+| `--pretend` | Show how many rows would be deleted |
+
+Each model is deleted with its [events](#events), for good even when it soft deletes; rows that are already soft deleted are included. A model that throws is logged and skipped, and the command then ends with exit code 1. A `ModelsPruned` event follows with the model type and the number of rows.
+
+For large tables, implement `IMassPrunable<T>` instead. The rows are deleted in one statement, without events and `Pruning`.
 
 <a name="query-scopes"></a>
 

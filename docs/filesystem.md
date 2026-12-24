@@ -6,12 +6,19 @@
     - [The Local Driver](#the-local-driver)
     - [The Public Disk](#the-public-disk)
     - [Amazon S3 and MinIO](#amazon-s3-and-minio)
+    - [Azure Blob Storage](#azure-blob-storage)
+    - [SFTP](#sftp)
 - [Obtaining Disk Instances](#obtaining-disk-instances)
 - [Retrieving Files](#retrieving-files)
     - [File URLs](#file-urls)
     - [Temporary URLs](#temporary-urls)
+    - [Downloading Files](#downloading-files)
+    - [File Metadata](#file-metadata)
 - [Storing Files](#storing-files)
+    - [Prepending and Appending](#prepending-and-appending)
+    - [Copying and Moving Files](#copying-and-moving-files)
     - [File Uploads](#file-uploads)
+    - [File Visibility](#file-visibility)
 - [Deleting Files](#deleting-files)
 - [Directories](#directories)
 - [Testing](#testing)
@@ -20,7 +27,7 @@
 
 ## Introduction
 
-The `Storage` facade gives one API for files on the local disk and on Amazon S3 (or an S3-compatible service such as MinIO), like Laravel's `Storage` facade. Disks are configured in `config/Filesystems.cs`.
+The `Storage` facade gives one API for files on the local disk, on Amazon S3 (or an S3-compatible service such as MinIO), in Azure Blob Storage, and on an SFTP server, like Laravel's `Storage` facade. Disks are configured in `config/Filesystems.cs`.
 
 <a name="configuration"></a>
 
@@ -44,7 +51,7 @@ public class FilesystemsConfig : ConfigFile
                 region = "us-east-1",
                 bucket = Env("AWS_BUCKET"),
                 endpoint = Env("AWS_ENDPOINT"),
-                use_path_style_endpoint = false,
+                use_path_style_endpoint = Env("AWS_USE_PATH_STYLE_ENDPOINT", false),
             },
         },
     };
@@ -120,6 +127,70 @@ minio = new
 },
 ```
 
+<a name="azure-blob-storage"></a>
+
+### Azure Blob Storage
+
+```shell
+dotnet add package DotBlaze.Storage.Azure
+```
+
+```csharp
+azure = new
+{
+    driver = "azure",
+    account = Env("AZURE_STORAGE_ACCOUNT"),
+    key = Env("AZURE_STORAGE_KEY"),
+    container = "files",
+},
+```
+
+| Key | Description |
+|---|---|
+| `account`, `key` | Storage account and one of its access keys. |
+| `connection_string` | Used instead of `account` and `key`. |
+| `container` | Container name (required). Create the container first. |
+| `root` | Optional prefix; every path on the disk is stored below it. |
+| `endpoint` | Another blob endpoint, such as the Azurite emulator: `http://127.0.0.1:10000/devstoreaccount1`. |
+| `url` | Optional public base URL (for example a CDN) used by `Url()`. |
+
+Azure sets public access per container, so `GetVisibility` and `SetVisibility` throw a `NotSupportedException`. Keep the container private and share files with `TemporaryUrl`.
+
+<a name="sftp"></a>
+
+### SFTP
+
+```shell
+dotnet add package DotBlaze.Storage.Sftp
+```
+
+```csharp
+sftp = new
+{
+    driver = "sftp",
+    host = Env("SFTP_HOST"),
+    username = Env("SFTP_USERNAME"),
+    private_key = Env("SFTP_PRIVATE_KEY"),
+    host_fingerprint = Env("SFTP_HOST_FINGERPRINT"),
+    root = "/var/files",
+},
+```
+
+| Key | Description |
+|---|---|
+| `host`, `port`, `username` | The server; `port` defaults to `22`. |
+| `password` | Password of the user. |
+| `private_key`, `passphrase` | The private key itself, or the path to its file (relative to the application), and its passphrase. |
+| `host_fingerprint` | The SHA-256 fingerprint of the server's key, as `ssh-keygen -lf` prints it (`SHA256:...`). |
+| `root` | Directory on the server; every path on the disk is below it. |
+| `timeout` | Seconds for connecting and for each operation, default `30`. |
+| `url` | Public base URL, if a web server serves the same files. |
+
+> [!WARNING]
+> Without `host_fingerprint`, any server that answers at `host` is trusted and gets your password. Set it in production.
+
+One connection per disk is opened on first use, shared, and opened again when it was lost. SFTP has no temporary URLs: return `Storage.Download(...)` from a [signed route](urls.md) instead.
+
 <a name="obtaining-disk-instances"></a>
 
 ## Obtaining Disk Instances
@@ -162,11 +233,35 @@ For a `local` disk the `url` key is the base; a disk without one (such as `local
 
 ### Temporary URLs
 
-`TemporaryUrl` creates a pre-signed URL that gives access to a private file until it expires. It is only supported by the `s3` driver; local disks throw a `NotSupportedException`:
+`TemporaryUrl` creates a pre-signed URL that gives access to a private file until it expires. It is supported by the `s3` and `azure` drivers; other disks throw a `NotSupportedException`:
 
 ```csharp
 var url = Storage.Disk("s3").TemporaryUrl("invoices/9.pdf", TimeSpan.FromMinutes(5));
 ```
+
+<a name="downloading-files"></a>
+
+### Downloading Files
+
+`Download` returns a response that makes the browser save the file. A missing file gives a `404`:
+
+```csharp
+public async Task<IActionResult> Invoice(long id) =>
+    await Storage.Download($"invoices/{id}.pdf", "invoice.pdf");
+```
+
+Without the second argument, the file's own name is used. Check that the user may see the file first.
+
+<a name="file-metadata"></a>
+
+### File Metadata
+
+```csharp
+DateTimeOffset changed = await Storage.LastModified("notes/a.txt");
+string type = await Storage.MimeType("notes/a.txt");   // "text/plain"
+```
+
+`MimeType` comes from the file's extension on a local disk, and from the stored content type on S3. It does not look at the contents: use [file validation](validation.md#validating-files) for uploads.
 
 <a name="storing-files"></a>
 
@@ -182,6 +277,28 @@ await Storage.Disk("public").Put("avatars/1.jpg", new byte[] { 1, 2, 3 });
 
 > [!NOTE]
 > The byte-array overload is available on disks (`Storage.Disk(...)`), not on the `Storage` facade itself.
+
+<a name="prepending-and-appending"></a>
+
+### Prepending and Appending
+
+```csharp
+await Storage.Append("import.log", "Row 7 was skipped");
+await Storage.Prepend("import.log", "Started", separator: "\n\n");
+```
+
+The text is separated from the existing contents by a line break, or by `separator`. The file is read and written again, so text can get lost when several processes write at the same time; use [logging](logging.md) for that.
+
+<a name="copying-and-moving-files"></a>
+
+### Copying and Moving Files
+
+Both replace an existing file, and create directories as needed:
+
+```csharp
+await Storage.Copy("notes/a.txt", "backup/a.txt");
+await Storage.Move("notes/a.txt", "archive/a.txt");
+```
 
 <a name="file-uploads"></a>
 
@@ -207,6 +324,17 @@ var path = await file.StoreAs("avatars", $"{Auth.Id()}.png", disk: "public");   
 
 Without `disk:`, the default disk is used. See [retrieving uploaded files](requests.md#files).
 
+<a name="file-visibility"></a>
+
+### File Visibility
+
+```csharp
+await Storage.Disk("s3").SetVisibility("avatars/1.jpg", Visibility.Public);
+Visibility visibility = await Storage.Disk("s3").GetVisibility("avatars/1.jpg");
+```
+
+On S3 this is the object's ACL, so the bucket must allow ACLs (new AWS buckets do not). On a local disk it is the file's permissions (`644` or `600`), which is not supported on Windows. It does not decide what DotBlaze serves: every file on the [public disk](#the-public-disk) is public.
+
 <a name="deleting-files"></a>
 
 ## Deleting Files
@@ -224,6 +352,16 @@ await Storage.Delete("notes/a.txt");
 ```csharp
 IReadOnlyList<string> files = await Storage.Files("notes");   // ["notes/a.txt"]
 ```
+
+| Method | Description |
+|---|---|
+| `AllFiles(directory)` | Files in the directory and all its subdirectories. |
+| `Directories(directory)` | Directories directly inside it. |
+| `AllDirectories(directory)` | Directories at every level below it. |
+| `MakeDirectory(directory)` | Create a directory. `Put` does this by itself; S3 has no empty directories, so there it does nothing. |
+| `DeleteDirectory(directory)` | Delete a directory **with everything in it**. The root of the disk is refused. |
+
+A [filesystem driver](packages.md) of your own only has to implement the first methods of `IFilesystem`. The others have a default, or throw a `NotSupportedException` until you implement them.
 
 <a name="testing"></a>
 

@@ -15,7 +15,7 @@ internal sealed class SessionStore(IConfiguration config, IServiceProvider servi
         var driver => throw new InvalidOperationException($"Unknown session driver '{driver}' (options: memory, redis, database, cookie)."),
     });
 
-    TableQuery Table() => DB.Connection(config["session:connection"] is { Length: > 0 } connection ? connection : null)
+    TableQuery Table() => DB.Connection(config["session:connection"] is { Length: > 0 } connection ? connection : null).OnWriteConnection()
         .Table(config["session:table"] ?? "sessions");
     public TimeSpan Lifetime => TimeSpan.FromMinutes(config.GetValue("session:lifetime", 120));
 
