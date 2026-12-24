@@ -70,6 +70,7 @@ Review the [per-package checks and NuGet installation test](package-readiness.md
 | DotBlaze.Cashier | Billing simulation, Stripe test mode and opt-in live billing | [Source](../src/DotBlaze.Cashier), [Subscription billing and reconciliation](cashier.md) |
 | DotBlaze.Pennant | Feature rollout | [Source](../src/DotBlaze.Pennant), [Feature flags and gradual rollout](pennant.md) |
 | DotBlaze.Backup | Snapshots and restore | [Source](../src/DotBlaze.Backup), [Snapshots and restore checks](backup.md) |
+| DotBlaze.Passkeys | Login with a fingerprint, face or security key | [Source](../src/DotBlaze.Passkeys), [Passkeys](passkeys.md) |
 | DotBlaze.Impersonate | Read-only support sessions | [Source](../src/DotBlaze.Impersonate), [Read-only support sessions](impersonation.md) |
 | DotBlaze.LocalizationManager | Translation overrides and fallback | [Source](../src/DotBlaze.LocalizationManager), [Translation overrides](localization-manager.md) |
 | DotBlaze.Sitemap | Public page indexes | [Source](../src/DotBlaze.Sitemap), [Publishing a sitemap](sitemap.md) |

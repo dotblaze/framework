@@ -106,6 +106,7 @@ The 45 C# fixture examples were compiled and run in the framework test project. 
 - [DotBlaze.ActivityLog](activity-log.md#complete-example) — Transactional activity history
 - [DotBlaze.Panel.Permission](panel-permission.md#complete-example) — Role management in Panel
 - [DotBlaze.Panel.ActivityLog](panel-activity-log.md#complete-example) — Record activity timelines
+- [DotBlaze.Passkeys](passkeys.md#complete-example) — Login with a fingerprint, face or security key
 - [DotBlaze.Impersonate](impersonation.md#complete-example) — Read-only support sessions
 
 <a name="apis-and-publishing"></a>

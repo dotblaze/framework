@@ -21,6 +21,7 @@
     <Project Path="src/DotBlaze.Report/DotBlaze.Report.csproj" />
     <Project Path="src/DotBlaze.Webhook/DotBlaze.Webhook.csproj" />
     <Project Path="src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />
+    <Project Path="src/DotBlaze.Passkeys/DotBlaze.Passkeys.csproj" />
     <Project Path="src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
     <Project Path="src/DotBlaze.Backup/DotBlaze.Backup.csproj" />
     <Project Path="src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />

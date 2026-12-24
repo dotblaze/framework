@@ -39,6 +39,7 @@ Each row names one required regression scenario. Some scenarios exercise multipl
 | DotBlaze.Cashier | Follow the [billing rollout](cashier.md#stripe-modes) and reconcile each subscription. | `ReleaseTest.Stripe_isolates_entitlements_and_signed_event_receipts_by_mode` |
 | DotBlaze.Pennant | Confirm rollout scope and verify that the flag can be disabled immediately. | `OperationsTest.Flags_translations_and_versioned_forms` |
 | DotBlaze.Backup | Restore to a separate environment and compare database and private files. | `OperationsTest.Restore_checks_database_files_and_integrity` |
+| DotBlaze.Passkeys | Register and log in on the production domain with the devices your users have. | `PasskeyTest.A_passkey_registers_logs_in_and_confirms_the_password` |
 | DotBlaze.Impersonate | Exercise permission revocation, read-only restrictions, audit records and expiry. | `EditorialTest.Support_rechecks_privileges_and_audits_expiry_and_revocation` |
 | DotBlaze.LocalizationManager | Export and reload overrides from another worker and verify placeholders. | `OperationsTest.Catalog_preserves_free_text_keys_case_and_existing_overrides` |
 | DotBlaze.Sitemap | Check generated URLs for drafts and private routes. | `OperationsTest.Public_metadata_and_sitemap_are_scoped` |

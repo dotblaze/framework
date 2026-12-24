@@ -41,6 +41,7 @@
     <ProjectReference Include="../../src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Backup/DotBlaze.Backup.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Passkeys/DotBlaze.Passkeys.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Passport/DotBlaze.Passport.csproj" />
     <ProjectReference Include="..\..\samples\SampleApp\SampleApp.csproj" />
     <ProjectReference Include="..\..\src\DotBlaze.Testing\DotBlaze.Testing.csproj" />

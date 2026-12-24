@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Passkeys for DotBlaze: log in and confirm the password with Face ID, Touch ID, Windows Hello or a security key (WebAuthn).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Fido2" Version="4.3.3" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <EmbeddedResource Include="passkeys.js" LogicalName="DotBlaze.Passkeys.passkeys.js" />
+    <EmbeddedResource Include="stubs/*.stub" WithCulture="false" LogicalName="publish/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

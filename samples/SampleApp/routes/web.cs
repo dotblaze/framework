@@ -49,6 +49,10 @@ public static class Web
             Route.Get<GuardController>("/_testing/challenged", c => c.Challenged);
         }
 
+        // Passkeys: the endpoints of DotBlaze.Passkeys, and a page to log in with one.
+        DotBlaze.Passkeys.Passkeys.Routes();
+        Route.Get<PasskeyLoginController>("/login/passkey", c => c.Show).Name("login.passkey").Middleware("guest");
+
         Route.Middleware("auth", "verified").Group(() =>
         {
             Route.Get<HomeController>("/components", c => c.Components).Name("components");

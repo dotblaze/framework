@@ -111,6 +111,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Testing Helpers](http-tests.md) | `$this->actingAs($user)->post(...)->assertRedirect()` | `(await client.ActingAs(user).Post(...)).AssertRedirect()` |
 | [Tinker](console.md#tinker) | `php artisan tinker` | `dotblaze tinker` |
 | [Two-Factor Authentication](two-factor.md) (Fortify) | `TwoFactorAuthenticatable` | `ITwoFactorAuthenticatable`, `TwoFactor.Enable(user)` |
+| [Passkeys](passkeys.md) (Fortify) | `Features::passkeys()`, `PasskeyUser` | `Passkeys.Routes()`, `IPasskeyUser` |
 | [ULIDs](helpers.md) | `Str::ulid()` | `Str.Ulid()` |
 | [Horizon](horizon.md) | `php artisan horizon`, `/horizon` | `dotblaze queue:manager`, `/horizon` (`DotBlaze.Horizon`) |
 | [Telescope](telescope.md) | `/telescope`, `Telescope::filter(...)` | `/telescope`, `Telescope.Filter(...)` (`DotBlaze.Telescope`) |

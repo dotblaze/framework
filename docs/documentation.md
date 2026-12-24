@@ -57,6 +57,7 @@
     - [Authentication](/docs/{{version}}/authentication)
     - [API Authentication](/docs/{{version}}/api-tokens)
     - [Two-Factor Authentication](/docs/{{version}}/two-factor)
+    - [Passkeys](/docs/{{version}}/passkeys)
     - [Social Login](/docs/{{version}}/socialite)
     - [Authorization](/docs/{{version}}/authorization)
     - [Roles, permissions and activity history](/docs/{{version}}/permissions-and-activity)
