@@ -10,8 +10,13 @@
 - [Retrieving Files](#retrieving-files)
     - [File URLs](#file-urls)
     - [Temporary URLs](#temporary-urls)
+    - [Downloading Files](#downloading-files)
+    - [File Metadata](#file-metadata)
 - [Storing Files](#storing-files)
+    - [Prepending and Appending](#prepending-and-appending)
+    - [Copying and Moving Files](#copying-and-moving-files)
     - [File Uploads](#file-uploads)
+    - [File Visibility](#file-visibility)
 - [Deleting Files](#deleting-files)
 - [Directories](#directories)
 - [Testing](#testing)
@@ -168,6 +173,30 @@ For a `local` disk the `url` key is the base; a disk without one (such as `local
 var url = Storage.Disk("s3").TemporaryUrl("invoices/9.pdf", TimeSpan.FromMinutes(5));
 ```
 
+<a name="downloading-files"></a>
+
+### Downloading Files
+
+`Download` returns a response that makes the browser save the file. A missing file gives a `404`:
+
+```csharp
+public async Task<IActionResult> Invoice(long id) =>
+    await Storage.Download($"invoices/{id}.pdf", "invoice.pdf");
+```
+
+Without the second argument, the file's own name is used. Check that the user may see the file first.
+
+<a name="file-metadata"></a>
+
+### File Metadata
+
+```csharp
+DateTimeOffset changed = await Storage.LastModified("notes/a.txt");
+string type = await Storage.MimeType("notes/a.txt");   // "text/plain"
+```
+
+`MimeType` comes from the file's extension on a local disk, and from the stored content type on S3. It does not look at the contents: use [file validation](validation.md#validating-files) for uploads.
+
 <a name="storing-files"></a>
 
 ## Storing Files
@@ -182,6 +211,28 @@ await Storage.Disk("public").Put("avatars/1.jpg", new byte[] { 1, 2, 3 });
 
 > [!NOTE]
 > The byte-array overload is available on disks (`Storage.Disk(...)`), not on the `Storage` facade itself.
+
+<a name="prepending-and-appending"></a>
+
+### Prepending and Appending
+
+```csharp
+await Storage.Append("import.log", "Row 7 was skipped");
+await Storage.Prepend("import.log", "Started", separator: "\n\n");
+```
+
+The text is separated from the existing contents by a line break, or by `separator`. The file is read and written again, so text can get lost when several processes write at the same time; use [logging](logging.md) for that.
+
+<a name="copying-and-moving-files"></a>
+
+### Copying and Moving Files
+
+Both replace an existing file, and create directories as needed:
+
+```csharp
+await Storage.Copy("notes/a.txt", "backup/a.txt");
+await Storage.Move("notes/a.txt", "archive/a.txt");
+```
 
 <a name="file-uploads"></a>
 
@@ -207,6 +258,17 @@ var path = await file.StoreAs("avatars", $"{Auth.Id()}.png", disk: "public");   
 
 Without `disk:`, the default disk is used. See [retrieving uploaded files](requests.md#files).
 
+<a name="file-visibility"></a>
+
+### File Visibility
+
+```csharp
+await Storage.Disk("s3").SetVisibility("avatars/1.jpg", Visibility.Public);
+Visibility visibility = await Storage.Disk("s3").GetVisibility("avatars/1.jpg");
+```
+
+On S3 this is the object's ACL, so the bucket must allow ACLs (new AWS buckets do not). On a local disk it is the file's permissions (`644` or `600`), which is not supported on Windows. It does not decide what DotBlaze serves: every file on the [public disk](#the-public-disk) is public.
+
 <a name="deleting-files"></a>
 
 ## Deleting Files
@@ -224,6 +286,16 @@ await Storage.Delete("notes/a.txt");
 ```csharp
 IReadOnlyList<string> files = await Storage.Files("notes");   // ["notes/a.txt"]
 ```
+
+| Method | Description |
+|---|---|
+| `AllFiles(directory)` | Files in the directory and all its subdirectories. |
+| `Directories(directory)` | Directories directly inside it. |
+| `AllDirectories(directory)` | Directories at every level below it. |
+| `MakeDirectory(directory)` | Create a directory. `Put` does this by itself; S3 has no empty directories, so there it does nothing. |
+| `DeleteDirectory(directory)` | Delete a directory **with everything in it**. The root of the disk is refused. |
+
+A [filesystem driver](packages.md) of your own only has to implement the first methods of `IFilesystem`. The others have a default, or throw a `NotSupportedException` until you implement them.
 
 <a name="testing"></a>
 

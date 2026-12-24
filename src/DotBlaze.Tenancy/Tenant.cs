@@ -66,11 +66,23 @@ public static class Tenant
         public Task<long> Size(string path) => disk.Size(PathFor(path));
         public string Url(string path) => disk.Url(PathFor(path));
         public string TemporaryUrl(string path, TimeSpan expires) => disk.TemporaryUrl(PathFor(path), expires);
-        public async Task<IReadOnlyList<string>> Files(string directory = "")
+        public Task Copy(string from, string to) => disk.Copy(PathFor(from), PathFor(to));
+        public Task Move(string from, string to) => disk.Move(PathFor(from), PathFor(to));
+        public Task MakeDirectory(string directory) => disk.MakeDirectory(PathFor(directory));
+        public Task DeleteDirectory(string directory) => disk.DeleteDirectory(PathFor(directory));
+        public Task<DateTimeOffset> LastModified(string path) => disk.LastModified(PathFor(path));
+        public Task<string> MimeType(string path) => disk.MimeType(PathFor(path));
+        public Task<Visibility> GetVisibility(string path) => disk.GetVisibility(PathFor(path));
+        public Task SetVisibility(string path, Visibility visibility) => disk.SetVisibility(PathFor(path), visibility);
+        public Task<IReadOnlyList<string>> Files(string directory = "") => List(directory, disk.Files);
+        public Task<IReadOnlyList<string>> AllFiles(string directory = "") => List(directory, disk.AllFiles);
+        public Task<IReadOnlyList<string>> Directories(string directory = "") => List(directory, disk.Directories);
+        public Task<IReadOnlyList<string>> AllDirectories(string directory = "") => List(directory, disk.AllDirectories);
+        async Task<IReadOnlyList<string>> List(string directory, Func<string, Task<IReadOnlyList<string>>> list)
         {
             if (Id != tenant) throw new AuthorizationException();
-            var files = await disk.Files(directory == "" ? Prefix.TrimEnd('/') : PathFor(directory));
-            return files.Where(p => p.StartsWith(Prefix, StringComparison.Ordinal)).Select(p => p[Prefix.Length..]).ToArray();
+            var paths = await list(directory == "" ? Prefix.TrimEnd('/') : PathFor(directory));
+            return paths.Where(p => p.StartsWith(Prefix, StringComparison.Ordinal)).Select(p => p[Prefix.Length..]).ToArray();
         }
     }
 }
