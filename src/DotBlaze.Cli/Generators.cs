@@ -19,8 +19,8 @@ internal sealed class MakeContext(AppProject project, string? name, Dictionary<s
     public (string Path, string Namespace, string Class) Target(string folder, string ns)
     {
         var parts = name!.Split('/', '\\');
-        var subNs = string.Concat(parts[..^1].Select(p => "." + p));
-        return (Path.Combine([folder, .. parts[..^1], parts[^1] + ".cs"]), $"{Root}.{ns}{subNs}", parts[^1]);
+        string[] names = ns.Length > 0 ? [Root, ns, .. parts[..^1]] : [Root, .. parts[..^1]];
+        return (Path.Combine([folder, .. parts[..^1], parts[^1] + ".cs"]), string.Join('.', names), parts[^1]);
     }
 
     /// <summary>Writes a file under the app folder; refuses to overwrite unless --force.</summary>
@@ -94,13 +94,21 @@ internal static partial class Generators
     public static readonly Dictionary<string, Generator> All = new()
     {
         ["make:auth"] = new("Login, registration, password reset, and email verification (controllers, requests, views, routes)", "make:auth [--force]", [], false, Auth),
+        ["make:cast"] = new("Create a value converter cast (one that only changes the value on save with --set)", "make:cast <Name> [--set]", ["set"], true, Cast),
+        ["make:class"] = new("Create a class", "make:class <Name>", [], true, c => Plain(c, "class", "")),
         ["make:command"] = new("Create a console command", "make:command <Name> [--command=app:name]", ["command"], true, Command),
+        ["make:component"] = new("Create a view component (a Blade file)", "make:component <Name>", [], true, Component),
         ["make:controller"] = new("Create a controller", "make:controller <Name> [--resource] [--model=Post]", ["resource", "model"], true, Controller),
+        ["make:enum"] = new("Create an enum", "make:enum <Name>", [], true, c => Plain(c, "enum", "Enums")),
+        ["make:exception"] = new("Create an exception (with its own response with --render, its own report with --report)", "make:exception <Name> [--render] [--report]", ["render", "report"], true, Exception),
         ["make:event"] = new("Create an event", "make:event <Name>", [], true, Event),
+        ["make:interface"] = new("Create an interface", "make:interface <Name>", [], true, c => Plain(c, "interface", "")),
+        ["make:job-middleware"] = new("Create a job middleware", "make:job-middleware <Name>", [], true, JobMiddleware),
         ["make:job"] = new("Create a job (queued unless --sync)", "make:job <Name> [--sync]", ["sync"], true, Job),
         ["make:live"] = new("Create a live component and its view (one file with --inline or --sfc)", "make:live <Name> [--inline|--sfc]", ["inline", "sfc"], true, Live),
         ["make:mail"] = new("Create a mailable (queued with --queued)", "make:mail <Name> [--queued]", ["queued"], true, Mail),
         ["make:notification"] = new("Create a notification (queued unless --sync)", "make:notification <Name> [--sync]", ["sync"], true, Notification),
+        ["make:observer"] = new("Create a model observer", "make:observer <Name> [--model=Post]", ["model"], true, Observer),
         ["make:policy"] = new("Create a policy for a model", "make:policy <Name> [--model=Post]", ["model"], true, Policy),
         ["make:listener"] = new("Create an event listener", "make:listener <Name> --event=<Event> [--queued]", ["event", "queued"], true, Listener),
         ["make:middleware"] = new("Create a route middleware (taking parameters with --parameters)", "make:middleware <Name> [--parameters]", ["parameters"], true, Middleware),
@@ -109,8 +117,273 @@ internal static partial class Generators
         ["make:factory"] = new("Create a model factory", "make:factory <Name> [--model=User]", ["model"], true, ModelFactory),
         ["make:provider"] = new("Create a service provider", "make:provider <Name>", [], true, Provider),
         ["make:request"] = new("Create a form request", "make:request <Name>", [], true, Request),
+        ["make:resource"] = new("Create an API resource for a model", "make:resource <Name> [--model=Post]", ["model"], true, Resource),
+        ["make:rule"] = new("Create a validation rule", "make:rule <Name>", [], true, Rule),
         ["make:seeder"] = new("Create a seeder", "make:seeder <Name>", [], true, Seeder),
+        ["make:test"] = new("Create a test, and the test project if there is none", "make:test <Name> [--unit]", ["unit"], true, Test),
+        ["make:view"] = new("Create a view (posts/index)", "make:view <Name>", [], true, View),
     };
+
+    static string ModelOf(MakeContext c, string name, string suffix) => c.Option("model") is { Length: > 0 } m ? m : Regex.Replace(name, suffix + "$", "");
+    static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+
+    static bool Cast(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Casts", "Casts");
+        return c.Write(path, c.Flag("set") ? $$"""
+            namespace {{ns}};
+
+            // Changes the value before it is saved; reading it changes nothing: [Cast(typeof({{name}}))].
+            public sealed class {{name}} : ISetCast
+            {
+                public object? Set(object? value) => value;
+            }
+
+            """ : $$"""
+            using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+            namespace {{ns}};
+
+            // Use it on a model property: [Cast(typeof({{name}}))]. The type arguments are the property's type and the column's.
+            public sealed class {{name}}() : ValueConverter<string, string>(
+                value => value,    // to the database
+                stored => stored); // from the database
+
+            """);
+    }
+
+    static bool Plain(MakeContext c, string kind, string ns)
+    {
+        var (path, fullNs, name) = c.Target(ns.Length > 0 ? Path.Combine("app", ns) : "app", ns);
+        return c.Write(path, $$"""
+            namespace {{fullNs}};
+
+            public {{kind}} {{name}}
+            {
+            }
+
+            """);
+    }
+
+    static bool Component(MakeContext c)
+    {
+        var parts = c.Name!.Split('/', '\\').Select(p => Naming.Snake(p).Replace('_', '-')).ToArray();
+        return c.Write(Path.Combine(["resources", "views", "components", .. parts[..^1], parts[^1] + ".blade.html"]), $$$"""
+            {{-- Use it in a view: <x-{{{string.Join('.', parts)}}}>...</x-{{{string.Join('.', parts)}}}> --}}
+            @model Component
+            <div attributes="{{ Model.Attributes }}">
+                {{ Model.Slot }}
+            </div>
+
+            """);
+    }
+
+    static bool View(MakeContext c) =>
+        c.Write(Path.Combine("resources", "views", Path.Combine(c.Name!.Split('/', '\\'))) + ".blade.html", """
+            <div>
+            </div>
+
+            """);
+
+    static bool Exception(MakeContext c)
+    {
+        // Not the namespace Exceptions: it would hide the Exceptions facade.
+        var (path, ns, name) = c.Target("app/Exceptions", "Errors");
+        var interfaces = (c.Flag("report") ? ", IReportableException" : "") + (c.Flag("render") ? ", IRenderableException" : "");
+        var members = new List<string>();
+        if (c.Flag("report")) members.Add("""
+                // Return false to also report it the usual way.
+                public Task<bool> Report() => Task.FromResult(false);
+            """);
+        if (c.Flag("render")) members.Add("""
+                // Return null for the default error page.
+                public Task<IResult?> Render(HttpContext context) => Task.FromResult<IResult?>(null);
+            """);
+        return c.Write(path, $"namespace {ns};\n\npublic class {name}(string message) : Exception(message){interfaces}\n{{\n"
+            + string.Join("\n\n", members) + (members.Count > 0 ? "\n" : "") + "}\n");
+    }
+
+    static bool JobMiddleware(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Jobs/Middleware", "Jobs.Middleware");
+        return c.Write(path, $$"""
+            namespace {{ns}};
+
+            // Return it from a job's Middleware() method.
+            public class {{name}} : IJobMiddleware
+            {
+                public async Task Handle(Job job, Func<Task> next)
+                {
+                    await next();
+                }
+            }
+
+            """);
+    }
+
+    static bool Observer(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Observers", "Observers");
+        var model = ModelOf(c, name, "Observer");
+        return c.Write(path, $$"""
+            using {{c.Root}}.Models;
+
+            namespace {{ns}};
+
+            // Register it with [ObservedBy(typeof({{name}}))] on {{model}}. Every method is optional: remove those you do not need.
+            public class {{name}}
+            {
+                public Task Created({{model}} {{Camel(model)}})
+                {
+                    return Task.CompletedTask;
+                }
+
+                public Task Updated({{model}} {{Camel(model)}})
+                {
+                    return Task.CompletedTask;
+                }
+
+                public Task Deleted({{model}} {{Camel(model)}})
+                {
+                    return Task.CompletedTask;
+                }
+            }
+
+            """);
+    }
+
+    static bool Resource(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Http/Resources", "Resources");
+        var model = ModelOf(c, name, "Resource");
+        return c.Write(path, $$"""
+            using {{c.Root}}.Models;
+
+            namespace {{ns}};
+
+            // In a controller: Json({{name}}.Json.One({{Camel(model)}})), or .Many(items), or .Page(paginator).
+            public static class {{name}}
+            {
+                // Only the fields named here are sent to the client.
+                public static readonly ApiResource<{{model}}> Json = new({{Camel(model)}} => new
+                {
+                    {{Camel(model)}}.Id,
+                });
+            }
+
+            """);
+    }
+
+    static bool Rule(MakeContext c)
+    {
+        var (path, ns, name) = c.Target("app/Rules", "Rules");
+        var method = name.EndsWith("Rule", StringComparison.Ordinal) && name.Length > 4 ? name[..^4] : name;
+        return c.Write(path, $$"""
+            using FluentValidation;
+
+            namespace {{ns}};
+
+            // Use it like a built-in rule: r.Field(x => x.Title).{{method}}();
+            public static class {{(method == name ? name + "Rule" : name)}}
+            {
+                public static IRuleBuilderOptions<T, string?> {{method}}<T>(this IRuleBuilder<T, string?> rule) =>
+                    rule.Must(value => value is null || value.Length > 0).WithMessage("'{PropertyName}' is not valid.");
+            }
+
+            """);
+    }
+
+    static bool Test(MakeContext c)
+    {
+        var app = c.Project;
+        var appName = Path.GetFileNameWithoutExtension(app.Path);
+        // Tests live next to the application: inside its folder they would be compiled into it.
+        var parent = Path.GetDirectoryName(app.Directory.TrimEnd(Path.DirectorySeparatorChar))!;
+        var project = Directory.EnumerateDirectories(parent).Order(StringComparer.Ordinal)
+            .Where(d => d != app.Directory).SelectMany(d => Directory.EnumerateFiles(d, "*.csproj"))
+            .FirstOrDefault(f => File.ReadAllText(f) is var text && text.Contains("xunit", StringComparison.OrdinalIgnoreCase)
+                && Regex.IsMatch(text, $@"[/\\""]{Regex.Escape(Path.GetFileName(app.Path))}"""));
+        if (project is null)
+        {
+            project = Path.Combine(parent, appName + ".Tests", appName + ".Tests.csproj");
+            if (File.Exists(project))
+            {
+                c.Error.WriteLine($"{project} exists, but does not reference xunit and {Path.GetFileName(app.Path)}.");
+                return false;
+            }
+            var source = File.ReadAllText(app.Path);
+            var testing = Regex.Match(source, "<PackageReference Include=\"DotBlaze\" Version=\"([^\"]+)\"") is { Success: true } package
+                ? $"<PackageReference Include=\"DotBlaze.Testing\" Version=\"{package.Groups[1].Value}\" />"
+                // An application that uses the framework's source.
+                : Regex.Match(source, "<ProjectReference Include=\"([^\"]+)[/\\\\]DotBlaze[/\\\\]DotBlaze.csproj\"") is { Success: true } reference
+                    ? $"<ProjectReference Include=\"{Path.GetFullPath(reference.Groups[1].Value, app.Directory)}/DotBlaze.Testing/DotBlaze.Testing.csproj\" />"
+                    : "<PackageReference Include=\"DotBlaze.Testing\" Version=\"*\" />";
+            if (!c.Write(Path.GetRelativePath(app.Directory, project), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                    <ImplicitUsings>enable</ImplicitUsings>
+                    <IsPackable>false</IsPackable>
+                  </PropertyGroup>
+
+                  <ItemGroup>
+                    {testing}
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+                    <PackageReference Include="xunit" Version="2.9.3" />
+                    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+                  </ItemGroup>
+
+                  <ItemGroup>
+                    <ProjectReference Include="../{Path.GetFileName(app.Directory)}/{Path.GetFileName(app.Path)}" />
+                    <Using Include="DotBlaze" />
+                    <Using Include="DotBlaze.Testing" />
+                    <Using Include="Xunit" />
+                  </ItemGroup>
+
+                </Project>
+
+                """)) return false;
+        }
+
+        var folder = Path.GetRelativePath(app.Directory, Path.GetDirectoryName(project)!);
+        var (path, _, name) = c.Target(folder, "Tests");
+        var ns = string.Join('.', [Path.GetFileNameWithoutExtension(project), .. c.Name!.Split('/', '\\')[..^1]]);
+        return c.Write(path, c.Flag("unit") ? $$"""
+            using Xunit;
+
+            namespace {{ns}};
+
+            public class {{name}}
+            {
+                [Fact]
+                public void Example()
+                {
+                    Assert.True(true);
+                }
+            }
+
+            """ : $$"""
+            using DotBlaze.Testing;
+            using Xunit;
+
+            namespace {{ns}};
+
+            public class {{name}}(TestApp<Program> app) : IClassFixture<TestApp<Program>>, IAsyncLifetime
+            {
+                public Task InitializeAsync() => app.RefreshDatabase();   // before each test
+                public Task DisposeAsync() => Task.CompletedTask;
+
+                [Fact]
+                public async Task Example()
+                {
+                    (await app.Client().Get("/")).AssertOk();
+                }
+            }
+
+            """);
+    }
 
     static bool Command(MakeContext c)
     {

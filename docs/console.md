@@ -302,9 +302,20 @@ Core generators run in the CLI. Package-specific generators are discovered from 
 | `make:notification Name` | `app/Notifications` | `--sync`: not queued. See [Notifications](notifications.md). |
 | `make:policy Name` | `app/Policies` | `--model=Post`: the model (inferred from `PostPolicy`). See [Authorization](authorization.md). |
 | `make:command Name` | `app/Commands` | `--command=app:name`: the command name; by default `SendEmailsCommand` becomes `app:send-emails`. |
+| `make:test Name` | `../<App>.Tests` | `--unit`: a plain test that does not start the application. Creates the [test project](testing.md#creating-a-test-project) if there is none next to the application. |
+| `make:observer Name` | `app/Observers` | `--model=Post`: the model (inferred from `PostObserver`). See [Observers](models.md#observers). |
+| `make:resource Name` | `app/Http/Resources` | `--model=Post`: the model (inferred from `PostResource`). The fields of a model that an [API](operations.md) returns. |
+| `make:rule Name` | `app/Rules` | A [validation](validation.md) rule: `r.Field(x => x.Title).Uppercase()`. |
+| `make:cast Name` | `app/Casts` | A [value converter](models-mutators.md#value-converter-casts); `--set`: an `ISetCast`. |
+| `make:exception Name` | `app/Exceptions` | `--render`: makes its own response; `--report`: reports itself. See [Error Handling](errors.md). |
+| `make:job-middleware Name` | `app/Jobs/Middleware` | See [Job Middleware](queues.md#job-middleware). |
+| `make:view Name` | `resources/views` | `make:view posts/Index` writes `posts/Index.blade.html`. |
+| `make:component Name` | `resources/views/components` | `Forms/TextInput` becomes `<x-forms.text-input>`. See [Components](views.md#components). |
+| `make:enum Name` | `app/Enums` | |
+| `make:class Name`, `make:interface Name` | `app` | `Services/PaymentGateway` writes `app/Services/PaymentGateway.cs`. |
 | `make:auth` | Login, registration, password reset, email verification | See below. |
 
-Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade.
+Requests are put in the `Blog.Requests` namespace and controllers in `Blog.Controllers` (not `Blog.Http.*`), so that a namespace named `Http` does not hide the `Http` facade. For the same reason exceptions are in `Blog.Errors`.
 
 <a name="authentication-scaffolding"></a>
 

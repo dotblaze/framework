@@ -6,10 +6,14 @@ namespace DotBlaze.Cli.Tests;
 /// <summary>A copy of templates/dotblaze-app that references the framework source instead of the package.</summary>
 public sealed class TempApp : IDisposable
 {
-    public string Dir { get; } = Path.Combine(Path.GetTempPath(), "dotblaze-cli-" + Guid.NewGuid().ToString("N")[..8]);
+    // In a folder of its own, because make:test creates a project next to the application.
+    readonly string root;
+    public string Dir { get; }
 
     public TempApp()
     {
+        root = Path.Combine(Path.GetTempPath(), "dotblaze-cli-" + Guid.NewGuid().ToString("N")[..8]);
+        Dir = Path.Combine(root, "Blog");
         var repo = RepoRoot();
         var template = Path.Combine(repo, "templates", "dotblaze-app");
         foreach (var file in Directory.GetFiles(template, "*", SearchOption.AllDirectories))
@@ -54,7 +58,7 @@ public sealed class TempApp : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }
 
@@ -245,7 +249,25 @@ public class GeneratorTest
             ["make:live", "SearchUsers"],
             ["make:live", "Clock", "--inline"],
             ["make:live", "Ticker", "--sfc"],
+            ["make:cast", "Trimmed"],
+            ["make:cast", "Lowercase", "--set"],
+            ["make:class", "Services/PaymentGateway"],
+            ["make:class", "Clocked"],
+            ["make:interface", "Services/IGateway"],
+            ["make:enum", "PostStatus"],
+            ["make:component", "Forms/TextInput"],
+            ["make:view", "reports/Monthly"],
+            ["make:exception", "OutOfStock"],
+            ["make:exception", "InvalidOrder", "--render", "--report"],
+            ["make:job-middleware", "LogDuration"],
+            ["make:observer", "PostObserver"],
+            ["make:resource", "PostResource"],
+            ["make:resource", "Admin/AuditResource", "--model=Post"],
+            ["make:rule", "Uppercase"],
+            ["make:rule", "SlugRule"],
             ["make:auth"],
+            ["make:test", "HomeTest"],
+            ["make:test", "Services/PriceTest", "--unit"],
         ];
         foreach (var command in commands)
         {
@@ -276,8 +298,18 @@ public class GeneratorTest
         Assert.False(File.Exists(Path.Combine(app.Dir, "app", "Live", "Ticker.cs")));
         Assert.Equal(1, (await app.Cli("make:live", "Both", "--inline", "--sfc")).Code);
 
-        var build = await Dotnet(app.Dir, "build");
+        Assert.Contains("namespace Blog.Services;", app.Read("app/Services/PaymentGateway.cs"));
+        Assert.Contains("namespace Blog;", app.Read("app/Clocked.cs"));
+        Assert.Contains("<x-forms.text-input>", app.Read("resources/views/components/forms/text-input.blade.html"));
+        Assert.Contains("public static class UppercaseRule", app.Read("app/Rules/Uppercase.cs"));
+        Assert.Contains("Slug<T>(", app.Read("app/Rules/SlugRule.cs"));
+        Assert.Contains("namespace Blog.Tests.Services;", app.Read("../Blog.Tests/Services/PriceTest.cs"));
+        Assert.Equal(1, (await app.Cli("make:test", "HomeTest")).Code);
+
+        // The test project builds the application too, and its first test passes.
+        var build = await Dotnet(Path.Combine(app.Dir, "..", "Blog.Tests"), "test");
         Assert.True(build.Code == 0, build.Output);
+        Assert.Contains("Passed:     2", build.Output);
         // The single file component's @code block became a class.
         var ticker = Assert.Single(Directory.GetFiles(Path.Combine(app.Dir, "obj"), "ticker.blade.g.cs", SearchOption.AllDirectories));
         Assert.Contains("public partial class Ticker : global::DotBlaze.LiveComponent", File.ReadAllText(ticker));

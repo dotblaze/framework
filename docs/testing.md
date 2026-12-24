@@ -37,7 +37,7 @@ The examples on these pages come from `tests/SampleApp.Tests`, the test suite of
 
 ## Creating a Test Project
 
-Create an xUnit project next to the app, and reference the app and `DotBlaze.Testing`:
+`dotblaze make:test PostTest`, run in the application's folder, creates a test and, the first time, an xUnit project for it next to the application. To set up the project yourself, reference the app and `DotBlaze.Testing`:
 
 ```shell
 # From the directory containing the App application directory:
