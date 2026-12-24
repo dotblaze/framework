@@ -240,8 +240,13 @@ public class StorageManager(IConfiguration config, IHostEnvironment env)
             return new LocalFilesystem(Path.IsPathRooted(root) ? root : Path.Combine(env.ContentRootPath, root), section["url"] ?? url);
         }
 
-        var package = driver == "s3" ? "DotBlaze.Storage.S3"
-            : throw new InvalidOperationException($"Unknown filesystem driver '{driver}' (options: local, s3).");
+        var package = driver switch
+        {
+            "s3" => "DotBlaze.Storage.S3",
+            "azure" => "DotBlaze.Storage.Azure",
+            "sftp" => "DotBlaze.Storage.Sftp",
+            _ => throw new InvalidOperationException($"Unknown filesystem driver '{driver}' (options: local, s3, azure, sftp)."),
+        };
         Assembly assembly;
         try { assembly = Assembly.Load(new AssemblyName(package)); }
         catch (FileNotFoundException) { throw new InvalidOperationException($"Disk '{name}' requires package {package}. Run: dotnet add package {package}"); }
@@ -351,7 +356,7 @@ public class LocalFilesystem(string root, string? url = null) : IFilesystem
         : $"{url.TrimEnd('/')}/{string.Join("/", path.TrimStart('/').Split('/').Select(Uri.EscapeDataString))}";
 
     public string TemporaryUrl(string path, TimeSpan expires) =>
-        throw new NotSupportedException("TemporaryUrl is only supported by the s3 disk.");
+        throw new NotSupportedException("TemporaryUrl is only supported by s3 and azure disks.");
 }
 
 public sealed class FakeFilesystem(string root) : LocalFilesystem(root, "/storage")

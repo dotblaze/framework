@@ -32,11 +32,17 @@ public abstract class Notification
     /// <summary>Set per notifiable when sent; the id of the database notification row.</summary>
     public string? Id { get; set; }
 
-    /// <summary>Channel names: "mail", "database", "broadcast", or a custom channel.</summary>
+    /// <summary>Channel names: "mail", "database", "broadcast", "slack", "vonage", or a custom channel.</summary>
     public abstract string[] Via(object notifiable);
 
     public virtual MailMessage ToMail(object notifiable) =>
         throw new NotImplementedException($"{GetType().Name} is sent via mail but does not override ToMail().");
+
+    public virtual SlackMessage ToSlack(object notifiable) =>
+        throw new NotImplementedException($"{GetType().Name} is sent via slack but does not override ToSlack().");
+
+    public virtual VonageMessage ToVonage(object notifiable) =>
+        throw new NotImplementedException($"{GetType().Name} is sent via vonage but does not override ToVonage().");
 
     /// <summary>Data stored for the "database" channel (serialized to JSON). Defaults to <see cref="ToArray"/>.</summary>
     public virtual object ToDatabase(object notifiable) => ToArray(notifiable);
@@ -201,8 +207,13 @@ internal sealed class NotificationSender : INotificationDispatcher
         "mail" => new MailChannel(),
         "database" => new DatabaseChannel(),
         "broadcast" => new BroadcastChannel(services),
-        _ => services.GetKeyedService<INotificationChannel>(name)
-             ?? throw new InvalidOperationException($"Unknown notification channel '{name}'. Register it with services.AddNotificationChannel<T>(\"{name}\")."),
+        // The app's own channel comes first, so one it registered as "slack" keeps working.
+        _ => services.GetKeyedService<INotificationChannel>(name) ?? name switch
+        {
+            "slack" => new SlackChannel(services.GetRequiredService<IConfiguration>()),
+            "vonage" => new VonageChannel(services.GetRequiredService<IConfiguration>()),
+            _ => throw new InvalidOperationException($"Unknown notification channel '{name}'. Register it with services.AddNotificationChannel<T>(\"{name}\")."),
+        },
     };
 }
 

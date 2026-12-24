@@ -6,6 +6,8 @@
     - [The Local Driver](#the-local-driver)
     - [The Public Disk](#the-public-disk)
     - [Amazon S3 and MinIO](#amazon-s3-and-minio)
+    - [Azure Blob Storage](#azure-blob-storage)
+    - [SFTP](#sftp)
 - [Obtaining Disk Instances](#obtaining-disk-instances)
 - [Retrieving Files](#retrieving-files)
     - [File URLs](#file-urls)
@@ -25,7 +27,7 @@
 
 ## Introduction
 
-The `Storage` facade gives one API for files on the local disk and on Amazon S3 (or an S3-compatible service such as MinIO), like Laravel's `Storage` facade. Disks are configured in `config/Filesystems.cs`.
+The `Storage` facade gives one API for files on the local disk, on Amazon S3 (or an S3-compatible service such as MinIO), in Azure Blob Storage, and on an SFTP server, like Laravel's `Storage` facade. Disks are configured in `config/Filesystems.cs`.
 
 <a name="configuration"></a>
 
@@ -125,6 +127,70 @@ minio = new
 },
 ```
 
+<a name="azure-blob-storage"></a>
+
+### Azure Blob Storage
+
+```shell
+dotnet add package DotBlaze.Storage.Azure
+```
+
+```csharp
+azure = new
+{
+    driver = "azure",
+    account = Env("AZURE_STORAGE_ACCOUNT"),
+    key = Env("AZURE_STORAGE_KEY"),
+    container = "files",
+},
+```
+
+| Key | Description |
+|---|---|
+| `account`, `key` | Storage account and one of its access keys. |
+| `connection_string` | Used instead of `account` and `key`. |
+| `container` | Container name (required). Create the container first. |
+| `root` | Optional prefix; every path on the disk is stored below it. |
+| `endpoint` | Another blob endpoint, such as the Azurite emulator: `http://127.0.0.1:10000/devstoreaccount1`. |
+| `url` | Optional public base URL (for example a CDN) used by `Url()`. |
+
+Azure sets public access per container, so `GetVisibility` and `SetVisibility` throw a `NotSupportedException`. Keep the container private and share files with `TemporaryUrl`.
+
+<a name="sftp"></a>
+
+### SFTP
+
+```shell
+dotnet add package DotBlaze.Storage.Sftp
+```
+
+```csharp
+sftp = new
+{
+    driver = "sftp",
+    host = Env("SFTP_HOST"),
+    username = Env("SFTP_USERNAME"),
+    private_key = Env("SFTP_PRIVATE_KEY"),
+    host_fingerprint = Env("SFTP_HOST_FINGERPRINT"),
+    root = "/var/files",
+},
+```
+
+| Key | Description |
+|---|---|
+| `host`, `port`, `username` | The server; `port` defaults to `22`. |
+| `password` | Password of the user. |
+| `private_key`, `passphrase` | The private key itself, or the path to its file (relative to the application), and its passphrase. |
+| `host_fingerprint` | The SHA-256 fingerprint of the server's key, as `ssh-keygen -lf` prints it (`SHA256:...`). |
+| `root` | Directory on the server; every path on the disk is below it. |
+| `timeout` | Seconds for connecting and for each operation, default `30`. |
+| `url` | Public base URL, if a web server serves the same files. |
+
+> [!WARNING]
+> Without `host_fingerprint`, any server that answers at `host` is trusted and gets your password. Set it in production.
+
+One connection per disk is opened on first use, shared, and opened again when it was lost. SFTP has no temporary URLs: return `Storage.Download(...)` from a [signed route](urls.md) instead.
+
 <a name="obtaining-disk-instances"></a>
 
 ## Obtaining Disk Instances
@@ -167,7 +233,7 @@ For a `local` disk the `url` key is the base; a disk without one (such as `local
 
 ### Temporary URLs
 
-`TemporaryUrl` creates a pre-signed URL that gives access to a private file until it expires. It is only supported by the `s3` driver; local disks throw a `NotSupportedException`:
+`TemporaryUrl` creates a pre-signed URL that gives access to a private file until it expires. It is supported by the `s3` and `azure` drivers; other disks throw a `NotSupportedException`:
 
 ```csharp
 var url = Storage.Disk("s3").TemporaryUrl("invoices/9.pdf", TimeSpan.FromMinutes(5));

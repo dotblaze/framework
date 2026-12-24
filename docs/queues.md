@@ -142,7 +142,7 @@ public class QueueConfig : ConfigFile
 
 ### Connections vs. Queues
 
-As in Laravel, a *connection* is a backend (`sync`, `database`), and a *queue* is a named list of jobs on that connection (`default`, `emails`). Workers can be told which queues to process and in which order.
+As in Laravel, a *connection* is a backend (`sync`, `database`, `redis`, `sqs`), and a *queue* is a named list of jobs on that connection (`default`, `emails`). Workers can be told which queues to process and in which order.
 
 <a name="driver-prerequisites"></a>
 
@@ -198,6 +198,38 @@ public class CreateJobsTable : Migration
 ```
 
 Workers claim a job with a conditional `UPDATE` rather than `SELECT ... FOR UPDATE`, preventing competing workers from claiming the same available reservation on every supported database including SQLite. Delivery is still at least once: a crash or expired reservation can cause a retry after side effects have already occurred. Make jobs idempotent.
+
+<a name="sqs-driver"></a>
+
+#### Amazon SQS
+
+The `sqs` driver lives in a separate package, which DotBlaze loads when a connection uses it:
+
+```shell
+dotnet add package DotBlaze.Aws
+```
+
+```csharp
+sqs = new
+{
+    driver = "sqs",
+    key = Env("AWS_ACCESS_KEY_ID"),
+    secret = Env("AWS_SECRET_ACCESS_KEY"),
+    region = "us-east-1",
+    prefix = "https://sqs.us-east-1.amazonaws.com/your-account-id",
+    queue = "default",
+    suffix = "",          // e.g. "-staging", added to every queue name
+    retry_after = 90,
+},
+```
+
+Create the queues in AWS first. Without `prefix`, the URL of a queue is looked up by its name. Without `key` and `secret`, the AWS SDK looks for credentials itself, such as the server's role. `endpoint` points to a local stand-in.
+
+- A received job is hidden from other workers for `retry_after` seconds, whatever the visibility timeout of the queue is. SQS counts the attempts.
+- SQS delays a job by at most **15 minutes**; a longer delay throws. A released job (`Release`, `Backoff`) can wait up to 12 hours.
+- The queue's own dead-letter settings also apply. Allow more receives there than the `Tries` of your jobs, or SQS moves jobs away before they are recorded in `failed_jobs`.
+- `queue:monitor` and `queue:clear` work with SQS's approximate counts. SQS allows clearing a queue once a minute.
+- A queue whose name ends in `.fifo` keeps its order: all its jobs are in one message group, so one runs at a time. FIFO queues cannot delay single jobs.
 
 <a name="queue-failover"></a>
 

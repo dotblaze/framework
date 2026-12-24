@@ -161,9 +161,12 @@ internal sealed class QueueManager(IConfiguration config, DatabaseManager db, IS
                 $"{string.Join(", ", Failover(name)!)}."),
             "database" => new DatabaseQueue(db.Context(section["connection"]), section.GetValue("retry_after", 90)),
             _ => services.GetKeyedService<IQueueConnector>(driver)?.Connect(name, section)
-                 ?? throw new InvalidOperationException(driver == "redis"
-                     ? "The redis queue driver requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis"
-                     : $"Unknown queue driver '{driver}' (options: sync, database, redis, failover)."),
+                 ?? throw new InvalidOperationException(driver switch
+                 {
+                     "redis" => "The redis queue driver requires package DotBlaze.Redis. Run: dotnet add package DotBlaze.Redis",
+                     "sqs" => "The sqs queue driver requires package DotBlaze.Aws. Run: dotnet add package DotBlaze.Aws",
+                     _ => $"Unknown queue driver '{driver}' (options: sync, database, redis, sqs, failover).",
+                 }),
         };
     }
 

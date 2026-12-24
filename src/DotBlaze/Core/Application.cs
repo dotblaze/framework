@@ -165,6 +165,7 @@ public sealed class Application
         services.AddSingleton<InstrumentationHub>();
 
         services.AddSingleton<ArrayTransport>();
+        services.AddSingleton<MailerRotation>();
         services.AddScoped<IMailer, MailManager>();
         services.AddSingleton<INotificationDispatcher, NotificationSender>();
 

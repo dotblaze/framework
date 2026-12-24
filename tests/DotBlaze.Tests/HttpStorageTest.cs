@@ -141,7 +141,7 @@ public class StorageTest
     }
 
     // The same checks run against the local disk and an S3-compatible server.
-    static async Task Files_can_be_moved_listed_and_described(IFilesystem disk)
+    internal static async Task Files_can_be_moved_listed_and_described(IFilesystem disk, bool visibilities = true)
     {
         await disk.Put("a/one.txt", "1");
         await disk.Copy("a/one.txt", "a/b/two.txt");
@@ -170,7 +170,8 @@ public class StorageTest
 
         Assert.InRange(await disk.LastModified("log.txt"), DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(2));
         Assert.Equal("text/plain", await disk.MimeType("log.txt"));
-        foreach (var visibility in new[] { Visibility.Public, Visibility.Private })
+        if (!visibilities) await Assert.ThrowsAsync<NotSupportedException>(() => disk.GetVisibility("log.txt"));
+        else foreach (var visibility in new[] { Visibility.Public, Visibility.Private })
         {
             await disk.SetVisibility("log.txt", visibility);
             Assert.Equal(visibility, await disk.GetVisibility("log.txt"));

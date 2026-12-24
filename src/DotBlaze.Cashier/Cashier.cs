@@ -47,6 +47,28 @@ public sealed class Billing(string provider, Func<byte[], string, Verified<Payme
     public Task Reconcile(Payment snapshot) => Apply(snapshot, null);
     internal Task ApplyRefresh(Payment snapshot) => Apply(snapshot, snapshot.Sequence - 1);
 
+    // Read before the network call. A competing commit invalidates the response and
+    // the inbox receipt together, so retry with a fresh provider read.
+    internal async Task<bool> Refresh(string customer, string subscription, Func<long, Task<Payment>> fetch, Func<Payment, Task<bool>> commit, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            var previous = await SubscriptionSequence(customer, subscription);
+            var payment = await fetch(checked(previous + 1));
+            try { return await commit(payment); }
+            catch (System.Data.DBConcurrencyException) when (attempt < 3 && DB.Connection().Context.Database.CurrentTransaction == null)
+            {
+                // The failed transaction has rolled back. Never retry inside a caller's transaction.
+            }
+            catch (System.Data.Common.DbException) when (previous == 0 && attempt < 3 && DB.Connection().Context.Database.CurrentTransaction == null)
+            {
+                // Two first-time refreshes can race on the unique subscription key.
+                if (await SubscriptionSequence(customer, subscription) == 0) throw;
+            }
+        }
+    }
+
     Task Apply(Payment snapshot, long? expected) => DB.Transaction(async () =>
     {
         if (string.IsNullOrWhiteSpace(snapshot.Customer) || snapshot.Customer.Length > 128 ||

@@ -23,6 +23,7 @@
     <Project Path="src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />
     <Project Path="src/DotBlaze.Passkeys/DotBlaze.Passkeys.csproj" />
     <Project Path="src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
+    <Project Path="src/DotBlaze.Aws/DotBlaze.Aws.csproj" />
     <Project Path="src/DotBlaze.Backup/DotBlaze.Backup.csproj" />
     <Project Path="src/DotBlaze.Impersonate/DotBlaze.Impersonate.csproj" />
     <Project Path="src/DotBlaze.LocalizationManager/DotBlaze.LocalizationManager.csproj" />
@@ -61,7 +62,9 @@
     <Project Path="src/DotBlaze.Health/DotBlaze.Health.csproj" />
     <Project Path="src/DotBlaze.Redis/DotBlaze.Redis.csproj" />
     <Project Path="src/DotBlaze.Schemas/DotBlaze.Schemas.csproj" />
+    <Project Path="src/DotBlaze.Storage.Azure/DotBlaze.Storage.Azure.csproj" />
     <Project Path="src/DotBlaze.Storage.S3/DotBlaze.Storage.S3.csproj" />
+    <Project Path="src/DotBlaze.Storage.Sftp/DotBlaze.Storage.Sftp.csproj" />
     <Project Path="src/DotBlaze.Support/DotBlaze.Support.csproj" />
     <Project Path="src/DotBlaze.Tables/DotBlaze.Tables.csproj" />
     <Project Path="src/DotBlaze.Telescope/DotBlaze.Telescope.csproj" />

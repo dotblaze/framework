@@ -69,7 +69,7 @@ public sealed class PendingMail
         Facade.Resolve<IMailer>().Queue(mailable, recipients, mailer, queue, delay);
 }
 
-/// <summary>Sends a <see cref="MimeMessage"/>. Built in: smtp, log, array.</summary>
+/// <summary>Sends a <see cref="MimeMessage"/>. Built in: smtp, postmark, resend, mailgun, failover, roundrobin, log, array.</summary>
 public interface IMailTransport
 {
     Task Send(MimeMessage message, CancellationToken cancellation);
@@ -80,10 +80,14 @@ public static class MailServiceCollectionExtensions
 {
     public static IServiceCollection AddMailTransport<T>(this IServiceCollection services, string name) where T : class, IMailTransport =>
         services.AddKeyedSingleton<IMailTransport, T>(name);
+
+    /// <summary>A transport that is configured per mailer, such as "ses" from DotBlaze.Aws.</summary>
+    public static IServiceCollection AddMailTransportFactory<T>(this IServiceCollection services, string name) where T : class, IMailTransportFactory =>
+        services.AddKeyedSingleton<IMailTransportFactory, T>(name);
 }
 
 /// <summary>Picks the mailer from config/Mail.cs: <c>new { @default = "smtp", mailers = new { ... }, from = new { ... } }</c>.</summary>
-internal sealed class MailManager(IConfiguration config, IServiceProvider services, ArrayTransport array, ILoggerFactory logs) : IMailer
+internal sealed class MailManager(IConfiguration config, IServiceProvider services, ArrayTransport array, MailerRotation rotation, ILoggerFactory logs) : IMailer
 {
     public async Task Send(Mailable mailable, MailRecipients recipients, string? mailer = null)
     {
@@ -120,6 +124,10 @@ internal sealed class MailManager(IConfiguration config, IServiceProvider servic
             throw new InvalidOperationException("The email has no recipients: use Mail.To(...) or To() on the message.");
         // Like Laravel: without a subject, the class name becomes one ("OrderShipped" → "Order Shipped").
         mime.Subject = message.SubjectText ?? (mailableType is null ? "Notification" : Regex.Replace(mailableType.Name, "(?<=[a-z0-9])([A-Z])", " $1"));
+
+        foreach (var (name, value) in message.HeaderList) mime.Headers.Add(name, value);
+        foreach (var tag in message.TagList) mime.Headers.Add(MailPayload.TagHeader, tag);
+        foreach (var (key, value) in message.MetadataList) mime.Headers.Add(MailPayload.MetadataPrefix + key, value);
 
         var body = new BodyBuilder();
         if (message.ViewName is not null)
@@ -158,7 +166,7 @@ internal sealed class MailManager(IConfiguration config, IServiceProvider servic
 
     static MailboxAddress Box(MailAddress a) => new(a.Name ?? "", a.Address);
 
-    IMailTransport Transport(string? name)
+    IMailTransport Transport(string? name, string? group = null)
     {
         name ??= config["mail:default"] is { Length: > 0 } d ? d : "log";
         var section = config.GetSection($"mail:mailers:{name}");
@@ -168,9 +176,27 @@ internal sealed class MailManager(IConfiguration config, IServiceProvider servic
             "smtp" => new SmtpTransport(section),
             "log" => new LogTransport(logs.CreateLogger("Mail")),
             "array" => array,
-            _ => services.GetKeyedService<IMailTransport>(transport)
-                 ?? throw new InvalidOperationException($"Unknown mail transport '{transport}' (options: smtp, log, array, or AddMailTransport<T>(\"{transport}\")."),
+            "failover" or "roundrobin" => Fallback(name, section, transport == "roundrobin", group),
+            // The app's own transport comes first, so one it registered as "postmark" keeps working.
+            _ => services.GetKeyedService<IMailTransport>(transport) ?? services.GetKeyedService<IMailTransportFactory>(transport)?.Create(Settings()) ?? transport switch
+            {
+                "postmark" => new PostmarkTransport(Settings()),
+                "resend" => new ResendTransport(Settings()),
+                "mailgun" => new MailgunTransport(Settings()),
+                "ses" => throw new InvalidOperationException("The ses mail transport requires package DotBlaze.Aws. Run: dotnet add package DotBlaze.Aws"),
+                _ => throw new InvalidOperationException($"Unknown mail transport '{transport}' (options: smtp, postmark, resend, mailgun, ses, failover, roundrobin, log, array, or AddMailTransport<T>(\"{transport}\")."),
+            },
         };
+
+        MailerSettings Settings() => new(name, section, config.GetSection($"services:{transport}"));
+    }
+
+    IMailTransport Fallback(string name, IConfigurationSection section, bool rotate, string? group)
+    {
+        if (group is not null) throw new InvalidOperationException($"Mailer '{group}' cannot use '{name}', which is a failover or roundrobin mailer too.");
+        var mailers = section.GetSection("mailers").Get<string[]>() ?? [];
+        if (mailers.Length == 0) throw new InvalidOperationException($"Mailer '{name}' needs a list of mailers: mailers = new[] {{ \"postmark\", \"smtp\" }}.");
+        return new FallbackTransport(name, mailers, rotate, section.GetValue("retry_after", 60), rotation, mailer => Transport(mailer, name), logs.CreateLogger("Mail"));
     }
 }
 

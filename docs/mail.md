@@ -4,12 +4,15 @@
 - [Complete Example: Mailable and Fake](#complete-example)
     - [Configuration](#configuration)
     - [Mail Transports](#mail-transports)
+    - [Postmark, Resend, Mailgun, and Amazon SES](#api-transports)
+    - [Failover and Round Robin](#failover)
 - [Generating Mailables](#generating-mailables)
 - [Writing Mailables](#writing-mailables)
     - [Mail Messages](#mail-messages)
     - [Views](#views)
     - [Templates From the Database](#templates-from-the-database)
     - [Attachments](#attachments)
+    - [Headers, Tags, and Metadata](#tags-and-metadata)
 - [Sending Mail](#sending-mail)
     - [Queueing Mail](#queueing-mail)
 - [Testing Mail](#testing-mail)
@@ -61,10 +64,70 @@ public class MailConfig : ConfigFile
 | Transport | Description |
 |---|---|
 | `smtp` | Sends over SMTP. Keys: `host`, `port` (default `587`), `username`, `password`, `encryption` (`ssl`, `tls`/`starttls`, `none`; empty = use STARTTLS when the server offers it), `timeout` (seconds). |
+| `postmark`, `resend`, `mailgun`, `ses` | Send through the provider's API, see [below](#api-transports). |
+| `failover`, `roundrobin` | Use several other mailers, see [below](#failover). |
 | `log` | Writes the whole message to the log (channel `Mail`). Handy in development. |
 | `array` | Keeps messages in memory (`ArrayTransport.Messages`), for tests that need the real message, e.g. to follow a link in it. |
 
 For local development, [Mailpit](https://mailpit.axllent.org) gives you an SMTP server on port 1025 with a web inbox on port 8025.
+
+<a name="api-transports"></a>
+
+### Postmark, Resend, Mailgun, and Amazon SES
+
+These transports send over HTTPS instead of SMTP. Add a mailer in `config/Mail.cs` and its keys in `config/Services.cs`:
+
+```csharp
+// config/Mail.cs
+@default = "postmark",
+mailers = new
+{
+    postmark = new { transport = "postmark" },
+    newsletter = new { transport = "postmark", message_stream_id = "broadcast" },
+},
+
+// config/Services.cs
+postmark = new { key = Env("POSTMARK_API_KEY") },
+resend = new { key = Env("RESEND_API_KEY") },
+mailgun = new { domain = Env("MAILGUN_DOMAIN"), secret = Env("MAILGUN_SECRET"), endpoint = "api.mailgun.net" },
+ses = new { key = Env("AWS_ACCESS_KEY_ID"), secret = Env("AWS_SECRET_ACCESS_KEY"), region = "us-east-1" },
+```
+
+| Transport | Keys |
+|---|---|
+| `postmark` | `key` (the server token), `message_stream_id` |
+| `resend` | `key` |
+| `mailgun` | `domain`, `secret`, `endpoint` (`api.eu.mailgun.net` for a domain in the EU) |
+| `ses` | `key`, `secret`, `token` (temporary credentials), `region`, `configuration_set`, `endpoint`. Without `key` and `secret`, the AWS SDK looks for credentials itself: environment variables, a profile, or the server's role. |
+
+`postmark`, `resend`, and `mailgun` also take a `timeout` in seconds (default 30). A key on the mailer itself wins over the one in `config/Services.cs`, so two mailers can use two accounts of one provider.
+
+`ses` lives in a separate package. DotBlaze loads it when a mailer uses it:
+
+```shell
+dotnet add package DotBlaze.Aws
+```
+
+A refused message throws, with the provider's answer in the exception, so a queued mailable is retried like any failed job. In tests, `Http.Fake()` also covers Postmark, Resend, and Mailgun.
+
+<a name="failover"></a>
+
+### Failover and Round Robin
+
+`failover` tries its mailers in order until one accepts the message. `roundrobin` spreads messages over its mailers, and uses the next one when a mailer fails:
+
+```csharp
+mailers = new
+{
+    failover = new { transport = "failover", mailers = new[] { "postmark", "smtp" }, retry_after = 60 },
+    roundrobin = new { transport = "roundrobin", mailers = new[] { "ses", "postmark" } },
+},
+```
+
+Each failure is logged. A mailer that failed is tried last for the next `retry_after` seconds (default 60), in this process. If every mailer fails, an `AggregateException` holds all the errors.
+
+> [!NOTE]
+> A provider can accept a message and still fail to answer in time. The next mailer then sends it a second time.
 
 <a name="generating-mailables"></a>
 
@@ -184,6 +247,20 @@ new MailMessage()
     .AttachData(bytes, "data.json", "application/json");
 ```
 
+<a name="tags-and-metadata"></a>
+
+### Headers, Tags, and Metadata
+
+```csharp
+return new MailMessage()
+    .Subject("Order shipped")
+    .Header("List-Unsubscribe", "<https://example.com/unsubscribe>")
+    .Tag("shipment")
+    .Metadata("order_id", Order.Id);
+```
+
+Tags and metadata go to the provider, for its reports and webhooks. Postmark takes one tag and Mailgun several. Resend and SES only have name and value pairs, which they call tags: use `Metadata` for them; they ignore `Tag`. SMTP sends both as the headers `X-Tag` and `X-Metadata-...`.
+
 <a name="sending-mail"></a>
 
 ## Sending Mail
@@ -245,14 +322,16 @@ Mail sent by notifications appears in `mail.Messages`. Like every fake, it appli
 Implement `IMailTransport` and register it under a name; mailers with that `transport` use it:
 
 ```csharp
-public class SesTransport : IMailTransport
+public class AcmeTransport : IMailTransport
 {
     public Task Send(MimeKit.MimeMessage message, CancellationToken cancellation) { ... }
 }
 
 // AppServiceProvider.Register
-services.AddMailTransport<SesTransport>("ses");
+services.AddMailTransport<AcmeTransport>("acme");
 ```
+
+A transport you register under a built-in provider name, such as `postmark`, replaces the built-in one.
 
 <a name="complete-example"></a>
 

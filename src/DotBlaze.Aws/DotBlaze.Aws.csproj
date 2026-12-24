@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Amazon Web Services for DotBlaze: the SQS queue driver and the SES mail transport.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <PackageReference Include="AWSSDK.SQS" Version="4.1.100.1" />
+    <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.1.101.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotBlaze.Tests" />
+  </ItemGroup>
+
+</Project>

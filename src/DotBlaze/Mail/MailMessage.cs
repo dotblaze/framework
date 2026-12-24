@@ -54,6 +54,9 @@ public sealed class MailMessage
     internal List<MailAddress> ReplyToList { get; } = [];
     internal List<MailAttachment> Attachments { get; } = [];
     internal string? MailerName { get; private set; }
+    internal List<(string Name, string Value)> HeaderList { get; } = [];
+    internal List<string> TagList { get; } = [];
+    internal Dictionary<string, string> MetadataList { get; } = [];
 
     public MailMessage Subject(string subject) { SubjectText = subject; return this; }
     public MailMessage Greeting(string greeting) { GreetingText = greeting; return this; }
@@ -87,6 +90,20 @@ public sealed class MailMessage
     public MailMessage ReplyTo(string address, string? name = null) { ReplyToList.Add(new(address, name)); return this; }
     /// <summary>Send through another mailer from config/Mail.cs.</summary>
     public MailMessage Mailer(string name) { MailerName = name; return this; }
+
+    /// <summary>Add a header, e.g. <c>Header("List-Unsubscribe", "&lt;https://...&gt;")</c>.</summary>
+    public MailMessage Header(string name, string value) { HeaderList.Add((name, OneLine(value))); return this; }
+    /// <summary>Label the message for the mail provider's statistics (Postmark takes one tag, Mailgun several).</summary>
+    public MailMessage Tag(string tag) { TagList.Add(OneLine(tag)); return this; }
+    /// <summary>A key and value the provider stores with the message. Resend and SES call these tags.</summary>
+    public MailMessage Metadata(string key, object value)
+    {
+        if (key.Length == 0 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) throw new ArgumentException("A metadata key has only letters, digits, \"_\" and \"-\".", nameof(key));
+        MetadataList[key] = OneLine(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "");
+        return this;
+    }
+
+    static string OneLine(string value) => value.AsSpan().ContainsAny('\r', '\n') ? throw new ArgumentException("A mail header cannot contain a line break.") : value;
 
     public MailMessage Attach(string path, string? name = null, string? contentType = null)
     {

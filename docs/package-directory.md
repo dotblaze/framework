@@ -19,6 +19,9 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Panel.Teams | Membership, invitations and ownership | [Source](../src/DotBlaze.Panel.Teams), [Teams and invitations](panel-teams.md) |
 | DotBlaze.Panel.SavedFilters | Private table views | [Source](../src/DotBlaze.Panel.SavedFilters), [Private table views](panel-saved-filters.md) |
 | DotBlaze.Storage.S3 | S3-compatible storage | [Source](../src/DotBlaze.Storage.S3), [S3 object storage](storage-s3.md) |
+| DotBlaze.Storage.Azure | Azure Blob Storage disk | [Source](../src/DotBlaze.Storage.Azure), [Azure Blob Storage](filesystem.md#azure-blob-storage) |
+| DotBlaze.Storage.Sftp | SFTP disk | [Source](../src/DotBlaze.Storage.Sftp), [SFTP](filesystem.md#sftp) |
+| DotBlaze.Aws | SQS queue driver and SES mail transport | [Source](../src/DotBlaze.Aws), [SQS](queues.md#sqs-driver), [SES](mail.md#api-transports) |
 | DotBlaze.Panel | Resource-based admin framework and Live runtime | [Source](../src/DotBlaze.Panel), [Panel](panel.md) |
 | DotBlaze.Permission | Scoped roles and permissions | [Source](../src/DotBlaze.Permission), [Scoped roles and permissions](permission.md) |
 | DotBlaze.ActivityLog | Transactional activity history | [Source](../src/DotBlaze.ActivityLog), [Transactional activity history](activity-log.md) |
