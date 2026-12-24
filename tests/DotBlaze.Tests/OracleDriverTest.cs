@@ -71,10 +71,11 @@ public class OracleDriverTest
     public async Task Commands_bind_by_name_with_provider_placeholders_and_numeric_booleans()
     {
         await using var manager = Manager();
-        var connection = new DatabaseConnection(manager.Context());
+        var context = manager.Context();
+        var connection = new DatabaseConnection(context);
         // Inspect the actual command without needing an Oracle listener.
         var create = typeof(DatabaseConnection).GetMethod("Command", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        using var command = (OracleCommand)create.Invoke(connection, ["SELECT {1}, {0}, {1} FROM DUAL", new object?[] { true, "value" }])!;
+        using var command = (OracleCommand)create.Invoke(connection, ["SELECT {1}, {0}, {1} FROM DUAL", new object?[] { true, "value" }, context.Database.GetDbConnection()])!;
         Assert.True(command.BindByName);
         Assert.Equal("SELECT :p1, :p0, :p1 FROM DUAL", command.CommandText);
         Assert.Equal(1, command.Parameters[0].Value);
