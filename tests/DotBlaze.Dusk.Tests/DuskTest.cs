@@ -37,7 +37,7 @@ public class DuskTest(DuskApp<Program> app) : IClassFixture<DuskApp<Program>>, I
             .AssertGuest()
             .Type("name", "Ali").Type("email", "ali@example.com").Type("password", "password123").Type("passwordconfirmation", "password123")
             .Press("Register")
-            .AssertPathIs("/verify-email").AssertAuthenticated().AssertNoJavaScriptErrors()
+            .AssertPathIs("/verify-email").AssertAuthenticated()
             .Logout().AssertGuest()
             .Visit(new LoginPage())
             .Type("@email", "ali@example.com").Type("Password", "wrong-password").Click("@submit")
@@ -99,7 +99,7 @@ public class DuskTest(DuskApp<Program> app) : IClassFixture<DuskApp<Program>>, I
         .Within(new Picker(), p => p.Click("@day")).AssertSeeIn("#out", "inner").Within("#picker", p => p.AssertSee("Day").AssertDontSee("Other"))
         .WithinFrame("iframe", f => f.AssertSee("Framed"))
         .Cookie("flavour", "oat").AssertCookieValue("flavour", "oat").DeleteCookie("flavour").AssertCookieMissing("flavour")
-        .AssertScript("document.title", "Lab").Script("window.ready = true").WaitUntil("window.ready")
+        .AssertScript("document.title", "Lab").Script("window.ready = true").WaitUntil("window.ready").AssertNoJavaScriptErrors()
         .AssertPathBeginsWith("/log").AssertPathIsNot("/posts").AssertRouteIs("login").VisitRoute("register").AssertRouteIs("register"));
 
     [Fact]
