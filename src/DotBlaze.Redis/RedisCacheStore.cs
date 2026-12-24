@@ -36,6 +36,11 @@ internal sealed class RedisCacheStore(ConnectionMultiplexer multiplexer, int dat
 
     public Task<bool> Forget(string key) => Db.KeyDeleteAsync(Key(key));
 
+    // PERSIST answers false for a key that has no expiry already.
+    public async Task<bool> Touch(string key, TimeSpan? ttl) => ttl is { } t
+        ? await Db.KeyExpireAsync(Key(key), t)
+        : await Db.KeyPersistAsync(Key(key)) || await Db.KeyExistsAsync(Key(key));
+
     /// <summary>Deletes the keys with this store's prefix (with no prefix: every key in the database, like Laravel).</summary>
     public async Task Flush()
     {

@@ -4,11 +4,13 @@
 - [Complete Example: Cache Miss, Hit, and Invalidation](#complete-example)
 - [Configuration](#configuration)
     - [Drivers](#drivers)
+    - [Cache Failover](#cache-failover)
 - [Cache Usage](#cache-usage)
     - [Retrieving Items](#retrieving-items-from-the-cache)
     - [Storing Items](#storing-items-in-the-cache)
     - [Retrieve and Store](#retrieve-store)
     - [Incrementing and Decrementing](#incrementing-decrementing-values)
+    - [Extending an Item's Lifetime](#extending-an-items-lifetime)
     - [Removing Items](#removing-items-from-the-cache)
     - [Accessing Multiple Stores](#accessing-multiple-cache-stores)
 - [Cache Tags](#cache-tags)
@@ -86,7 +88,8 @@ public class CacheConfig : ConfigFile
 |---|---|
 | `default` | The store used by the facade. Defaults to `memory`. |
 | `prefix` | Prepended to every key (also `stores.*.prefix` per store). |
-| `stores.*.driver` | `memory`, `database`, or `redis`. |
+| `stores.*.driver` | `memory`, `database`, `redis`, or [`failover`](#cache-failover). |
+| `stores.*.stores` | For `failover`: the stores to try, in order. |
 | `stores.*.connection` | For `redis`: the [Redis connection](redis.md#configuration). |
 | `limiter` | The store the [rate limiter](rate-limiting.md) uses. Defaults to `default`. |
 
@@ -107,6 +110,26 @@ The `database` store's tables come with the application template (the `create_ca
 ```csharp
 database = new { driver = "database", table = "cache", lock_table = "cache_locks" },
 ```
+
+<a name="cache-failover"></a>
+
+### Cache Failover
+
+A `failover` store uses the first of its stores that works, so that the application keeps running when Redis is down:
+
+```csharp
+@default = "failover",
+stores = new
+{
+    failover = new { driver = "failover", stores = new[] { "redis", "database" } },
+    redis = new { driver = "redis", connection = "cache" },
+    database = new { driver = "database" },
+},
+```
+
+When a store throws an exception, the next one is used, the error is logged, and a `CacheFailedOver` event is dispatched (once until the store works again). The failing store is then left alone for five seconds, so that requests do not all wait for it.
+
+The stores do not copy each other's items: after a switch the cache starts empty, counters start again, and a lock held in one store is not seen in the other. `Flush` empties every store that can be reached.
 
 <a name="cache-usage"></a>
 
@@ -167,6 +190,17 @@ await Cache.Increment("visits");
 await Cache.Increment("visits", 5);
 await Cache.Decrement("stock:42");
 var visits = await Cache.Get<long>("visits");
+```
+
+<a name="extending-an-items-lifetime"></a>
+
+### Extending an Item's Lifetime
+
+`Touch` gives an existing item a new lifetime, counted from now, without reading or rewriting its value. It returns `false` if the item does not exist:
+
+```csharp
+await Cache.Touch("dashboard", TimeSpan.FromMinutes(10));
+await Cache.Touch("dashboard");   // keep it forever
 ```
 
 <a name="removing-items-from-the-cache"></a>
@@ -261,7 +295,7 @@ See [Fakes](mocking.md) for where fakes apply.
 
 ## Custom Drivers
 
-Implement `ICacheStore` (get, put, add, increment, forget, flush, and locks) and an `ICacheConnector` that creates it from the store's config section, then register the connector under the driver name:
+Implement `ICacheStore` (get, put, add, increment, forget, flush, and locks; `Touch` has a default that reads and rewrites the value) and an `ICacheConnector` that creates it from the store's config section, then register the connector under the driver name:
 
 ```csharp
 services.AddKeyedSingleton<ICacheConnector, DynamoCacheConnector>("dynamodb");

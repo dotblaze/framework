@@ -72,6 +72,11 @@ internal sealed class DatabaseCacheStore(string? connection, string table, strin
 
     public async Task<bool> Forget(string key) => await Table(table).Where("key", Key(key)).Delete() > 0;
 
+    // Some providers count only rows that changed, so an unchanged expiry needs the second look.
+    public async Task<bool> Touch(string key, TimeSpan? ttl) =>
+        await Table(table).Where("key", Key(key)).Where("expiration", ">", Now).Update(new { expiration = Expiry(ttl) }) > 0
+        || await Table(table).Where("key", Key(key)).Where("expiration", ">", Now).First() is not null;
+
     public Task Flush() => prefix.Length == 0
         ? Table(table).Delete()
         : Table(table).Where("key", "like", prefix.Replace("%", "\\%").Replace("_", "\\_") + "%").Delete();
