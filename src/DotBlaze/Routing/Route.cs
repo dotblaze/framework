@@ -192,6 +192,7 @@ internal sealed class RouteRegistry
         ["password.confirm"] = typeof(RequirePassword),
         ["abilities"] = typeof(CheckAbilities),
         ["ability"] = typeof(CheckForAnyAbility),
+        ["precognitive"] = typeof(HandlePrecognitiveRequests),
     };
     internal Dictionary<string, List<string>> MiddlewareGroups { get; } = new()
     {

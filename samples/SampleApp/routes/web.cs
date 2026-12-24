@@ -38,6 +38,7 @@ public static class Web
         if (Config.Get<string>("app.env") == "Testing")
         {
             Route.Get<HomeController>("/_testing/live-features", c => c.LiveFeatures);
+            Route.Post<PrecognitionController>("/_testing/precognition", c => c.Store).Middleware("precognitive");
             Route.Get<GuardController>("/_testing/who", c => c.Who);
             Route.Get<GuardController>("/_testing/staff", c => c.Who).Middleware("auth:staff");
             Route.Get<GuardController>("/_testing/either", c => c.Who).Middleware("auth:staff,web");

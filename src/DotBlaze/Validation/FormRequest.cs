@@ -41,6 +41,7 @@ internal sealed class FormRequestFilter(ITempDataDictionaryFactory tempDataFacto
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
+        var precognition = Precognition.Of(context.HttpContext);
         foreach (var request in context.ActionArguments.Values.OfType<IFormRequest>())
         {
             if (!request.Authorize())
@@ -50,12 +51,14 @@ internal sealed class FormRequestFilter(ITempDataDictionaryFactory tempDataFacto
             }
 
             var result = await request.Validate();
-            if (result.IsValid) continue;
+            var json = precognition?.Active == true || context.HttpContext.Request.WantsJson();
+            // A value that could not be read is an error too, even when no rule complains about its absence.
+            var errors = precognition is not null && (json || result.IsValid)
+                ? precognition.Errors(context.HttpContext, result.Errors.Select(e => (e.PropertyName, e.ErrorMessage)))
+                : result.Errors.GroupBy(e => e.PropertyName).ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+            if (errors.Count == 0) continue;
 
-            var errors = result.Errors.GroupBy(e => e.PropertyName)
-                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
-
-            if (context.HttpContext.Request.WantsJson())
+            if (json)
             {
                 context.Result = new UnprocessableEntityObjectResult(new { message = errors.First().Value[0], errors });
                 return;
@@ -65,6 +68,12 @@ internal sealed class FormRequestFilter(ITempDataDictionaryFactory tempDataFacto
             Flash.SetErrors(tempData, errors);
             Flash.SetOld(tempData, Flash.InputOf(context.HttpContext.Request));
             context.Result = new RedirectResult(RequestExtensions.PreviousUrl(context.HttpContext, "/"));
+            return;
+        }
+        if (precognition?.Active == true)
+        {
+            context.HttpContext.Response.Headers["Precognition-Success"] = "true";
+            context.Result = new NoContentResult();
             return;
         }
         await next();
@@ -99,6 +108,12 @@ internal sealed class ModelBinderProvider : IModelBinderProvider
             if (!request.HasJsonContentType()) { await fallback.BindModelAsync(context); return; }
             try
             {
+                if (Precognition.Of(context.HttpContext) is not null)
+                {
+                    var body = await System.Text.Json.Nodes.JsonNode.ParseAsync(request.Body);
+                    context.Result = ModelBindingResult.Success(Precognition.Read(context.HttpContext, body, context.ModelType) ?? Activator.CreateInstance(context.ModelType));
+                    return;
+                }
                 var model = await System.Text.Json.JsonSerializer.DeserializeAsync(request.Body, context.ModelType, System.Text.Json.JsonSerializerOptions.Web);
                 context.Result = ModelBindingResult.Success(model ?? Activator.CreateInstance(context.ModelType));
             }

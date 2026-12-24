@@ -120,6 +120,11 @@ internal static class Flash
 
 public static class RequestExtensions
 {
+    /// <summary>
+    /// True while a "precognitive" route validates without running its action. Use it in <c>Rules</c> to leave out slow rules.
+    /// </summary>
+    public static bool IsPrecognitive(this HttpRequest request) => Precognition.Of(request.HttpContext)?.Active == true;
+
     /// <summary>True if the client asks for JSON (Accept: application/json or XMLHttpRequest).</summary>
     public static bool WantsJson(this HttpRequest request) =>
         request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase)

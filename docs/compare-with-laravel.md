@@ -104,6 +104,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Calling Commands](console.md#calling-other-commands) | `Artisan::call('route:list')` | `await Artisan.Call("route:list")` |
 | [Images](images.md) | `Image` | `Image.Read(bytes).Resize(1200, 800)` (`DotBlaze.Image`) |
 | [AI SDK](ai-sdk.md) | `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` (`DotBlaze.AI`; see the provider matrix) |
+| [Precognition](precognition.md) | `HandlePrecognitiveRequests::class` | `.Middleware("precognitive")` |
+| [Wayfinder](wayfinder.md) | `php artisan wayfinder:generate` | `dotblaze wayfinder:generate` |
 | [Vite](vite.md) | `@vite('resources/js/app.js')` | `{{ Vite.Assets("resources/js/app.js") }}` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |

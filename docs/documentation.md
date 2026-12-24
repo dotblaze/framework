@@ -10,6 +10,7 @@
     - [Frontend](/docs/{{version}}/frontend)
     - [Inertia with Vue and React](/docs/{{version}}/inertia)
     - [Vite](/docs/{{version}}/vite)
+    - [Wayfinder](/docs/{{version}}/wayfinder)
     - [Deployment](/docs/{{version}}/deployment)
 - ## Architecture Concepts
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
@@ -31,6 +32,7 @@
     - [Session](/docs/{{version}}/session)
     - [Cookies](/docs/{{version}}/cookies)
     - [Validation](/docs/{{version}}/validation)
+    - [Precognition](/docs/{{version}}/precognition)
     - [Error Handling](/docs/{{version}}/errors)
     - [Logging](/docs/{{version}}/logging)
 - ## Digging Deeper

@@ -199,6 +199,14 @@ jobs:
         env:
           SERVER_LOG: ${{ runner.temp }}/server.log
         run: npm test
+      - name: Typed routes
+        env:
+          APP_ENV: Testing
+          ASPNETCORE_ENVIRONMENT: Testing
+          WAYFINDER_DIR: ${{ runner.temp }}/wayfinder
+        run: |
+          (cd samples/SampleApp && dotnet run --no-build -- wayfinder:generate --path="$WAYFINDER_DIR")
+          node tests/Browser/wayfinder.js
       - name: Editorial roles, timeline and global search
         working-directory: tests/Browser
         env:

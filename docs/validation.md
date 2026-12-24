@@ -22,6 +22,8 @@
 - [Unique and Exists](#unique-and-exists)
 - [Localization](#localization)
 
+To show the errors while the user types, see [Precognition](precognition.md).
+
 <a name="complete-example"></a>
 
 ## Complete Example: Request, Form, and Assertions
