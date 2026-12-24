@@ -8,6 +8,8 @@ A curated documentation directory, not another registry. Install packages throug
 | DotBlaze.Cli | Application CLI and generators | [Source](../src/DotBlaze.Cli), [DotBlaze CLI](cli.md) |
 | DotBlaze.Templates | Application and tested package templates | [Source](../templates), [Application, package and Panel templates](templates.md) |
 | DotBlaze.Testing | Small-host HTTP, database and live testing | [Source](../src/DotBlaze.Testing), [testing](testing.md) |
+| DotBlaze.Dusk | Browser tests in Chromium | [Source](../src/DotBlaze.Dusk), [Dusk](dusk.md) |
+| DotBlaze.Boost | MCP server, guidelines and skills for coding agents | [Source](../src/DotBlaze.Boost), [Boost](boost.md) |
 | DotBlaze.Database.MySql | MySQL driver | [Source](../src/DotBlaze.Database.MySql), [MySQL driver](database-mysql.md) |
 | DotBlaze.Database.Oracle | Oracle Database 19c+ driver | [Source](../src/DotBlaze.Database.Oracle), [Oracle Database driver](database-oracle.md) |
 | DotBlaze.Database.Postgres | PostgreSQL driver | [Source](../src/DotBlaze.Database.Postgres), [PostgreSQL driver](database-postgres.md) |

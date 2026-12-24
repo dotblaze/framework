@@ -13,4 +13,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotBlaze.Dusk" />
+  </ItemGroup>
+
 </Project>

@@ -20,7 +20,6 @@ Laravel features without a DotBlaze equivalent. The list shows what is missing, 
 | HTTP and routing | `Concurrency`, `defer()`, subdomain routing |
 | Blade | `@props`, `@aware`, `@pushOnce`, `@each`, and custom directives, see [differences](blade.md#differences-from-laravel) |
 | Commands | `env:encrypt`, `model:show`, `about` |
-| Development | A Docker environment (Sail), a browser testing package (Dusk), an MCP server for coding assistants (Boost) |
 
 <a name="known-gaps"></a>
 

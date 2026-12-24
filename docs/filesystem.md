@@ -51,7 +51,7 @@ public class FilesystemsConfig : ConfigFile
                 region = "us-east-1",
                 bucket = Env("AWS_BUCKET"),
                 endpoint = Env("AWS_ENDPOINT"),
-                use_path_style_endpoint = false,
+                use_path_style_endpoint = Env("AWS_USE_PATH_STYLE_ENDPOINT", false),
             },
         },
     };

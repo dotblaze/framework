@@ -18,6 +18,8 @@
 
 The `DotBlaze.Testing` package is Laravel's testing layer for DotBlaze: it boots your whole application in memory (on ASP.NET Core's `WebApplicationFactory`), sends requests with `ActingAs` and fluent assertions such as `AssertRedirect` and `AssertSessionHasErrors`, checks the database with `AssertDatabaseHas`, and drives [live components](live.md#testing). The facades' fakes (`Mail.Fake()`, `Queue.Fake()`, ...) record what your code did instead of doing it, also inside the requests a test sends.
 
+To test pages in a real browser, see [Dusk](dusk.md).
+
 ```csharp
 [Fact]
 public async Task Authors_can_publish_a_post()

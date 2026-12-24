@@ -101,7 +101,7 @@ public sealed class TestClient
         if (actingAs is { } user)
         {
             actingAs = null;
-            var login = await http.GetAsync($"{TestingEndpoints.Login}?type={Uri.EscapeDataString(user.GetType().AssemblyQualifiedName!)}&id={Uri.EscapeDataString(user.GetAuthIdentifier().ToString()!)}&guard={actingGuard}");
+            var login = await http.GetAsync(TestingEndpoints.LoginUrl(user, actingGuard));
             if (!login.IsSuccessStatusCode) throw new InvalidOperationException("ActingAs failed: " + await login.Content.ReadAsStringAsync());
         }
 

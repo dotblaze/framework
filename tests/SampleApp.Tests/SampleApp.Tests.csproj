@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/DotBlaze.AI.Panel/DotBlaze.AI.Panel.csproj" />
+    <ProjectReference Include="../../src/DotBlaze.Boost/DotBlaze.Boost.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Money/DotBlaze.Money.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Invoice/DotBlaze.Invoice.csproj" />
     <ProjectReference Include="../../src/DotBlaze.Recurring/DotBlaze.Recurring.csproj" />

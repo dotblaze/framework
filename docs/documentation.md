@@ -96,6 +96,9 @@
     - [Telescope](/docs/{{version}}/telescope)
 - ## Developer tools
     - [DotBlaze CLI](/docs/{{version}}/cli)
+    - [Sail](/docs/{{version}}/sail)
+    - [Dusk](/docs/{{version}}/dusk)
+    - [Boost](/docs/{{version}}/boost)
     - [Application, package and Panel templates](/docs/{{version}}/templates)
     - [Interactive C# with Tinker](/docs/{{version}}/tinker)
     - [Property paths and scalar values](/docs/{{version}}/support)

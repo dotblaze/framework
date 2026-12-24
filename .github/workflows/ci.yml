@@ -187,6 +187,8 @@ jobs:
         env:
           DBZ_PLAYWRIGHT_DIR: ${{ github.workspace }}/tests/Browser
         run: dotnet test tests/SampleApp.Tests --filter "FullyQualifiedName~Invoice_has_two_pages_and_blocks_external_assets|FullyQualifiedName~Unicode_report_downloads"
+      # Downloads the Chromium of its own Playwright version.
+      - run: dotnet test tests/DotBlaze.Dusk.Tests
       - working-directory: samples/SampleApp
         env:
           APP_ENV: Testing

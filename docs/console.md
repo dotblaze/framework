@@ -264,6 +264,7 @@ The dashboard packages add their own commands:
 | `key:generate` | Write a new `APP_KEY` to `.env` (from `.env.example` if there is no `.env` yet). Refuses to replace a key without `--force`; `--show` only prints a key. See [Encryption](encryption.md#configuration). |
 | `route:list` | List all registered routes with their HTTP methods, URI, name, controller action, and middleware. |
 | `wayfinder:generate` | Write a [TypeScript function](wayfinder.md) for each route. |
+| `boost:install`, `boost:update` | Set up [coding agents](boost.md), with DotBlaze.Boost installed. |
 
 <a name="cache-commands"></a>
 

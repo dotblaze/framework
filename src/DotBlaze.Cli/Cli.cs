@@ -66,6 +66,9 @@ internal static partial class Cli
             return 1;
         }
 
+        if (args[0] == "sail:install") return Sail.Install(project, args[1..], output, error);
+        if (args[0] == "sail") return await Sail.Run(project, args[1..], output, error);
+
         if (args[0] == "serve") return await Run(project.Directory, ServeArguments(project.Path, args[1..]));
 
         if (Generators.All.TryGetValue(args[0], out var builtIn))
@@ -78,6 +81,8 @@ internal static partial class Cli
             output.WriteLine(" dotblaze");
             output.WriteLine($"  {"new",-20} Create a new application");
             output.WriteLine($"  {"serve",-20} Run the web server (--watch to rebuild/restart)");
+            output.WriteLine($"  {"sail",-20} Use the Docker development environment");
+            output.WriteLine($"  {"sail:install",-20} Create a Docker development environment");
             output.WriteLine(" make");
             foreach (var (name, generator) in Generators.All) output.WriteLine($"  {name,-20} {generator.Description}");
         }
@@ -107,6 +112,7 @@ internal static partial class Cli
           dotblaze new <Name> [--spa=vue|react|inertia-vue|inertia-react]  Create a new application
           dotblaze serve               Run the web server (dotnet run)
           dotblaze serve --watch       Watch files and rebuild/restart (including Blade)
+          dotblaze sail:install        Create a Docker development environment, then: dotblaze sail up
           dotblaze make:<type> <Name>  Generate code; run `dotblaze list` for the generators
           dotblaze <command> [args]    Run an application command, e.g. migrate, queue:work, route:list
         """;
@@ -123,9 +129,11 @@ internal static partial class Cli
     }
 
     /// <summary>Runs <c>dotnet</c> with the console attached and returns its exit code.</summary>
-    static async Task<int> Run(string cwd, string[] args)
+    static Task<int> Run(string cwd, string[] args) => Run(StartInfo(cwd, args));
+
+    internal static async Task<int> Run(ProcessStartInfo start)
     {
-        using var process = Process.Start(StartInfo(cwd, args))!;
+        using var process = Process.Start(start)!;
         // The child gets Ctrl+C itself (same console); stay alive until it has finished its shutdown.
         ConsoleCancelEventHandler ignore = (_, e) => e.Cancel = true;
         Console.CancelKeyPress += ignore;

@@ -6,6 +6,7 @@
     <Project Path="src/DotBlaze.Scout/DotBlaze.Scout.csproj" />
     <Project Path="src/DotBlaze.OpenApi/DotBlaze.OpenApi.csproj" />
     <Project Path="src/DotBlaze.MediaLibrary/DotBlaze.MediaLibrary.csproj" />
+    <Project Path="src/DotBlaze.Dusk/DotBlaze.Dusk.csproj" />
     <Project Path="src/DotBlaze.Excel/DotBlaze.Excel.csproj" />
     <Project Path="src/DotBlaze.Pdf/DotBlaze.Pdf.csproj" />
     <Project Path="src/DotBlaze.Workflow/DotBlaze.Workflow.csproj" />
@@ -20,6 +21,7 @@
     <Project Path="src/DotBlaze.Notice/DotBlaze.Notice.csproj" />
     <Project Path="src/DotBlaze.Report/DotBlaze.Report.csproj" />
     <Project Path="src/DotBlaze.Webhook/DotBlaze.Webhook.csproj" />
+    <Project Path="src/DotBlaze.Boost/DotBlaze.Boost.csproj" />
     <Project Path="src/DotBlaze.Cashier/DotBlaze.Cashier.csproj" />
     <Project Path="src/DotBlaze.Passkeys/DotBlaze.Passkeys.csproj" />
     <Project Path="src/DotBlaze.Pennant/DotBlaze.Pennant.csproj" />
@@ -82,6 +84,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DotBlaze.Cli.Tests/DotBlaze.Cli.Tests.csproj" />
+    <Project Path="tests/DotBlaze.Dusk.Tests/DotBlaze.Dusk.Tests.csproj" />
     <Project Path="tests/DotBlaze.Tests/DotBlaze.Tests.csproj" />
     <Project Path="tests/DotBlaze.TestPackage/DotBlaze.TestPackage.csproj" />
     <Project Path="tests/DotBlaze.Mcp.TestHost/DotBlaze.Mcp.TestHost.csproj" />

@@ -106,6 +106,9 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [AI SDK](ai-sdk.md) | `agent()->prompt('...')` | `await Ai.Agent().Prompt("...")` (`DotBlaze.AI`; see the provider matrix) |
 | [Precognition](precognition.md) | `HandlePrecognitiveRequests::class` | `.Middleware("precognitive")` |
 | [Wayfinder](wayfinder.md) | `php artisan wayfinder:generate` | `dotblaze wayfinder:generate` |
+| [Sail](sail.md) | `php artisan sail:install`, `sail up` | `dotblaze sail:install`, `dotblaze sail up` |
+| [Dusk](dusk.md) | `$this->browse(...)` | `await app.Browse(...)` |
+| [Boost](boost.md) | `php artisan boost:install` | `dotblaze boost:install` |
 | [Vite](vite.md) | `@vite('resources/js/app.js')` | `{{ Vite.Assets("resources/js/app.js") }}` |
 | [Session](session.md) | `session(['key' => 'value'])` | `await Session.Put("key", "value")` |
 | [Social Login](socialite.md) (Socialite) | `Socialite::driver('github')->redirect()` | `await Socialite.Driver("github").Redirect()` |

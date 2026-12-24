@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Gives coding agents context about a DotBlaze application: an MCP server with its schema, logs, and documentation, plus guidelines and skills.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../DotBlaze/DotBlaze.csproj" />
+    <ProjectReference Include="../DotBlaze.Mcp/DotBlaze.Mcp.csproj" />
+    <InternalsVisibleTo Include="SampleApp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The documentation of this version, so search-docs works offline and matches the installed framework. -->
+    <EmbeddedResource Include="../../docs/*.md" Exclude="../../docs/readme.md;../../docs/documentation.md;../../docs/contributions.md;../../docs/package-readiness.md;../../docs/integration-checks.md" LogicalName="docs/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="boost/guidelines/*.md" WithCulture="false" LogicalName="boost/guidelines/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="boost/skills/*/*.md" WithCulture="false" LogicalName="boost/skills/$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="browser.js" LogicalName="browser.js" />
+  </ItemGroup>
+
+</Project>
