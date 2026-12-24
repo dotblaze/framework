@@ -263,6 +263,7 @@ public class GeneratorTest
             ["make:observer", "PostObserver"],
             ["make:resource", "PostResource"],
             ["make:resource", "Admin/AuditResource", "--model=Post"],
+            ["make:resource", "PostJsonResource", "--model=Post", "--json-api"],
             ["make:rule", "Uppercase"],
             ["make:rule", "SlugRule"],
             ["make:auth"],

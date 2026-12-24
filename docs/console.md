@@ -304,7 +304,7 @@ Core generators run in the CLI. Package-specific generators are discovered from 
 | `make:command Name` | `app/Commands` | `--command=app:name`: the command name; by default `SendEmailsCommand` becomes `app:send-emails`. |
 | `make:test Name` | `../<App>.Tests` | `--unit`: a plain test that does not start the application. Creates the [test project](testing.md#creating-a-test-project) if there is none next to the application. |
 | `make:observer Name` | `app/Observers` | `--model=Post`: the model (inferred from `PostObserver`). See [Observers](models.md#observers). |
-| `make:resource Name` | `app/Http/Resources` | `--model=Post`: the model (inferred from `PostResource`). The fields of a model that an [API](operations.md) returns. |
+| `make:resource Name` | `app/Http/Resources` | `--model=Post`: the model (inferred from `PostResource`); `--json-api`: a [JSON:API resource](json-api.md). The fields of a model that an [API](operations.md) returns. |
 | `make:rule Name` | `app/Rules` | A [validation](validation.md) rule: `r.Field(x => x.Title).Uppercase()`. |
 | `make:cast Name` | `app/Casts` | A [value converter](models-mutators.md#value-converter-casts); `--set`: an `ISetCast`. |
 | `make:exception Name` | `app/Exceptions` | `--render`: makes its own response; `--report`: reports itself. See [Error Handling](errors.md). |

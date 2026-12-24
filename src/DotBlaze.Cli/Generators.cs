@@ -117,7 +117,7 @@ internal static partial class Generators
         ["make:factory"] = new("Create a model factory", "make:factory <Name> [--model=User]", ["model"], true, ModelFactory),
         ["make:provider"] = new("Create a service provider", "make:provider <Name>", [], true, Provider),
         ["make:request"] = new("Create a form request", "make:request <Name>", [], true, Request),
-        ["make:resource"] = new("Create an API resource for a model", "make:resource <Name> [--model=Post]", ["model"], true, Resource),
+        ["make:resource"] = new("Create an API resource for a model", "make:resource <Name> [--model=Post] [--json-api]", ["model", "json-api"], true, Resource),
         ["make:rule"] = new("Create a validation rule", "make:rule <Name>", [], true, Rule),
         ["make:seeder"] = new("Create a seeder", "make:seeder <Name>", [], true, Seeder),
         ["make:test"] = new("Create a test, and the test project if there is none", "make:test <Name> [--unit]", ["unit"], true, Test),
@@ -256,6 +256,27 @@ internal static partial class Generators
     {
         var (path, ns, name) = c.Target("app/Http/Resources", "Resources");
         var model = ModelOf(c, name, "Resource");
+        if (c.Flag("json-api")) return c.Write(path, $$"""
+            using {{c.Root}}.Models;
+
+            namespace {{ns}};
+
+            // In a controller: return new {{name}}().One({{Camel(model)}}); or .Many(items), or .Page(paginator).
+            public class {{name}} : JsonApiResource<{{model}}>
+            {
+                // Only the fields named here are sent to the client.
+                protected override object Attributes({{model}} {{Camel(model)}}) => new
+                {
+                    {{Camel(model)}}.CreatedAt,
+                };
+
+                // What clients may ask for with ?include=, for example: relationships.One(m => m.User, new UserResource());
+                protected override void Relationships(JsonApiRelationships<{{model}}> relationships)
+                {
+                }
+            }
+
+            """);
         return c.Write(path, $$"""
             using {{c.Root}}.Models;
 

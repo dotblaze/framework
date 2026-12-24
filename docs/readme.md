@@ -112,6 +112,7 @@ The 45 C# fixture examples were compiled and run in the framework test project. 
 
 ### APIs and publishing
 
+- [JSON:API resources](json-api.md#complete-example) — Standard API responses with includes and sparse fields
 - [DotBlaze.OpenApi](openapi.md#complete-example) — OpenAPI contracts
 - [DotBlaze.Passport](passport.md#complete-example) — OAuth authorization and consent
 - [DotBlaze.Webhook](webhooks.md#complete-example) — Webhook outbox and retries

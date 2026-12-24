@@ -23,6 +23,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Authorization](authorization.md) | `Gate::authorize('update', $post)` | `await Gate.Authorize("update", post)` |
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Cache Tags](cache.md#cache-tags) | `Cache::tags(['posts'])->flush()` | `await Cache.Tags("posts").Flush()` |
+| [Cache Failover](cache.md#cache-failover) | `'driver' => 'failover'` | `driver = "failover"` |
 | [Collections](collections.md) | `collect([1, 2, 3])->map(...)` | `Collect(new[] { 1, 2, 3 }).Map(...)` |
 | [Config](configuration.md) | `config('app.name')` | `Config.Get<string>("app.name")` |
 | [Cookies](cookies.md) | `Cookie::queue('theme', 'dark')` | `Cookie.Queue("theme", "dark")` |
@@ -30,7 +31,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Dates](dates.md) | `Date::now()` | `Date.Now`, `Date.Freeze(instant)` |
 | [Error Handling](errors.md) | `->withExceptions(fn ($e) => $e->report(...))`, `abort(404)` | `Exceptions.Report<T>(...)`, `Abort(404)` |
 | [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
-| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired` | `@csrf`, `419 Page Expired` |
+| [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired`, origin check | `@csrf`, `419 Page Expired`, origin check |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
@@ -65,6 +66,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Pagination](pagination.md) | `Post::paginate(10)` | `await Post.Query().Paginate(10)` |
 | [Password Reset](passwords.md) | `Password::sendResetLink($credentials)` | `await Password.SendResetLink(...)` |
 | [Queues](queues.md) | `SendEmail::dispatch()` | `await new SendEmail { ... }.Dispatch()` |
+| [Queue Routing](queues.md#queue-routing) | `Queue::route(ProcessPodcast::class, queue: 'podcasts')` | `Queue.Route<ProcessPodcast>(queue: "podcasts")` |
+| [JSON:API Resources](json-api.md) | `class PostResource extends JsonApiResource` | `class PostResource : JsonApiResource<Post>` |
 | [Rate Limiting](rate-limiting.md) | `RateLimiter::tooManyAttempts($key, 5)` | `await RateLimiter.TooManyAttempts(key, 5)` |
 | [Redis](redis.md) | `Redis::get('key')` | `await Redis.Connection().StringGetAsync("key")` |
 | [Responses](responses.md) | `return back()->with('status', '...')` | `return Back().With("status", "...")` |
