@@ -51,6 +51,15 @@ public sealed class JsonCast<T>() : ValueConverter<T, string>(
         v => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), (JsonSerializerOptions?)null)!);
 }
 
+/// <summary>
+/// Stores a string encrypted with <c>APP_KEY</c> (see <see cref="Crypt"/>), in a text column. The database cannot search it:
+/// encrypting the same value twice gives different results.
+/// </summary>
+public sealed class Encrypted() : ValueConverter<string, string>(v => Crypt.Encrypt(v), s => Crypt.Decrypt<string>(s));
+
+/// <summary>Stores an object, list, or other value as encrypted JSON, in a text column. See <see cref="Encrypted"/>.</summary>
+public sealed class Encrypted<T>() : ValueConverter<T, string>(v => Crypt.Encrypt(v), s => Crypt.Decrypt<T>(s));
+
 /// <summary>Model with soft delete: Delete() sets DeletedAt, and normal queries skip those rows.</summary>
 public interface ISoftDeletes { DateTime? DeletedAt { get; set; } }
 

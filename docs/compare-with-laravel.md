@@ -33,6 +33,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Encryption](encryption.md) | `Crypt::encryptString('text')`, `APP_KEY`, `php artisan key:generate` | `Crypt.Encrypt("text")`, `APP_KEY`, `dotblaze key:generate` |
 | [CSRF Protection](csrf.md) | `@csrf`, `419 Page Expired`, origin check | `@csrf`, `419 Page Expired`, origin check |
 | [Database](database.md) | `DB::table('users')->get()` | `await DB.Table("users").Get()` |
+| [Read and Write Connections](database.md#read-and-write-connections) | `'read' => [...], 'write' => [...], 'sticky' => true` | `read = new { ... }, write = new { ... }, sticky = true` |
 | [Email Verification](verification.md) | `MustVerifyEmail` | `IMustVerifyEmail` |
 | [Events](events.md) | `OrderShipped::dispatch($order)` | `await Event.Dispatch(new OrderShipped(order))` |
 | [Framework Events](events.md#framework-events) | `DB::listen(fn ($query) => ...)` | `Instrumentation.Listen<QueryExecuted>(q => ...)` |
@@ -54,6 +55,8 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 | [Migrations](migrations.md) | `Schema::create('posts', ...)` | `Schema.Create("posts", t => ...)` |
 | [Mocking](mocking.md) | `Mail::fake()` | `Mail.Fake()` |
 | [Models](models.md) (Eloquent) | `User::find(1)` | `await User.Find(1)` |
+| [Pruning Models](models.md#pruning-models) | `Prunable`, `MassPrunable` | `IPrunable<T>`, `IMassPrunable<T>` |
+| [Encrypted Casts](models-mutators.md#encrypted-casting) | `'encrypted', 'encrypted:array'` | `Cast(typeof(Encrypted))`, `Cast(typeof(Encrypted<T>))` |
 | [Find or Create](models.md#finding-or-creating) | `User::firstOrCreate([...], [...])` | `await User.FirstOrCreate(new { ... }, new { ... })` |
 | [Pessimistic Locking](queries.md#pessimistic-locking) | `User::lockForUpdate()->find(1)` | `await User.Query().LockForUpdate().Find(1)` |
 | [Global Model Scopes](models.md#global-scopes) | `Post::addGlobalScope(...)` | `Post.AddGlobalScope("published", p => p.Published)` |

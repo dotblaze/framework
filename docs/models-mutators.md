@@ -8,6 +8,7 @@
 - [Attribute Casting](#attribute-casting)
     - [Hashed Casting](#hashed-casting)
     - [JSON Casting](#json-casting)
+    - [Encrypted Casting](#encrypted-casting)
     - [Value Converter Casts](#value-converter-casts)
     - [Custom Set Casts](#custom-set-casts)
 
@@ -115,6 +116,25 @@ await author.Save();
 ```
 
 `T` can be any type `System.Text.Json` can serialize, such as `List<string>` or `Dictionary<string, object>`.
+
+<a name="encrypted-casting"></a>
+
+### Encrypted Casting
+
+`Encrypted` stores a string encrypted, and `Encrypted<T>` an object, list, or other value as encrypted JSON. The model has the normal value:
+
+```csharp
+public class Patient : Model<Patient>
+{
+    // ...
+    [Fillable, Cast(typeof(Encrypted))] public string? NationalId { get; set; }
+    [Fillable, Cast(typeof(Encrypted<List<string>>))] public List<string> Allergies { get; set; } = [];
+}
+```
+
+Create the columns with `t.Text(...)`: the encrypted text is longer than the value. It uses the [encrypter](encryption.md), so changing `APP_KEY` works the [same way](encryption.md#replacing-the-key).
+
+You cannot search or sort by an encrypted column, because encrypting the same value twice gives different results. Table queries (`DB.Table`) return the encrypted text; decrypt it with `Crypt.Decrypt<string>`. Reading a value that cannot be decrypted throws a `DecryptException`. Encryption hides the value in the database only: add `[Hidden]` to keep it out of JSON.
 
 <a name="value-converter-casts"></a>
 

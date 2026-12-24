@@ -18,7 +18,7 @@ Laravel features without a DotBlaze equivalent. The list shows what is missing, 
 | Queues | SQS and other hosted queues |
 | Storage | Azure Blob Storage and SFTP disks |
 | Billing | Cashier for Paddle |
-| Database | Separate read and write connections, encrypted casts, `Prunable`, `schema:dump`, JSON where clauses |
+| Database | `schema:dump`, JSON where clauses |
 | Cache | `Cache::flexible` (stale-while-revalidate) |
 | HTTP and routing | `Concurrency`, `defer()`, subdomain routing |
 | Blade | `@props`, `@aware`, `@pushOnce`, `@each`, and custom directives, see [differences](blade.md#differences-from-laravel) |

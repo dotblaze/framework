@@ -244,6 +244,7 @@ The dashboard packages add their own commands:
 | Command | Description |
 |---|---|
 | `tokens:prune-expired` | Delete [API tokens](api-tokens.md#token-expiration) that expired more than `--hours=24` ago. |
+| `model:prune` | Delete the rows that [prunable models](models.md#pruning-models) no longer need. |
 
 <a name="maintenance-commands"></a>
 
