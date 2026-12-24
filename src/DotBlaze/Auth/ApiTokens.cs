@@ -100,14 +100,14 @@ internal static class ApiTokens
         ServiceScope.TryCurrent?.GetService<IHttpContextAccessor>()?.HttpContext?.Items[ItemKey] as PersonalAccessToken;
 
     /// <summary>The bearer token's user, or null (unknown, expired, or not a token of the user model).</summary>
-    public static async Task<IAuthenticatable?> Authenticate(HttpContext context, AuthOptions options, Func<object, Task<IAuthenticatable?>> findUser)
+    public static async Task<IAuthenticatable?> Authenticate(HttpContext context, Type userType, Func<object, Task<IAuthenticatable?>> findUser)
     {
         var header = context.Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return null;
-        if (!typeof(IHasApiTokens).IsAssignableFrom(options.UserType)) return null;
+        if (!typeof(IHasApiTokens).IsAssignableFrom(userType)) return null;
 
         var token = await PersonalAccessToken.FindToken(header["Bearer ".Length..].Trim());
-        if (token is null || token.TokenableType != options.UserType.Name) return null;
+        if (token is null || token.TokenableType != userType.Name) return null;
         var now = Date.UtcNow.UtcDateTime;
         var configured = context.RequestServices.GetRequiredService<IConfiguration>().GetValue<int?>("auth:tokens:expiration");
         if (token.ExpiresAt is { } expires && expires <= now) return null;

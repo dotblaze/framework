@@ -54,8 +54,7 @@ public static class Password
     internal static async Task<PasswordStatus> SendResetLink(object credentials, Func<ICanResetPassword, string, Task> notify)
     {
         if (await FindUser(credentials) is not { } user) return PasswordStatus.InvalidUser;
-        var email = user.GetEmailForPasswordReset();
-        if (await Rows.Where("email", email).First() is { } row && Age(row) < TimeSpan.FromSeconds(ThrottleSeconds))
+        if (await Rows.Where("email", Key(user)).First() is { } row && Age(row) < TimeSpan.FromSeconds(ThrottleSeconds))
             return PasswordStatus.Throttled;
 
         await notify(user, await CreateToken(user));
@@ -80,7 +79,7 @@ public static class Password
         var claimed = false;
         await DB.Transaction(async () =>
         {
-            claimed = await Rows.Where("email", user.GetEmailForPasswordReset()).Where("token", Digest(token)).Delete() == 1;
+            claimed = await Rows.Where("email", Key(user)).Where("token", Digest(token)).Delete() == 1;
             if (claimed) await reset(authUser, password);
         });
         if (!claimed) return PasswordStatus.InvalidToken;
@@ -95,7 +94,7 @@ public static class Password
         await DeleteToken(user);
         await Rows.Insert(new Dictionary<string, object?>
         {
-            ["email"] = user.GetEmailForPasswordReset(),
+            ["email"] = Key(user),
             ["token"] = Digest(token),
             ["created_at"] = Date.UtcNow.UtcDateTime,
         });
@@ -104,15 +103,23 @@ public static class Password
 
     public static async Task<bool> TokenExists(ICanResetPassword user, string token)
     {
-        if (await Rows.Where("email", user.GetEmailForPasswordReset()).First() is not { } row) return false;
+        if (await Rows.Where("email", Key(user)).First() is not { } row) return false;
         if (Age(row) > TimeSpan.FromMinutes(ExpireMinutes)) return false;
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row["token"]?.ToString() ?? ""), Encoding.ASCII.GetBytes(Digest(token)));
+    }
+
+    // The same address can belong to a user of each guard, and a link for one must not reset the other's password.
+    static string Key(ICanResetPassword user)
+    {
+        var options = Facade.Resolve<AuthOptions>();
+        var guard = user.GetType() == options.UserType ? null : options.Guards.FirstOrDefault(g => g.UserType == user.GetType());
+        return guard is null ? user.GetEmailForPasswordReset() : $"{guard.Name}|{user.GetEmailForPasswordReset()}";
     }
 
     // A reset link can be opened right after it was made.
     static TableQuery Rows => DB.Connection().OnWriteConnection().Table(Table);
 
-    public static Task DeleteToken(ICanResetPassword user) => Rows.Where("email", user.GetEmailForPasswordReset()).Delete();
+    public static Task DeleteToken(ICanResetPassword user) => Rows.Where("email", Key(user)).Delete();
 
     static async Task<ICanResetPassword?> FindUser(object credentials)
     {

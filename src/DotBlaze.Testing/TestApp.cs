@@ -175,7 +175,7 @@ internal sealed class TestingEndpoints : IStartupFilter
             await task;
             var user = task.GetType().GetProperty("Result")!.GetValue(task) as IAuthenticatable
                 ?? throw new InvalidOperationException($"ActingAs: no {type.Name} with id {context.Request.Query["id"]}.");
-            await Auth.Login(user);
+            await (context.Request.Query["guard"].ToString() is { Length: > 0 } guard ? Auth.Guard(guard).Login(user) : Auth.Login(user));
         })));
         app.UseWhen(c => c.Request.Path == Csrf, branch =>
         {

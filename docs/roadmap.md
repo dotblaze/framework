@@ -11,7 +11,7 @@ Laravel features without a DotBlaze equivalent. The list shows what is missing, 
 
 | Area | Missing |
 |---|---|
-| Authentication | Passkeys (WebAuthn), several guards, `logoutOtherDevices` |
+| Authentication | Passkeys (WebAuthn) |
 | Frontend | Typed routes for TypeScript (Wayfinder), live validation of form requests from the client (Precognition) |
 | Notifications | Slack, SMS, chat and push channels; add your own with a [custom channel](notifications.md#custom-channels) |
 | Mail | API transports (SES, Mailgun, Postmark, Resend) and failover; SMTP and [custom transports](mail.md#custom-transports) work |

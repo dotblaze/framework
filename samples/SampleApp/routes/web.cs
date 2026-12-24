@@ -36,7 +36,18 @@ public static class Web
         Route.Get<HomeController>("/", c => c.Index).Name("home");
         Route.Get<HomeController>("/ui", c => c.Ui).Name("ui");
         if (Config.Get<string>("app.env") == "Testing")
+        {
             Route.Get<HomeController>("/_testing/live-features", c => c.LiveFeatures);
+            Route.Get<GuardController>("/_testing/who", c => c.Who);
+            Route.Get<GuardController>("/_testing/staff", c => c.Who).Middleware("auth:staff");
+            Route.Get<GuardController>("/_testing/either", c => c.Who).Middleware("auth:staff,web");
+            Route.Post<GuardController>("/_testing/staff/login", c => c.Login).Middleware("guest:staff");
+            Route.Post<GuardController>("/_testing/staff/logout", c => c.Logout).Middleware("auth:staff");
+            Route.Post<GuardController>("/_testing/staff/devices", c => c.Devices).Middleware("auth:staff");
+            Route.Post<GuardController>("/_testing/devices", c => c.Devices).Middleware("auth");
+            Route.Post<GuardController>("/_testing/staff/challenge", c => c.StartChallenge).Middleware("auth:staff");
+            Route.Get<GuardController>("/_testing/challenged", c => c.Challenged);
+        }
 
         Route.Middleware("auth", "verified").Group(() =>
         {

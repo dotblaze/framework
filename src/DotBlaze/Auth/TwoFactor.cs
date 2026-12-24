@@ -25,7 +25,7 @@ public interface ITwoFactorAuthenticatable : IAuthenticatable
 /// </summary>
 public static class TwoFactor
 {
-    const string PendingUser = "login.id", PendingRemember = "login.remember";
+    const string PendingUser = "login.id", PendingRemember = "login.remember", PendingGuard = "login.guard";
 
     /// <summary>Is two-factor authentication on (enabled and confirmed)?</summary>
     public static bool Enabled(ITwoFactorAuthenticatable user) => user.TwoFactorSecret is not null && user.TwoFactorConfirmedAt is not null;
@@ -129,13 +129,21 @@ public static class TwoFactor
         await Session.Regenerate();
         await Session.Put(PendingUser, user.GetAuthIdentifier().ToString());
         await Session.Put(PendingRemember, remember);
+        // The same id can be another user with another guard.
+        await Session.Put(PendingGuard, Facade.Resolve<AuthManager>().GuardName);
     }
 
     /// <summary>The user waiting for the challenge, or null.</summary>
     public static async Task<ITwoFactorAuthenticatable?> ChallengedUser()
     {
         if (await Session.Get<string>(PendingUser) is not { } id) return null;
-        return await Facade.Resolve<AuthManager>().FindUserById(id) as ITwoFactorAuthenticatable;
+        return await (await ChallengedGuard()).FindUserById(id) as ITwoFactorAuthenticatable;
+    }
+
+    static async Task<AuthManager> ChallengedGuard()
+    {
+        var auth = Facade.Resolve<AuthManager>();
+        return await Session.Get<string>(PendingGuard) is { } guard ? auth.For(guard) : auth;
     }
 
     /// <summary>Answer the challenge with an app code or a recovery code; logs the user in when it is right.</summary>
@@ -146,8 +154,9 @@ public static class TwoFactor
             : !string.IsNullOrWhiteSpace(recoveryCode) && await UseRecoveryCode(user, recoveryCode);
         if (!valid) return false;
         var remember = await Session.Get<bool>(PendingRemember);
-        await Session.Forget(PendingUser, PendingRemember);
-        await Auth.Login(user, remember);
+        var guard = await ChallengedGuard();
+        await Session.Forget(PendingUser, PendingRemember, PendingGuard);
+        await guard.Login(user, remember);
         return true;
     }
 

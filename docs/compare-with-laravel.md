@@ -20,6 +20,7 @@ DotBlaze follows Laravel's structure, so its concepts, facades, and most method 
 |---|---|---|
 | [Console Commands](console.md) | `php artisan migrate` | `dotblaze migrate` |
 | [Authentication](authentication.md) | `Auth::login($user)` | `await Auth.Login(user)` |
+| [Several Guards](authentication.md#several-guards) | `Auth::guard('admin')->user()`, `auth:admin` | `Auth.Guard("admin").User<Admin>()`, `auth:admin` |
 | [Authorization](authorization.md) | `Gate::authorize('update', $post)` | `await Gate.Authorize("update", post)` |
 | [Cache](cache.md) | `Cache::put('key', 'value', 60)` | `await Cache.Put("key", "value", TimeSpan.FromMinutes(1))` |
 | [Cache Tags](cache.md#cache-tags) | `Cache::tags(['posts'])->flush()` | `await Cache.Tags("posts").Flush()` |

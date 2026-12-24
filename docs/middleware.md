@@ -94,6 +94,8 @@ These aliases are available out of the box. `csrf` and `trim-strings` are alread
 
 `guest` is for pages such as login and register. An authenticated user is redirected to the `home` key in `config/Auth.cs` (default `/`).
 
+Both middleware accept the names of [guards](authentication.md#several-guards), for example `auth:staff` or `guest:staff`.
+
 <a name="ensure-email-is-verified"></a>
 
 ### Ensure Email Is Verified (`verified`)
