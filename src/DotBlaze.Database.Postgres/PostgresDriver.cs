@@ -46,6 +46,20 @@ public sealed class PostgresDriver : IDatabaseDriver
     public void Identity(AddColumnOperation column) =>
         column.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
+    public IEnumerable<string> ChangeColumn(ColumnChange c)
+    {
+        var column = $"ALTER COLUMN {c.Quote(c.Column)}";
+        // The old default may not convert to the new type. Identity columns have no default to drop.
+        var actions = new List<string>();
+        if (!c.AutoIncrement) actions.Add($"{column} DROP DEFAULT");
+        // An explicit cast allows text to number, boolean, or date. Strings need none, and an explicit one would silently cut off
+        // values longer than the new length instead of failing.
+        actions.Add($"{column} TYPE {c.Type}" + (c.ClrType == typeof(string) ? "" : $" USING {c.Quote(c.Column)}::{c.Type}"));
+        actions.Add($"{column} {(c.Nullable ? "DROP" : "SET")} NOT NULL");
+        if (c.Default is not null && !c.AutoIncrement) actions.Add($"{column} SET DEFAULT {c.Default}");
+        yield return $"ALTER TABLE {c.Quote(c.Table)} {string.Join(", ", actions)}";
+    }
+
     public async Task DropAllTables(DbConnection connection)
     {
         var tables = new List<string>();

@@ -43,6 +43,17 @@ public sealed class MySqlDriver : IDatabaseDriver
         finally { await Run(connection, "SET FOREIGN_KEY_CHECKS = 1"); }
     }
 
+    public IEnumerable<string> ChangeColumn(ColumnChange c)
+    {
+        yield return $"ALTER TABLE {c.Quote(c.Table)} MODIFY COLUMN {c.Quote(c.Column)} {c.Type} {(c.Nullable ? "NULL" : "NOT NULL")}" +
+            (c.AutoIncrement ? " AUTO_INCREMENT" : c.Default is null ? "" : $" DEFAULT {c.Default}");
+    }
+
+    public string DropIndex(string table, string index) => $"DROP INDEX {index} ON {table}";
+
+    // MySQL 8.0.19+ also accepts DROP CONSTRAINT; this works on every version.
+    public string DropForeignKey(string table, string constraint) => $"ALTER TABLE {table} DROP FOREIGN KEY {constraint}";
+
     static async Task Run(DbConnection connection, string sql)
     {
         await using var command = connection.CreateCommand();
