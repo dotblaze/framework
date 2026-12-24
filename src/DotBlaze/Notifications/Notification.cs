@@ -301,6 +301,7 @@ public sealed class SendQueuedNotification : Job, IShouldQueue
     public required string NotificationType { get; init; }
     public required JsonElement Notification { get; init; }
     public required string Channel { get; init; }
+    internal override bool Encrypted => IsEncrypted(NotificationType);
 
     internal static SendQueuedNotification For(object notifiable, Notification notification, string channel) => new()
     {

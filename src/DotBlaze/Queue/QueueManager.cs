@@ -48,6 +48,8 @@ public interface IWorkableQueue : IQueueDriver
     Task Release(ReservedJob job, int delaySeconds);
     /// <summary>Jobs waiting in the queue (including delayed and reserved ones), for monitoring.</summary>
     Task<long> Size(string queue);
+    /// <summary>Delete every job of the queue (including delayed and reserved ones). Returns how many there were.</summary>
+    Task<long> Clear(string queue) => throw new NotSupportedException($"{GetType().Name} cannot clear a queue.");
 }
 
 /// <summary>Creates a queue driver for a connection; register it with <c>services.AddKeyedSingleton&lt;IQueueConnector, T&gt;("driver")</c>.</summary>
@@ -221,6 +223,8 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds)
     }
 
     public async Task<long> Size(string queue) => await db.Set<JobRecord>().LongCountAsync(j => j.Queue == queue);
+
+    public async Task<long> Clear(string queue) => await db.Set<JobRecord>().Where(j => j.Queue == queue).ExecuteDeleteAsync();
 }
 
 /// <summary>The failed_jobs table, on the default database connection for every queue driver.</summary>

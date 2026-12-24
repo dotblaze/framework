@@ -15,7 +15,7 @@ Laravel features without a DotBlaze equivalent. The list shows what is missing, 
 | Frontend | Typed routes for TypeScript (Wayfinder), live validation of form requests from the client (Precognition) |
 | Notifications | Slack, SMS, chat and push channels; add your own with a [custom channel](notifications.md#custom-channels) |
 | Mail | API transports (SES, Mailgun, Postmark, Resend) and failover; SMTP and [custom transports](mail.md#custom-transports) work |
-| Queues | SQS and other hosted queues, encrypted jobs, the `ThrottlesExceptions` middleware |
+| Queues | SQS and other hosted queues |
 | Storage | Azure Blob Storage and SFTP disks |
 | Billing | Cashier for Paddle |
 | Database | Separate read and write connections, encrypted casts, `Prunable`, `schema:dump`, JSON where clauses |

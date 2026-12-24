@@ -23,6 +23,9 @@ public sealed record WorkerOptions
     /// <summary>Time limit for jobs that do not override <see cref="Job.Timeout"/>.</summary>
     public TimeSpan? Timeout { get; init; }
 
+    /// <summary>Stop when <c>queue:restart</c> is run. Only useful when something starts the worker again, so the in-app worker does not.</summary>
+    public bool StopOnRestart { get; init; }
+
     /// <summary>Called after each job with its queue and how long it took (<c>queue:manager</c> uses it to balance workers).</summary>
     public Action<string, TimeSpan>? JobProcessed { get; init; }
 }
@@ -32,6 +35,8 @@ public enum WorkerStopReason
 {
     /// <summary>The stop token fired (Ctrl+C, SIGTERM, or <c>queue:manager</c> scaling down).</summary>
     Stopped,
+    /// <summary>Someone ran <c>queue:restart</c>.</summary>
+    Restart,
     /// <summary>The queues were empty and <c>stopWhenEmpty</c> was set.</summary>
     Empty,
     MaxJobs,
@@ -70,12 +75,20 @@ public sealed class Worker(IServiceProvider root, ILogger<Worker> log, AppAssemb
         EnsureTimeoutsFitRetryAfter(connection, options.Timeout);
         var running = Stopwatch.StartNew();
         var jobs = 0;
+        var signals = new WorkerSignals(root, log, connection ?? config["queue:default"] ?? "sync", queues);
         while (!stop.IsCancellationRequested)
         {
+            await signals.Check();
+            if (signals.Restart && options.StopOnRestart)
+            {
+                log.LogInformation("queue:restart was run; stopping");
+                return WorkerStopReason.Restart;
+            }
             var processed = false;
             foreach (var queue in queues)
             {
                 if (stop.IsCancellationRequested) break;
+                if (signals.Paused(queue)) continue;
                 var started = Stopwatch.GetTimestamp();
                 processed = await RunNext(queue, connection, exitOnStuckJob, stop, options);
                 if (!processed) continue;

@@ -87,5 +87,11 @@ internal sealed class RedisQueue(IDatabase redis, int retryAfterSeconds) : IWork
     public async Task<long> Size(string queue) =>
         await redis.ListLengthAsync(Ready(queue)) + await redis.SortedSetLengthAsync(Delayed(queue)) + await redis.SortedSetLengthAsync(Reserved(queue));
 
+    public async Task<long> Clear(string queue) => (long)await redis.ScriptEvaluateAsync("""
+        local size = redis.call('llen', KEYS[1]) + redis.call('zcard', KEYS[2]) + redis.call('zcard', KEYS[3])
+        redis.call('del', KEYS[1], KEYS[2], KEYS[3])
+        return size
+        """, [Ready(queue), Delayed(queue), Reserved(queue)]);
+
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 }

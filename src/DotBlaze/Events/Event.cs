@@ -234,6 +234,7 @@ public sealed class CallQueuedListener : Job, IShouldQueue
 
     public override int Tries => MaxTries ?? 1;
     public override int[] Backoff => BackoffSeconds ?? [0];
+    internal override bool Encrypted => IsEncrypted(Listener);
     internal override bool DeclaresTries => MaxTries is not null;
     internal override bool DeclaresBackoff => BackoffSeconds is not null;
 

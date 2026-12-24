@@ -204,7 +204,12 @@ See [Migrations](migrations.md) and [Seeding](seeding.md).
 | `queue:manager:terminate` | Stop the queue managers after their workers finish the current job (run after a deploy). |
 | `queue:failed` | List failed jobs. |
 | `queue:retry <id\|all>` | Push one failed job, or all of them, back onto the connection each failed on. A missing or invalid id prints the usage and exits with `1`. |
+| `queue:forget <id>` | Delete one failed job. |
 | `queue:flush` | Delete all failed jobs. |
+| `queue:restart` | Stop every `queue:work` process after its current job, for a [deploy](queues.md#restarting-workers). |
+| `queue:pause <queue>`, `queue:continue <queue>` | [Pause and resume](queues.md#pausing-queues) a queue, or all of them with `--all`. |
+| `queue:clear [connection]` | Delete every job from a queue (`--queue=name`). |
+| `queue:monitor <queues>` | Show queue sizes and dispatch `QueueBusy` for long ones (`--max=1000`). |
 | `queue:prune-batches` | Delete finished [batches](queues.md#job-batching) older than `--hours=24`; `--unfinished=72` also deletes unfinished ones older than that. |
 
 The dashboard packages add their own commands:

@@ -228,6 +228,7 @@ public sealed class SendQueuedMailable : Job, IShouldQueue
     public required JsonElement Payload { get; init; }
     public required MailRecipients Recipients { get; init; }
     public string? Mailer { get; init; }
+    internal override bool Encrypted => IsEncrypted(MailableType);
 
     internal static SendQueuedMailable For(Mailable mailable, MailRecipients recipients, string? mailer) => new()
     {

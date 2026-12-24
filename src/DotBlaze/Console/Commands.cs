@@ -114,6 +114,7 @@ internal sealed class QueueWorkCommand : Command
             Tries = Option("tries") is { } tries ? int.Parse(tries) : null,
             Backoff = Option("backoff") is { } backoff ? [.. backoff.Split(',').Select(int.Parse)] : null,
             Timeout = Option("timeout") is { } timeout && int.Parse(timeout) > 0 ? TimeSpan.FromSeconds(int.Parse(timeout)) : null,
+            StopOnRestart = true,
             JobProcessed = supervised ? SupervisedWorker.Report(Out) : null,
         };
 

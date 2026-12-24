@@ -17,7 +17,9 @@
     - [Releasing a Job](#releasing-a-job)
     - [Jobs and Database Transactions](#jobs-and-database-transactions)
 - [Unique Jobs](#unique-jobs)
+- [Encrypted Jobs](#encrypted-jobs)
 - [Job Middleware](#job-middleware)
+    - [Throttling Exceptions](#throttling-exceptions)
 - [Job Chaining](#job-chaining)
 - [Job Batching](#job-batching)
     - [Defining and Dispatching Batches](#dispatching-batches)
@@ -27,6 +29,8 @@
     - [The `queue:work` Command](#the-queue-work-command)
     - [Queue Priorities](#queue-priorities)
     - [Running the Worker Inside the Web App](#running-the-worker-inside-the-web-app)
+    - [Restarting Workers After a Deploy](#restarting-workers)
+    - [Pausing Queues](#pausing-queues)
     - [Job Expiration](#job-expiration)
     - [Supervisor Configuration](#supervisor-configuration)
 - [The Queue Manager](#the-queue-manager)
@@ -38,6 +42,8 @@
 - [Dealing With Failed Jobs](#dealing-with-failed-jobs)
     - [Cleaning Up After Failed Jobs](#cleaning-up-after-failed-jobs)
     - [Retrying Failed Jobs](#retrying-failed-jobs)
+- [Clearing Queues](#clearing-queues)
+- [Monitoring Queues](#monitoring-queues)
 - [Testing](#testing)
 
 <a name="complete-example"></a>
@@ -400,6 +406,22 @@ public class UpdateSearchIndex : Job, IShouldQueue, IShouldBeUnique
 
 The lock is a [cache lock](cache.md#atomic-locks), released when the job succeeds or fails for good; use the `redis` cache store so it holds across servers. With `IShouldBeUniqueUntilProcessing`, the lock is released as soon as the job starts, so a new one can be queued while it runs.
 
+<a name="encrypted-jobs"></a>
+
+## Encrypted Jobs
+
+Implement `IShouldBeEncrypted` to encrypt the job's data with [`APP_KEY`](encryption.md) while it is on the queue and in `failed_jobs`:
+
+```csharp
+public class SendTaxForm : Job, IShouldQueue, IShouldBeEncrypted
+{
+    public required string TaxNumber { get; init; }
+    // ...
+}
+```
+
+It also works on queued listeners, mailables, and notifications. The class name and [context](context.md) data stay readable.
+
 <a name="job-middleware"></a>
 
 ## Job Middleware
@@ -419,6 +441,7 @@ public override IEnumerable<IJobMiddleware> Middleware() =>
 |---|---|
 | `RateLimited(key, maxAttempts, decaySeconds)` | Runs at most that many jobs with the key per window; others are released until it resets. |
 | `WithoutOverlapping(key, releaseAfter, expireAfter)` | Never two jobs with the key at once (a cache lock). An overlapping job is released after `releaseAfter` seconds, or dropped with `.DontRelease()`. |
+| `ThrottlesExceptions(maxAttempts, decaySeconds)` | See [Throttling Exceptions](#throttling-exceptions). |
 | `Skip.When(condition)` / `Skip.Unless(condition)` | Skip the job (it counts as done). |
 
 Write your own by implementing `IJobMiddleware`:
@@ -436,6 +459,28 @@ public class LogDuration(ILogger log) : IJobMiddleware
 ```
 
 Throwing from middleware fails the attempt like an exception in `Handle`; `throw new JobReleasedException(seconds)` releases the job.
+
+<a name="throttling-exceptions"></a>
+
+### Throttling Exceptions
+
+`ThrottlesExceptions` stops jobs from calling a service that is down. After 10 exceptions within 5 minutes, jobs with the same key wait until those 5 minutes are over:
+
+```csharp
+public override int Tries => 20;
+
+public override IEnumerable<IJobMiddleware> Middleware() =>
+[
+    new ThrottlesExceptions(maxAttempts: 10, decaySeconds: 300).By("payment-api").Backoff(30),
+];
+```
+
+- Until the limit is reached, an exception releases the job to run again after `Backoff` seconds (default `0`).
+- Every release counts as an attempt, so set `Tries` high enough. A job that uses them up fails with `MaxAttemptsExceededException`.
+- `By(key)` lets several job classes share the count; the default is the job's own class.
+- `When(e => e is HttpRequestException)` counts only some exceptions; others fail the attempt as usual.
+- `Report()` also reports the exceptions, which are otherwise only counted.
+- A job that succeeds resets the count.
 
 <a name="job-chaining"></a>
 
@@ -586,6 +631,36 @@ public override object Values() => new
 ```
 
 It stops with the app, and cannot recover from a job that ignores its timeout (see [Timeouts](#timeouts)). For anything heavier, run `queue:work` as a separate process.
+
+<a name="restarting-workers"></a>
+
+### Restarting Workers After a Deploy
+
+A worker keeps running the code it was started with. After a deploy, run:
+
+```shell
+dotblaze queue:restart
+```
+
+Every `queue:work` process stops after its current job, and its [process supervisor](#supervisor-configuration) starts it again with the new code. The signal goes through the default [cache](cache.md) store, which must be `database` or `redis`; clearing the cache is not a restart. The worker inside the web app ignores it, because it restarts with the app. For `queue:manager`, use [`queue:manager:terminate`](#deploying-the-queue-manager).
+
+<a name="pausing-queues"></a>
+
+### Pausing Queues
+
+Workers finish their current job but take no new ones from a paused queue. Jobs can still be dispatched to it:
+
+```shell
+dotblaze queue:pause emails              # on the default connection
+dotblaze queue:pause redis:emails        # on another connection
+dotblaze queue:pause emails --for=600    # resumes by itself after 10 minutes
+dotblaze queue:continue emails
+
+dotblaze queue:pause --all               # every queue of every connection
+dotblaze queue:continue --all            # queues paused by name stay paused
+```
+
+In code, use `Queue.Pause("emails")`, `Queue.Resume("emails")`, and `Queue.IsPaused("emails")`. Like `queue:restart`, this needs a shared cache store; clearing the cache resumes every queue. Workers check once per second at most.
 
 <a name="job-expiration"></a>
 
@@ -795,6 +870,7 @@ With the `database` driver, `Failed` runs once, after the last attempt; an excep
 dotblaze queue:failed          # list failed jobs
 dotblaze queue:retry 5         # push failed job #5 back onto its queue connection
 dotblaze queue:retry all       # push all failed jobs back
+dotblaze queue:forget 5        # delete failed job #5
 dotblaze queue:flush           # delete all failed jobs
 ```
 
@@ -802,6 +878,35 @@ A retried job starts again with a fresh attempt count.
 
 > [!NOTE]
 > These commands read the `failed_jobs` table on the default database connection. `queue:retry` pushes each job back onto the queue connection it failed on (the `connection` column of `failed_jobs`). `queue:retry` with a missing or invalid id prints the usage line and exits with `1`.
+
+<a name="clearing-queues"></a>
+
+## Clearing Queues
+
+`queue:clear` deletes every job of a queue, including delayed ones and jobs being worked on. It does not ask first:
+
+```shell
+dotblaze queue:clear                          # the default queue of the default connection
+dotblaze queue:clear redis --queue=emails
+```
+
+The lock of a deleted [unique job](#unique-jobs) stays until `UniqueFor` passes, and a [batch](#job-batching) that loses jobs never finishes.
+
+<a name="monitoring-queues"></a>
+
+## Monitoring Queues
+
+`queue:monitor` prints the size of queues, and dispatches a `QueueBusy` event for each one with at least `--max` jobs (default 1000). [Schedule](scheduling.md) it and listen to the event to get an alert:
+
+```csharp
+Schedule.Command("queue:monitor default,redis:emails --max=100").EveryMinute();
+
+public class AlertOnBusyQueue : Listener<QueueBusy>
+{
+    public override Task Handle(QueueBusy e) =>
+        Notification.Route("mail", "ops@example.com").Notify(new QueueIsBusy { Queue = e.Queue, Size = e.Size });
+}
+```
 
 <a name="testing"></a>
 
