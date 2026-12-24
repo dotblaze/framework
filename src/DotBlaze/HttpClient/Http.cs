@@ -14,6 +14,10 @@ public static class Http
     public static PendingRequest New() => new(Facade.Resolve<IHttpClientFactory>().CreateClient("dotblaze"));
 
     public static PendingRequest WithToken(string token, string type = "Bearer") => New().WithToken(token, type);
+    public static PendingRequest WithBasicAuth(string username, string password) => New().WithBasicAuth(username, password);
+    public static PendingRequest WithQueryParameters(object query) => New().WithQueryParameters(query);
+    public static PendingRequest Attach(string name, byte[] contents, string? filename = null, string? contentType = null) => New().Attach(name, contents, filename, contentType);
+    public static PendingRequest Attach(string name, string contents, string? filename = null, string? contentType = null) => New().Attach(name, contents, filename, contentType);
     public static PendingRequest WithHeaders(object headers) => New().WithHeaders(headers);
     public static PendingRequest BaseUrl(string url) => New().BaseUrl(url);
     public static PendingRequest Timeout(int seconds) => New().Timeout(seconds);
@@ -44,6 +48,12 @@ public static class Http
         return fake;
     }
 
+    /// <summary>Fail a request whose URL matches no pattern, instead of answering it with an empty 200. Starts a fake if there is none.</summary>
+    public static HttpFake PreventStrayRequests() => (Facade.Resolve<IHttpClientFactory>() as HttpFake ?? Fake()).PreventStrayRequests();
+
+    /// <summary>A different response for every request to a pattern: <c>Http.Sequence().PushStatus(500).Push(new { ok = true })</c>.</summary>
+    public static FakeSequence Sequence() => new();
+
     public static FakeResponse Response(object? body = null, int status = 200, object? headers = null) => new(body, status, headers);
 
     public static void AssertSent(Func<RecordedRequest, bool> predicate) => CurrentFake.AssertSent(predicate);
@@ -62,6 +72,8 @@ public sealed class PendingRequest(HttpClient client)
     readonly string? poolName;
 
     readonly Dictionary<string, string> headers = [];
+    readonly Dictionary<string, string?> queryParameters = [];
+    readonly List<(string Name, byte[] Contents, string? Filename, string? ContentType)> attachments = [];
     string? baseUrl;
     TimeSpan timeout = TimeSpan.FromSeconds(30);
     int tries = 1, sleepMs;
@@ -73,6 +85,25 @@ public sealed class PendingRequest(HttpClient client)
         foreach (var (k, v) in Naming.ToDictionary(values)) headers[k] = v?.ToString() ?? "";
         return this;
     }
+    public PendingRequest WithBasicAuth(string username, string password) =>
+        WithToken(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{username}:{password}")), "Basic");
+
+    /// <summary>Add these to the query string of the request, whatever its method.</summary>
+    public PendingRequest WithQueryParameters(object values)
+    {
+        foreach (var (k, v) in Naming.ToDictionary(values)) queryParameters[k] = v?.ToString();
+        return this;
+    }
+
+    /// <summary>Send a file as <c>multipart/form-data</c>; the data given to <c>Post</c> becomes the other form fields.</summary>
+    public PendingRequest Attach(string name, byte[] contents, string? filename = null, string? contentType = null)
+    {
+        attachments.Add((name, contents, filename, contentType));
+        return this;
+    }
+    public PendingRequest Attach(string name, string contents, string? filename = null, string? contentType = null) =>
+        Attach(name, System.Text.Encoding.UTF8.GetBytes(contents), filename, contentType);
+
     public PendingRequest Accept(string contentType) { headers["Accept"] = contentType; return this; }
     public PendingRequest AcceptJson() => Accept("application/json");
     public PendingRequest BaseUrl(string url) { baseUrl = url.TrimEnd('/'); return this; }
@@ -98,6 +129,7 @@ public sealed class PendingRequest(HttpClient client)
     async Task<HttpResponse> SendNow(HttpMethod method, string url, object? data)
     {
         var target = baseUrl is not null && !Uri.IsWellFormedUriString(url, UriKind.Absolute) ? $"{baseUrl}/{url.TrimStart('/')}" : url;
+        if (queryParameters.Count > 0) target = QueryHelpers.AddQueryString(target, queryParameters);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -144,8 +176,23 @@ public sealed class PendingRequest(HttpClient client)
 
     Task Sleep() => sleepMs > 0 ? Task.Delay(sleepMs, Job.CurrentCancellation) : Task.CompletedTask;
 
+    HttpContent Multipart(object? data)
+    {
+        if (data is HttpContent or string) throw new InvalidOperationException("Attach needs an object with form fields (or no data) as the body.");
+        var form = new MultipartFormDataContent();
+        foreach (var (k, v) in Naming.ToDictionary(data)) form.Add(new StringContent(v?.ToString() ?? ""), k);
+        foreach (var (name, contents, filename, contentType) in attachments)
+        {
+            var part = new ByteArrayContent(contents);
+            if (contentType is not null) part.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+            if (filename is null) form.Add(part, name); else form.Add(part, name, filename);
+        }
+        return form;
+    }
+
     HttpContent? Body(object? data) => data switch
     {
+        _ when attachments.Count > 0 => Multipart(data),
         null => null,
         HttpContent content => content,
         string s => new StringContent(s),
@@ -176,7 +223,31 @@ public sealed class HttpResponse(int status, string body, HttpResponseHeaders he
     public HttpResponse Throw() => Failed() ? throw new HttpRequestException($"HTTP {status}: {body}", null, (HttpStatusCode)status) : this;
 }
 
-public sealed record FakeResponse(object? Body, int Status, object? Headers);
+public record FakeResponse(object? Body, int Status, object? Headers)
+{
+    internal virtual FakeResponse Next() => this;
+}
+
+/// <summary>Fake responses that are returned one after the other. A request after the last one fails, unless <see cref="WhenEmpty"/> is set.</summary>
+public sealed record FakeSequence() : FakeResponse(null, 200, null)
+{
+    readonly System.Collections.Generic.Queue<FakeResponse> responses = [];
+    FakeResponse? whenEmpty;
+
+    public FakeSequence Push(object? body = null, int status = 200, object? headers = null) => Push(new FakeResponse(body, status, headers));
+    public FakeSequence PushStatus(int status) => Push(null, status);
+    FakeSequence Push(FakeResponse response) { lock (responses) responses.Enqueue(response); return this; }
+
+    /// <summary>The response for every request after the last one.</summary>
+    public FakeSequence WhenEmpty(FakeResponse response) { whenEmpty = response; return this; }
+
+    internal override FakeResponse Next()
+    {
+        lock (responses)
+            return responses.TryDequeue(out var next) ? next
+                : whenEmpty ?? throw new InvalidOperationException("The sequence of fake responses is empty: more requests were sent than expected.");
+    }
+}
 public sealed record RecordedRequest(string Method, string Url, IReadOnlyDictionary<string, string> Headers, string Body);
 
 public sealed class HttpFake(Dictionary<string, FakeResponse> stubs) : IHttpClientFactory
@@ -187,7 +258,12 @@ public sealed class HttpFake(Dictionary<string, FakeResponse> stubs) : IHttpClie
 
     public IReadOnlyList<RecordedRequest> Sent { get { lock (sent) return [.. sent]; } }
 
+    bool preventStray;
+
     public HttpClient CreateClient(string name) => new(new Handler(this));
+
+    /// <summary>Fail a request whose URL matches no pattern, instead of answering it with an empty 200.</summary>
+    public HttpFake PreventStrayRequests() { preventStray = true; return this; }
 
     public void AssertSent(Func<RecordedRequest, bool> predicate)
     {
@@ -216,8 +292,10 @@ public sealed class HttpFake(Dictionary<string, FakeResponse> stubs) : IHttpClie
             lock (owner.sent) owner.sent.Add(new RecordedRequest(request.Method.Method, url, headers, body));
 
             var target = request.RequestUri.Host + request.RequestUri.PathAndQuery;
-            var stub = owner.patterns.FirstOrDefault(p => p.Pattern.IsMatch(target) || p.Pattern.IsMatch(url)).Response
-                ?? new FakeResponse(null, 200, null);
+            var stub = owner.patterns.FirstOrDefault(p => p.Pattern.IsMatch(target) || p.Pattern.IsMatch(url)).Response?.Next();
+            if (stub is null && owner.preventStray)
+                throw new InvalidOperationException($"{request.Method.Method} {url} matches no fake response, and stray requests are prevented.");
+            stub ??= new FakeResponse(null, 200, null);
 
             var response = new HttpResponseMessage((HttpStatusCode)stub.Status)
             {
