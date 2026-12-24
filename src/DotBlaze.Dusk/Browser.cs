@@ -130,15 +130,19 @@ public sealed partial class Browser
 
     // ---- logging in ----
 
-    /// <summary>Log in without the login form, as a saved user.</summary>
+    /// <summary>Log in without the login form, as a saved user. It leaves the current page; visit one afterwards.</summary>
     public Browser LoginAs(IAuthenticatable user, string? guard = null) => Step(async () =>
     {
+        await LeavePage();
         var response = await Page.Context.APIRequest.GetAsync(url + TestingEndpoints.LoginUrl(user, guard));
         if (!response.Ok) throw new InvalidOperationException("LoginAs failed: " + await response.TextAsync());
     });
 
-    /// <summary>Forget all cookies, which logs the user out.</summary>
-    public Browser Logout() => Step(() => Page.Context.ClearCookiesAsync());
+    /// <summary>Forget all cookies, which logs the user out. It leaves the current page; visit one afterwards.</summary>
+    public Browser Logout() => Step(async () => { await LeavePage(); await Page.Context.ClearCookiesAsync(); });
+
+    // A response still on its way to the page would set the old cookies again.
+    Task LeavePage() => Page.GotoAsync("about:blank");
 
     // ---- forms ----
 

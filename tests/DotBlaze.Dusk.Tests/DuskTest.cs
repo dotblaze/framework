@@ -64,6 +64,16 @@ public class DuskTest(DuskApp<Program> app) : IClassFixture<DuskApp<Program>>, I
         });
     }
 
+    [Fact]
+    public async Task Logout_is_not_undone_by_requests_of_the_page()
+    {
+        var user = await NewUser("busy@example.com");
+        for (var i = 0; i < 5; i++)
+            await app.Browse(browser => browser.LoginAs(user).Visit("/posts").AssertAuthenticated()
+                .Script("setInterval(() => fetch('/posts'), 2)").Pause(200)
+                .Logout().Pause(300).AssertGuest());
+    }
+
     const string Html = """
         <title>Lab</title><h1>Hello <b>World</b></h1><p hidden id="secret">Hidden</p><p id="empty"></p>
         <a href="#there">Jump</a>
