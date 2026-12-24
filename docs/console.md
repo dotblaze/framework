@@ -234,6 +234,8 @@ The dashboard packages add their own commands:
 | `schedule:work` | Run the scheduler every minute until stopped (instead of a cron entry). |
 | `schedule:list` | List the scheduled tasks, their cron expressions, and when each runs next. |
 | `schedule:test <task>` | Run one task now, by its number in `schedule:list` or its name. |
+| `schedule:pause`, `schedule:continue` | [Pause and resume](scheduling.md#pausing-the-scheduler) every scheduled task. |
+| `schedule:interrupt` | End [sub-minute tasks](scheduling.md#sub-minute-tasks) for the current minute, after a deploy. |
 
 <a name="auth-commands"></a>
 

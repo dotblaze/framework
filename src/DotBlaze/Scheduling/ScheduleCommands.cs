@@ -13,7 +13,7 @@ internal sealed class ScheduleRunCommand(ScheduleRunner runner, ScheduleRegistry
     }
 }
 
-internal sealed class ScheduleWorkCommand(ScheduleRunner runner) : Command
+internal sealed class ScheduleWorkCommand(ScheduleRunner runner, ILogger<ScheduleWorkCommand> log) : Command
 {
     public override string Signature => "schedule:work";
     public override string Description => "Run the scheduler every minute until stopped (instead of a cron entry)";
@@ -21,14 +21,25 @@ internal sealed class ScheduleWorkCommand(ScheduleRunner runner) : Command
     public override async Task<int> Handle()
     {
         Info("Running scheduled tasks every minute. Press Ctrl+C to stop.");
+        var output = TextWriter.Synchronized(Out);
+        var running = new List<Task>();
         while (!Stopping.IsCancellationRequested)
         {
             var now = Date.UtcNow;
             var next = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero).AddMinutes(1);
             try { await Task.Delay(next - now, Stopping); } catch (OperationCanceledException) { break; }
-            await runner.RunDue(next, Out, Stopping);
+            // Not awaited: a task that takes longer than a minute must not make the next minute's tasks late.
+            running.RemoveAll(t => t.IsCompleted);
+            running.Add(Minute(next));
         }
+        await Task.WhenAll(running);
         return 0;
+
+        async Task Minute(DateTimeOffset now)
+        {
+            try { await runner.RunDue(now, output, Stopping); }
+            catch (Exception e) { log.LogError(e, "The scheduler failed to run the tasks of {Minute}", now); }
+        }
     }
 }
 
@@ -37,17 +48,60 @@ internal sealed class ScheduleListCommand(ScheduleRegistry registry) : Command
     public override string Signature => "schedule:list";
     public override string Description => "List the scheduled tasks and when they run next";
 
-    public override Task<int> Handle()
+    public override async Task<int> Handle()
     {
         var events = registry.Events;
         if (events.Count == 0) Line("No tasks are scheduled.");
+        if (QueueControl.Shared && await Cache.Has(ScheduleRunner.PausedKey)) Line("The scheduler is paused: run schedule:continue to resume.");
         for (var i = 0; i < events.Count; i++)
         {
             var e = events[i];
             var next = e.NextDue(Date.UtcNow);
-            Line($"  [{i}] {e.Expression,-16} {e.Description ?? e.Summary,-40} next: {(next is { } n ? n.ToString("yyyy-MM-dd HH:mm") + " UTC" : "-")}");
+            Line($"  [{i}] {e.Expression + (e.RepeatSeconds is { } s ? $" {s}s" : ""),-16} {e.Description ?? e.Summary,-40} next: {(next is { } n ? n.ToString("yyyy-MM-dd HH:mm") + " UTC" : "-")}");
         }
-        return Task.FromResult(0);
+        return 0;
+    }
+}
+
+internal sealed class SchedulePauseCommand : Command
+{
+    public override string Signature => "schedule:pause";
+    public override string Description => "Run no scheduled tasks until schedule:continue, except those marked EvenWhenPaused";
+
+    public override async Task<int> Handle()
+    {
+        if (!QueueControl.Shared) { Error(QueueControl.NotShared); return 1; }
+        await Cache.Forever(ScheduleRunner.PausedKey, true);
+        Info("The scheduler is paused.");
+        return 0;
+    }
+}
+
+internal sealed class ScheduleContinueCommand : Command
+{
+    public override string Signature => "schedule:continue";
+    public override string Description => "Resume the scheduler after schedule:pause";
+
+    public override async Task<int> Handle()
+    {
+        if (!QueueControl.Shared) { Error(QueueControl.NotShared); return 1; }
+        await Cache.Forget(ScheduleRunner.PausedKey);
+        Info("The scheduler runs tasks again.");
+        return 0;
+    }
+}
+
+internal sealed class ScheduleInterruptCommand : Command
+{
+    public override string Signature => "schedule:interrupt";
+    public override string Description => "Stop repeating sub-minute tasks for the rest of this minute (run after a deploy)";
+
+    public override async Task<int> Handle()
+    {
+        if (!QueueControl.Shared) { Error(QueueControl.NotShared); return 1; }
+        await Cache.Forever(ScheduleRunner.InterruptKey, Guid.NewGuid().ToString("N"));
+        Info("Sub-minute tasks start again in the next minute.");
+        return 0;
     }
 }
 
