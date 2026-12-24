@@ -244,7 +244,7 @@ internal sealed class KeyGenerateCommand(IHostEnvironment env, IConfiguration co
         var existing = index >= 0 ? lines[index].Split('=', 2)[1].Trim().Trim('"', '\'') : "";
         if (existing.Length > 0 && !Flag("force"))
         {
-            Error("APP_KEY is already set. A new key logs every user out and makes data encrypted with Crypt unreadable.");
+            Error("APP_KEY is already set. To replace it, first add the current key to APP_PREVIOUS_KEYS, so that logins and encrypted data stay valid, and then use --force.");
             Error("To replace it anyway, run `key:generate --force`.");
             return 1;
         }

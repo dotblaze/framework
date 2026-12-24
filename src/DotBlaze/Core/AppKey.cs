@@ -35,8 +35,16 @@ internal static class AppKey
         return bytes;
     }
 
+    /// <summary><c>app.previous_keys</c>: a comma-separated string (<c>APP_PREVIOUS_KEYS</c>) or an array.</summary>
+    static IEnumerable<string> Previous(IConfiguration config)
+    {
+        var section = config.GetSection("app:previous_keys");
+        var values = section.Value is { } text ? text.Split(',') : section.GetChildren().Select(c => c.Value ?? "");
+        return values.Select(v => v.Trim()).Where(v => v.Length > 0);
+    }
+
     static InvalidOperationException Invalid() => new(
-        "The application key (APP_KEY) must be \"base64:\" followed by 32 random bytes, or at least 32 characters. Run `dotblaze key:generate`.");
+        "The application key (APP_KEY), and every key in APP_PREVIOUS_KEYS, must be \"base64:\" followed by 32 random bytes, or at least 32 characters. Run `dotblaze key:generate`.");
 
     /// <summary>Use <c>app.key</c> for Data Protection, if it is set. Returns false when there is no key.</summary>
     public static bool Configure(IServiceCollection services, IConfiguration config)
@@ -45,7 +53,10 @@ internal static class AppKey
         IKeyManager manager;
         try
         {
-            manager = new AppKeyManager([AppKeyEntry.From(Parse(current))]);
+            var key = AppKeyEntry.From(Parse(current));
+            // The newest active key encrypts, so previous keys are older. All of them decrypt.
+            var previous = Previous(config).Select(k => AppKeyEntry.From(Parse(k), previous: true)).Where(k => k.KeyId != key.KeyId).DistinctBy(k => k.KeyId);
+            manager = new AppKeyManager([key, .. previous]);
         }
         // The app still starts (so `key:generate --force` can fix it); encrypting or decrypting anything fails with this message.
         catch (InvalidOperationException invalid) { manager = new InvalidAppKey(invalid.Message); }
@@ -61,20 +72,20 @@ internal sealed class AppKeyEntry : IKey
     static readonly DateTimeOffset Start = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
     readonly Lazy<IAuthenticatedEncryptor?> encryptor;
 
-    AppKeyEntry(Guid id, byte[] secret)
+    AppKeyEntry(Guid id, byte[] secret, DateTimeOffset start)
     {
         KeyId = id;
-        CreationDate = ActivationDate = Start;
+        CreationDate = ActivationDate = start;
         ExpirationDate = DateTimeOffset.MaxValue.AddYears(-1);
         Descriptor = new AuthenticatedEncryptorDescriptor(new AuthenticatedEncryptorConfiguration(), new Secret(secret));
         encryptor = new(() => new AuthenticatedEncryptorFactory(NullLoggerFactory.Instance).CreateEncryptorInstance(this));
     }
 
-    public static AppKeyEntry From(byte[] key)
+    public static AppKeyEntry From(byte[] key, bool previous = false)
     {
         var id = HKDF.DeriveKey(HashAlgorithmName.SHA256, key, 16, info: "DotBlaze.DataProtection.KeyId"u8.ToArray());
         var secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, key, 64, info: "DotBlaze.DataProtection.MasterKey"u8.ToArray());
-        return new AppKeyEntry(new Guid(id), secret);
+        return new AppKeyEntry(new Guid(id), secret, previous ? Start.AddYears(-1) : Start);
     }
 
     public DateTimeOffset ActivationDate { get; }
