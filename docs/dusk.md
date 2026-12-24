@@ -146,7 +146,7 @@ browser.WithinFrame("iframe.payment", frame => frame.Type("card", "4242"));
 
 ### Logging In
 
-`LoginAs(user)` logs in a saved user without the form, `LoginAs(user, "admin")` with another [guard](authentication.md). `Logout()` deletes all cookies.
+`LoginAs(user)` logs in a saved user without the form, `LoginAs(user, "admin")` with another [guard](authentication.md). `Logout()` deletes all cookies. Both leave the current page, so follow them with `Visit`.
 
 <a name="reading-values-and-scripts"></a>
 
