@@ -237,7 +237,7 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds)
     {
         var now = Now;
         var expired = now - retryAfterSeconds;
-        var candidates = await db.Set<JobRecord>().AsNoTracking()
+        var candidates = await db.Set<JobRecord>().TagWith(ReadReplicaRouting.WriteTag).AsNoTracking()
             .Where(j => j.Queue == queue && ((j.ReservedAt == null && j.AvailableAt <= now) || j.ReservedAt <= expired))
             .OrderBy(j => j.Id).Select(j => j.Id).Take(5).ToListAsync();
 
@@ -248,7 +248,7 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds)
                 .ExecuteUpdateAsync(s => s.SetProperty(j => j.ReservedAt, now).SetProperty(j => j.Attempts, j => j.Attempts + 1));
             if (claimed == 1)
             {
-                var record = await db.Set<JobRecord>().AsNoTracking().FirstAsync(j => j.Id == id);
+                var record = await db.Set<JobRecord>().TagWith(ReadReplicaRouting.WriteTag).AsNoTracking().FirstAsync(j => j.Id == id);
                 return new ReservedJob(record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), record.Queue, record.Payload, record.Attempts);
             }
         }
@@ -269,7 +269,7 @@ internal sealed class DatabaseQueue(DotBlazeDbContext db, int retryAfterSeconds)
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.ReservedAt, (long?)null).SetProperty(j => j.AvailableAt, available));
     }
 
-    public async Task<long> Size(string queue) => await db.Set<JobRecord>().LongCountAsync(j => j.Queue == queue);
+    public async Task<long> Size(string queue) => await db.Set<JobRecord>().TagWith(ReadReplicaRouting.WriteTag).LongCountAsync(j => j.Queue == queue);
 
     public async Task<long> Clear(string queue) => await db.Set<JobRecord>().Where(j => j.Queue == queue).ExecuteDeleteAsync();
 }
@@ -287,7 +287,7 @@ internal sealed class FailedJobStore(DotBlazeDbContext db)
         });
     }
 
-    public Task<List<FailedJobRecord>> FailedJobs() => db.Set<FailedJobRecord>().AsNoTracking().OrderBy(f => f.Id).ToListAsync();
+    public Task<List<FailedJobRecord>> FailedJobs() => db.Set<FailedJobRecord>().TagWith(ReadReplicaRouting.WriteTag).AsNoTracking().OrderBy(f => f.Id).ToListAsync();
 
     public Task<int> DeleteFailed(long id) => db.Set<FailedJobRecord>().Where(f => f.Id == id).ExecuteDeleteAsync();
 

@@ -55,7 +55,7 @@ public static class Password
     {
         if (await FindUser(credentials) is not { } user) return PasswordStatus.InvalidUser;
         var email = user.GetEmailForPasswordReset();
-        if (await DB.Table(Table).Where("email", email).First() is { } row && Age(row) < TimeSpan.FromSeconds(ThrottleSeconds))
+        if (await Rows.Where("email", email).First() is { } row && Age(row) < TimeSpan.FromSeconds(ThrottleSeconds))
             return PasswordStatus.Throttled;
 
         await notify(user, await CreateToken(user));
@@ -80,7 +80,7 @@ public static class Password
         var claimed = false;
         await DB.Transaction(async () =>
         {
-            claimed = await DB.Table(Table).Where("email", user.GetEmailForPasswordReset()).Where("token", Digest(token)).Delete() == 1;
+            claimed = await Rows.Where("email", user.GetEmailForPasswordReset()).Where("token", Digest(token)).Delete() == 1;
             if (claimed) await reset(authUser, password);
         });
         if (!claimed) return PasswordStatus.InvalidToken;
@@ -93,7 +93,7 @@ public static class Password
     {
         var token = Str.Random(64);
         await DeleteToken(user);
-        await DB.Table(Table).Insert(new Dictionary<string, object?>
+        await Rows.Insert(new Dictionary<string, object?>
         {
             ["email"] = user.GetEmailForPasswordReset(),
             ["token"] = Digest(token),
@@ -104,12 +104,15 @@ public static class Password
 
     public static async Task<bool> TokenExists(ICanResetPassword user, string token)
     {
-        if (await DB.Table(Table).Where("email", user.GetEmailForPasswordReset()).First() is not { } row) return false;
+        if (await Rows.Where("email", user.GetEmailForPasswordReset()).First() is not { } row) return false;
         if (Age(row) > TimeSpan.FromMinutes(ExpireMinutes)) return false;
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row["token"]?.ToString() ?? ""), Encoding.ASCII.GetBytes(Digest(token)));
     }
 
-    public static Task DeleteToken(ICanResetPassword user) => DB.Table(Table).Where("email", user.GetEmailForPasswordReset()).Delete();
+    // A reset link can be opened right after it was made.
+    static TableQuery Rows => DB.Connection().OnWriteConnection().Table(Table);
+
+    public static Task DeleteToken(ICanResetPassword user) => Rows.Where("email", user.GetEmailForPasswordReset()).Delete();
 
     static async Task<ICanResetPassword?> FindUser(object credentials)
     {

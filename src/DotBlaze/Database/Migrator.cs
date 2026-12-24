@@ -18,7 +18,7 @@ public sealed class Migrator(DatabaseManager databases, AppAssembly app)
             t))
         .OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
 
-    DatabaseConnection Repository => new(databases.Context());
+    DatabaseConnection Repository => new DatabaseConnection(databases.Context()).OnWriteConnection();
 
     /// <summary>Run pending migrations. Returns the names of the migrations that ran.</summary>
     public async Task<List<string>> Migrate()

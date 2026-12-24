@@ -209,7 +209,7 @@ internal static class JobRunner
 internal sealed class BatchRepository(QueueManager queue)
 {
     static long Now => Date.UtcNow.ToUnixTimeSeconds();
-    static TableQuery Table => DB.Table("job_batches");
+    static TableQuery Table => DB.Connection().OnWriteConnection().Table("job_batches");
 
     sealed record Options(string? Then, string? Catch, string? Finally, bool AllowFailures, string? Queue, string? Connection);
 

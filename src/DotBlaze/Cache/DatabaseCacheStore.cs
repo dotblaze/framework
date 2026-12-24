@@ -13,7 +13,7 @@ internal sealed class DatabaseCacheStore(string? connection, string table, strin
     static long Now => Date.UtcNow.ToUnixTimeMilliseconds();
     static long Expiry(TimeSpan? ttl) => ttl is { } t ? Now + (long)Math.Ceiling(t.TotalMilliseconds) : Forever;
 
-    TableQuery Table(string name) => DB.Connection(connection).Table(name);
+    TableQuery Table(string name) => DB.Connection(connection).OnWriteConnection().Table(name);
     string Key(string key) => prefix + key;
 
     public async Task<byte[]?> Get(string key)

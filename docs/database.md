@@ -5,6 +5,7 @@
     - [Configuration](#configuration)
     - [Database Drivers](#database-drivers)
     - [Where the Database Can Be Used](#where-the-database-can-be-used)
+    - [Read and Write Connections](#read-and-write-connections)
 - [Running SQL Queries](#running-queries)
     - [Using Multiple Database Connections](#using-multiple-database-connections)
 - [Database Transactions](#database-transactions)
@@ -69,6 +70,44 @@ When `default` is missing, DotBlaze uses a connection named `sqlite`. A `sqlite`
 #### SQLite
 
 The SQLite driver creates the directory of the database file if needed and turns foreign key enforcement on (`Foreign Keys=True`). An absolute path is used as-is.
+
+<a name="read-and-write-connections"></a>
+
+### Read and Write Connections
+
+To use one server for writing and replicas for reading, add `read` and `write` sections to a connection in `config/Database.cs`. Each contains only the settings that differ:
+
+```csharp
+pgsql = new
+{
+    driver = "pgsql",
+    read = new { host = new[] { "10.0.0.2", "10.0.0.3" } },
+    write = new { host = "10.0.0.1" },
+    sticky = true,
+    database = "dotblaze",
+    username = "postgres",
+    password = Env("DB_PASSWORD"),
+},
+```
+
+- `SELECT` queries go to a read server, from models as well as `DB`. Everything else goes to the write server.
+- Inside a [transaction](#database-transactions), and with `LockForUpdate`, reads go to the write server too.
+- With several hosts, each request or job picks one at random. If it cannot connect, it tries the others.
+- `sticky` (default `true`): after a write, the rest of the request reads from the write server, so it sees its own changes.
+- Without `write`, the connection's own settings are the write server.
+- With a `connection_string`, give `read` and `write` a `connection_string` of their own.
+
+Replicas can be a moment behind, so the next request may still read old data. Where that matters, read from the write server:
+
+```csharp
+var order = await Order.Where(o => o.Id == id).OnWriteConnection().First();
+var stock = await DB.Connection().OnWriteConnection().Table("stock").Where("sku", sku).First();
+```
+
+Migrations, sessions, the database cache and queue, and password reset tokens always use the write server. A `SELECT` that calls a function with side effects needs `OnWriteConnection` or a transaction.
+
+> [!NOTE]
+> A model query also opens a pooled connection to the write server, without using it.
 
 <a name="database-drivers"></a>
 

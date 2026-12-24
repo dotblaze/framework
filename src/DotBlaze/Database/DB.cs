@@ -28,6 +28,27 @@ public static class DB
 public sealed class DatabaseConnection(DotBlazeDbContext db)
 {
     public DotBlazeDbContext Context => db;
+    bool write;
+
+    /// <summary>
+    /// Also read from the write server, when the connection has separate read servers: they can be a moment behind.
+    /// <c>DB.Connection().OnWriteConnection().Table("orders")...</c>
+    /// </summary>
+    public DatabaseConnection OnWriteConnection() => new(db) { write = true };
+
+    // The connection for a statement: a read server for a SELECT, unless it must see changes made in this scope.
+    async Task<(DbConnection Connection, bool Replica)> Open(string sql)
+    {
+        if (db.Replica is { } replica)
+        {
+            if (!ReadReplicaRouting.IsRead(sql)) replica.Written = true;
+            else if (!write && replica.Usable && !db.InTransaction && await replica.Open() is { } connection) return (connection, true);
+        }
+        await db.Database.OpenConnectionAsync();
+        return (db.Database.GetDbConnection(), false);
+    }
+
+    Task Close((DbConnection Connection, bool Replica) opened) => opened.Replica ? opened.Connection.CloseAsync() : db.Database.CloseConnectionAsync();
 
     public async Task<List<T>> Select<T>(string sql, params object?[] bindings) where T : new()
     {
@@ -150,74 +171,74 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
     internal async Task<object?> Scalar(string sql, object?[] bindings)
     {
         bindings = await DeferredVector.Resolve(bindings);
-        await db.Database.OpenConnectionAsync();
+        var opened = await Open(sql);
         try
         {
-            await using var command = Command(sql, bindings);
+            await using var command = Command(sql, bindings, opened.Connection);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var value = await command.ExecuteScalarAsync();
             Executed(command, started);
             return value is DBNull ? null : value;
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        finally { await Close(opened); }
     }
 
     /// <summary>Read rows; the callback returns false to stop.</summary>
     internal async Task Read(string sql, object?[] bindings, Func<DbDataReader, bool> row)
     {
         bindings = await DeferredVector.Resolve(bindings);
-        await db.Database.OpenConnectionAsync();
+        var opened = await Open(sql);
         try
         {
-            await using var command = Command(sql, bindings);
+            await using var command = Command(sql, bindings, opened.Connection);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             await using (var reader = await command.ExecuteReaderAsync())
                 while (await reader.ReadAsync() && row(reader)) { }
             Executed(command, started);
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        finally { await Close(opened); }
     }
 
     /// <summary>Column names of a result set, read from the reader schema (works even when no rows match).</summary>
     internal async Task<List<string>> ColumnNames(string sql)
     {
-        await db.Database.OpenConnectionAsync();
+        var opened = await Open(sql);
         try
         {
-            await using var command = Command(sql, []);
+            await using var command = Command(sql, [], opened.Connection);
             await using var reader = await command.ExecuteReaderAsync();
             return Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToList();
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        finally { await Close(opened); }
     }
 
     internal async Task<int> Execute(string sql, object?[] bindings)
     {
         bindings = await DeferredVector.Resolve(bindings);
-        await db.Database.OpenConnectionAsync();
+        var opened = await Open(sql);
         try
         {
-            await using var command = Command(sql, bindings);
+            await using var command = Command(sql, bindings, opened.Connection);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var affected = await command.ExecuteNonQueryAsync();
             Executed(command, started);
             return affected;
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        finally { await Close(opened); }
     }
 
     internal async Task<long> InsertGetId(string sql, object?[] bindings, string column)
     {
-        await db.Database.OpenConnectionAsync();
+        var opened = await Open(sql);
         try
         {
-            await using var command = Command(sql, bindings);
+            await using var command = Command(sql, bindings, opened.Connection);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var id = await db.Driver.InsertGetId(command, column);
             Executed(command, started);
             return id;
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        finally { await Close(opened); }
     }
 
     // Commands run here bypass EF Core's interceptors, so they emit QueryExecuted themselves.
@@ -226,9 +247,9 @@ public sealed class DatabaseConnection(DotBlazeDbContext db)
             [.. command.Parameters.Cast<DbParameter>().Select(p => new KeyValuePair<string, object?>(p.ParameterName, p.Value is DBNull ? null : p.Value))],
             System.Diagnostics.Stopwatch.GetElapsedTime(started), db.ConnectionName));
 
-    DbCommand Command(string sql, object?[] bindings)
+    DbCommand Command(string sql, object?[] bindings, DbConnection connection)
     {
-        var command = db.Database.GetDbConnection().CreateCommand();
+        var command = connection.CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         db.Driver.ConfigureCommand(command);
         var helper = db.GetService<ISqlGenerationHelper>();

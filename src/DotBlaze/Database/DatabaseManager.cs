@@ -83,7 +83,7 @@ public sealed record AppAssembly(Assembly Assembly)
 /// <summary>Connection configuration from config/Database.cs. Singleton.</summary>
 public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, AppAssembly app)
 {
-    readonly ConcurrentDictionary<string, (DbContextOptions Options, IDatabaseDriver Driver)> connections = new();
+    readonly ConcurrentDictionary<string, (DbContextOptions Options, IDatabaseDriver Driver, ReplicaConfig? Replicas)> connections = new();
     internal readonly ConcurrentDictionary<Type, ConcurrentDictionary<string, ModelScope>> Scopes = new();
     internal int ScopeVersion;
     internal readonly ConcurrentDictionary<string, Type> MorphTypes = new(StringComparer.Ordinal);
@@ -94,7 +94,7 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
     internal ILookup<string, Type> Models { get; } = app.Types(typeof(Model<>))
         .ToLookup(t => t.GetCustomAttribute<ConnectionAttribute>()?.Name ?? config["database:default"] ?? "sqlite");
 
-    internal (DbContextOptions Options, IDatabaseDriver Driver) Connection(string name) => connections.GetOrAdd(name, n =>
+    internal (DbContextOptions Options, IDatabaseDriver Driver, ReplicaConfig? Replicas) Connection(string name) => connections.GetOrAdd(name, n =>
     {
         var section = config.GetSection($"database:connections:{n}");
         if (!section.Exists() && n != "sqlite")
@@ -102,11 +102,24 @@ public sealed class DatabaseConfig(IConfiguration config, IHostEnvironment env, 
 
         var driver = DatabaseDrivers.Resolve(section["driver"] ?? n);
         var builder = new DbContextOptionsBuilder<DotBlazeDbContext>();
-        driver.Configure(builder, section, env.ContentRootPath);
+        var split = section.GetSection("read").Exists();
+        // Several write servers accept the same changes, so any of them will do.
+        var writers = section.GetSection("write").Exists() ? ReplicaConfig.Sections(section, "write") : [section];
+        driver.Configure(builder, writers[Random.Shared.Next(writers.Count)], env.ContentRootPath);
         builder.ReplaceService<IModelCacheKeyFactory, DotBlazeModelCacheKeyFactory>();
         builder.AddInterceptors(RowLocks.Instance, new QueryInstrumentation(n));
         builder.AddInterceptors(ModelMaterialization.Instance);
-        return (builder.Options, driver);
+        if (!split) return (builder.Options, driver, null);
+
+        // After the row locks, which complete the SQL.
+        builder.AddInterceptors(ReadReplicaRouting.Instance);
+        var servers = ReplicaConfig.Sections(section, "read").ConvertAll(read =>
+        {
+            var options = new DbContextOptionsBuilder();
+            driver.Configure(options, read, env.ContentRootPath);
+            return options.Options;
+        });
+        return (builder.Options, driver, new ReplicaConfig(servers, section.GetValue("sticky", true)));
     });
 }
 
@@ -168,8 +181,8 @@ public sealed class DatabaseManager(DatabaseConfig config) : IAsyncDisposable
         connection ??= config.Default;
         if (!contexts.TryGetValue(connection, out var context))
         {
-            var (options, driver) = config.Connection(connection);
-            contexts[connection] = context = new DotBlazeDbContext(options, connection, driver, config);
+            var (options, driver, replicas) = config.Connection(connection);
+            contexts[connection] = context = new DotBlazeDbContext(options, connection, driver, config, replicas);
         }
         return context;
     }
@@ -182,11 +195,28 @@ public sealed class DatabaseManager(DatabaseConfig config) : IAsyncDisposable
 
 public sealed class DotBlazeDbContext : DbContext
 {
-    internal DotBlazeDbContext(DbContextOptions options, string connection, IDatabaseDriver driver, DatabaseConfig config) : base(options)
+    internal DotBlazeDbContext(DbContextOptions options, string connection, IDatabaseDriver driver, DatabaseConfig config, ReplicaConfig? replicas) : base(options)
     {
         ConnectionName = connection;
         Driver = driver;
         Config = config;
+        Replica = replicas is null ? null : new ReadReplica(replicas);
+    }
+
+    /// <summary>The read server; null when the connection has no <c>read</c> section.</summary>
+    internal ReadReplica? Replica { get; }
+    internal bool InTransaction => Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null;
+
+    public override void Dispose()
+    {
+        Replica?.Dispose();
+        base.Dispose();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (Replica is not null) await Replica.DisposeAsync();
+        await base.DisposeAsync();
     }
 
     public string ConnectionName { get; }
@@ -265,8 +295,8 @@ internal static class ModelConventions
             // Must be configured here, before EF treats complex types as relations.
             var property = entity.Property(prop.PropertyType, prop.Name)
                 .HasConversion(CreateConverter(cast));
-            if (cast.IsGenericType && cast.GetGenericTypeDefinition() == typeof(JsonCast<>))
-                property.Metadata.SetValueComparer((Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer)cast
+            if (cast.IsGenericType && cast.GetGenericTypeDefinition() is var generic && (generic == typeof(JsonCast<>) || generic == typeof(Encrypted<>)))
+                property.Metadata.SetValueComparer((Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer)typeof(JsonCast<>).MakeGenericType(cast.GenericTypeArguments)
                     .GetProperty("Comparer", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!);
         }
 
